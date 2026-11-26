@@ -339,21 +339,23 @@ test('лайк ушёл в сеть: отметка и +1 сразу, второ
   await expect(alice).toBeVisible()
 })
 
-test('«Убрать все» при выбранном разделе — «Убрать», и убирает только раздел', async ({ page }) => {
+test('«Скрыть все» при выбранном разделе — «Скрыть оценки», и скрывает только раздел', async ({
+  page,
+}) => {
   test.setTimeout(120_000)
   await signInWithThreads(page)
   const menu = await openBell(page)
   await expect(menu.getByText('Мой комментарий').first()).toBeVisible({ timeout: 30_000 })
-  await expect(menu.getByRole('button', { name: 'Убрать все', exact: true })).toBeVisible()
+  await expect(menu.getByRole('button', { name: 'Скрыть все', exact: true })).toBeVisible()
 
   await menu.getByRole('button', { name: /Оценки/ }).click()
-  await expect(menu.getByRole('button', { name: 'Убрать все', exact: true })).toHaveCount(0)
-  await menu.getByRole('button', { name: 'Убрать', exact: true }).click()
+  await expect(menu.getByRole('button', { name: 'Скрыть все', exact: true })).toHaveCount(0)
+  await menu.getByRole('button', { name: 'Скрыть оценки', exact: true }).click()
   await expect(menu.getByTestId('notification-item')).toHaveCount(0)
 
   await menu.getByRole('button', { name: 'Все', exact: true }).click()
   await expect(menu.getByText('прокомментировал ваш пост')).toBeVisible()
-  await expect(menu.getByRole('button', { name: 'Убрать все', exact: true })).toBeVisible()
+  await expect(menu.getByRole('button', { name: 'Скрыть все', exact: true })).toBeVisible()
 })
 
 test('разделы: видны только те, где что-то есть; «Оценки» — без комментариев', async ({ page }) => {

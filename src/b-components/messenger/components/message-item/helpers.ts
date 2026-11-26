@@ -3,7 +3,12 @@
 import { escapeHtml } from '@/helpers/common/html-escape'
 
 import { MESSAGE_URL_PATTERN } from './consts'
-import { BASTYON_LINK_RE, parseBasytonLink, type BastyonLinkTarget } from '../../lib/bastyon-link'
+import {
+  BASTYON_LINK_RE,
+  parseBasytonLink,
+  toBasytonHttpsUrl,
+  type BastyonLinkTarget,
+} from '../../lib/bastyon-link'
 import { ENTITY_LINK_RE, entityOfMatch, type EntityLinkTarget } from '../../lib/entity-link'
 import { findMentions } from '../../lib/mentions'
 
@@ -177,6 +182,31 @@ export function extractFirstExternalUrl(text: string): string | null {
     if (isSafeHttpUrl(raw)) return raw
   }
   return null
+}
+
+/** Хвостовые знаки препинания после ссылки в тексте — не часть адреса. */
+const LINK_TAIL = /[.,;:!?)>\]]+$/
+
+/**
+ * Ссылка для «Копировать ссылку» в меню сообщения: первая в тексте. Ссылку
+ * приложения на пост (`bastyon://post?s=…`) отдаём адресом https — его
+ * откроет и браузер у того, кому её перешлют.
+ */
+export function firstMessageLink(text: string): string | null {
+  if (!text) return null
+  MESSAGE_URL_PATTERN.lastIndex = 0
+  const m = MESSAGE_URL_PATTERN.exec(text)
+  MESSAGE_URL_PATTERN.lastIndex = 0
+  if (!m) return null
+  return shareableLink(m[0].replace(LINK_TAIL, ''))
+}
+
+/** Ссылка из текста или из `href` — в том виде, в каком её копировать. */
+export function shareableLink(raw: string): string | null {
+  if (!/^(?:https?|ftp|bastyon):\/\//i.test(raw)) return null
+  if (!raw.toLowerCase().startsWith('bastyon://')) return raw
+  const target = parseBasytonLink(raw)
+  return target ? toBasytonHttpsUrl(target) : raw
 }
 
 /**

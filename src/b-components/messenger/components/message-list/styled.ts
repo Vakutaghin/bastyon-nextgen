@@ -27,6 +27,8 @@ export const SC_ToLatest = styled.button`
 
 export const SC_MessageList = styled.div`
   flex: 1;
+  /* Отсчёт для метки меню сообщения (message-menu): она едет с прокруткой. */
+  position: relative;
   /* Вбок не листается: см. ответ смахиванием ниже. */
   overflow: hidden auto;
   padding: 16px;

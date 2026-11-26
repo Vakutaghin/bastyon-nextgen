@@ -1,22 +1,14 @@
 <template>
   <SC_EmojiGridPanel>
-    <SC_EmojiCellBtn
-      v-for="emoji in COMMON_EMOJIS"
-      :key="emoji"
-      type="button"
-      @click.stop.prevent="emit('select', emoji)"
-    >
-      {{ emoji }}
-    </SC_EmojiCellBtn>
+    <EmojiPanel @select="emit('select', $event)" />
   </SC_EmojiGridPanel>
 </template>
 
 <script setup lang="ts">
-// Popover-дружелюбный пикер эмодзи для формы комментария.
-// Переиспользует общий список COMMON_EMOJIS (тот же, что и в мессенджере),
-// но без абсолютного позиционирования — рендерится внутри Popover.
-import { COMMON_EMOJIS } from '@/helpers/common/emoji-list'
-import { SC_EmojiGridPanel, SC_EmojiCellBtn } from './styled'
+// Пикер эмодзи в Popover: форма комментария и редактор поста. Эмодзи по
+// разделам — общая EmojiPanel (та же, что в мессенджере).
+import EmojiPanel from '@/components/emoji-panel/emoji-panel.vue'
+import { SC_EmojiGridPanel } from './styled'
 
 const emit = defineEmits<{
   select: [emoji: string]

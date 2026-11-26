@@ -65,10 +65,9 @@ import { formatDateTimeNumeric } from '@/helpers/common/date-formatter'
 import { useCloseOnBack } from '@/composables/use-back-button'
 import { isMeshTransport, type Message } from '../../types'
 import { useMessengerStore } from '../../store'
-import { ENCRYPTED_MESSAGE_PLACEHOLDER } from '../../store/consts'
 import { chatUserName } from '../../helpers'
 import { canDeleteAll, canReplyTo, selectionText } from '../../lib/message-selection'
-import { plainMentions } from '../../lib/mentions'
+import { messageCopyBody } from '../../lib/message-copy'
 import type { MessageSelection } from '../message-list/use-message-selection'
 import { SC_SelectionBar, SC_SelectionButton, SC_SelectionCount } from './styled'
 
@@ -118,24 +117,19 @@ function senderName(m: Message): string {
   return chatUserName(m.senderId, store.userProfiles, m.senderName)
 }
 
-/** Текст сообщения; у вложений — что это, у файла — ещё и имя. */
+/** Текст сообщения; у вложений — что это, у файла — ещё и имя. Упоминание — «@имя». */
 function body(m: Message): string {
-  if (m.text === ENCRYPTED_MESSAGE_PLACEHOLDER) return `[${t('messenger.history.undecryptable')}]`
-  switch (m.type) {
-    case 'image':
-      return `[${t('messenger.notifyImage')}]`
-    case 'video':
-      return `[${t('messenger.notifyVideo')}]`
-    case 'audio':
-      return `[${t('messenger.notifyAudio')}]`
-    case 'file': {
-      const name = typeof m.info?.name === 'string' ? m.info.name : ''
-      return `[${t('messenger.notifyFile')}]${name ? ` ${name}` : ''}`
-    }
-    default:
-      // Упоминание — «@имя», а не hex адреса.
-      return plainMentions(m.text || '', (address) => store.userProfiles[address]?.name)
-  }
+  return messageCopyBody(
+    m,
+    {
+      undecryptable: t('messenger.history.undecryptable'),
+      image: t('messenger.notifyImage'),
+      video: t('messenger.notifyVideo'),
+      audio: t('messenger.notifyAudio'),
+      file: t('messenger.notifyFile'),
+    },
+    (address) => store.userProfiles[address]?.name
+  )
 }
 
 async function onCopy(): Promise<void> {

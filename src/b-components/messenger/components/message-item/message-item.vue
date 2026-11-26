@@ -26,7 +26,7 @@
       </ProfileLink>
     </SC_AvatarSlot>
 
-    <SC_MessageItem :class="[isMine ? 'mine' : 'others', { found, flash }]">
+    <SC_MessageItem data-menu-anchor :class="[isMine ? 'mine' : 'others', { found, flash }]">
       <SC_MessageMeta v-if="showName && !isMine">
         <span>{{ displayName }}</span>
       </SC_MessageMeta>
@@ -169,63 +169,17 @@
           <SC_ReactionEmojiIcon>😀</SC_ReactionEmojiIcon>
         </SC_ReactionButton>
 
-        <!-- Меню монтируется при первом нажатии: в каждой строке ленты оно
-             стоило дороже самого сообщения, а открывают его редко. -->
-        <Popover
-          v-if="canShowActions && actionsMounted && !selecting"
-          v-model:open="actionsOpen"
-          trigger="click"
-          placement="topRight"
-          overlay-class="message-actions-popover"
-        >
-          <template #content>
-            <SC_ActionsMenu @click.stop>
-              <SC_ActionsItem v-if="canReply" type="button" @click.stop="onReply">
-                <RollbackOutlined />
-                <span>{{ t('messenger.reply') }}</span>
-              </SC_ActionsItem>
-              <SC_ActionsItem
-                v-if="canSaveMedia"
-                type="button"
-                data-testid="message-save-media"
-                :disabled="savingMedia"
-                @click.stop="onSaveMedia"
-              >
-                <DownloadOutlined />
-                <span>{{ t('messenger.saveMedia') }}</span>
-              </SC_ActionsItem>
-              <SC_ActionsItem
-                v-if="selectable"
-                type="button"
-                data-testid="message-select"
-                @click.stop="onSelect"
-              >
-                <CheckCircleOutlined />
-                <span>{{ t('messenger.select') }}</span>
-              </SC_ActionsItem>
-              <SC_ActionsItem v-if="canDelete" type="button" class="danger" @click.stop="onDelete">
-                <DeleteOutlined />
-                <span>{{ t('messenger.deleteMessage') }}</span>
-              </SC_ActionsItem>
-            </SC_ActionsMenu>
-          </template>
-          <SC_ActionsButton
-            type="button"
-            data-testid="message-actions"
-            :title="t('messenger.actions')"
-            :aria-label="t('messenger.actions')"
-            @click.stop
-          >
-            <MoreOutlined />
-          </SC_ActionsButton>
-        </Popover>
+        <!-- Меню сообщения — одно на ленту (message-menu): его же открывают
+             правая кнопка мыши и долгое нажатие. -->
         <SC_ActionsButton
-          v-else-if="canShowActions && !selecting"
+          v-if="canShowActions && !selecting"
           type="button"
           data-testid="message-actions"
+          aria-haspopup="menu"
+          :aria-expanded="menuOpen"
           :title="t('messenger.actions')"
           :aria-label="t('messenger.actions')"
-          @click.stop="openActions"
+          @click.stop="onActionsClick"
         >
           <MoreOutlined />
         </SC_ActionsButton>
@@ -260,21 +214,12 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import Modal from '@/components/modal'
-import Popover from '@/components/popover'
-import {
-  CheckCircleOutlined,
-  CheckOutlined,
-  MoreOutlined,
-  DeleteOutlined,
-  DownloadOutlined,
-  RollbackOutlined,
-  DeviceCopyIcon,
-} from '@/components/icons'
-import { downloadMedia } from '@/helpers/common/download-media'
+import { CheckOutlined, MoreOutlined, DeviceCopyIcon } from '@/components/icons'
+import { isKeyboardClick } from '@/helpers/a11y/key-activate'
 import { parseMeshDialogId } from '@/mesh/ids'
 import { useMeshChatStore } from '@/mesh/store/mesh-chat-store'
 import { useMeshRoutesStore } from '@/mesh/store/mesh-routes-store'
@@ -308,6 +253,7 @@ import PostEmbed from '../post-embed/post-embed.vue'
 import EntityEmbed from '../entity-embed/entity-embed.vue'
 import MentionLink from '../mention-link/mention-link.vue'
 import { plainMentions } from '../../lib/mentions'
+import { messageText } from '../../lib/message-copy'
 import LinkPreview from '../link-preview/link-preview.vue'
 import { formatMessageSegments, extractFirstExternalUrl } from './helpers'
 import { useReactionPicker } from './use-reaction-picker'
@@ -316,6 +262,7 @@ import {
   isMeshReplyable as meshReplyable,
   isServerMessage,
 } from '../../lib/message-selection'
+import type { MessageMenuRequest } from '../message-menu/types'
 import {
   SC_MessageItem,
   SC_AudioUrlMissing,
@@ -334,8 +281,6 @@ import {
   SC_ReactionPickerEmoji,
   SC_AvatarSlot,
   SC_ActionsButton,
-  SC_ActionsMenu,
-  SC_ActionsItem,
   SC_ReplyQuote,
   SC_ReplyQuoteName,
   SC_ReplyQuoteText,
@@ -367,6 +312,8 @@ const props = withDefaults(
     flash?: boolean
     /** Цитата ответа ведёт к исходному сообщению (лента это умеет). */
     quoteLink?: boolean
+    /** Меню этого сообщения открыто (у «⋯» — aria-expanded). */
+    menuOpen?: boolean
   }>(),
   {
     showName: true,
@@ -378,12 +325,13 @@ const props = withDefaults(
     found: false,
     flash: false,
     quoteLink: false,
+    menuOpen: false,
   }
 )
 
 const emit = defineEmits<{
-  reply: [message: Message]
-  select: [message: Message]
+  /** «⋯»: открыть меню сообщения у этой кнопки. */
+  menu: [message: Message, request: MessageMenuRequest]
   'open-reply': [message: Message]
 }>()
 
@@ -592,70 +540,27 @@ const {
   },
 })
 
-// --- Действия над сообщением (ответ / удаление) ---
-const actionsOpen = ref(false)
-/** Меню уже нажимали — Popover смонтирован (см. шаблон). */
-const actionsMounted = ref(false)
-async function openActions(): Promise<void> {
-  actionsMounted.value = true
-  await nextTick()
-  actionsOpen.value = true
-}
+// --- Меню сообщения (message-menu) ---
+
 /** Реальное (отправленное) сообщение с matrix event-id ($...), не temp/pending. */
 const isRealMessage = computed<boolean>(() => isServerMessage(props.message))
-/** Ответить можно на любое реальное сообщение (и на сообщение Meshtastic с id пакета). */
-const canReply = computed<boolean>(() => canReplyTo(props.message))
-/**
- * Удалить у всех: своё, а чужое — если права в комнате позволяют (в личном
- * чате у обоих есть, в группе — у админов и модераторов). Спрашиваем при
- * открытии меню: права меняются, а сообщений на экране много.
- */
-const canDelete = computed<boolean>(() => {
-  if (!isRealMessage.value || isMesh.value) return false
-  if (isMine.value) return true
-  return actionsOpen.value && store.canDeleteOthers(props.message.chatId)
-})
-/**
- * «Скачать» у голосового и видео: у них, в отличие от файла и картинки, своей
- * кнопки нет. Тот же путь, что у файла: расшифровать и сохранить —
- * диалог «Сохранить» на компьютере, «Загрузки» на Android.
- */
-const canSaveMedia = computed<boolean>(
-  () =>
-    (props.message.type === 'audio' || props.message.type === 'video') &&
-    !!props.message.url &&
-    !isMesh.value
+/** Есть что скопировать текстом. */
+const hasText = computed<boolean>(
+  () => !!messageText(props.message, (address) => store.userProfiles[address]?.name)
 )
-const savingMedia = ref(false)
-
-function mediaFileName(): string {
-  const d = new Date(props.message.timestamp || Date.now())
-  const pad = (n: number): string => String(n).padStart(2, '0')
-  const stamp = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}_${pad(d.getHours())}-${pad(d.getMinutes())}`
-  return `${props.message.type === 'audio' ? 'voice' : 'video'}-${stamp}`
-}
-
-async function onSaveMedia(): Promise<void> {
-  if (savingMedia.value) return
-  actionsOpen.value = false
-  savingMedia.value = true
-  try {
-    const raw = props.message.url ?? ''
-    const url = /^(blob|data):/.test(raw)
-      ? raw
-      : await store.fetchAndDecryptMedia(props.message, props.message.info?.mimetype)
-    const result = url ? await downloadMedia(url, mediaFileName()) : 'failed'
-    if (result === 'failed') appToast.error({ message: t('messenger.saveMediaFailed') })
-  } catch {
-    appToast.error({ message: t('messenger.saveMediaFailed') })
-  } finally {
-    savingMedia.value = false
-  }
-}
-
 const canShowActions = computed<boolean>(
-  () => canReply.value || (isRealMessage.value && !isMesh.value)
+  () => canReplyTo(props.message) || (isRealMessage.value && !isMesh.value) || hasText.value
 )
+
+function onActionsClick(e: MouseEvent): void {
+  const button = e.currentTarget
+  if (!(button instanceof HTMLElement)) return
+  emit('menu', props.message, {
+    anchor: button,
+    placement: 'topRight',
+    keyboard: isKeyboardClick(e),
+  })
+}
 
 /** Превью цитируемого сообщения (на которое отвечает текущее). Резолвится по
  *  загруженным сообщениям диалога; если оригинал не в списке — общий плейсхолдер. */
@@ -704,44 +609,5 @@ const quoteOpens = computed<boolean>(
 
 function openReply(): void {
   if (quoteOpens.value) emit('open-reply', props.message)
-}
-
-function onReply(): void {
-  actionsOpen.value = false
-  emit('reply', props.message)
-}
-
-/** «Выбрать»: режим выделения с этим сообщением, как в Telegram. */
-function onSelect(): void {
-  actionsOpen.value = false
-  emit('select', props.message)
-}
-
-function onDelete(): void {
-  actionsOpen.value = false
-  const chatId = props.message.chatId
-  if (!chatId) return
-  // Сообщения нет на сервере — удаляется с устройства; чужое — у всех, с именем автора.
-  const content = props.message.localOnly
-    ? t('messenger.archive.deleteLocalOnly')
-    : isMine.value
-      ? t('messenger.deleteConfirmText')
-      : t('messenger.deleteOthersConfirmText', { name: displayName.value })
-  Modal.confirm({
-    title: t('messenger.deleteConfirmTitle'),
-    content,
-    okText: t('messenger.deleteMessage'),
-    danger: true,
-    cancelText: t('messenger.cancel'),
-    centered: true,
-    // Над полноэкранным мессенджером: на своих 1000 вопрос уходил под него.
-    onOk: async () => {
-      try {
-        await store.deleteMessage(chatId, props.message.id)
-      } catch {
-        /* ошибка залогирована в сторе */
-      }
-    },
-  })
 }
 </script>

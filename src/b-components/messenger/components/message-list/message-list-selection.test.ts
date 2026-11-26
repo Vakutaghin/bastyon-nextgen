@@ -1,6 +1,6 @@
-// Выделение сообщений в ленте, как в Telegram: долгое нажатие пальцем,
-// протяжка мышью, щелчки в режиме выделения, Shift+щелчок. Стор мессенджера
-// подменён, лента и сообщения — настоящие.
+// Выделение сообщений в ленте, как в Telegram: «Выбрать» в меню сообщения
+// (его открывает и долгое нажатие пальцем), протяжка мышью, щелчки в режиме
+// выделения, Shift+щелчок. Стор мессенджера подменён, лента и сообщения — настоящие.
 
 import { mount, type VueWrapper } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
@@ -94,8 +94,11 @@ afterEach(() => {
   delete (document as { elementFromPoint?: unknown }).elementFromPoint
 })
 
+const menuItem = (key: string): HTMLElement | null =>
+  document.querySelector<HTMLElement>(`[data-testid="message-menu"] [data-key="${key}"]`)
+
 describe('выделение сообщений: палец', () => {
-  it('долгое нажатие выделяет сообщение и включает режим; щелчок после него не снимает', async () => {
+  it('долгое нажатие открывает меню, «Выбрать» в нём включает режим; щелчок после нажатия не проходит', async () => {
     vi.useFakeTimers()
     render()
     row('$2').dispatchEvent(
@@ -107,18 +110,23 @@ describe('выделение сообщений: палец', () => {
 
     vi.advanceTimersByTime(450)
     await wrapper!.vm.$nextTick()
+    expect(menuItem('select')).not.toBeNull()
+    expect(selection.active).toBe(false)
+
+    // Отпустили — браузер может прислать щелчок: ссылка под пальцем не открывается.
+    window.dispatchEvent(pointer('pointerup', { pointerType: 'touch' }))
+    expect(click(row('$2').querySelector('a')!).defaultPrevented).toBe(true)
+
+    menuItem('select')!.click()
+    await wrapper!.vm.$nextTick()
     expect(selectedIds()).toEqual(['$2'])
     expect(list().classList.contains('selecting')).toBe(true)
     expect(document.querySelectorAll('[data-testid="select-check"]')).toHaveLength(4)
     expect(row('$2').classList.contains('selected')).toBe(true)
-
-    // Отпустили — браузер может прислать щелчок: он не снимает отметку.
-    window.dispatchEvent(pointer('pointerup', { pointerType: 'touch' }))
-    expect(click(row('$2')).defaultPrevented).toBe(true)
-    expect(selectedIds()).toEqual(['$2'])
+    expect(document.querySelector('[data-testid="message-menu"]')).toBeNull()
   })
 
-  it('палец поехал — это прокрутка, не выделение', () => {
+  it('палец поехал — это прокрутка: ни меню, ни выделения', async () => {
     vi.useFakeTimers()
     render()
     row('$1').dispatchEvent(
@@ -126,17 +134,31 @@ describe('выделение сообщений: палец', () => {
     )
     window.dispatchEvent(pointer('pointermove', { pointerType: 'touch', clientX: 10, clientY: 40 }))
     vi.advanceTimersByTime(1000)
+    await wrapper!.vm.$nextTick()
     expect(selection.active).toBe(false)
+    expect(document.querySelector('[data-testid="message-menu"]')).toBeNull()
   })
 
-  it('системное меню долгого нажатия не открывается, сообщение выделяется', () => {
+  it('системное меню долгого нажатия не открывается — открывается меню сообщения', async () => {
     vi.useFakeTimers()
     render()
     row('$3').dispatchEvent(pointer('pointerdown', { pointerType: 'touch' }))
     const menu = new MouseEvent('contextmenu', { bubbles: true, cancelable: true })
     row('$3').dispatchEvent(menu)
     expect(menu.defaultPrevented).toBe(true)
-    expect(selectedIds()).toEqual(['$3'])
+    await wrapper!.vm.$nextTick()
+    expect(menuItem('copy-text')).not.toBeNull()
+  })
+
+  it('в режиме выделения долгое нажатие меню не открывает', async () => {
+    vi.useFakeTimers()
+    render()
+    selection.toggle('$1')
+    await wrapper!.vm.$nextTick()
+    row('$3').dispatchEvent(pointer('pointerdown', { pointerType: 'touch' }))
+    vi.advanceTimersByTime(450)
+    await wrapper!.vm.$nextTick()
+    expect(document.querySelector('[data-testid="message-menu"]')).toBeNull()
   })
 })
 
@@ -188,10 +210,8 @@ describe('выделение сообщений: щелчки в режиме', 
   it('«Выбрать» в меню сообщения включает режим с этим сообщением', async () => {
     render()
     await wrapper!.find('[data-select-id="$3"] [data-testid="message-actions"]').trigger('click')
-    await vi.waitFor(() => {
-      if (!document.querySelector('[data-testid="message-select"]')) throw new Error('no menu')
-    })
-    document.querySelector<HTMLElement>('[data-testid="message-select"]')!.click()
+    await wrapper!.vm.$nextTick()
+    menuItem('select')!.click()
     expect(selectedIds()).toEqual(['$3'])
     await wrapper!.vm.$nextTick()
     // В режиме у сообщений нет «⋯».

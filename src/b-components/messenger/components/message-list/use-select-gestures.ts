@@ -5,6 +5,8 @@ import type { MessageSelection } from './use-message-selection'
 
 /** Долгое нажатие пальцем — чуть раньше системного (≈500 мс на Android). */
 const LONG_PRESS_MS = 450
+/** Щелчок после отпускания пальца приходит сразу; позже — уже не он. */
+const RELEASE_CLICK_MS = 400
 /** Палец сдвинулся дальше — это прокрутка, а не нажатие. */
 const PRESS_SLOP = 10
 /** Мышь сдвинулась меньше — это ещё щелчок. */
@@ -33,18 +35,37 @@ const OWN_POINTER = [
   '[contenteditable]',
 ].join(', ')
 
+/** Где открыть меню сообщения: точка нажатия и то, что под ней. */
+export interface MenuAt {
+  x: number
+  y: number
+  target: Element | null
+  /** Долгое нажатие пальцем, а не правая кнопка мыши. */
+  touch: boolean
+}
+
+/** Правой кнопкой здесь — меню системы: вставить в поле, меню плеера. */
+const SYSTEM_MENU =
+  'input, textarea, select, video, [contenteditable]:not([contenteditable="false"])'
+
 interface Options {
   list: () => HTMLElement | null
   /** null — в этой ленте выделения нет. */
   selection: () => MessageSelection | null
   /** id сообщений в порядке ленты, без удалённых. */
   order: () => readonly string[]
+  /**
+   * Меню сообщения: долгое нажатие пальцем и правая кнопка мыши. Без него
+   * долгое нажатие сразу выделяет сообщение.
+   */
+  menu?: (id: string, at: MenuAt) => void
 }
 
 interface Press {
   id: string
   x: number
   y: number
+  target: Element | null
   timer: ReturnType<typeof setTimeout>
 }
 
@@ -67,7 +88,9 @@ interface Drag {
  * Жесты выделения на ленте (одни слушатели на всю ленту, а не на каждое
  * сообщение). Строка сообщения помечена `data-select-id`.
  *
- * - Палец: долгое нажатие выделяет сообщение и включает режим.
+ * - Палец: долгое нажатие открывает меню сообщения (в нём — «Выбрать»);
+ *   без меню — сразу выделяет сообщение и включает режим.
+ * - Правая кнопка мыши — меню сообщения у курсора; с Shift — меню системы.
  * - Мышь: протяжка по сообщениям выделяет их подряд, у края лента
  *   прокручивается; протяжка с отмеченного — снимает.
  * - В режиме щелчок или касание отмечает и снимает, Shift+щелчок — подряд;
@@ -91,6 +114,12 @@ export function useSelectGestures(opts: Options) {
     return row && opts.list()?.contains(row) ? (row.dataset.selectId ?? null) : null
   }
 
+  /** Сообщение под нажатием — для меню (выделять его лента может и не уметь). */
+  function menuRowId(target: EventTarget | null): string | null {
+    const row = target instanceof Element ? target.closest<HTMLElement>('[data-message-id]') : null
+    return row && opts.list()?.contains(row) ? (row.dataset.messageId ?? null) : null
+  }
+
   /** Строка под точкой; точка за лентой — ближайшая у её края. */
   function rowAtPoint(x: number, y: number): string | null {
     const list = opts.list()
@@ -105,15 +134,16 @@ export function useSelectGestures(opts: Options) {
     swallowClick = false
     lastPointer = e.pointerType
     const selection = opts.selection()
-    if (!selection) return
-    const id = rowId(e.target)
-    if (!id) return
     if (e.pointerType === 'mouse') {
+      const id = selection ? rowId(e.target) : null
+      if (!selection || !id) return
       const own = e.target instanceof Element && !!e.target.closest(OWN_POINTER)
       if (e.button === 0 && !e.shiftKey && (selection.active || !own)) startDrag(e, id, selection)
       return
     }
-    if (!selection.active) startPress(e, id)
+    if (selection?.active) return
+    const id = opts.menu ? menuRowId(e.target) : selection ? rowId(e.target) : null
+    if (id) startPress(e, id)
   }
 
   // --- Палец: долгое нажатие ---
@@ -121,7 +151,13 @@ export function useSelectGestures(opts: Options) {
   function startPress(e: PointerEvent, id: string): void {
     endPress()
     pressing.value = true
-    press = { id, x: e.clientX, y: e.clientY, timer: setTimeout(firePress, LONG_PRESS_MS) }
+    press = {
+      id,
+      x: e.clientX,
+      y: e.clientY,
+      target: e.target instanceof Element ? e.target : null,
+      timer: setTimeout(firePress, LONG_PRESS_MS),
+    }
     window.addEventListener('pointermove', onPressMove, { passive: true })
     window.addEventListener('pointerup', endPress)
     window.addEventListener('pointercancel', endPress)
@@ -141,24 +177,67 @@ export function useSelectGestures(opts: Options) {
   }
 
   function firePress(): void {
-    const id = press?.id
+    const fired = press
     endPress()
     const selection = opts.selection()
-    if (!id || !selection || selection.active) return
-    selection.toggle(id)
+    if (!fired || selection?.active) return
+    if (!opts.menu && !selection) return
     swallowClick = true
+    if (opts.menu) swallowReleaseClick()
     haptic('small')
     window.getSelection()?.removeAllRanges()
+    if (opts.menu)
+      opts.menu(fired.id, { x: fired.x, y: fired.y, target: fired.target, touch: true })
+    else selection?.toggle(fired.id)
+  }
+
+  /**
+   * Щелчок, который придёт, когда палец отпустят, — не нажатие в открытом
+   * меню: длинный пузырь меню может накрыть, и пункт под пальцем сработал бы
+   * сам. Гасится на всём окне — до следующего касания или чуть после отпускания.
+   */
+  function swallowReleaseClick(): void {
+    let timer: ReturnType<typeof setTimeout> | null = null
+    const swallow = (e: Event): void => {
+      e.preventDefault()
+      e.stopPropagation()
+      done()
+    }
+    const released = (): void => {
+      if (timer) clearTimeout(timer)
+      timer = setTimeout(done, RELEASE_CLICK_MS)
+    }
+    function done(): void {
+      if (timer) clearTimeout(timer)
+      window.removeEventListener('click', swallow, true)
+      window.removeEventListener('pointerup', released, true)
+      window.removeEventListener('pointerdown', done, true)
+    }
+    window.addEventListener('click', swallow, true)
+    window.addEventListener('pointerup', released, true)
+    window.addEventListener('pointerdown', done, true)
   }
 
   /**
    * Долгое нажатие пальцем Android сообщает и событием contextmenu: вместо
-   * меню ссылки или картинки — выделение сообщения.
+   * меню ссылки или картинки — наше (или выделение сообщения). Правая кнопка
+   * мыши — меню сообщения у курсора; с Shift, в поле ввода и в режиме
+   * выделения — меню системы.
    */
   function onContextMenu(e: MouseEvent): void {
-    if (lastPointer === 'mouse' || !opts.selection() || !rowId(e.target)) return
+    if (lastPointer === 'touch' || lastPointer === 'pen') {
+      if (!(opts.menu ? menuRowId(e.target) : opts.selection() && rowId(e.target))) return
+      e.preventDefault()
+      if (press) firePress()
+      return
+    }
+    // Мышь (и клавиша меню на клавиатуре — как правая кнопка).
+    const id = opts.menu && !e.shiftKey && !opts.selection()?.active ? menuRowId(e.target) : null
+    if (!id) return
+    if (e.target instanceof Element && e.target.closest(SYSTEM_MENU)) return
     e.preventDefault()
-    if (press) firePress()
+    const target = e.target instanceof Element ? e.target : null
+    opts.menu!(id, { x: e.clientX, y: e.clientY, target, touch: false })
   }
 
   // --- Мышь: протяжка ---

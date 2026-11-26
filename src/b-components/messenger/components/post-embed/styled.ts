@@ -1,5 +1,51 @@
 import styled from 'vue3-styled-components'
 
+/**
+ * Карточка и строка под ней («Скопировать ссылку»). Ширина — ровно 320 px
+ * (или сколько есть): с шириной в процентах пузырь мерил её по длине текста
+ * превью в одну строку и растягивался на всю ленту.
+ */
+export const SC_EmbedWrap = styled.div`
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  width: 320px;
+  max-width: 100%;
+  white-space: normal;
+`
+
+/** Под карточкой поста: скопировать ссылку на него. Тихая, как подписи. */
+export const SC_CopyLink = styled.button`
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin: 0;
+  padding: 4px 6px;
+  border: none;
+  border-radius: var(--ui-radius-md);
+  background: none;
+  color: var(--ui-text-muted);
+  font: inherit;
+  font-size: 12px;
+  line-height: 16px;
+  cursor: pointer;
+  transition:
+    color var(--transition-fast),
+    background-color var(--transition-fast);
+
+  &:hover,
+  &:focus-visible {
+    color: var(--ui-text-highlighted);
+    background: var(--color-overlay-6);
+  }
+
+  svg {
+    width: 14px;
+    height: 14px;
+  }
+`
+
 export const SC_PostEmbed = styled.div`
   display: flex;
   flex-direction: column;

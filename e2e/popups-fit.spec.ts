@@ -351,14 +351,20 @@ for (const screen of [DESKTOP, PHONE, LANDSCAPE]) {
     await expectFits(page, mention, { rows: '[role="option"]' })
     await page.keyboard.press('Escape')
 
-    // Меню сообщения — у первого и у последнего видимого.
+    // Меню сообщения — у первого и у последнего видимого: «⋯» и правой кнопкой.
+    const messageMenu = page.getByTestId('message-menu')
     for (const at of ['first', 'last'] as const) {
       const row = page.getByTestId('message-actions')[at]()
       await row.scrollIntoViewIfNeeded()
       await row.click()
-      await expectFits(page, page.locator(UI.popover).last(), { rows: 'button' })
+      await expectFits(page, messageMenu, { rows: UI.menuItem })
       await page.keyboard.press('Escape')
-      await expect(page.locator(UI.popover)).toHaveCount(0)
+      await expect(messageMenu).toHaveCount(0)
+
+      await page.locator('[data-message-id]')[at]().click({ button: 'right' })
+      await expectFits(page, messageMenu, { rows: UI.menuItem })
+      await page.keyboard.press('Escape')
+      await expect(messageMenu).toHaveCount(0)
     }
   })
 

@@ -4,7 +4,7 @@
       <SC_NotificationsTitle>{{ t('header.notifications') }}</SC_NotificationsTitle>
       <SC_NotificationsHeaderActions>
         <SC_ClearAllButton v-if="source.length > 0" type="button" @click.stop="onClearAll">
-          {{ filter === 'all' ? t('header.clearAll') : t('header.clearFiltered') }}
+          {{ t(HIDE_LABELS[filter]) }}
         </SC_ClearAllButton>
         <SC_CloseButton
           v-if="sheet"
@@ -340,6 +340,16 @@ const CATEGORY_LABELS: Record<NotificationCategory, string> = {
   subscribers: 'header.filterSubscribers',
   coins: 'header.filterCoins',
   posts: 'header.filterPosts',
+}
+
+/** Кнопка в шапке скрывает то, что сейчас в списке, — и подписана этим разделом. */
+const HIDE_LABELS: Record<'all' | NotificationCategory, string> = {
+  all: 'header.hideAll',
+  comments: 'header.hideComments',
+  ratings: 'header.hideRatings',
+  subscribers: 'header.hideSubscribers',
+  coins: 'header.hideCoins',
+  posts: 'header.hidePosts',
 }
 
 /** «Все» или один раздел: комментарии, оценки, подписчики, PKOIN, посты. */

@@ -141,39 +141,12 @@ export const SC_ReplySendBtn = styled.button`
 `
 
 /** Сетка эмодзи внутри popover (без абсолютного позиционирования) */
+/** Окно эмодзи в Popover у формы комментария и в редакторе поста (EmojiPanel внутри). */
 export const SC_EmojiGridPanel = styled.div`
-  width: 280px;
-  max-height: 240px;
-  overflow-y: auto;
-  display: grid;
-  grid-template-columns: repeat(8, 1fr);
-  gap: 2px;
-
-  &::-webkit-scrollbar {
-    width: 4px;
-  }
-
-  &::-webkit-scrollbar-thumb {
-    background: var(--ui-border-accented);
-    border-radius: var(--ui-radius-xs);
-  }
-`
-
-export const SC_EmojiCellBtn = styled.button`
-  background: none;
-  border: none;
-  font-size: 20px;
-  line-height: 1;
-  cursor: pointer;
-  padding: 4px;
-  border-radius: var(--ui-radius-sm);
   display: flex;
-  align-items: center;
-  justify-content: center;
-
-  &:hover {
-    background: var(--color-bg-hover);
-  }
+  flex-direction: column;
+  width: min(320px, calc(100vw - 32px));
+  height: min(300px, 50vh, var(--ui-floating-available-height, 300px));
 `
 
 /** Кнопка-триггер пикера эмодзи (рядом с полем ввода) */

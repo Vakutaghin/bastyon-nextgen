@@ -242,6 +242,40 @@ describe('полоса ввода чата', () => {
     expect(field(w).value).toBe('')
   })
 
+  it('узкая панель: пока в поле текст, голосовой ввод уступает место; идёт диктовка — виден', async () => {
+    const width = vi
+      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockReturnValue({ width: 360 } as DOMRect)
+    const w = open('!a:host', {}, { dictation: true })
+    await flushPromises()
+    const slot = () => w.get('[data-testid="dictation-slot"]').element as HTMLElement
+    expect(slot().style.display).toBe('')
+
+    await w.find('textarea').setValue('Привет')
+    expect(slot().style.display).toBe('none')
+
+    // Начали диктовать в пустое поле — дописывает в текст, кнопка остаётся.
+    await w.find('textarea').setValue('')
+    await w.find('button[aria-label="Голосовой ввод"]').trigger('click')
+    await flushPromises()
+    voiceEvent('asr:partial', { seq: 0, text: 'Встретимся' })
+    await flushPromises()
+    expect(field(w).value).toBe('Встретимся')
+    expect(slot().style.display).toBe('')
+    width.mockRestore()
+  })
+
+  it('широкая панель: голосовой ввод виден и с текстом', async () => {
+    const width = vi
+      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockReturnValue({ width: 900 } as DOMRect)
+    const w = open('!a:host', {}, { dictation: true })
+    await flushPromises()
+    await w.find('textarea').setValue('Привет')
+    expect((w.get('[data-testid="dictation-slot"]').element as HTMLElement).style.display).toBe('')
+    width.mockRestore()
+  })
+
   it('в окне на компьютере курсор сразу в поле, на телефоне — нет', async () => {
     useMessengerUiStore().isOpen = true
     let w = open('!a:host')
@@ -269,20 +303,21 @@ describe('полоса ввода чата', () => {
     const w = open('!a:host')
     const toggle = w.find('button[aria-label="Открыть выбор эмодзи"]')
 
+    const picker = () => w.find('[data-testid="emoji-grid"]').exists()
     await toggle.trigger('click')
-    expect(w.text()).toContain('Эмодзи')
+    expect(picker()).toBe(true)
     // Щелчок по самому полю пикер не закрывает: эмодзи ставят по одному.
     w.find('textarea').element.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
     await flushPromises()
-    expect(w.text()).toContain('Эмодзи')
+    expect(picker()).toBe(true)
     document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
     await flushPromises()
-    expect(w.text()).not.toContain('Эмодзи')
+    expect(picker()).toBe(false)
 
     await toggle.trigger('click')
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
     await flushPromises()
-    expect(w.text()).not.toContain('Эмодзи')
+    expect(picker()).toBe(false)
     expect(leaveChat).not.toHaveBeenCalled()
     window.removeEventListener('keydown', leaveChat)
   })

@@ -323,43 +323,49 @@
           />
         </SC_InputSlot>
 
-        <SC_MessageInput
-          ref="inputRef"
-          v-model="inputValue"
-          :placeholder="t('messenger.inputPlaceholder')"
-          :aria-label="t('messenger.inputPlaceholder')"
-          rows="1"
-          enterkeyhint="send"
-          aria-autocomplete="list"
-          :aria-expanded="mentionOpen ? 'true' : undefined"
-          :aria-controls="mentionOpen ? MENTION_LIST_ID : undefined"
-          :aria-activedescendant="mentionOpen ? `${MENTION_LIST_ID}-${mentionActive}` : undefined"
-          @keydown="onInputKeydown"
-          @keyup="onInputKeyup"
-          @input="onInput"
-          @click="updateMention"
-          @blur="closeMention"
-        />
-
-        <SC_InputSlot>
-          <SC_EmojiToggleButton
-            type="button"
-            :aria-label="t('messenger.openEmojiPicker')"
-            :aria-expanded="showEmojiPicker"
-            @click="toggleEmojiPicker"
-          >
-            <SmileOutlined />
-          </SC_EmojiToggleButton>
-        </SC_InputSlot>
-
-        <!-- Голосовой ввод текстом (не голосовое сообщение — оно у микрофона справа). -->
-        <SC_InputSlot>
-          <VoiceInputButton
-            ref="dictationRef"
-            :get-element="getInputEl"
-            :language="String(locale)"
+        <!-- Смайлик и голосовой ввод — внутри поля: справа от него остаётся одна
+             кнопка, и на телефоне тексту достаётся почти вся ширина. -->
+        <SC_InputField>
+          <SC_FieldInput
+            ref="inputRef"
+            v-model="inputValue"
+            :placeholder="t('messenger.inputPlaceholder')"
+            :aria-label="t('messenger.inputPlaceholder')"
+            rows="1"
+            enterkeyhint="send"
+            aria-autocomplete="list"
+            :aria-expanded="mentionOpen ? 'true' : undefined"
+            :aria-controls="mentionOpen ? MENTION_LIST_ID : undefined"
+            :aria-activedescendant="mentionOpen ? `${MENTION_LIST_ID}-${mentionActive}` : undefined"
+            @keydown="onInputKeydown"
+            @keyup="onInputKeyup"
+            @input="onInput"
+            @click="updateMention"
+            @blur="closeMention"
           />
-        </SC_InputSlot>
+
+          <SC_FieldTools>
+            <SC_EmojiToggleButton
+              type="button"
+              :aria-label="t('messenger.openEmojiPicker')"
+              :aria-expanded="showEmojiPicker"
+              @click="toggleEmojiPicker"
+            >
+              <SmileOutlined />
+            </SC_EmojiToggleButton>
+
+            <!-- Голосовой ввод текстом (не голосовое сообщение — оно у микрофона справа).
+                 В узком окне, пока в поле есть текст, кнопка прячется — место тексту;
+                 диктовка идёт — видна, чтобы её остановить. -->
+            <SC_InputSlot v-show="showDictation" data-testid="dictation-slot">
+              <VoiceInputButton
+                ref="dictationRef"
+                :get-element="getInputEl"
+                :language="String(locale)"
+              />
+            </SC_InputSlot>
+          </SC_FieldTools>
+        </SC_InputField>
       </template>
 
       <!-- VOICE BUTTON (видна при записи или когда input пуст). Жест — pointer
@@ -450,6 +456,7 @@ import ChatHistoryNote from '../chat-history-note/chat-history-note.vue'
 import ChatInvite from '../chat-invite/chat-invite.vue'
 import EmojiPicker from '../emoji-picker/emoji-picker.vue'
 import VoiceInputButton from '@/b-components/voice-input/voice-input-button.vue'
+import { useNarrowInput } from './use-narrow-input'
 import AttachmentPanel from '../attachment-panel/attachment-panel.vue'
 import MentionPicker from './mention-picker.vue'
 import { useMentionPicker } from './use-mention-picker'
@@ -477,7 +484,9 @@ import {
   SC_PartnerStats,
   SC_ChatInputBar,
   SC_InputSlot,
-  SC_MessageInput,
+  SC_InputField,
+  SC_FieldInput,
+  SC_FieldTools,
   SC_SendButton,
   SC_EmojiToggleButton,
   SC_VoiceButton,
@@ -1023,6 +1032,13 @@ function retryHistory(): void {
 // === Файлы: drag/drop, paste, кнопка-«скрепка». ===
 const containerRef = ref<HTMLElement | null>(null)
 const inputAreaRef = ref<HTMLElement | null>(null)
+
+// Узкая панель (телефон, маленькое окно): пока в поле текст, голосовой ввод
+// уступает место тексту. Диктовка идёт — кнопка видна, её надо остановить.
+const narrowInput = useNarrowInput(inputAreaRef)
+const showDictation = computed<boolean>(
+  () => !narrowInput.value || !inputValue.value.trim() || !!dictationRef.value?.active
+)
 
 // Файл через IPFS — ссылкой в чат, как обычное сообщение.
 const { available: canSendIpfs, sendViaIpfs } = useIpfsSend((text) => emit('send', text))

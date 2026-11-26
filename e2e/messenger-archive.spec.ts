@@ -157,12 +157,12 @@ test('большой мессенджер: меню у сообщения пов
   await mine.hover()
   await mine.getByTestId('message-actions').click()
 
-  const menu = page.locator('.message-actions-popover').filter({ visible: true })
+  const menu = page.getByTestId('message-menu')
   await expect(menu).toBeVisible()
-  await expect(menu.getByRole('button', { name: 'Ответить' })).toBeVisible()
-  expect(await onTop(page, `.message-actions-popover:not(${UI.popoverHidden}) button`)).toBe(true)
+  await expect(menu.getByRole('menuitem', { name: 'Ответить' })).toBeVisible()
+  expect(await onTop(page, `[data-testid="message-menu"] ${UI.menuItem}`)).toBe(true)
 
-  await menu.getByRole('button', { name: 'Удалить' }).click()
+  await menu.getByRole('menuitem', { name: 'Удалить' }).click()
   const confirm = page.locator(UI.confirm).filter({ hasText: 'Удалить сообщение?' })
   await expect(confirm).toContainText('Сообщение будет удалено у всех участников чата.')
   expect(await onTop(page, `${UI.confirm} ${UI.dangerButton}`)).toBe(true)

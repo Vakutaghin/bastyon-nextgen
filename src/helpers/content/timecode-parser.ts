@@ -11,6 +11,8 @@
  * Поддерживаемые форматы: `0:00`, `00:00`, `0:00:00`, `00:00:00`.
  */
 
+import { normalizeListItems } from './editorjs-blocks'
+
 export interface Chapter {
   /** Начало главы в секундах */
   start: number
@@ -112,9 +114,8 @@ function editorJsToText(data: unknown): string {
         lines.push(stripHtml(String(block.data.text || '')))
         break
       case 'list':
-        if (Array.isArray(block.data.items)) {
-          for (const item of block.data.items) lines.push(stripHtml(String(item || '')))
-        }
+        // Пункты v2 — объекты `{ content, items }`: String() давал «[object Object]».
+        for (const item of normalizeListItems(block.data.items)) lines.push(stripHtml(item))
         break
       default:
         // прочие блоки игнорируем — у них вряд ли будут тайм-коды

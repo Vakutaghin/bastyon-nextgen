@@ -20,10 +20,11 @@ export const SC_MessageItem = styled.div`
     border-bottom-right-radius: var(--ui-radius-sm);
   }
 
+  /* Острый угол — к аватару: он у верха пузыря. */
   &.others {
     background-color: var(--ui-bg-elevated);
     color: var(--color-text-primary);
-    border-bottom-left-radius: var(--ui-radius-sm);
+    border-top-left-radius: var(--ui-radius-sm);
   }
 
   /* Найденное поиском по чату (chat-room, use-room-search). */
@@ -212,13 +213,19 @@ export const SC_SelectCheck = styled.button`
 `
 
 /** Слот для аватарки слева от чужого сообщения. Сохраняет место даже когда аватарка пустая, чтобы пузыри стояли ровно. */
+/**
+ * Аватар — у первого сообщения серии и вровень с его верхом: внизу высокого
+ * пузыря он оказывался рядом со следующим сообщением того же человека, и было
+ * не видно, где началась его серия.
+ */
 export const SC_AvatarSlot = styled.div`
   ${noSelect}
   flex: 0 0 auto;
+  align-self: flex-start;
   width: 32px;
   height: 32px;
   display: flex;
-  align-items: flex-end;
+  align-items: flex-start;
   justify-content: center;
 `
 
@@ -303,40 +310,6 @@ export const SC_ActionsButton = styled.button`
   &:hover {
     opacity: 1;
     background: var(--color-overlay-6);
-  }
-`
-
-/** Контент Popover-меню действий. */
-export const SC_ActionsMenu = styled.div`
-  display: flex;
-  flex-direction: column;
-  min-width: 140px;
-`
-
-export const SC_ActionsItem = styled.button`
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-  padding: 8px 10px;
-  border: none;
-  border-radius: var(--ui-radius-md);
-  background: none;
-  color: var(--color-text-primary);
-  font-size: 14px;
-  cursor: pointer;
-  text-align: left;
-
-  &:hover {
-    background: var(--color-bg-hover);
-  }
-
-  &.danger {
-    color: var(--color-danger);
-  }
-
-  .anticon {
-    font-size: 16px;
   }
 `
 

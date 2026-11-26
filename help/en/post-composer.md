@@ -12,6 +12,8 @@ Write right in the **“What's on your mind?”** field — it has no frame and 
 
 Under the text there is a tags line, and below it a toolbar: **“Add images”**, **“Upload video or audio”**, **“Poll”**, **“Emoji”**, and in the desktop app the [voice input](voice-input.md) button. Images and your own video or audio do not share a post: while one is attached, the button for the other is hidden. On the right of the toolbar there is a line like “Everyone · English · Right away”: that is the visibility, language and publishing time — click it to change them, see [Visibility, language and publishing time](post-settings.md).
 
+**“Emoji”** opens them by section: smileys, people, nature, food, places, activities, objects, symbols, flags, with recent ones first. Comments and chats have the same picker. Windows has no flags: its font draws letters instead.
+
 At the top of the window there is a **“Post”** / **“Article”** switch: a long text with headings and images between paragraphs is easier to write as an [article](articles.md).
 
 A post's length is limited: together with its service fields it has to fit into about 60,000 characters, an article into 120,000. That is a lot for an ordinary post; if the app says **“The post exceeds the allowed size”**, split the text into several posts or make it an [article](articles.md).

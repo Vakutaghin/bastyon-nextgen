@@ -113,61 +113,33 @@ describe('аватар отправителя', () => {
   })
 })
 
-describe('меню «⋯» у сообщения', () => {
-  async function openMenu(w: ReturnType<typeof render>): Promise<HTMLElement> {
-    await w.get('[data-testid="message-actions"]').trigger('click')
-    await vi.waitFor(() => {
-      if (!document.querySelector('.message-actions-popover')) throw new Error('no popover')
-    })
-    return document.querySelector('.message-actions-popover') as HTMLElement
-  }
-
-  it('открывается над полноэкранным мессенджером', async () => {
-    // Полноэкранный мессенджер — слой 2500: меню из него стек ставит выше.
+describe('«⋯» у сообщения', () => {
+  it('просит ленту открыть меню у этой кнопки; с клавиатуры — с фокусом в меню', async () => {
     const w = render('Привет')
-    const shell = document.createElement('div')
-    shell.style.position = 'fixed'
-    shell.style.zIndex = '2500'
-    document.body.append(shell)
-    shell.append(w.element)
-    const popover = await openMenu(w)
-    expect(Number(popover.style.zIndex)).toBeGreaterThan(2500)
+    const button = w.get('[data-testid="message-actions"]')
+    expect(button.attributes('aria-haspopup')).toBe('menu')
+    await button.trigger('click', { detail: 1 })
+    const [message, request] = w.emitted('menu')![0] as [
+      Message,
+      { anchor: HTMLElement; keyboard: boolean },
+    ]
+    expect(message.id).toBe('$1')
+    expect(request.anchor).toBe(button.element)
+    expect(request.keyboard).toBe(false)
+
+    await button.trigger('click', { detail: 0 })
+    expect((w.emitted('menu')![1] as [Message, { keyboard: boolean }])[1].keyboard).toBe(true)
   })
 
-  it('чужое сообщение — «Удалить», если права в комнате позволяют', async () => {
-    const popover = await openMenu(render('Привет'))
-    expect(popover.textContent).toContain('Ответить')
-    expect(popover.textContent).not.toContain('Удалить')
-
-    document.body.innerHTML = ''
-    ;(mocks.store.canDeleteOthers as ReturnType<typeof vi.fn>).mockReturnValue(true)
-    const allowed = await openMenu(render('Привет'))
-    expect(allowed.textContent).toContain('Удалить')
-    expect(mocks.store.canDeleteOthers).toHaveBeenCalledWith('!support:host')
+  it('открытое меню видно по кнопке', async () => {
+    const w = render('Привет')
+    await w.setProps({ menuOpen: true })
+    expect(w.get('[data-testid="message-actions"]').attributes('aria-expanded')).toBe('true')
   })
 
-  it('голосовое: «Скачать» расшифровывает и сохраняет; у текста пункта нет', async () => {
-    mocks.store.fetchAndDecryptMedia = vi.fn(async () => 'blob:voice')
-    const w = render('', undefined, {
-      type: 'audio',
-      url: 'mxc://host/voice',
-      info: { mimetype: 'audio/webm' },
-      timestamp: new Date(2026, 10, 9, 14, 5).getTime(),
-    })
-    const popover = await openMenu(w)
-    const save = popover.querySelector<HTMLButtonElement>('[data-testid="message-save-media"]')!
-    expect(save.textContent).toContain('Скачать')
-    save.click()
-    await vi.waitFor(() => expect(mocks.download).toHaveBeenCalled())
-    expect(mocks.store.fetchAndDecryptMedia).toHaveBeenCalledWith(
-      expect.objectContaining({ url: 'mxc://host/voice' }),
-      'audio/webm'
-    )
-    expect(mocks.download).toHaveBeenCalledWith('blob:voice', 'voice-2026-11-09_14-05')
-
-    document.body.innerHTML = ''
-    const text = await openMenu(render('Привет'))
-    expect(text.querySelector('[data-testid="message-save-media"]')).toBeNull()
+  it('неотправленный текст: «⋯» есть — его можно скопировать', () => {
+    const w = render('Черновик', 'me', { id: 'temp-1', status: 'sending' })
+    expect(w.find('[data-testid="message-actions"]').exists()).toBe(true)
   })
 
   it('сообщение есть только на устройстве — значок с объяснением', () => {

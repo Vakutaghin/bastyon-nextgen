@@ -16,6 +16,11 @@ keywords:
   - select messages
   - select several messages
   - copy messages
+  - copy text
+  - copy link
+  - message menu
+  - right-click
+  - press and hold
 ---
 
 # Messages
@@ -24,28 +29,50 @@ How to write, reply to and react to messages, select and delete them, and tell w
 
 ## Writing
 
-Type in the **“Type a message...”** field and press Enter or the send button. Shift+Enter starts a new line. The smiley button opens emoji; click elsewhere or press Esc to close them. In the desktop app you can dictate the text — see [Voice input](voice-input.md).
+Type in the **“Type a message...”** field and press Enter or the send button. Shift+Enter starts a new line. The smiley button inside the field opens emoji; click elsewhere or press Esc to close them. Emoji are sorted into sections — smileys, people, nature, food, places, activities, objects, symbols, flags — with recent ones first. Windows has no flags: its font draws letters instead. You can also dictate the text — the button with bars next to the smiley, see [Voice input](voice-input.md). On a phone and in a narrow chat window this button is hidden while the field has text: the room goes to the text.
 
 An unfinished message stays in its chat: you can go back to the list or to another chat and return to it. These drafts live only in the app's memory — they are never written to disk and are gone after you sign out or restart the app.
 
-A link to a Bastyon post turns into a card: the author, a picture and the start of the text, and a click opens the post. Links to other sites get no card in an encrypted conversation: building one would mean showing the link to a server.
+A link to a Bastyon post turns into a card: the author, a picture and the start of the text (for an article, the start of the article), and a click opens the post. Under the card there is **“Copy link”**: the link to the post goes to the clipboard and the post does not open. Links to other sites get no card in an encrypted conversation: building one would mean showing the link to a server.
+
+Other people’s messages have the sender’s photo on the left, at the first message of their run and level with its top: you can see where the other person’s messages begin.
 
 To send a photo, a file or a voice message, see [Photos, videos and files in chat](chat-attachments.md) and [Voice messages](voice-messages.md).
 
+## Message menu
+
+The same menu opens in three ways:
+
+- **on a computer** — right-click a message; the menu opens at the pointer. For the system menu (for example the browser’s “Copy”), right-click with Shift held;
+- **on a phone** — press and hold a message;
+- **anywhere** — the three-dot button by the message time, **“Actions”**.
+
+In the menu:
+
+- on someone else’s message, reactions at the top: 👍 ❤️ 😂 😮 😢 🙏;
+- **“Reply”**;
+- **“Copy selection”** — if you selected part of the text with the mouse first;
+- **“Copy text”** — the whole text of the message; a mention is copied as “@name”;
+- **“Copy link”** — the link you clicked, or the first link in the message if you clicked elsewhere. A link to a post is copied as an https://bastyon.com/… address, which a browser opens too;
+- **“Download”** — on voice messages and videos;
+- **“Select”** — turns on [selection](#selecting-several-messages) with this message;
+- **“Delete”** — see [below](#deleting).
+
+To close the menu, click elsewhere, press Esc or Back on Android. The up and down arrows move between items, Enter picks one.
+
 ## Replies and reactions
 
-- The three-dot button on a message is **“Actions”**. **“Reply”** — your reply will quote the original message; above the input field you see what you are replying to, and the cross cancels the reply.
+- **“Reply”** in the [message menu](#message-menu) — your reply will quote the original message; above the input field you see what you are replying to, and the cross cancels the reply.
 - The quote in a reply leads to the original message: tap it and the conversation scrolls to it, briefly highlighted. If it is far back in the history, the app loads it — under the search you see **“Looking for the original message…”** and **“Stop”**. To get back to the reply, use the **↓** button at the bottom right. A quote of a deleted message leads nowhere.
 - On a phone there is a quicker way: swipe the message to the left with your finger, as in Telegram. An arrow appears on the right; when it turns coloured, let go and the reply is set. If you stop short or bring your finger back, nothing happens. Swiping does not work while selecting messages or on messages that have not been sent yet.
-- The smiley button on someone else’s message is **“Reaction”**: 👍 ❤️ 😂 😮 😢 🙏. Reactions show under the message with a count.
+- A reaction — at the top of the message menu or with the smiley button on someone else’s message, **“Reaction”**: 👍 ❤️ 😂 😮 😢 🙏. Reactions show under the message with a count.
 
 ## Selecting several messages
 
 As in Telegram: selected messages can be copied or deleted in one go.
 
-- **On a phone** — press and hold a message.
-- **On a computer** — hold the mouse button on the empty space next to a message and drag across others: everything in between gets selected. At the edge of the feed it scrolls by itself. Dragging over text selects the text, as before.
-- **Anywhere** — **“Select”** in the message’s **“Actions”** menu.
+- **Anywhere** — **“Select”** in the [message menu](#message-menu). On a phone it opens when you press and hold a message.
+- **On a computer** — also by dragging: hold the mouse button on the empty space next to a message and drag across others, everything in between gets selected. At the edge of the feed it scrolls by itself. Dragging over text selects the text, as before.
 
 Circles appear on the left of the messages. Tapping a message checks or unchecks it, Shift+click checks everything from the previous one. Links, pictures and players don’t open meanwhile. Uncheck the last one and the mode turns off.
 
@@ -59,7 +86,7 @@ The cross, Esc or Back on Android clear the selection. On a computer Ctrl+C copi
 
 ## Deleting
 
-In the **“Actions”** menu of your own message — **“Delete”**. The app asks again: **“Delete message?”** The message is deleted for everyone in the chat, and in its place a **“You deleted a message”** mark with the time stays — for the other person, with your name.
+In the [menu](#message-menu) of your own message — **“Delete”**. The app asks again: **“Delete message?”** The message is deleted for everyone in the chat, and in its place a **“You deleted a message”** mark with the time stays — for the other person, with your name.
 
 Someone else’s message is deleted the same way — for everyone — if the chat server allows it: in a private chat both people have that right, in a group admins and moderators do. Where you don’t have it, other people’s messages have no **“Delete”** item.
 

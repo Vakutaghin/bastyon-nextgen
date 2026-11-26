@@ -39,7 +39,7 @@ The avatar and the name in a notification lead to the profile of whoever did it.
 
 The list starts with the last 20 notifications; **“Show more”** at the bottom adds the next ones.
 
-The three-dot button on a notification has **“Open”**, the same as clicking the notification itself, **“On blockchain”**, the event’s transaction in a window over the page (see [Blockchain explorer](explorer.md#on-blockchain-without-leaving-the-feed)), and **“Hide notification”**. **“Clear all”** at the top hides the whole list; with a section selected the button reads **“Clear”** and hides only that section. Hidden notifications do not come back.
+The three-dot button on a notification has **“Open”**, the same as clicking the notification itself, **“On blockchain”**, the event’s transaction in a window over the page (see [Blockchain explorer](explorer.md#on-blockchain-without-leaving-the-feed)), and **“Hide notification”**. **“Hide all”** at the top hides the whole list; with a section selected the button is named after it — **“Hide comments”**, **“Hide posts”** and so on — and hides only that section. Hidden notifications do not come back.
 
 ## Sections
 

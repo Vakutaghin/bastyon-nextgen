@@ -56,8 +56,8 @@
         :found="row.message.id === focusId"
         :flash="row.message.id === flashId"
         :quote-link="quoteLinks"
-        @reply="emit('reply', $event)"
-        @select="selection?.toggle($event.id)"
+        :menu-open="menu?.id === row.message.id"
+        @menu="onItemMenu"
         @open-reply="emit('open-reply', $event)"
       />
       <!-- Удалённое сообщение — отметка, кто удалил: раньше оно пропадало без следа. -->
@@ -95,11 +95,22 @@
     >
       <ArrowDownOutlined />
     </SC_ToLatest>
+    <!-- Меню сообщения: «⋯», правая кнопка мыши, долгое нажатие пальцем. -->
+    <MessageMenu
+      v-if="menu && menuMessage"
+      :key="menu.seq"
+      :message="menuMessage"
+      :request="menu.request"
+      :selectable="!!selection"
+      @close="closeMenu"
+      @reply="emit('reply', $event)"
+      @select="selection?.toggle($event.id)"
+    />
   </SC_MessageList>
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { formatMessageTime } from '@/helpers/common/date-formatter'
 import { ArrowDownOutlined } from '@/components/icons'
@@ -109,11 +120,14 @@ import { historyRows, type ChatHistory, type HistoryRow } from '../../lib/chat-h
 import { useRowWindow } from './use-row-window'
 import { useSearchHighlight } from './use-search-highlight'
 import type { MessageSelection } from './use-message-selection'
-import { useSelectGestures } from './use-select-gestures'
+import { useSelectGestures, type MenuAt } from './use-select-gestures'
 import { useSwipeReply } from './use-swipe-reply'
 import { canReplyTo } from '../../lib/message-selection'
 import { useMessengerStore } from '../../store'
 import MessageItem from '../message-item/message-item.vue'
+import MessageMenu from '../message-menu/message-menu.vue'
+import type { MessageMenuRequest } from '../message-menu/types'
+import { shareableLink } from '../message-item/helpers'
 import ChatHistoryNote from '../chat-history-note/chat-history-note.vue'
 import { SC_DeletedMark } from '../chat-history-note/styled'
 import {
@@ -229,12 +243,96 @@ const selectableIds = computed<string[]>(() =>
   props.messages.filter((m) => !m.deleted).map((m) => m.id)
 )
 
+// --- Меню сообщения ---
+
+/** Открытое меню: чьё и у чего. `seq` — новое открытие монтирует его заново. */
+const menu = shallowRef<{ id: string; seq: number; request: MessageMenuRequest } | null>(null)
+let menuSeq = 0
+
+/** Сообщение меню — из ленты: реакции и правка видны сразу; удалили — меню закрыто. */
+const menuMessage = computed<Message | null>(() => {
+  const id = menu.value?.id
+  const found = id ? props.messages.find((m) => m.id === id) : undefined
+  return found && !found.deleted ? found : null
+})
+
+// Сообщение удалили или открыли другой чат — меню закрыто.
+watch(menuMessage, (message) => {
+  if (!message) menu.value = null
+})
+
+function openMenu(message: Message, request: MessageMenuRequest): void {
+  menu.value = { id: message.id, seq: ++menuSeq, request }
+}
+
+function closeMenu(): void {
+  menu.value = null
+}
+
+/** «⋯»: то же меню у кнопки; второе нажатие закрывает. */
+function onItemMenu(message: Message, request: MessageMenuRequest): void {
+  const open = menu.value
+  if (open && open.id === message.id && open.request.anchor === request.anchor) {
+    closeMenu()
+    return
+  }
+  openMenu(message, request)
+}
+
+/** Ссылка под указателем — её и копировать. */
+function linkAt(target: Element | null): string | null {
+  const href = target?.closest('a[href]')?.getAttribute('href')
+  return href ? shareableLink(href) : null
+}
+
+/** Выделенный мышью кусок текста этого сообщения. */
+function selectedTextIn(row: HTMLElement | null): string {
+  const sel = typeof window.getSelection === 'function' ? window.getSelection() : null
+  if (!row || !sel || sel.isCollapsed || !sel.anchorNode) return ''
+  return row.contains(sel.anchorNode) ? sel.toString() : ''
+}
+
+/** Правая кнопка мыши — меню у курсора; долгое нажатие — у пузыря сообщения. */
+function onRowMenu(id: string, at: MenuAt): void {
+  const message = props.messages.find((m) => m.id === id)
+  if (!message || message.deleted) return
+  const row = messageEl(id)
+  const link = linkAt(at.target)
+  if (at.touch) {
+    const bubble = row?.querySelector<HTMLElement>('[data-menu-anchor]') ?? row
+    if (!bubble) return
+    const mine = message.senderId === 'me' || message.senderId === store.currentUser.id
+    openMenu(message, {
+      anchor: bubble,
+      placement: mine ? 'bottomRight' : 'bottomLeft',
+      touch: true,
+      link,
+    })
+    return
+  }
+  openMenu(message, {
+    anchor: { x: at.x, y: at.y },
+    container: getListEl(),
+    link,
+    selectedText: selectedTextIn(row),
+  })
+}
+
 const { pressing, dragging, onPointerDown, onClickCapture, onContextMenu, onDragStart } =
   useSelectGestures({
     list: getListEl,
     selection: () => props.selection,
     order: () => selectableIds.value,
+    menu: onRowMenu,
   })
+
+// Включили выделение — меню больше ни к чему.
+watch(
+  () => !!props.selection?.active,
+  (active) => {
+    if (active) closeMenu()
+  }
+)
 
 // Ответ смахиванием влево (телефон), как в Telegram; в режиме выделения — нет.
 const swipeReply = useSwipeReply({

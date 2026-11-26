@@ -99,6 +99,82 @@ export const SC_MessageInput = styled.textarea`
   }
 `
 
+/**
+ * Поле ввода с кнопками внутри (смайлик, голосовой ввод): рамка — у всего
+ * поля, а не у textarea, так кнопки не отнимают ширину снаружи. На телефоне
+ * справа от поля остаётся одна кнопка — отправить или голосовое.
+ */
+export const SC_InputField = styled.div`
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: flex-end;
+  box-sizing: border-box;
+  border: 1px solid var(--ui-border-accented);
+  border-radius: var(--ui-radius-3xl);
+  background: var(--ui-bg);
+  transition:
+    border-color var(--transition-fast),
+    box-shadow var(--transition-fast);
+
+  &:focus-within {
+    border-color: var(--ui-primary);
+    box-shadow: 0 0 0 3px rgb(var(--ui-primary-rgb) / 25%);
+  }
+`
+
+/** Текст в поле: без своей рамки — она у SC_InputField. */
+export const SC_FieldInput = styled.textarea`
+  flex: 1;
+  min-width: 0;
+  box-sizing: border-box;
+  border: none;
+  border-radius: var(--ui-radius-3xl);
+  padding: 8px 4px 8px 16px;
+  font-size: 14px;
+  color: var(--ui-text-highlighted);
+  background: transparent;
+  outline: none;
+  resize: none;
+  overflow-y: auto;
+  /* Одна строка — 38px (поле с рамкой — 40px), вровень с кнопками. Окно чата на
+     компьютере задаёт предел по своей высоте (messenger-window). */
+  min-height: 38px;
+  max-height: calc(var(--chat-input-max-height, 125px) - 2px);
+  line-height: 22px;
+  font-family: inherit;
+
+  &::placeholder {
+    color: var(--ui-text-dimmed);
+  }
+
+  &::-webkit-scrollbar {
+    width: 4px;
+  }
+
+  &::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  &::-webkit-scrollbar-thumb {
+    background: var(--ui-border-accented);
+    border-radius: var(--ui-radius-xs);
+  }
+`
+
+/** Кнопки внутри поля — у нижнего края, вровень с последней строкой. */
+export const SC_FieldTools = styled.div`
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  height: 38px;
+  padding-right: 4px;
+
+  & > :empty {
+    display: none;
+  }
+`
+
 export const SC_SendButton = styled.button`
   width: 40px;
   height: 40px;

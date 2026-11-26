@@ -126,11 +126,7 @@ async function deleteMessage(page: Page, text: string, confirmText: RegExp): Pro
   const row = page.locator('[class*="others"], [class*="mine"]').filter({ hasText: text }).last()
   await row.hover()
   await row.getByTestId('message-actions').click()
-  await page
-    .locator('.message-actions-popover')
-    .filter({ visible: true })
-    .getByRole('button', { name: 'Удалить' })
-    .click()
+  await page.getByTestId('message-menu').getByRole('menuitem', { name: 'Удалить' }).click()
   const confirm = page.locator(UI.confirm).filter({ hasText: 'Удалить сообщение?' })
   await expect(confirm).toContainText(confirmText)
   await confirm.locator(UI.dangerButton).click()
