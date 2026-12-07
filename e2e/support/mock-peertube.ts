@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import type { Page, Route } from '@playwright/test'
@@ -27,6 +28,8 @@ export interface MockPeerTubeOptions {
   onlyProxyKnows?: boolean
   /** Отдавать ролик через HLS, как настоящий PeerTube. */
   hls?: boolean
+  peerTracker?: string
+  invalidateHashes?: boolean
   /** Сколько кусков HLS отдать, прежде чем нода перестанет их отдавать. */
   hlsBreaksAfter?: number
   /** Просмотры ролика в описании (`views`). */
@@ -95,6 +98,11 @@ export async function useMockPeerTube(
 
   const info = {
     uuid: VIDEO_ID,
+    ...(options.peerTracker && {
+      privacy: { id: 1 },
+      isLive: false,
+      trackerUrls: [options.peerTracker],
+    }),
     name: 'Тестовый ролик',
     duration: 30,
     views: options.views,
@@ -104,6 +112,7 @@ export async function useMockPeerTube(
       ? [
           {
             id: 1,
+            ...(options.peerTracker && { segmentsSha256Url: hlsBase + '/hashes.json' }),
             playlistUrl: `${hlsBase}/master.m3u8`,
             files: [
               {
@@ -141,11 +150,15 @@ export async function useMockPeerTube(
       })
     )
   } else {
-    await page.route(`**/api/peertube/${host}/api/v1/videos/${VIDEO_ID}`, async (route) => {
+    const serveInfo = async (route: Route) => {
       await sleep(options.apiDelayMs)
       // Страницу могли закрыть, пока сервер «думал», — отвечать уже некому.
-      return route.fulfill({ json: info }).catch(() => {})
-    })
+      return route
+        .fulfill({ json: info, headers: { 'Access-Control-Allow-Origin': '*' } })
+        .catch(() => {})
+    }
+    await page.route(`**/api/peertube/${host}/api/v1/videos/${VIDEO_ID}`, serveInfo)
+    await page.route(`https://${host}/api/v1/videos/${VIDEO_ID}`, serveInfo)
   }
   const captions = options.captions ?? []
   const captionPath = (language: string) =>
@@ -212,7 +225,23 @@ export async function useMockPeerTube(
       })
     )
     const fragmented = readFileSync(fixture(HLS_FILE))
-    await page.route(`${hlsBase}/${HLS_FILE}`, (route) => {
+    if (options.peerTracker) {
+      const hashes: Record<string, string> = {}
+      const playlist = readFileSync(fixture(HLS_PLAYLIST), 'utf8')
+      for (const [, length, start] of playlist.matchAll(/#EXT-X-BYTERANGE:(\d+)@(\d+)/g)) {
+        const end = Number(start) + Number(length)
+        hashes[start + '-' + (end - 1)] = options.invalidateHashes
+          ? '0'.repeat(64)
+          : createHash('sha256')
+              .update(fragmented.subarray(Number(start), end))
+              .digest('hex')
+      }
+      await page.route(hlsBase + '/hashes.json', (route) =>
+        route.fulfill({ json: { [HLS_FILE]: hashes }, headers: cors })
+      )
+    }
+    await page.route(`${hlsBase}/${HLS_FILE}`, async (route) => {
+      if (options.peerTracker) await sleep(180)
       mock.requests.hls += 1
       if (options.hlsBreaksAfter !== undefined && mock.requests.hls > options.hlsBreaksAfter) {
         return route.abort()

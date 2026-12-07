@@ -2279,6 +2279,23 @@ export default {
     sources:
       'Länder: regionale IP-Adressregister (NRO, nro.net, CC BY 4.0), Stand {date}. Landflächen auf der Karte: Natural Earth. Städte auf der Karte: DB-IP (db-ip.com, CC BY 4.0); Kartengrundlage: OpenFreeMap, © OpenMapTiles, © OpenStreetMap.',
   },
+  videoTraffic: {
+    partial: 'Die Zähler erfassen nur die Wiedergabe über HLS.js.',
+    title: 'Wiedergabestatistik',
+    source: 'Aktuelle Quelle',
+    server: 'Server',
+    peer: 'Peers',
+    mixed: 'Server und Peers',
+    idle: 'Kein Download',
+    local: 'Dieses Gerät',
+    upload: 'An Peers gesendet',
+    share: 'Anteil von Peers',
+    connections: 'Verbundene Peers',
+    inactive: 'Inaktiv',
+    noData: 'Keine Daten',
+    notice:
+      'Andere Zuschauer können Ihre IP-Adresse sehen. Die Freigabe nutzt Ihre Upload-Bandbreite.',
+  },
   videoPlayer: {
     hotkeysTitle: 'Tastenkürzel',
     quality: 'Qualität',

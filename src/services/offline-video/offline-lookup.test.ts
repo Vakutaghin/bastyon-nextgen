@@ -66,6 +66,7 @@ describe('offline-lookup', () => {
   it('скачанный ролик играет с диска, нода не спрашивается', async () => {
     const sources = await getVideoSourcesFromUrl(URL1)
     expect(sources).toEqual({
+      local: true,
       hlsPlaylistUrl: null,
       progressiveUrl: 'local://abc-1-144/video.mp4',
       nativeUrl: 'file:///data/offline/abc-1-144/video.mp4',

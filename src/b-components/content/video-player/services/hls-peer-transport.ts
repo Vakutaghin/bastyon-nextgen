@@ -1,0 +1,195 @@
+import Hls, {
+  type FragmentLoaderConstructor,
+  type FragmentLoaderContext,
+  type LoaderCallbacks,
+  type LoaderConfiguration,
+} from 'hls.js'
+import { getActivePinia } from 'pinia'
+import { ref, watch } from 'vue'
+import { appFetch } from '@/helpers/api/request'
+import { torEnabledInStorage } from '@/helpers/tor/tor-gate'
+import { useTorStore } from '@/stores/tor-store'
+import type { PeerVideoSource } from '@/helpers/api/peertube-url'
+import type { PeerExchange } from './peer-exchange'
+import type { VideoTraffic } from './video-traffic'
+
+export function attachPeerTransport(
+  hls: Hls,
+  source: PeerVideoSource | undefined,
+  traffic: VideoTraffic,
+  video: HTMLVideoElement
+) {
+  const peerFragments = new WeakSet<FragmentLoaderContext['frag']>()
+  hls.on(Hls.Events.FRAG_LOADED, (_, { frag }) => {
+    if (peerFragments.delete(frag)) return
+    traffic.serverBytes += frag.stats.loaded
+    traffic.lastServer = performance.now()
+  })
+  if (!source || !window.RTCPeerConnection || !window.crypto?.subtle) return
+
+  const tor = getActivePinia() ? useTorStore() : undefined
+  const suspended = ref(false)
+  const pauseSharing = () => {
+    suspended.value = true
+  }
+  const resumeSharing = () => {
+    suspended.value = false
+  }
+  video.addEventListener('ended', pauseSharing)
+  video.addEventListener('play', resumeSharing)
+  const connection = (navigator as Navigator & { connection?: EventTarget & { type?: string } })
+    .connection
+  const cellular = ref(connection?.type === 'cellular')
+  const networkChanged = () => {
+    cellular.value = connection?.type === 'cellular'
+  }
+  connection?.addEventListener('change', networkChanged)
+  const variants = new Map<string, string | undefined>()
+  hls.on(Hls.Events.MANIFEST_LOADED, (_, { levels }) => {
+    variants.clear()
+    levels.forEach((level, index) =>
+      variants.set(level.url, level.details ? undefined : 'V' + index)
+    )
+  })
+
+  let exchange: PeerExchange | undefined
+  const stop = watch(
+    [() => tor?.enabled, suspended, cellular],
+    ([torEnabled, paused, consumeOnly], _old, cleanup) => {
+      if (torEnabled || torEnabledInStorage() || paused) return
+      const controller = new AbortController()
+      cleanup(() => {
+        controller.abort()
+        exchange?.destroy()
+        exchange = undefined
+      })
+      // HTTP playback is independent of the optional module and the hash table.
+      void Promise.all([
+        import('./peer-exchange'),
+        appFetch(source.hashesUrl, { signal: controller.signal }).then(async (response) => {
+          if (!response.ok) throw new Error('Hash table unavailable')
+          return response.json()
+        }),
+      ])
+        .then(([{ PeerExchange }, hashes]) => {
+          if (!controller.signal.aborted && hashes && typeof hashes === 'object') {
+            exchange = new PeerExchange(source, hashes, traffic, consumeOnly)
+          }
+        })
+        .catch(() => {
+          /* Continue with the existing HTTP loader. */
+        })
+    },
+    { immediate: true, flush: 'sync' }
+  )
+
+  const HttpLoader = hls.config.loader as FragmentLoaderConstructor
+  hls.config.fLoader = class extends HttpLoader {
+    private readonly cancellation = new AbortController()
+    private cancelPeer?: () => void
+
+    override load(
+      ctx: FragmentLoaderContext,
+      config: LoaderConfiguration,
+      callbacks: LoaderCallbacks<FragmentLoaderContext>
+    ) {
+      const current = exchange
+      const { frag, part, rangeStart, rangeEnd } = ctx
+      const variant = hls.levels[frag.level]?.uri
+      if (
+        !current ||
+        frag.type !== 'main' ||
+        typeof frag.sn !== 'number' ||
+        part ||
+        frag.encrypted ||
+        !variant ||
+        !variants.has(variant)
+      ) {
+        super.load(ctx, config, callbacks)
+        return
+      }
+      const range = rangeEnd ? String(rangeStart ?? 0) + '-' + (rangeEnd - 1) : undefined
+      let segment
+      try {
+        segment = current.segment(variants.get(variant), frag.sn, ctx.url, range)
+      } catch {
+        current.destroy()
+        exchange = undefined
+      }
+      if (!segment) {
+        super.load(ctx, config, callbacks)
+        return
+      }
+      const request = segment
+      const start = performance.now()
+      this.context = ctx
+      this.cancelPeer = () => {
+        this.stats.aborted = true
+        callbacks.onAbort?.(this.stats, ctx, null)
+      }
+      void current
+        .receive(request, this.cancellation.signal)
+        .catch(() => undefined)
+        .then((data) => {
+          this.cancelPeer = undefined
+          if (this.cancellation.signal.aborted) return
+          if (data && current === exchange) {
+            void current.remember(request, data, true).catch(() => {})
+            const now = performance.now()
+            this.stats.loading.start = start
+            this.stats.loading.first = this.stats.loading.end = now
+            this.stats.loaded = this.stats.total = data.byteLength
+            traffic.peerBytes += data.byteLength
+            traffic.lastPeer = now
+            peerFragments.add(frag)
+            callbacks.onProgress?.(this.stats, ctx, data, null)
+            callbacks.onSuccess({ url: ctx.url, data }, this.stats, ctx, null)
+            return
+          }
+          super.load(ctx, config, {
+            ...callbacks,
+            onProgress: (stats, context, chunk, details) => {
+              // XHR provides the complete response here before the worker takes ownership.
+              if (
+                callbacks.onProgress &&
+                chunk instanceof ArrayBuffer &&
+                stats.total === chunk.byteLength
+              ) {
+                void current.remember(request, chunk, false).catch(() => {})
+              }
+              callbacks.onProgress?.(stats, context, chunk, details)
+            },
+            onSuccess: (response, stats, context, details) => {
+              if (!callbacks.onProgress && response.data instanceof ArrayBuffer) {
+                void current.remember(request, response.data, false).catch(() => {})
+              }
+              callbacks.onSuccess(response, stats, context, details)
+            },
+          })
+        })
+    }
+
+    override abort() {
+      this.cancellation.abort()
+      const cancel = this.cancelPeer
+      this.cancelPeer = undefined
+      if (cancel) cancel()
+      else super.abort()
+    }
+
+    override destroy() {
+      this.cancellation.abort()
+      this.cancelPeer = undefined
+      super.destroy()
+    }
+  }
+  hls.on(Hls.Events.DESTROYING, () => {
+    stop()
+    video.removeEventListener('ended', pauseSharing)
+    video.removeEventListener('play', resumeSharing)
+    connection?.removeEventListener('change', networkChanged)
+  })
+  return (value: boolean) => {
+    suspended.value = value
+  }
+}

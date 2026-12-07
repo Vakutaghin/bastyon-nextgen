@@ -2245,6 +2245,22 @@ export default {
     sources:
       'Countries: regional IP address registries (NRO, nro.net, CC BY 4.0) as of {date}. Land on the map: Natural Earth. Cities on the map: DB-IP (db-ip.com, CC BY 4.0); base map: OpenFreeMap, © OpenMapTiles, © OpenStreetMap.',
   },
+  videoTraffic: {
+    partial: 'Counters cover only the part played through HLS.js.',
+    title: 'Playback statistics',
+    source: 'Loading now',
+    server: 'Server',
+    peer: 'Peers',
+    mixed: 'Server and peers',
+    idle: 'No download',
+    local: 'This device',
+    upload: 'Uploaded to peers',
+    share: 'Peer download share',
+    connections: 'Connected peers',
+    inactive: 'Inactive',
+    noData: 'No data',
+    notice: 'Other viewers may see your IP address. Sharing uses upload bandwidth.',
+  },
   videoPlayer: {
     hotkeysTitle: 'Keyboard shortcuts',
     quality: 'Quality',

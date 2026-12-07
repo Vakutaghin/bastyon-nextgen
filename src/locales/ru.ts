@@ -2244,6 +2244,22 @@ export default {
     sources:
       'Страны — по данным региональных регистраторов IP-адресов (NRO, nro.net, CC BY 4.0) на {date}. Суша на карте — Natural Earth. Города на карте — DB-IP (db-ip.com, CC BY 4.0), подложка — OpenFreeMap, © OpenMapTiles, © OpenStreetMap.',
   },
+  videoTraffic: {
+    partial: 'Счетчики учитывают только часть просмотра через HLS.js.',
+    title: 'Статистика воспроизведения',
+    source: 'Загрузка сейчас',
+    server: 'С сервера',
+    peer: 'От пиров',
+    mixed: 'С сервера и от пиров',
+    idle: 'Нет загрузки',
+    local: 'С устройства',
+    upload: 'Отдано пирам',
+    share: 'Доля загрузки от пиров',
+    connections: 'Подключено пиров',
+    inactive: 'Неактивно',
+    noData: 'Нет данных',
+    notice: 'Другие зрители могут видеть ваш IP-адрес. Раздача расходует исходящий трафик.',
+  },
   videoPlayer: {
     hotkeysTitle: 'Горячие клавиши',
     quality: 'Качество',

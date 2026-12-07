@@ -25,6 +25,7 @@ interface Options {
    * переключает их сам.
    */
   queueTail?: () => BackgroundMediaQueueItem[]
+  onNativeStart?: () => void
   /**
    * Вернулись, а ExoPlayer ушёл вперёд по очереди на `advanced` роликов:
    * открыть тот, на котором он остановился.
@@ -127,6 +128,7 @@ export function useBackgroundPlayback(opts: Options) {
     const payload = buildPayload()
     const tail = opts.queueTail?.() ?? []
     video.pause()
+    opts.onNativeStart?.()
     BackgroundMedia.playNative({
       ...payload,
       url,

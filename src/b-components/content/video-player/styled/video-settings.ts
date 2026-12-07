@@ -158,3 +158,25 @@ export const SC_MenuCheck = styled.span`
   width: 24px;
   height: 24px;
 `
+
+export const SC_Traffic = styled.div`
+  box-sizing: border-box;
+  width: min(320px, 85vw);
+  padding: 0 15px 12px;
+
+  dl {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 6px 12px;
+  }
+
+  dd {
+    margin: 0;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+  }
+
+  p {
+    line-height: 1.4;
+  }
+`

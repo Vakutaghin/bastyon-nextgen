@@ -2224,6 +2224,22 @@ export default {
     sources:
       '국가: 지역 IP 주소 등록 기관(NRO, nro.net, CC BY 4.0), {date} 기준. 지도의 육지: Natural Earth. 지도의 도시: DB-IP(db-ip.com, CC BY 4.0), 바탕 지도: OpenFreeMap, © OpenMapTiles, © OpenStreetMap.',
   },
+  videoTraffic: {
+    partial: '통계에는 HLS.js로 재생한 구간만 포함됩니다.',
+    title: '재생 통계',
+    source: '현재 다운로드',
+    server: '서버',
+    peer: '피어',
+    mixed: '서버 및 피어',
+    idle: '다운로드 없음',
+    local: '이 기기',
+    upload: '피어로 전송',
+    share: '피어 다운로드 비율',
+    connections: '연결된 피어',
+    inactive: '비활성',
+    noData: '데이터 없음',
+    notice: '다른 시청자에게 IP 주소가 표시될 수 있습니다. 공유 시 업로드 대역폭이 사용됩니다.',
+  },
   videoPlayer: {
     hotkeysTitle: '키보드 단축키',
     quality: '화질',

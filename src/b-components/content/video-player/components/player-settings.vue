@@ -34,6 +34,10 @@
             <SC_MenuLabel>{{ t('videoPlayer.speed') }}</SC_MenuLabel>
             <SC_MenuValue>{{ rateLabel(currentRate) }}<ChevronRightIcon /></SC_MenuValue>
           </SC_MenuItem>
+          <SC_MenuItem type="button" role="menuitem" @click="emit('screen', 'stats')">
+            <SC_MenuLabel>{{ t('videoTraffic.title') }}</SC_MenuLabel>
+            <ChevronRightIcon />
+          </SC_MenuItem>
         </template>
 
         <template v-else-if="screen === 'quality'">
@@ -65,6 +69,12 @@
           </SC_MenuItem>
         </template>
 
+        <template v-else-if="screen === 'stats'">
+          <SC_MenuHeader type="button" @click="emit('screen', 'main')">
+            <ChevronLeftIcon /><span>{{ t('videoTraffic.title') }}</span>
+          </SC_MenuHeader>
+          <PlayerTraffic :traffic="traffic" />
+        </template>
         <template v-else>
           <SC_MenuHeader type="button" @click="emit('screen', 'main')">
             <ChevronLeftIcon />
@@ -88,6 +98,8 @@
 </template>
 
 <script setup lang="ts">
+import PlayerTraffic from './player-traffic.vue'
+import type { VideoTraffic } from '../services/video-traffic'
 import { computed, nextTick, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { bcp47 } from '@/i18n'
@@ -108,9 +120,10 @@ import {
   SC_MenuCheck,
 } from '../styled'
 
-type Screen = 'main' | 'quality' | 'speed'
+type Screen = 'main' | 'quality' | 'speed' | 'stats'
 
 const props = defineProps<{
+  traffic: VideoTraffic
   open: boolean
   touch: boolean
   fullscreen: boolean

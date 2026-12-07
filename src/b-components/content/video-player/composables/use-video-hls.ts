@@ -1,5 +1,6 @@
+import { createVideoTraffic } from '../services/video-traffic'
 import { UserError } from '@/helpers/common/user-error'
-import { ref, computed, watch, type Ref, onBeforeUnmount } from 'vue'
+import { ref, shallowRef, computed, watch, type Ref, onBeforeUnmount } from 'vue'
 import Hls from 'hls.js'
 import { t } from '@/i18n'
 import { getVideoSourcesFromUrl } from '@/helpers/api/peertube-url'
@@ -35,7 +36,10 @@ export function useVideoHls(
   showControlsInitially: Ref<boolean>,
   setupVideoEventListeners: () => void
 ) {
-  const hls = ref<Hls | null>(null)
+  const traffic = createVideoTraffic()
+  let trackedUrl: string | undefined
+  let suspendPeers: ((value: boolean) => void) | undefined
+  const hls = shallowRef<Hls | null>(null)
   const isInitialized = ref(false)
   const isLoading = ref(false)
   const error = ref<string | null>(null)
@@ -78,7 +82,7 @@ export function useVideoHls(
   const isAutoQuality = ref(preferredQuality.value === null)
 
   // Состояние для текущего экрана меню (main, quality, speed)
-  type MenuScreen = 'main' | 'quality' | 'speed'
+  type MenuScreen = 'main' | 'quality' | 'speed' | 'stats'
   const currentMenuScreen = ref<MenuScreen>('main')
 
   /**
@@ -156,11 +160,15 @@ export function useVideoHls(
     const instance = hls.value
     const video = resolveVideoElement(videoElement)
     if (!instance || !video) return
+    suspendPeers?.(true)
     instance.stopLoad()
     const resume = (): void => {
       video.removeEventListener('play', resume)
       video.removeEventListener('seeking', resume)
-      if (hls.value === instance) instance.startLoad(-1)
+      if (hls.value === instance) {
+        suspendPeers?.(false)
+        instance.startLoad(-1)
+      }
     }
     video.addEventListener('play', resume)
     video.addEventListener('seeking', resume)
@@ -244,6 +252,10 @@ export function useVideoHls(
       hls.value = null
     }
     releaseNativeHls()
+    suspendPeers = undefined
+    if (trackedUrl !== p.videoUrl) Object.assign(traffic, createVideoTraffic())
+    trackedUrl = p.videoUrl
+    traffic.mode = 'idle'
 
     try {
       isLoading.value = true
@@ -296,6 +308,7 @@ export function useVideoHls(
       const isBlobUrl = p.videoUrl.startsWith('blob:') || p.videoUrl.startsWith('data:')
 
       if (isBlobUrl) {
+        traffic.mode = 'local'
         initBlobVideo(video, p.videoUrl, ctx)
         return
       }
@@ -313,7 +326,9 @@ export function useVideoHls(
       }
 
       // Для PeerTube URL берём оба источника одним запросом: HLS и прямой mp4 (fallback).
-      const { hlsPlaylistUrl, progressiveUrl } = await getVideoSourcesFromUrl(p.videoUrl)
+      const { hlsPlaylistUrl, progressiveUrl, peers, local } = await getVideoSourcesFromUrl(
+        p.videoUrl
+      )
 
       // Пока ходили за источниками, плеер мог переинициализироваться — тогда
       // этот проход больше никому не нужен (S26).
@@ -340,6 +355,7 @@ export function useVideoHls(
         const resumeCtx = isInitialized.value
           ? { ...ctx, autoplay: false, forcePlay: wasPlaying }
           : ctx
+        traffic.mode = 'server'
         initProgressiveVideo(v, progressiveUrl, resumeCtx, resumeAt)
         return true
       }
@@ -359,6 +375,7 @@ export function useVideoHls(
       // Нет HLS, но есть прямой файл — играем его сразу (старые web-видео / нода без HLS).
       if (!hlsPlaylistUrl) {
         if (progressiveUrl) {
+          traffic.mode = local ? 'local' : 'server'
           initProgressiveVideo(video, progressiveUrl, ctx)
           return
         }
@@ -367,6 +384,7 @@ export function useVideoHls(
 
       if (Hls.isSupported()) {
         // Используем HLS.js для браузеров без нативной поддержки HLS
+        traffic.mode = 'hls'
         hls.value = initHlsJsVideo(
           video,
           hlsPlaylistUrl,
@@ -382,12 +400,21 @@ export function useVideoHls(
               currentQualityLevel.value = instance.currentLevel
             })
           },
-          onHlsFailure
+          onHlsFailure,
+          {
+            source: peers,
+            traffic,
+            setSuspend: (fn) => {
+              suspendPeers = fn
+            },
+          }
         )
       } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
         // Нативная поддержка HLS (Safari) — при ошибке тоже деградируем на mp4.
+        traffic.mode = 'server'
         stopNativeHls = initNativeHlsVideo(video, hlsPlaylistUrl, ctx, onHlsFailure)
       } else if (progressiveUrl) {
+        traffic.mode = 'server'
         // Ни hls.js, ни нативного HLS — но есть прямой mp4.
         initProgressiveVideo(video, progressiveUrl, ctx)
       } else {
@@ -458,6 +485,7 @@ export function useVideoHls(
 
   return {
     hls,
+    traffic,
     isInitialized,
     isLoading,
     error,

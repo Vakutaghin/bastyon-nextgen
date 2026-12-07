@@ -299,6 +299,7 @@
       />
 
       <PlayerSettings
+        :traffic="traffic"
         :open="isQualityMenuOpen"
         :touch="touchUi"
         :fullscreen="isFullscreen"
@@ -556,6 +557,7 @@ const {
   isLoading,
   error,
   codecMissing,
+  traffic,
   isQualityMenuOpen,
   availableQualityLevels,
   currentQualityLevel,
@@ -645,6 +647,7 @@ const { isInBackground, refreshMetadata: backgroundRefreshMetadata } = useBackgr
     artworkUrl: thumbnailUrl.value || undefined,
   }),
   queueTail: queueHandoff.queueTail,
+  onNativeStart: suspendLoad,
   onNativeAdvanced: queueHandoff.onNativeAdvanced,
 })
 refreshMetadata = backgroundRefreshMetadata
@@ -1008,8 +1011,9 @@ function handleSeekStart(event: PointerEvent): void {
   }
 }
 
-function handleMenuScreen(screen: 'main' | 'quality' | 'speed'): void {
-  if (screen === 'quality') openQualityMenu()
+function handleMenuScreen(screen: 'main' | 'quality' | 'speed' | 'stats'): void {
+  if (screen === 'stats') currentMenuScreen.value = screen
+  else if (screen === 'quality') openQualityMenu()
   else if (screen === 'speed') openSpeedMenu()
   else goBackToMainMenu()
 }

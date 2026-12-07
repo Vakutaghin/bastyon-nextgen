@@ -22,7 +22,7 @@ type ProcessShim = {
   env: Record<string, string | undefined>
   browser: boolean
   version: string
-  nextTick: (cb: () => void) => void
+  nextTick?: <T extends unknown[]>(cb: (...args: T) => void, ...args: T) => void
 }
 
 // Каст через unknown — @types/node транзитивно задаёт `process: Process` на globalThis,
@@ -45,13 +45,15 @@ if (typeof g.process === 'undefined') {
     env: {},
     browser: true,
     version: 'v16.0.0',
-    nextTick: (cb) => {
-      setTimeout(cb, 0)
-    },
   }
   g.process = processPolyfill
   if (w) w.process = processPolyfill
 }
+
+// Some WebViews and the dev client provide only process.env. Browser streams
+// call nextTick with arguments when they open a WebRTC or tracker connection.
+const browserProcess = g.process as ProcessShim
+browserProcess.nextTick ??= (cb, ...args) => queueMicrotask(() => cb(...args))
 
 // crypto.randomUUID: в Safari с 15.4, в Chromium с 92, а приложение работает с
 // Safari 15 и Chromium 89 (OLDEST_ENGINES в vite.config.js). Без него, например,

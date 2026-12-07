@@ -2282,6 +2282,23 @@ export default {
     sources:
       'Pays : registres régionaux d’adresses IP (NRO, nro.net, CC BY 4.0) au {date}. Terres sur la carte : Natural Earth. Villes sur la carte : DB-IP (db-ip.com, CC BY 4.0) ; fond de carte : OpenFreeMap, © OpenMapTiles, © OpenStreetMap.',
   },
+  videoTraffic: {
+    partial: 'Les compteurs couvrent uniquement la partie lue avec HLS.js.',
+    title: 'Statistiques de lecture',
+    source: 'Chargement actuel',
+    server: 'Serveur',
+    peer: 'Pairs',
+    mixed: 'Serveur et pairs',
+    idle: 'Aucun téléchargement',
+    local: 'Cet appareil',
+    upload: 'Envoyé aux pairs',
+    share: 'Part reçue des pairs',
+    connections: 'Pairs connectés',
+    inactive: 'Inactif',
+    noData: 'Aucune donnée',
+    notice:
+      'Les autres spectateurs peuvent voir votre adresse IP. Le partage utilise votre débit montant.',
+  },
   videoPlayer: {
     hotkeysTitle: 'Raccourcis clavier',
     quality: 'Qualité',

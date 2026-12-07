@@ -2244,6 +2244,22 @@ export default {
     sources:
       'Земље: регионални регистри IP адреса (NRO, nro.net, CC BY 4.0) на дан {date}. Копно на мапи: Natural Earth. Градови на мапи: DB-IP (db-ip.com, CC BY 4.0); подлога: OpenFreeMap, © OpenMapTiles, © OpenStreetMap.',
   },
+  videoTraffic: {
+    partial: 'Бројачи обухватају само део репродукован преко HLS.js.',
+    title: 'Статистика репродукције',
+    source: 'Тренутно преузимање',
+    server: 'Сервер',
+    peer: 'Вршњаци',
+    mixed: 'Сервер и вршњаци',
+    idle: 'Нема преузимања',
+    local: 'Овај уређај',
+    upload: 'Послато вршњацима',
+    share: 'Удео вршњака',
+    connections: 'Повезани вршњаци',
+    inactive: 'Неактивно',
+    noData: 'Нема података',
+    notice: 'Други гледаоци могу да виде вашу IP адресу. Дељење користи одлазни саобраћај.',
+  },
   videoPlayer: {
     hotkeysTitle: 'Пречице на тастатури',
     quality: 'Квалитет',

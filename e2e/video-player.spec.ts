@@ -1,6 +1,7 @@
-import { test, expect, type Page } from '@playwright/test'
+import { networkInterfaces } from 'node:os'
+import { test, expect, type Page, type WebSocketRoute } from '@playwright/test'
 import { useMockNode, type MockNodeData } from './support/mock-node'
-import { useMockPeerTube, VIDEO_URL } from './support/mock-peertube'
+import { useMockPeerTube, VIDEO_URL, type MockPeerTubeOptions } from './support/mock-peertube'
 import { skipFileWithoutWebKitMedia } from './support/webkit-media'
 
 skipFileWithoutWebKitMedia()
@@ -27,9 +28,9 @@ const DATA: MockNodeData = {
   comments: [],
 }
 
-async function open(page: Page, data: MockNodeData = DATA) {
+async function open(page: Page, data: MockNodeData = DATA, options?: MockPeerTubeOptions) {
   await useMockNode(page, data)
-  await useMockPeerTube(page)
+  await useMockPeerTube(page, options)
   await page.goto('/')
   await page.waitForSelector('#app > *', { timeout: 30_000 })
   // Чистый профиль — первый запуск: «Что нового» перекрывает страницу.
@@ -239,4 +240,149 @@ test.describe('Во весь экран', () => {
     await expect.poll(() => page.evaluate(() => !!document.fullscreenElement)).toBe(false)
     await expect.poll(() => playerTop(page)).toBeCloseTo(before, -1)
   })
+})
+
+async function showStats(client: Page) {
+  await container(client).hover()
+  await container(client).locator('[data-settings-toggle]:visible').click()
+  await client.getByRole('menuitem', { name: 'Статистика воспроизведения' }).click()
+}
+const counter = (client: Page, name: string) =>
+  client
+    .getByText(name, { exact: true })
+    .and(client.locator('dt'))
+    .locator('xpath=following-sibling::dd[1]')
+
+for (const failure of ['tracker', 'hash table']) {
+  test('P2P: plays from the server with an unavailable ' + failure, async ({ page }) => {
+    const tracker = 'wss://tracker.e2e.test/socket'
+    let trackerAttempts = 0
+    await page.routeWebSocket(tracker, (socket) => {
+      trackerAttempts++
+      socket.close()
+    })
+    await open(page, DATA, { hls: true, peerTracker: tracker })
+    let hashRequests = 0
+    if (failure === 'hash table') {
+      await page.route('**/hashes.json', (route) => {
+        hashRequests++
+        return route.abort()
+      })
+    }
+    await start(page)
+    await showStats(page)
+    await expect(counter(page, 'С сервера')).toHaveText(/^[1-9]/)
+    await expect.poll(async () => (await state(page)).time).toBeGreaterThan(4)
+    await expect(counter(page, 'От пиров')).toHaveText(/^0/)
+    if (failure === 'tracker') expect(trackerAttempts).toBeGreaterThan(0)
+    else expect(hashRequests).toBeGreaterThan(0)
+  })
+}
+
+for (const invalidPeerData of [false, true]) {
+  const title = invalidPeerData
+    ? 'поврежденный сегмент заменяется по HTTP'
+    : 'два зрителя получают и раздают проверенные сегменты'
+  test('P2P: ' + title, async ({ browser, page }) => {
+    test.skip(
+      !(await page.evaluate(
+        () =>
+          typeof RTCPeerConnection !== 'undefined' &&
+          ('MediaSource' in window || 'ManagedMediaSource' in window)
+      )),
+      'Requires WebRTC and MediaSource'
+    )
+    test.setTimeout(90000)
+    const tracker = 'wss://tracker.e2e.test/socket'
+    const clients = new Map<string, WebSocketRoute>()
+    const receiver = await browser.newPage({ locale: 'ru-RU' })
+    async function prepare(client: Page) {
+      await client.addInitScript(() => {
+        // Both browsers are on the same host. No external STUN service is needed.
+        window.RTCPeerConnection = class extends RTCPeerConnection {
+          constructor() {
+            super({ iceServers: [] })
+          }
+        }
+      })
+      await client.routeWebSocket(tracker, (socket) => {
+        socket.onMessage((raw) => {
+          const message = JSON.parse(String(raw))
+          // Both isolated browsers run on this machine. Resolve mDNS candidates
+          // locally even on CI runners without multicast DNS.
+          const description = message.answer ?? message.offers?.[0]?.offer
+          if (description) {
+            const ips = Object.values(networkInterfaces())
+              .flat()
+              .filter((net) => net?.family === 'IPv4')
+              .map((net) => net!.address)
+            description.sdp = description.sdp.replace(
+              /^a=candidate:[^\r\n]+\.local [^\r\n]+/gm,
+              (line: string) => ips.map((ip) => line.replace(/[^ ]+\.local/, ip)).join('\r\n')
+            )
+          }
+          if (message.event === 'stopped') {
+            clients.delete(message.info_hash + message.peer_id)
+          } else if (message.answer) {
+            clients.get(message.info_hash + message.to_peer_id)?.send(JSON.stringify(message))
+          } else if (message.offers?.length) {
+            const other = [...clients.entries()].find(
+              ([id]) =>
+                id.startsWith(message.info_hash) && id !== message.info_hash + message.peer_id
+            )?.[1]
+            clients.set(message.info_hash + message.peer_id, socket)
+            other?.send(
+              JSON.stringify({
+                action: 'announce',
+                peer_id: message.peer_id,
+                info_hash: message.info_hash,
+                ...message.offers[0],
+              })
+            )
+          }
+        })
+      })
+      await open(client, DATA, {
+        hls: true,
+        peerTracker: tracker,
+        invalidateHashes: invalidPeerData && client === receiver,
+      })
+    }
+    try {
+      // An old opt-out from a previous version must not disable automatic exchange.
+      await receiver.addInitScript(() => localStorage.setItem('video:peer-sharing', '0'))
+      await Promise.all([prepare(page), prepare(receiver)])
+      await start(page)
+      await expect.poll(() => clients.size, { timeout: 15000 }).toBe(1)
+      await showStats(page)
+      await start(receiver)
+      await showStats(receiver)
+      await expect(counter(page, 'Отдано пирам')).toHaveText(/^[1-9]/, { timeout: 15000 })
+      if (invalidPeerData) {
+        await expect.poll(async () => (await state(receiver)).time).toBeGreaterThan(4)
+        await expect(counter(receiver, 'От пиров')).toHaveText(/^0/)
+        await expect(counter(receiver, 'С сервера')).toHaveText(/^[1-9]/)
+      } else {
+        await expect(counter(receiver, 'От пиров')).toHaveText(/^[1-9]/)
+      }
+      await expect(
+        receiver.getByTestId('player-settings').getByRole('menuitemcheckbox')
+      ).toHaveCount(0)
+      await expect.poll(async () => (await state(receiver)).paused).toBe(false)
+    } finally {
+      await receiver.close()
+    }
+  })
+}
+
+test('статистика MP4 показывает сервер и отсутствие измерений', async ({ page }) => {
+  await open(page)
+  await start(page)
+  await container(page).hover()
+  await container(page).locator('[data-settings-toggle]:visible').click()
+  await page.getByRole('menuitem', { name: 'Статистика воспроизведения' }).click()
+  const panel = page.getByTestId('player-settings')
+  await expect(panel.locator('dd').first()).toHaveText('С сервера')
+  await expect(panel.locator('dd').nth(1)).toHaveText('Нет данных')
+  await expect(panel.getByRole('menuitemcheckbox')).toHaveCount(0)
 })

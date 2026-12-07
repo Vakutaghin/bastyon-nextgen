@@ -2153,6 +2153,22 @@ export default {
     sources:
       '国家/地区：区域 IP 地址注册机构（NRO，nro.net，CC BY 4.0），截至 {date}。地图陆地：Natural Earth。地图城市：DB-IP（db-ip.com，CC BY 4.0）；底图：OpenFreeMap、© OpenMapTiles、© OpenStreetMap。',
   },
+  videoTraffic: {
+    partial: '计数仅包含通过 HLS.js 播放的部分。',
+    title: '播放统计',
+    source: '当前下载来源',
+    server: '服务器',
+    peer: '对等节点',
+    mixed: '服务器和对等节点',
+    idle: '没有下载',
+    local: '本机',
+    upload: '已上传给节点',
+    share: '节点下载占比',
+    connections: '已连接节点',
+    inactive: '未启用',
+    noData: '暂无数据',
+    notice: '其他观众可能看到您的 IP 地址。共享会消耗上传流量。',
+  },
   videoPlayer: {
     hotkeysTitle: '键盘快捷键',
     quality: '画质',

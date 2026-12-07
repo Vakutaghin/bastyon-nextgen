@@ -185,8 +185,41 @@ export async function getHlsPlaylistFromUrl(peertubeUrl: string): Promise<string
   return getHlsPlaylistUrl(videoInfo)
 }
 
+export interface PeerVideoSource {
+  playlistUrl: string
+  hashesUrl: string
+  trackers: string[]
+}
+
+export function peerVideoSource(info: PeerTubeVideoInfo): PeerVideoSource | undefined {
+  const playlist = info.streamingPlaylists?.[0]
+  // Archive placeholders can say Public even when the original record is missing.
+  if (
+    info.videoBrief ||
+    info.privacy?.id !== 1 ||
+    info.isLive !== false ||
+    !playlist?.segmentsSha256Url
+  )
+    return
+  if (!Array.isArray(info.trackerUrls)) return
+  const trackers = info.trackerUrls.filter(
+    (url) => typeof url === 'string' && /^wss:\/\//i.test(url)
+  )
+  if (!trackers.length) return
+  try {
+    const master = new URL(playlist.playlistUrl)
+    const hashes = new URL(playlist.segmentsSha256Url, master)
+    if (master.protocol !== 'https:' || hashes.protocol !== 'https:') return
+    return { playlistUrl: playlist.playlistUrl, hashesUrl: hashes.href, trackers }
+  } catch {
+    return
+  }
+}
+
 /** Источники воспроизведения для плеера: настоящий HLS-плейлист и прогрессивный mp4-fallback. */
 export interface VideoSources {
+  local?: boolean
+  peers?: PeerVideoSource
   /** URL HLS-плейлиста (.m3u8). null, если на ноде нет HLS-варианта. */
   hlsPlaylistUrl: string | null
   /** Прямой mp4 на той же ноде — fallback, если HLS не воспроизводится. null, если нет файлов. */
@@ -216,9 +249,19 @@ export async function getVideoSourcesFromUrl(peertubeUrl: string): Promise<Video
   // Скачанная копия важнее сети и при живой сети: без запроса к ноде и без
   // трафика. Играет как прямой mp4.
   const local = await offlineSources(peertubeUrl)
-  if (local) return { hlsPlaylistUrl: null, progressiveUrl: local.url, nativeUrl: local.nativeUrl }
+  if (local)
+    return {
+      local: true,
+      hlsPlaylistUrl: null,
+      progressiveUrl: local.url,
+      nativeUrl: local.nativeUrl,
+    }
 
   const videoInfo = await getPeerTubeVideoInfo(parsed.host, parsed.videoId)
   const hlsPlaylistUrl = videoInfo.streamingPlaylists?.[0]?.playlistUrl ?? null
-  return { hlsPlaylistUrl, progressiveUrl: getProgressiveVideoUrl(videoInfo) }
+  return {
+    hlsPlaylistUrl,
+    progressiveUrl: getProgressiveVideoUrl(videoInfo),
+    peers: peerVideoSource(videoInfo),
+  }
 }

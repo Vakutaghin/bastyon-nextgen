@@ -11,6 +11,9 @@ export interface PeerTubeVideoInfo {
   id: number
   uuid: string
   name: string
+  videoBrief?: boolean
+  privacy?: { id: number }
+  trackerUrls?: string[]
   description?: string
   thumbnailPath?: string
   previewPath?: string

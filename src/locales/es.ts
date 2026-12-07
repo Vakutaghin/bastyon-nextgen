@@ -2268,6 +2268,23 @@ export default {
     sources:
       'Países: registros regionales de direcciones IP (NRO, nro.net, CC BY 4.0) a fecha de {date}. Tierra firme en el mapa: Natural Earth. Ciudades en el mapa: DB-IP (db-ip.com, CC BY 4.0); mapa base: OpenFreeMap, © OpenMapTiles, © OpenStreetMap.',
   },
+  videoTraffic: {
+    partial: 'Los contadores solo incluyen la parte reproducida mediante HLS.js.',
+    title: 'Estadísticas de reproducción',
+    source: 'Descarga actual',
+    server: 'Servidor',
+    peer: 'Pares',
+    mixed: 'Servidor y pares',
+    idle: 'Sin descarga',
+    local: 'Este dispositivo',
+    upload: 'Enviado a pares',
+    share: 'Porcentaje de pares',
+    connections: 'Pares conectados',
+    inactive: 'Inactivo',
+    noData: 'Sin datos',
+    notice:
+      'Otros espectadores pueden ver tu dirección IP. Compartir utiliza tu ancho de banda de subida.',
+  },
   videoPlayer: {
     hotkeysTitle: 'Atajos de teclado',
     quality: 'Calidad',

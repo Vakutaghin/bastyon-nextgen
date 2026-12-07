@@ -104,3 +104,9 @@ More in [Images or videos do not show](media-problems.md).
 - [Video and audio](video.md)
 - [Keyboard shortcuts](keyboard-shortcuts.md)
 - [Images or videos do not show](media-problems.md)
+
+## Where the video comes from
+
+Open the player settings and select "Playback statistics". "Loading now" shows where media segments arrived from in the last five seconds. "No download" is normal while playing buffered video. The panel shows how much came from the server and peers, and how much you uploaded during this viewing session. Native HLS and MP4 report the source but do not expose transfer counters.
+
+Sharing starts automatically for public PeerTube recordings that support P2P. If no peer has a segment, the player requests it from the server immediately. If a peer times out after two seconds or the segment fails verification, the player requests that segment from the server. Other viewers may see your IP address. Sharing is disabled with Tor, offline playback and live streams. A connected peer may be idle. Watch the byte counters to see actual transfers.

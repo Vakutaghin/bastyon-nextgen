@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import {
+  peerVideoSource,
   parsePeerTubeUrl,
   getHlsPlaylistUrl,
   getProgressiveVideoUrl,
@@ -254,5 +255,36 @@ describe('getVideoThumbnailUrl', () => {
     expect(getVideoThumbnailUrl(info, 'host.com')).toBe(
       'https://host.com/static/thumbnails/my-uuid.jpg'
     )
+  })
+})
+
+describe('источники для обмена сегментами', () => {
+  const playlistUrl = 'https://video.example/recording/master.m3u8'
+  const info = {
+    uuid: 'example',
+    id: 1,
+    name: 'Example',
+    privacy: { id: 1 },
+    isLive: false,
+    trackerUrls: ['https://video.example/tracker/announce', 'wss://video.example/tracker/socket'],
+    streamingPlaylists: [{ id: 1, playlistUrl, segmentsSha256Url: 'hashes.json' }],
+  }
+  it('берет трекеры и контрольные суммы выбранного плейлиста', () => {
+    expect(peerVideoSource(info)).toEqual({
+      playlistUrl,
+      hashesUrl: 'https://video.example/recording/hashes.json',
+      trackers: [info.trackerUrls[1]],
+    })
+  })
+  it.each([
+    { videoBrief: true },
+    { privacy: undefined },
+    { privacy: { id: 2 } },
+    { isLive: true },
+    { isLive: undefined },
+    { trackerUrls: [] },
+    { streamingPlaylists: [] },
+  ])('пропускает неподходящий источник %o', (override) => {
+    expect(peerVideoSource({ ...info, ...override })).toBeUndefined()
   })
 })

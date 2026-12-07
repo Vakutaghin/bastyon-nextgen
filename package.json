@@ -1,7 +1,7 @@
 {
   "name": "bst",
   "private": true,
-  "version": "0.38.0",
+  "version": "0.39.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -96,6 +96,7 @@
     "minisearch": "^7.2.0",
     "miscreant": "^0.3.2",
     "multiformats": "^14.0.5",
+    "p2p-media-loader-core-basyton": "1.0.24",
     "pbkdf2": "^3.1.5",
     "pinia": "^3.0.4",
     "pixi.js": "^8.15.0",

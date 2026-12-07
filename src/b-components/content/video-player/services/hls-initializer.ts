@@ -18,6 +18,10 @@ import { tryAutoplay } from '../composables/utils'
 import { attachHlsErrorRecovery, HLS_LOAD_POLICY } from './hls-error-recovery'
 import { knownBandwidth, rememberBandwidth } from './network-quality'
 
+import { attachPeerTransport } from './hls-peer-transport'
+import type { VideoTraffic } from './video-traffic'
+import type { PeerVideoSource } from '@/helpers/api/peertube-url'
+
 export interface VideoInitContext {
   volume: Ref<number>
   playbackRate: Ref<number>
@@ -154,7 +158,12 @@ export function initHlsJsVideo(
   playlistUrl: string,
   ctx: VideoInitContext,
   onLevelsLoaded: (hls: Hls) => void,
-  onExhausted?: () => void
+  onExhausted?: () => void,
+  transport?: {
+    source?: PeerVideoSource
+    traffic: VideoTraffic
+    setSuspend: (fn?: (value: boolean) => void) => void
+  }
 ): Hls {
   const bandwidth = knownBandwidth()
   const hls = new Hls({
@@ -173,6 +182,8 @@ export function initHlsJsVideo(
     ...HLS_LOAD_POLICY,
   })
 
+  if (transport)
+    transport.setSuspend(attachPeerTransport(hls, transport.source, transport.traffic, video))
   hls.loadSource(playlistUrl)
   hls.attachMedia(video)
 
