@@ -1,7 +1,7 @@
 // История версий в справке собирается из changelogs/: статья на версию и
 // список версий в конце книги «История версий».
 import { describe, expect, it } from 'vitest'
-import { getReleasedChangelogEntries } from '@/helpers/changelog/changelog-loader'
+import { getChangelogText, getReleasedChangelogEntries } from '@/helpers/changelog/changelog-loader'
 import { releaseHelpFiles, releaseTopicId } from './help-releases'
 
 describe('releaseHelpFiles', () => {
@@ -21,8 +21,8 @@ describe('releaseHelpFiles', () => {
     )
     const list = files['ru/releases.md']!
     expect(list.startsWith(book.trimEnd())).toBe(true)
-    expect(list).toContain(`- [${newest.displayVersion} — `)
-    expect(list).toContain(`](${ids[0]}.md)`)
+    const title = getChangelogText(newest, 'ru').split('\n')[0]!.replace(/^# /, '')
+    expect(list).toContain(`- [${title}](${ids[0]}.md)`)
     expect(
       list
         .trimEnd()
