@@ -57,6 +57,7 @@ import { useElementRef } from '@/components/ui-core/trigger'
 import { useFloatingPanel } from '@/components/ui-core/use-floating-panel'
 import type { DismissReason } from '@/components/ui-core/layer-stack'
 import {
+  ShareAltOutlined,
   CheckCircleOutlined,
   CopyOutlined,
   DeleteOutlined,
@@ -74,6 +75,9 @@ import { QUICK_REACTION_EMOJIS } from '../../store/consts'
 import { chatUserName } from '../../helpers'
 import { canReplyTo, isMeshReplyable, isServerMessage } from '../../lib/message-selection'
 import { messageText } from '../../lib/message-copy'
+import { prepareChatShare } from '../../lib/share-messages'
+import { isAttachment } from '../../lib/chat-export'
+import { useShareToChatStore } from '@/stores/share-to-chat-store'
 import { firstMessageLink } from '../message-item/helpers'
 import type { MessageMenuRequest } from './types'
 import { SC_MenuReaction, SC_MenuReactions, SC_MessageMenu } from './styled'
@@ -264,6 +268,9 @@ const items = computed<MenuItem[]>(() => {
   if (link.value) {
     out.push({ key: 'copy-link', label: t('messenger.copyLink'), icon: () => h(LinkIcon) })
   }
+  if (!message.value.deleted && (text.value || isAttachment(message.value))) {
+    out.push({ key: 'share', label: t('postCard.shareVia'), icon: () => h(ShareAltOutlined) })
+  }
   if (canSaveMedia.value) {
     out.push({ key: 'save', label: t('messenger.saveMedia'), icon: () => h(DownloadOutlined) })
   }
@@ -297,6 +304,16 @@ function onChoose({ key }: MenuClickInfo): void {
     case 'copy-link':
       void copy(link.value ?? '', link.value ?? undefined)
       break
+    case 'share': {
+      const picker = useShareToChatStore()
+      const owner = store.currentUser.id
+      void prepareChatShare([m], text.value || '', store.attachmentBlob)
+        .then((target) => {
+          if (owner === store.currentUser.id) picker.open(target)
+        })
+        .catch(() => appToast.error({ message: t('postCard.shareFailed') }))
+      break
+    }
     case 'save':
       void saveMedia(m)
       break

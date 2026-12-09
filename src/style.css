@@ -957,6 +957,20 @@ main[tabindex='-1']:focus {
   user-select: text;
 }
 
+/* Долгое нажатие на ссылку открывает системное копирование адреса. */
+@media (pointer: coarse) {
+  a[href] {
+    -webkit-user-drag: none;
+    -webkit-touch-callout: default;
+    -webkit-user-select: text;
+    user-select: text;
+  }
+
+  a[href] img {
+    -webkit-user-drag: none;
+  }
+}
+
 /* Без серой вспышки по нажатию в Android WebView: отклик на нажатие — свой
    у каждой кнопки (:hover/:active). */
 html {

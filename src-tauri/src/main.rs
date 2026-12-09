@@ -31,9 +31,12 @@ fn main() {
   #[cfg(target_os = "macos")]
   {
     use objc2_foundation::{NSDictionary, NSNumber, NSString, NSUserDefaults};
-    let key = NSString::from_str("WebAutomaticSpellingCorrectionEnabled");
+    let spelling = NSString::from_str("WebAutomaticSpellingCorrectionEnabled");
+    // У замены прямых кавычек типографскими в WebKit отдельная настройка.
+    let quotes = NSString::from_str("WebAutomaticQuoteSubstitutionEnabled");
     let off = NSNumber::new_bool(false);
-    let defaults = NSDictionary::from_slices(&[&*key], &[&**off as &objc2::runtime::AnyObject]);
+    let value = &**off as &objc2::runtime::AnyObject;
+    let defaults = NSDictionary::from_slices(&[&*spelling, &*quotes], &[value, value]);
     // SAFETY: ключ и значение — строка и число, как ждут настройки.
     unsafe { NSUserDefaults::standardUserDefaults().registerDefaults(&defaults) };
   }

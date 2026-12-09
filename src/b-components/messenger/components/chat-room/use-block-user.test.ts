@@ -79,22 +79,22 @@ describe('блокировка собеседника', () => {
 
   it('заблокировать и разблокировать: меняется только собеседник, прочие скрытые остаются', async () => {
     const client = fakeClient({ [DM]: dmWith(BOB) }, [ANN])
-    const { isBlocked, toggleBlock } = mountBlock()
+    const { isBlocked, setChatBlocked } = mountBlock()
     expect(isBlocked.value).toBe(false)
 
-    await toggleBlock()
+    await setChatBlocked(true)
     expect(client.setIgnoredUsers).toHaveBeenLastCalledWith([ANN, BOB])
     expect(isBlocked.value).toBe(true)
 
-    await toggleBlock()
+    await setChatBlocked(false)
     expect(client.setIgnoredUsers).toHaveBeenLastCalledWith([ANN])
     expect(isBlocked.value).toBe(false)
   })
 
   it('свежий чат: собеседник лишь приглашён — блокируется именно он', async () => {
     const client = fakeClient({ [DM]: dmWith(BOB, 'invite') })
-    const { isBlocked, toggleBlock } = mountBlock()
-    await toggleBlock()
+    const { isBlocked, setChatBlocked } = mountBlock()
+    await setChatBlocked(true)
     expect(client.setIgnoredUsers).toHaveBeenCalledWith([BOB])
     expect(isBlocked.value).toBe(true)
   })
@@ -106,9 +106,9 @@ describe('блокировка собеседника', () => {
       { userId: ANN, membership: 'invite' },
     ])
     const client = fakeClient({ [DM]: group }, [BOB])
-    const { isBlocked, toggleBlock } = mountBlock()
+    const { isBlocked, setChatBlocked } = mountBlock()
     expect(isBlocked.value).toBe(false)
-    await toggleBlock()
+    await setChatBlocked(true)
     expect(client.setIgnoredUsers).not.toHaveBeenCalled()
   })
 
@@ -124,11 +124,11 @@ describe('блокировка собеседника', () => {
           }
         })
     )
-    const { busy, isBlocked, toggleBlock } = mountBlock()
+    const { busy, isBlocked, setChatBlocked } = mountBlock()
 
-    const first = toggleBlock()
+    const first = setChatBlocked(true)
     expect(busy.value).toBe(true)
-    await toggleBlock()
+    await setChatBlocked(true)
     expect(client.setIgnoredUsers).toHaveBeenCalledTimes(1)
 
     answer()
@@ -140,9 +140,9 @@ describe('блокировка собеседника', () => {
   it('сервер не принял — показывается то, что на самом деле на сервере', async () => {
     const client = fakeClient({ [DM]: dmWith(BOB) })
     client.setIgnoredUsers.mockRejectedValueOnce(new Error('M_LIMIT_EXCEEDED'))
-    const { isBlocked, busy, toggleBlock } = mountBlock()
+    const { isBlocked, busy, setChatBlocked } = mountBlock()
 
-    await toggleBlock()
+    await setChatBlocked(true)
     expect(isBlocked.value).toBe(false)
     expect(busy.value).toBe(false)
   })
@@ -175,9 +175,9 @@ describe('блокировка собеседника', () => {
           }
         })
     )
-    const { isBlocked, activeRoomId, toggleBlock } = mountBlock()
+    const { isBlocked, activeRoomId, setChatBlocked } = mountBlock()
 
-    const pending = toggleBlock()
+    const pending = setChatBlocked(true)
     activeRoomId.value = OTHER
     await nextTick()
     answer()
@@ -194,13 +194,13 @@ describe('блокировка собеседника', () => {
   it('нет клиента, комнаты или SDK бросил — не заблокирован, нажатие ничего не делает', async () => {
     mocks.client = null
     const noClient = mountBlock()
-    await noClient.toggleBlock()
+    await noClient.setChatBlocked(true)
     expect(noClient.isBlocked.value).toBe(false)
     wrapper!.unmount()
 
     const client = fakeClient({}, [BOB])
     const noRoom = mountBlock()
-    await noRoom.toggleBlock()
+    await noRoom.setChatBlocked(true)
     expect(noRoom.isBlocked.value).toBe(false)
     expect(client.setIgnoredUsers).not.toHaveBeenCalled()
     wrapper!.unmount()
@@ -209,7 +209,7 @@ describe('блокировка собеседника', () => {
       throw new Error('store not ready')
     })
     const broken = mountBlock()
-    await broken.toggleBlock()
+    await broken.setChatBlocked(true)
     await flushPromises()
     expect(broken.isBlocked.value).toBe(false)
     expect(client.setIgnoredUsers).not.toHaveBeenCalled()

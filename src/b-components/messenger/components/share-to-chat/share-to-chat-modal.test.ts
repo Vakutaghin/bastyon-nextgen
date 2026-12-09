@@ -32,7 +32,7 @@ vi.mock('@/components/modal', () => ({
 }))
 
 import type { Dialog } from '../../types'
-import { useShareToChatStore } from '@/stores/share-to-chat-store'
+import { useShareToChatStore, type ShareToChatTarget } from '@/stores/share-to-chat-store'
 import ShareToChatModal from './share-to-chat-modal.vue'
 
 function dialog(id: string, name: string, time: number, over: Partial<Dialog> = {}): Dialog {
@@ -47,7 +47,10 @@ function dialog(id: string, name: string, time: number, over: Partial<Dialog> = 
 
 let wrapper: VueWrapper | null = null
 
-async function render(dialogs: Dialog[], target = { link: 'https://bastyon.com/post?s=1' }) {
+async function render(
+  dialogs: Dialog[],
+  target: ShareToChatTarget = { link: 'https://bastyon.com/post?s=1' }
+) {
   mocks.messenger.dialogs = dialogs
   wrapper = mount(ShareToChatModal, {
     attachTo: document.body,
@@ -103,6 +106,23 @@ describe('окно «Отправить в чат»', () => {
     await vi.waitFor(() => expect(mocks.messenger.sendMessage).toHaveBeenCalledTimes(2))
     expect(mocks.messenger.sendMessage).toHaveBeenNthCalledWith(1, '!b:host', text)
     expect(mocks.messenger.sendMessage).toHaveBeenNthCalledWith(2, '!a:host', text)
+  })
+
+  it('пересылает голосовое как вложение без пустого текстового сообщения', async () => {
+    const file = new File(['voice'], 'voice.ogg', { type: 'audio/ogg' })
+    mocks.messenger.sendAudio = vi.fn(async () => {})
+    await render([dialog('!a:host', 'Алиса', 10)], {
+      link: '',
+      conversation: true,
+      files: [{ file, kind: 'audio', duration: 2.5 }],
+    })
+    await row('Алиса').trigger('click')
+    await wrapper!.get('[data-testid="share-to-chat-send"]').trigger('click')
+    expect(mocks.messenger.sendAudio).toHaveBeenCalledWith('!a:host', file, {
+      duration: 2.5,
+      name: 'voice.ogg',
+    })
+    expect(mocks.messenger.sendMessage).not.toHaveBeenCalled()
   })
 
   it('сервер чатов не отвечает — окно всё равно закрылось, второй чат ждёт первого', async () => {

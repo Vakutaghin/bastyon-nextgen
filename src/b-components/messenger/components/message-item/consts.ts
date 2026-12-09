@@ -1,2 +1,2 @@
-/** Регулярное выражение для извлечения URL из текста сообщения */
-export const MESSAGE_URL_PATTERN = /((?:https?|ftp|bastyon):\/\/[^\s]+)/g
+/** Схемы ссылок, которые можно открыть из текста сообщения. */
+export const MESSAGE_URL_PATTERN = /(?:https?|ftp|bastyon|ipfs|ipns):\/\/[^\s<>"«»]+/gi

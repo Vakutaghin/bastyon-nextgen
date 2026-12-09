@@ -44,8 +44,8 @@ export const SC_Loader = styled.div`
   opacity: 1;
   transition: opacity ${TRANSITIONS.FAST};
 
-  &.hidden {
-    opacity: 0;
+  &.broken {
+    pointer-events: auto;
   }
 `
 

@@ -35,6 +35,7 @@ vi.mock('../../services/group-encryption', () => ({
   decryptGroupCommonKey: vi.fn(),
 }))
 vi.mock('../../helpers', async (importOriginal) => ({
+  departedDirectPeer: (await importOriginal<typeof import('../../helpers')>()).departedDirectPeer,
   // Лента комнаты — настоящая: по ней txn-state ищет дошедшее событие.
   getRoomTimelineEvents: (await importOriginal<typeof import('../../helpers')>())
     .getRoomTimelineEvents,
@@ -110,6 +111,27 @@ beforeEach(() => {
 })
 
 describe('sendMessage — эхо и копия события SDK', () => {
+  it('вышедшему собеседнику сообщение не помечается отправленным, текст остаётся для повтора', async () => {
+    const { api, messages } = setup()
+    const room = {
+      roomId: ROOM,
+      tetatet: true,
+      loadMembersIfNeeded: async () => {},
+      currentState: {
+        getMembers: () => [
+          { userId: '@me:host', membership: 'join' },
+          { userId: '@peer:host', membership: 'leave' },
+        ],
+      },
+    }
+    matrix.getRoom.mockReturnValueOnce(room).mockReturnValueOnce(room)
+    await api.sendMessage(ROOM, 'Черновик')
+    expect(matrix.sendEncryptedDirectMessage).not.toHaveBeenCalled()
+    expect(messages[ROOM]).toEqual([
+      expect.objectContaining({ text: 'Черновик', status: 'failed' }),
+    ])
+  })
+
   it('эхо под id копии SDK, после ответа сервера — настоящий id, одно сообщение', async () => {
     const { api, messages, cache, decryptionCache } = setup()
     const sending = api.sendMessage(ROOM, 'Привет')

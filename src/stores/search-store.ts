@@ -161,14 +161,20 @@ export const useSearchStore = defineStore('search', {
      * восстановления после перезапуска — каталожные приложения не персистятся
      * (S46).
      */
-    commitApp(appId: string, name?: string, icon?: string, scope?: string): void {
+    commitApp(
+      appId: string,
+      name?: string,
+      icon?: string,
+      scope?: string,
+      publicId?: string
+    ): void {
       if (!appId) return
       this.pushEntry({
         kind: 'app',
         value: appId,
         label: name || appId,
         addedAt: Date.now(),
-        meta: icon || name || scope ? { icon, name, scope } : undefined,
+        meta: icon || name || scope ? { icon, name, scope, publicId } : undefined,
       })
     },
 

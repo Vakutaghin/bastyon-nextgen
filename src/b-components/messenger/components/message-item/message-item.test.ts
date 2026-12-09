@@ -8,6 +8,7 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { reactive } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
 
+import { useAppPreferencesStore } from '@/stores/app-preferences-store'
 import { i18n, setI18nLocale } from '@/i18n'
 
 const mocks = vi.hoisted(() => ({
@@ -55,7 +56,17 @@ function render(text: string, senderId?: string, over: Partial<Message> = {}) {
   return mount(MessageItem, {
     props: { message: { ...message(text, senderId), ...over } },
     attachTo: document.body,
-    global: { plugins: [i18n, router], provide: { theme: {} }, stubs: { LinkPreview: true } },
+    global: {
+      plugins: [i18n, router],
+      provide: { theme: {} },
+      stubs: {
+        LinkPreview: true,
+        PostEmbed: true,
+        EntityEmbed: true,
+        IpfsFileMessage: true,
+        IpfsNameMessage: true,
+      },
+    },
   })
 }
 
@@ -98,6 +109,64 @@ describe('сведения для поддержки в переписке', () 
     const w = render('Привет, у меня не работает голосовой ввод')
     expect(w.find('.message-text').text()).toContain('голосовой ввод')
     expect(w.find('pre').exists()).toBe(false)
+  })
+})
+
+describe('ссылки в сообщении', () => {
+  const post = 'bastyon://post?s=' + 'a'.repeat(64)
+  const site = 'https://example.org/article?q=1&lang=ru'
+  const file = 'ipfs://sample/file.txt'
+  const profile = 'https://bastyon.com/author?address=' + ALICE
+  const urls = [post, site, profile, file, ...Array.from({ length: 6 }, (_, i) => site + i)]
+
+  it.each([
+    [post, 'post-embed-stub'],
+    [site, 'link-preview-stub'],
+    [profile, 'entity-embed-stub'],
+    [file, 'ipfs-file-message-stub'],
+  ])('показывает все десять исходных ссылок и одну карточку под текстом', (first, card) => {
+    const ordered = [first!, ...urls.filter((url) => url !== first)]
+    const text = '<b>Начало</b> ' + ordered.join(' и ') + '. Конец.'
+    const body = render(text).get('.message-text')
+    const inline = body.get('.message-inline')
+    expect(inline.element.textContent).toBe(text)
+    expect(inline.find('b').exists()).toBe(false)
+    expect(inline.findAll('a').map((a) => a.text())).toEqual(ordered)
+    expect(inline.findAll('a').map((a) => a.attributes('href'))).toEqual(ordered)
+    expect(body.findAll('.message-preview')).toHaveLength(1)
+    expect(body.get('.message-preview').element.firstElementChild?.localName).toBe(card)
+  })
+
+  it('mounts extra cards on demand, keeps text and collapses without losing the first card', async () => {
+    const body = render([...urls, site].join(' ')).get('.message-text')
+    const button = body.get('button[aria-expanded]')
+    expect(button.text()).toContain('(9)')
+    const first = body.get('.message-preview').element
+    await button.trigger('click')
+    expect(button.attributes('aria-expanded')).toBe('true')
+    expect(body.findAll('.message-preview')).toHaveLength(10)
+    await button.trigger('click')
+    expect(body.findAll('.message-preview')).toHaveLength(1)
+    expect(body.get('.message-preview').element).toBe(first)
+    expect(body.findAll('.message-inline a')).toHaveLength(11)
+  })
+
+  it('отключение предпросмотра оставляет адрес на месте', () => {
+    useAppPreferencesStore().linkPreviews = false
+    const body = render(post).get('.message-text')
+    expect(body.get('a').text()).toBe(post)
+    expect(body.find('.message-preview').exists()).toBe(false)
+  })
+
+  it('внешняя ссылка в шифрованном чате и первая ссылка без превью остаются текстом ссылки', () => {
+    for (const [url, encrypted] of [
+      [site, true],
+      ['ftp://example.org/file', false],
+    ] as const) {
+      const body = render(url + ' ' + post, undefined, { encrypted }).get('.message-text')
+      expect(body.find('a').attributes('href')).toBe(url)
+      expect(body.find('.message-preview').exists()).toBe(false)
+    }
   })
 })
 

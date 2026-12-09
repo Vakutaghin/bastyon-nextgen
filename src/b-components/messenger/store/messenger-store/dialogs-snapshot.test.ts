@@ -110,6 +110,13 @@ describe('dialogs-snapshot', () => {
     expect(loadDialogsSnapshot('PAlice')).toHaveLength(100)
   })
 
+  it('старое приглашение остаётся приглашением и за пределами сотни последних чатов', () => {
+    const invite = dialog('!invite:host', { invite: { by: '@bob:host' }, lastMessage: undefined })
+    const recent = Array.from({ length: 110 }, (_, i) => dialog('!r' + i + ':host'))
+    saveDialogsSnapshot('PAlice', [...recent, invite])
+    expect(loadDialogsSnapshot('PAlice')).toEqual([...recent.slice(0, 100), invite])
+  })
+
   it('пустой список стирает снимок', () => {
     saveDialogsSnapshot('PAlice', [dialog('!a:host')])
     saveDialogsSnapshot('PAlice', [])

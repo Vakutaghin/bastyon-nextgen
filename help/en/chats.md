@@ -36,6 +36,24 @@ keywords:
 
 How to start a conversation, find a chat or a message, see a group’s members, mute notifications, delete a conversation, hide someone’s messages or keep chats from random people out of the way.
 
+## Audio calls
+
+Open an accepted personal chat and choose "Request calls". The other person can allow calls or decline the request in that chat. Once both people agree, choose "Call". To withdraw permission, open "Call access".
+
+An incoming call appears over the open app. Choose "Answer" to turn on the microphone. During a call you can switch pages, mute the microphone or hang up. The panel offers an output selector on supported browsers. If the selected headset disconnects, audio returns to the system default.
+
+To see incoming calls in a background tab, enable "Browser notifications" in notification settings and allow notifications in the browser. The notification says "Incoming call" while the call is ringing. Click it to return to the panel and answer or decline. In the desktop app the same setting draws attention to the app icon. Muted chats show the incoming call in the app only.
+
+On Android 12 and later, "Audio output" shows the device currently carrying the call. Choose the earpiece, speakerphone or a connected headset. Without a headset, calls start on the earpiece if one is available. Earlier Android versions offer system output and speakerphone.
+
+When Android switches audio to a phone call, Bastyon puts your conversation on hold. The other participant can no longer hear you, and their audio is muted on your phone. After you decline or end the phone call, the Bastyon conversation resumes if the other participant is still connected. A microphone you muted yourself stays muted.
+
+On Android you can turn the screen off after answering or starting a call. Tap the ongoing call notification to return to the panel. To see incoming calls while Bastyon is running in the background and receiving messages, enable "Incoming call notifications" in notification settings and allow notifications in Android. The lock screen shows "Incoming call". Open the app to answer.
+
+Expand "Direct" or "Via TURN" to see the sending and receiving paths. Each TURN connection is labelled with the person using it. Both connections can use the same server. The panel shows "Route unknown" while the device determines the path. Enabling Tor ends the current call.
+
+"Call history" shows calls in the loaded conversation. Calls connected on this device during the current session also show their measured duration.
+
 ## Starting a chat
 
 You start a conversation with someone from their profile — the **“Start chat”** button — or with the chat button next to their name in a post header. A card with the person opens: name, reputation, followers and following, and a field for the first message. The other person gets the chat only once you send it: a single press of the button used to leave them an empty chat. If they have not published their encryption keys yet, the app says so and the text stays in the field. You can also write to someone who has never opened chats: the message waits for them. The first message goes out once the chat server confirms the other person is invited, usually within a second. If the server does not answer, the app says it could not create the chat, the text stays in the field, and you can send it again.
@@ -43,6 +61,8 @@ You start a conversation with someone from their profile — the **“Start chat
 You can find a person right in the messenger — with the magnifier above the chat list, see [below](#find-a-chat-a-person-or-a-message) — or by name with [search](search.md).
 
 ## Invitations <!-- #invites -->
+
+Select **Invitations** above the chat list to see direct and group invitations awaiting your response. The count includes invitations you have already viewed. Opening one from this list lets you choose **Accept** or **Decline**, even when automatic acceptance is enabled.
 
 If someone new writes to you, the chat with them appears in the list by itself, labelled **“Invitation to chat”** (for a group, with the name of who invited you) and with the time of the invitation. Open it and a card appears: who invites you, with **“Accept”** and **“Decline”** buttons. Until you accept, you do not join the chat: messages do not load, and the person who invited you does not see that you opened it. A declined invitation disappears from the list. If the person who invited you has already left the chat, you can no longer join — the card then has **“Remove from list”**.
 
@@ -177,7 +197,7 @@ In the three-dot menu of a private chat or an invitation:
 
 ## An unpleasant contact
 
-- **“Hide messages”** is the ⊘ button next to the conversation search. It works in the chat only. Groups have no such button: you hide a member’s messages in **“About the group”**.
+- In a direct chat, select "Block user" next to search to block someone in chats or also on Bastyon. You can also remove the conversation for yourself. In a group, hide individual members in "About the group".
 - **“Block”** in the person’s profile goes further: it removes them from your feeds and from the chat.
 
 More in [Blocking](blocking.md).

@@ -2,8 +2,7 @@
  * Создание и отправка userInfo действия для регистрации пользователя
  */
 
-import type { KeyPair } from '../types/keys'
-import type { Address } from '../types/addresses'
+import { MESSENGER_KEY_COUNT } from '../../constants/paths'
 import type { DonationAddress } from '@/helpers/profile/donation-addresses'
 
 export interface UserInfoData {
@@ -33,6 +32,20 @@ export function serializeUserInfo(userInfo: UserInfoData): string {
   const keys = (userInfo.keys || []).join(',')
 
   return name + site + language + about + image + addresses + ref + keys
+}
+
+// AccountUserConsensus limits the sum of UTF-8 field sizes (User::PayloadSize).
+const PROFILE_PAYLOAD_BYTES = 2000
+const encoder = new TextEncoder()
+
+export function profileBytesRemaining(serialized: string): number {
+  return PROFILE_PAYLOAD_BYTES - encoder.encode(serialized).length
+}
+
+/** The form knows the key count before signing: 66 hex digits per key, comma-separated. */
+export function profileDraftBytesRemaining(fields: Omit<UserInfoData, 'keys'>): number {
+  const publicKeyBytes = MESSENGER_KEY_COUNT * 66 + (MESSENGER_KEY_COUNT - 1)
+  return profileBytesRemaining(serializeUserInfo(fields)) - publicKeyBytes
 }
 
 /**

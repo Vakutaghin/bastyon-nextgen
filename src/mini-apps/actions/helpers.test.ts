@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ActionRegistry } from './registry'
+import { manifestLoader } from '../registry/manifest-loader'
 import { HELPER_ACTIONS } from './helpers'
 import { TEST_APP, makeMockHost, setupTestPinia, makeResolver } from './__test-helpers'
 
@@ -45,6 +46,36 @@ describe('helper actions', () => {
       expect(r.alttransport).toBe(false)
       expect(r.pkoin).toBe(true)
       expect(r.margintop).toBe('0px')
+    })
+
+    it('exposes the catalog public ID to the SDK', async () => {
+      const { reg } = setup()
+      const app = { ...TEST_APP, publicId: 'demo.app' }
+      const result = await reg.execute('appinfo', app, {}, new AbortController().signal)
+      expect(result).toMatchObject({ application: { id: 'demo.app' } })
+      expect(app.manifest.id).toBe('test.app')
+    })
+
+    it('recovers the SDK ID for an old saved catalog link and tolerates a missing manifest', async () => {
+      const { reg } = setup()
+      const id = 'a'.repeat(64)
+      const app = {
+        ...TEST_APP,
+        source: 'remote-session' as const,
+        manifest: { ...TEST_APP.manifest, id },
+      }
+      const load = vi
+        .spyOn(manifestLoader, 'load')
+        .mockResolvedValueOnce(TEST_APP.manifest)
+        .mockRejectedValueOnce(new Error('unavailable'))
+      try {
+        const info = () => reg.execute('appinfo', app, {}, new AbortController().signal)
+        await expect(info()).resolves.toMatchObject({ application: { id: TEST_APP.manifest.id } })
+        await expect(info()).resolves.toMatchObject({ application: { id } })
+        expect(load).toHaveBeenCalledWith(app.scope)
+      } finally {
+        load.mockRestore()
+      }
     })
 
     it('reflects tor active in alttransport', async () => {

@@ -64,6 +64,12 @@
             android:exported="false"
             android:foregroundServiceType="mediaPlayback" />
 
+        <service
+            android:name=".plugins.calls.AudioCallService"
+            android:exported="false"
+            android:stopWithTask="true"
+            android:foregroundServiceType="microphone" />
+
         <!-- Mesh-радио: держит приложение живым, пока подключено LoRa-радио. -->
         <service
             android:name=".plugins.radio.MeshRadioService"
@@ -106,6 +112,7 @@
 
     <!-- Foreground media playback (background audio for video player) -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- Скачивание роликов в фоне (OfflineDownloadService) и «только по Wi-Fi»:

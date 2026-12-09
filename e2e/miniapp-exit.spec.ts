@@ -69,3 +69,33 @@ test('открыли по ссылке — закрытие ведёт на ле
   await expect(page).toHaveURL(/\/$/)
   await expect(page.locator('#application header')).toBeVisible()
 })
+
+test('HTML без сигнала SDK: таймаут и повторный запуск в новом iframe', async ({ page }) => {
+  let loads = 0
+  await page.route('https://barteron.club/', async (route) => {
+    loads++
+    await route.fulfill({
+      contentType: 'text/html',
+      headers: { 'Cross-Origin-Embedder-Policy': 'credentialless' },
+      body: '<html><body>Demo</body></html>',
+    })
+  })
+  await start(page, '/miniapps')
+  await page.clock.install()
+  await go(page, '/app/barteron.pocketnet.app')
+  await expect(page.getByText(/Barteron.*инициализац/i)).toBeVisible()
+  await page.clock.fastForward(46_000)
+  const retry = page.getByRole('button', { name: 'Повторить', exact: true })
+  await expect(retry).toBeVisible()
+  await retry.click()
+  await expect.poll(() => loads).toBe(2)
+  await page
+    .frameLocator('iframe')
+    .getByText('Demo')
+    .evaluate(() => {
+      parent.postMessage({ event: 'loaded' }, '*')
+    })
+  await expect(page.getByText(/Barteron.*инициализац/i)).toBeHidden()
+  await page.clock.fastForward(46_000)
+  await expect(retry).toBeHidden()
+})

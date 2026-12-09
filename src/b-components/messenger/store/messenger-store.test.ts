@@ -19,7 +19,8 @@ const h = vi.hoisted(() => {
       return true
     }),
     getRooms: vi.fn(() => matrix.rooms),
-    getRoom: vi.fn(() => null),
+    getRoom: vi.fn((): { getMyMembership: () => string } | null => null),
+    acceptInvite: vi.fn(async () => true),
     getBaseUrl: () => '',
     addressToHex: (a: string) => Buffer.from(a).toString('hex'),
     hexToAddress: (hex: string) => Buffer.from(hex, 'hex').toString(),
@@ -588,12 +589,21 @@ describe('messenger-store: первое сообщение новому собе
     expect(ui.activeChatId).toBe('!new:host')
   })
 
+  it('сервер отказал во вступлении: показываем причину и оставляем ввод открытым', async () => {
+    const { store, ui } = startInvite()
+    h.matrix.createDirectRoom.mockRejectedValueOnce({ errcode: 'M_FORBIDDEN' })
+    await expect(store.sendToNewChat('Привет')).resolves.toBe(false)
+    expect(ui.inviteViewActive).toBe(true)
+    expect(h.chat.sendMessage).not.toHaveBeenCalled()
+    expect(h.toast.error).toHaveBeenCalledWith({ message: 'messenger.chatAccessDenied' })
+  })
+
   it('собеседник так и не появился в комнате — не отправляем: ключ был бы только для себя', async () => {
     h.service.waitForMember.mockResolvedValueOnce(false)
     const { store } = startInvite()
     await expect(store.sendToNewChat('Привет')).resolves.toBe(false)
     expect(h.chat.sendMessage).not.toHaveBeenCalled()
-    expect(h.toast.error).toHaveBeenCalledWith({ message: 'messenger.startChatFailed' })
+    expect(h.toast.error).toHaveBeenCalledWith({ message: 'messenger.chatNotReady' })
   })
 })
 
@@ -662,6 +672,31 @@ describe('messenger-store: каналы', () => {
   })
 })
 
+describe('messenger-store: ответ на приглашение', () => {
+  it('синк не подтвердил вступление: окно может предложить повтор', async () => {
+    const store = useMessengerStore()
+    useMessengerUiStore().syncState = 'SYNCING'
+    h.matrix.acceptInvite.mockResolvedValueOnce(false)
+    await expect(store.acceptInvite('!room:host')).rejects.toThrow('Invite sync timed out')
+  })
+
+  it('отказ по старому приглашению не выводит из уже принятого чата', async () => {
+    const store = useMessengerStore()
+    useMessengerUiStore().syncState = 'SYNCING'
+    h.matrix.getRoom.mockReturnValueOnce({ getMyMembership: () => 'join' })
+    await store.declineInvite('!room:host')
+    expect(h.matrix.leaveAndForgetRoom).not.toHaveBeenCalled()
+  })
+
+  it('отказ от актуального приглашения покидает комнату', async () => {
+    const store = useMessengerStore()
+    useMessengerUiStore().syncState = 'SYNCING'
+    h.matrix.getRoom.mockReturnValueOnce({ getMyMembership: () => 'invite' })
+    await store.declineInvite('!room:host')
+    expect(h.matrix.leaveAndForgetRoom).toHaveBeenCalledWith('!room:host')
+  })
+})
+
 describe('messenger-ui-store: фильтр списка', () => {
   it('помнится на устройстве: после выхода и перезапуска тот же', () => {
     const ui = useMessengerUiStore()
@@ -686,6 +721,17 @@ describe('messenger-ui-store: фильтр списка', () => {
     ui.toggleChatKind('channels')
     expect(ui.chatFilter).toEqual([])
     expect(localStorage.getItem('BST_MSG_CHAT_FILTER')).toBe('all')
+  })
+
+  it('приглашения открываются отдельно и выбор сохраняется после перезапуска', () => {
+    const ui = useMessengerUiStore()
+    ui.toggleChatKind('groups')
+    ui.setChatFilter(['invites'])
+    setActivePinia(createPinia())
+    const restored = useMessengerUiStore()
+    expect(restored.chatFilter).toEqual(['invites'])
+    restored.toggleChatKind('direct')
+    expect(restored.chatFilter).toEqual(['direct'])
   })
 
   it('прежние значения: «Переписки» — личные и группы, «Каналы» и «Группы» — как были', () => {

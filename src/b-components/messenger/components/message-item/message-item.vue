@@ -85,24 +85,21 @@
         />
       </div>
 
-      <!-- Сообщение целиком — ссылка на файл в IPFS («Файл через IPFS»): карточка. -->
-      <div v-else-if="ipfsFile" class="message-file">
-        <IpfsFileMessage :link="ipfsFile" :mine="isMine" />
-      </div>
-
-      <!-- Сообщение целиком — постоянная ссылка ipns://k51…: карточка. -->
-      <div v-else-if="ipnsName" class="message-file">
-        <IpfsNameMessage :name="ipnsName" :mine="isMine" />
-      </div>
-
       <div v-else class="message-text">
-        <template v-for="(seg, idx) in messageSegments" :key="idx">
-          <span v-if="seg.kind === 'html'" v-html="seg.html" />
-          <PostEmbed v-else-if="seg.kind === 'bastyon'" :target="seg.target" />
-          <MentionLink v-else-if="seg.kind === 'mention'" :address="seg.address" :name="seg.name" />
-          <EntityEmbed v-else :target="seg.target" />
-        </template>
-        <LinkPreview v-if="previewUrl" :url="previewUrl" />
+        <div class="message-inline">
+          <template v-for="(seg, idx) in messageSegments" :key="idx">
+            <span v-if="seg.kind === 'text'">{{ seg.text }}</span>
+            <a
+              v-else-if="seg.kind === 'link'"
+              class="message-url"
+              :href="seg.url"
+              target="_blank"
+              rel="noopener noreferrer"
+              >{{ seg.url }}</a
+            >
+            <MentionLink v-else :address="seg.address" :name="seg.name" />
+          </template>
+        </div>
         <SC_MeshRouteButton v-if="lxmfAddress" type="button" @click.stop="writeViaReticulum">
           📡 {{ t('mesh.share.write') }}
         </SC_MeshRouteButton>
@@ -113,6 +110,23 @@
         <SC_MeshRouteButton v-if="canShareBack" type="button" @click.stop="shareBack">
           📡 {{ t('mesh.route.shareBack') }}
         </SC_MeshRouteButton>
+        <LinkPreviewList :key="message.id" :items="previewItems" v-slot="{ item: { preview } }">
+          <div v-if="preview" class="message-preview">
+            <PostEmbed v-if="preview.kind === 'post'" :target="preview.target" />
+            <EntityEmbed v-else-if="preview.kind === 'entity'" :target="preview.target" />
+            <IpfsFileMessage
+              v-else-if="preview.kind === 'ipfs'"
+              :link="preview.file"
+              :mine="isMine"
+            />
+            <IpfsNameMessage
+              v-else-if="preview.kind === 'ipns'"
+              :name="preview.name"
+              :mine="isMine"
+            />
+            <LinkPreview v-else-if="preview.kind === 'external'" :url="preview.url" />
+          </div>
+        </LinkPreviewList>
       </div>
 
       <!-- Не ушло в сеть: текст остаётся на экране с кнопкой повтора (S35). -->
@@ -245,7 +259,7 @@ import FileMessage from '../file-message/file-message.vue'
 import TransactionMessage from '../transaction-message/transaction-message.vue'
 import IpfsFileMessage from '../ipfs-file-message/ipfs-file-message.vue'
 import IpfsNameMessage from '../ipfs-file-message/ipfs-name-message.vue'
-import { parseIpfsFileLink, parseIpfsNameLink } from '@/helpers/ipfs/ipfs-link'
+import { useAppPreferencesStore } from '@/stores/app-preferences-store'
 import { parseSupportReport } from '../../lib/support-report'
 import SupportReportBox from '../support-report/support-report-box.vue'
 import { supportReportPreview } from '../../lib/support-report-preview'
@@ -254,8 +268,9 @@ import EntityEmbed from '../entity-embed/entity-embed.vue'
 import MentionLink from '../mention-link/mention-link.vue'
 import { plainMentions } from '../../lib/mentions'
 import { messageText } from '../../lib/message-copy'
+import LinkPreviewList from '@/components/link-preview-list/link-preview-list.vue'
 import LinkPreview from '../link-preview/link-preview.vue'
-import { formatMessageSegments, extractFirstExternalUrl } from './helpers'
+import { formatMessageSegments, messageLinkPreview } from './helpers'
 import { useReactionPicker } from './use-reaction-picker'
 import {
   canReplyTo,
@@ -428,22 +443,11 @@ function ensureSenderProfile(): void {
 
 watch(senderAddress, ensureSenderProfile, { immediate: true })
 
-/** Сегменты текста: чередование `html` (с inline `<a>`) и `bastyon` (PostEmbed). */
 const messageSegments = computed(() => formatMessageSegments(props.message.text || ''))
 
 /** Сведения о приложении для поддержки (lib/support-report). */
 const supportReport = computed(() =>
   (props.message.type ?? 'text') === 'text' ? parseSupportReport(props.message.text || '') : null
-)
-
-/** Текст — одна ссылка на файл в IPFS: рисуем карточкой, а не ссылкой. */
-const ipfsFile = computed(() =>
-  (props.message.type ?? 'text') === 'text' ? parseIpfsFileLink(props.message.text || '') : null
-)
-
-/** Текст — одна постоянная ссылка `ipns://k51…`: тоже карточкой. */
-const ipnsName = computed(() =>
-  (props.message.type ?? 'text') === 'text' ? parseIpfsNameLink(props.message.text || '') : null
 )
 
 /**
@@ -508,13 +512,17 @@ async function writeViaReticulum(): Promise<void> {
   await store.openChat(id)
 }
 
-/** Первый внешний http(s)-URL для OG-превью (не bastyon-ссылка). */
-// OG-превью запрашивается у homeserver'а с userId — для E2E-переписки не
-// делаем этого по умолчанию, как Element (S33/Р4).
-// Mesh-переписка — эфир без интернета: её ссылки на сервер не отправляем.
-const previewUrl = computed<string | null>(() =>
-  props.message.encrypted || isMesh.value ? null : extractFirstExternalUrl(props.message.text || '')
-)
+const prefs = useAppPreferencesStore()
+const previewItems = computed(() => {
+  if (!prefs.linkPreviews) return []
+  const urls = new Set(
+    messageSegments.value.flatMap((seg) => (seg.kind === 'link' ? [seg.url] : []))
+  )
+  const allowExternal = !props.message.encrypted && !isMesh.value
+  return [...urls]
+    .map((url) => ({ url, preview: messageLinkPreview(url, allowExternal) }))
+    .filter((item, index) => index === 0 || item.preview)
+})
 
 const canReact = computed<boolean>(() => {
   if (isMeshReplyable.value) return !isMine.value

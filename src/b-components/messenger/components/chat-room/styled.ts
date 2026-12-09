@@ -586,7 +586,9 @@ export const SC_SearchTools = styled.div`
   align-items: center;
   gap: 8px;
   margin-left: auto;
-  flex-shrink: 0;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  max-width: 100%;
 `
 
 export const SC_SearchIcon = styled.span`
@@ -616,6 +618,25 @@ export const SC_SearchCount = styled.span`
 `
 
 /** Вверх — найденное старше, вниз — новее. */
+export const SC_ExportForm = styled.form`
+  display: grid;
+  gap: 12px;
+
+  label {
+    display: grid;
+    gap: 4px;
+  }
+
+  input,
+  select,
+  button {
+    padding: 8px;
+    color: var(--ui-text);
+    background: var(--ui-bg-elevated);
+    border-radius: var(--ui-radius-sm);
+  }
+`
+
 export const SC_SearchNav = styled.button`
   flex-shrink: 0;
   display: inline-flex;
@@ -971,5 +992,21 @@ export const SC_MentionOption = styled.button`
   &:hover,
   &.active {
     background: var(--ui-bg-elevated);
+  }
+`
+
+export const SC_BlockOptions = styled.div`
+  display: grid;
+  gap: 16px;
+  padding-block: 12px;
+
+  .ui-radio-group {
+    display: grid;
+    gap: 8px;
+  }
+
+  p {
+    margin: 0;
+    color: var(--ui-text-muted);
   }
 `

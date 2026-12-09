@@ -23,7 +23,7 @@ export const CHAT_KINDS: readonly ChatKind[] = ['direct', 'groups', 'channels']
  * Что показывает список: виды строк в порядке CHAT_KINDS. Пусто — «Все»; все
  * три вида сразу тоже сводятся к «Все».
  */
-export type ChatFilter = readonly ChatKind[]
+export type ChatFilter = readonly (ChatKind | 'invites')[]
 
 /**
  * Выбранный фильтр помнится на устройстве: один и тот же у виджета и
@@ -45,6 +45,7 @@ export const SYNC_ERROR_GRACE_MS = 12_000
 
 /** Виды по порядку, без повторов; все три — это «Все». */
 function normalizeChatFilter(kinds: readonly string[]): ChatFilter {
+  if (kinds.includes('invites')) return ['invites']
   const out = CHAT_KINDS.filter((k) => kinds.includes(k))
   return out.length === CHAT_KINDS.length ? [] : out
 }
@@ -238,7 +239,7 @@ export const useMessengerUiStore = defineStore('messenger-ui', () => {
     else dialog.pinned = order
   }
 
-  const setChatFilter = (kinds: readonly ChatKind[]): void => {
+  const setChatFilter = (kinds: ChatFilter): void => {
     chatFilter.value = normalizeChatFilter(kinds)
     try {
       localStorage.setItem(CHAT_FILTER_KEY, chatFilter.value.join(',') || 'all')
@@ -250,7 +251,7 @@ export const useMessengerUiStore = defineStore('messenger-ui', () => {
   /** Вид включается и выключается, как флажок; из «Все» — остаётся только он. */
   const toggleChatKind = (kind: ChatKind): void => {
     const on = chatFilter.value
-    if (on.length === 0) setChatFilter([kind])
+    if (on.length === 0 || on.includes('invites')) setChatFilter([kind])
     else setChatFilter(on.includes(kind) ? on.filter((k) => k !== kind) : [...on, kind])
   }
 

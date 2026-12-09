@@ -216,6 +216,7 @@ const toggleFavInstalled = (app: InstalledApp) => {
   void favStore.toggle({
     id: app.manifest.id,
     name: app.manifest.name,
+    publicId: app.publicId,
     scope: app.scope,
     icon: app.icon || getBuiltInIconUrl(app.scope),
   })
@@ -245,6 +246,7 @@ const toggleFavRemote = (entry: RemoteAppEntry) => {
   void favStore.toggle({
     id: entry.id,
     name: entry.name,
+    publicId: entry.publicId,
     scope: entry.scope,
     icon: entry.icon ?? getBuiltInIconUrl(entry.scope),
   })

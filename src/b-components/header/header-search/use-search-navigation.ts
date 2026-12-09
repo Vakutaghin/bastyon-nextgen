@@ -69,7 +69,7 @@ export function useSearchNavigation(
     // сторе, затем переходим на /app/<id>.
     appsStore.installFromRemoteEntry(entry)
     // scope в истории — чтобы «Недавнее» открывалось и после перезапуска (S46).
-    searchStore.commitApp(entry.id, entry.name, entry.icon, entry.scope)
+    searchStore.commitApp(entry.id, entry.name, entry.icon, entry.scope, entry.publicId)
     emitClose()
     router.push(`/app/${encodeURIComponent(entry.id)}`)
   }

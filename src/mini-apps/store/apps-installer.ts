@@ -163,6 +163,7 @@ export function remoteEntryToInstalled(entry: RemoteAppEntry): InstalledApp {
       fetchHosts: ownFetchHosts(entry.scope),
     },
     scope: entry.scope,
+    publicId: entry.publicId,
     icon: entry.icon ?? getBuiltInIconUrl(entry.scope),
     source: 'remote-session',
     installedAt: Date.now(),

@@ -49,7 +49,7 @@ describe('RemoteAppsLoader', () => {
     const raw = [
       {
         s1: 'PW4P7bBjxSFtAAAeDWwMki6PzFm2L4jE3P',
-        s2: 'tetris.amurkupon.app',
+        s2: 'a'.repeat(64),
         p: {
           s1: '{"n":"Тетрис","s":"tetris.amurkupon.ru","ts":"localhost:8080","d":"desc","t":["игры","тетрис"]}',
           s2: 'tetris.amurkupon.app',
@@ -63,7 +63,8 @@ describe('RemoteAppsLoader', () => {
 
     expect(page.apps).toHaveLength(1)
     expect(page.apps[0]).toMatchObject({
-      id: 'tetris.amurkupon.app',
+      id: 'a'.repeat(64),
+      publicId: 'tetris.amurkupon.app',
       name: 'Тетрис',
       scope: 'tetris.amurkupon.ru',
       description: 'desc',

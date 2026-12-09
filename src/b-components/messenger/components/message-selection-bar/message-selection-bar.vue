@@ -34,6 +34,15 @@
       <span class="selection-bar-label">{{ t('messenger.selection.copy') }}</span>
     </SC_SelectionButton>
     <SC_SelectionButton
+      type="button"
+      :disabled="preparing"
+      :title="t('postCard.shareVia')"
+      :aria-label="t('postCard.shareVia')"
+      @click="onShare"
+    >
+      <ShareAltOutlined />
+    </SC_SelectionButton>
+    <SC_SelectionButton
       v-if="canDelete"
       type="button"
       class="danger"
@@ -55,10 +64,19 @@
  * Esc и «Назад» снимают выделение, Ctrl+C копирует, Delete удаляет — пока
  * фокус не в поле ввода.
  */
-import { computed, onBeforeUnmount, onMounted } from 'vue'
+import { useShareToChatStore } from '@/stores/share-to-chat-store'
+import { isAttachment } from '../../lib/chat-export'
+import { prepareChatShare } from '../../lib/share-messages'
+import { computed, ref, onBeforeUnmount, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Modal from '@/components/modal'
-import { CloseOutlined, CopyOutlined, DeleteOutlined, RollbackOutlined } from '@/components/icons'
+import {
+  ShareAltOutlined,
+  CloseOutlined,
+  CopyOutlined,
+  DeleteOutlined,
+  RollbackOutlined,
+} from '@/components/icons'
 import { appToast } from '@/b-components/app-toast'
 import { copyText } from '@/helpers/common/clipboard'
 import { formatDateTimeNumeric } from '@/helpers/common/date-formatter'
@@ -130,6 +148,34 @@ function body(m: Message): string {
     },
     (address) => store.userProfiles[address]?.name
   )
+}
+
+const preparing = ref(false)
+let disposed = false
+onBeforeUnmount(() => {
+  disposed = true
+})
+async function onShare() {
+  if (preparing.value) return
+  const picker = useShareToChatStore()
+  const list = [...selected.value]
+  const texts = list.filter((m) => !isAttachment(m))
+  const raw = selectionText(texts, {
+    name: senderName,
+    time: (m) => formatDateTimeNumeric(m.timestamp),
+    body,
+  })
+  preparing.value = true
+  try {
+    const target = await prepareChatShare(list, raw, store.attachmentBlob)
+    if (disposed) return
+    picker.open(target)
+    props.selection.clear()
+  } catch {
+    appToast.error({ message: t('postCard.shareFailed') })
+  } finally {
+    preparing.value = false
+  }
 }
 
 async function onCopy(): Promise<void> {

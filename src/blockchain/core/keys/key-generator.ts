@@ -44,7 +44,7 @@ import type {
   KeyGenerationResult,
   KeyGenerationOptions,
 } from '../../types/keys'
-import { getMainAddressPath } from '../../constants/paths'
+import { getMainAddressPath, MESSENGER_KEY_COUNT } from '../../constants/paths'
 import { detectMnemonicWordlist, validateMnemonic } from './key-validator'
 
 // Кеш для оптимизации (в памяти)
@@ -65,7 +65,7 @@ export function deriveMessengerKeys(privateKey: Buffer): { private: string; publ
   const root = BIP32.fromSeed(privateKey)
   const keys: { private: string; public: string }[] = []
 
-  for (let i = 1; i <= 12; i++) {
+  for (let i = 1; i <= MESSENGER_KEY_COUNT; i++) {
     const path = `m/33'/0'/0'/${i}'`
     const child = root.derivePath(path)
 

@@ -141,7 +141,10 @@ export function registerMatrixListeners(
     if (!roomId || !myId) return
     const invite = room.getMember?.(myId)?.events?.member
     const at = getEventTs(invite)
-    if (!at || Date.now() - at >= SOUND_MAX_AGE || uiStore.isChatOnScreen(roomId)) return
+    // Stripped invite_state может прийти без origin_server_ts. Во время
+    // обычного синка переход в invite новый, при начальной загрузке это неизвестно.
+    const recent = at ? Date.now() - at < SOUND_MAX_AGE : uiStore.syncState === 'SYNCING'
+    if (!recent || uiStore.isChatOnScreen(roomId)) return
     const inviter = invite?.getSender?.() || ''
     void (async () => {
       if (inviter && (await silences?.(roomId, inviter).catch(() => false))) return
@@ -407,6 +410,7 @@ export function registerMatrixListeners(
       // Ответ синка принёс числа непрочитанных: прочитали на другом устройстве
       // или список встал из кэша — событий ленты при этом нет.
       if (state === 'SYNCING') {
+        if (prevState === 'PREPARED' && uiStore.dialogs.some((d) => d.invite)) scheduleLoadDialogs()
         refreshUnreadCounts?.()
         flushReadMarkers?.()
         archive?.kick()

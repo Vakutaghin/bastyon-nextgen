@@ -22,6 +22,7 @@ const STORAGE_KEY = 'favorites'
 
 export interface FavoriteMiniApp {
   readonly id: AppId
+  readonly publicId?: string
   readonly name: string
   readonly scope: string
   readonly icon: string

@@ -178,7 +178,9 @@ describe('лента: переход по цитате', () => {
     expect(back.getAttribute('aria-label')).toBe('Вернуться к ответу')
     expect(document.querySelector('[data-testid="to-latest"]')).toBeNull()
     expect(w.emitted('returned')).toBeUndefined()
-    back.click()
+    // Vue timestamps capture and bubble listeners. Test Utils gives a synthetic
+    // click its own timestamp even when the button mounted in this same tick.
+    await w.get('[data-testid="jump-back"]').trigger('click')
     expect(w.emitted('back')).toHaveLength(1)
 
     // Долистали до ответа сами.

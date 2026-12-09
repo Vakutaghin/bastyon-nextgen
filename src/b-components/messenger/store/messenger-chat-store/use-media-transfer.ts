@@ -7,6 +7,8 @@ import { decryptBytesWithSecret, sniffMimeFromBytes } from '../../services/media
 import type { Message } from '../../types'
 import type { ChatCrypto } from './use-chat-crypto'
 
+import { localMediaBlob } from '../../services/local-media'
+
 export function useMediaTransfer(chatCrypto: ChatCrypto) {
   const { pcryptoService, getOrderedMemberIds, collectPcryptoUsers } = chatCrypto
 
@@ -106,6 +108,26 @@ export function useMediaTransfer(chatCrypto: ChatCrypto) {
     }
   }
 
+  const attachmentBlob = async (
+    message: Message,
+    fallbackMime = 'application/octet-stream'
+  ): Promise<Blob> => {
+    if (!message.url) throw new Error('Missing attachment URL')
+    const local = localMediaBlob(message.url)
+    if (local) return local
+    const response = await (
+      await import('@/helpers/api/request')
+    ).matrixFetch(message.info?.httpUrl || message.url, { mode: 'cors' })
+    if (!response.ok) throw new Error(`HTTP ${response.status}`)
+    const raw = await response.blob()
+    const blob =
+      message.type === 'audio' && message.info?.secrets
+        ? await decryptAudioData(raw, message)
+        : await decryptMediaBlob(raw, message, message.info?.mimetype || fallbackMime)
+    if (!blob) throw new Error('Cannot decrypt attachment')
+    return blob
+  }
+
   /**
    * Скачивает и расшифровывает (если нужно) медиа по mxc/http url из message.url.
    * Возвращает blob URL (object URL), пригодный для <img src>/<video src>/download.
@@ -120,15 +142,7 @@ export function useMediaTransfer(chatCrypto: ChatCrypto) {
     if (cached) return cached
 
     try {
-      const httpUrl = message.info?.httpUrl || message.url
-      const response = await (
-        await import('@/helpers/api/request')
-      ).matrixFetch(httpUrl, { mode: 'cors' })
-      if (!response.ok) throw new Error(`HTTP ${response.status}`)
-      const raw = await response.blob()
-
-      const decrypted = await decryptMediaBlob(raw, message, fallbackMime)
-      if (!decrypted) return null
+      const decrypted = await attachmentBlob(message, fallbackMime)
       const url = URL.createObjectURL(decrypted)
       decryptedMediaUrls.set(message.id, url)
       return url
@@ -159,6 +173,7 @@ export function useMediaTransfer(chatCrypto: ChatCrypto) {
     decryptAudioData,
     decryptVoiceWaveform,
     decryptMediaBlob,
+    attachmentBlob,
     fetchAndDecryptMedia,
     revokeDecryptedMedia,
   }

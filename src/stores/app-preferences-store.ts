@@ -29,6 +29,8 @@ export interface AppPreferencesState {
   embeddedVideo: boolean
   /** Автовоспроизведение видео в ленте. */
   videoAutoplay: boolean
+  /** Разрешить отдачу сегментов PeerTube в мобильной сети и при неизвестном подключении. */
+  allowMobileVideoUpload: boolean
   /** Предпросмотр ссылок (карточка сайта под сообщением). */
   linkPreviews: boolean
   /** Порядок комментариев, с которого открывается пост. */
@@ -65,6 +67,7 @@ export const DEFAULT_APP_PREFERENCES: AppPreferencesState = {
   animations: true,
   embeddedVideo: true,
   videoAutoplay: false,
+  allowMobileVideoUpload: false,
   linkPreviews: true,
   commentsOrder: 'newest',
   chatButton: true,
@@ -84,6 +87,7 @@ function sanitize(raw: Partial<AppPreferencesState> | null): AppPreferencesState
     'animations',
     'embeddedVideo',
     'videoAutoplay',
+    'allowMobileVideoUpload',
     'linkPreviews',
     'chatButton',
     'autostart',
@@ -147,6 +151,7 @@ export const useAppPreferencesStore = defineStore('appPreferences', {
         animations,
         embeddedVideo,
         videoAutoplay,
+        allowMobileVideoUpload,
         linkPreviews,
         commentsOrder,
         chatButton,
@@ -160,6 +165,7 @@ export const useAppPreferencesStore = defineStore('appPreferences', {
         animations,
         embeddedVideo,
         videoAutoplay,
+        allowMobileVideoUpload,
         linkPreviews,
         commentsOrder,
         chatButton,

@@ -2,6 +2,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import Hls from 'hls.js'
 import { EventEmitter } from 'events'
+import { useAppPreferencesStore } from '@/stores/app-preferences-store'
 import { useTorStore } from '@/stores/tor-store'
 import { attachPeerTransport } from './hls-peer-transport'
 import { createVideoTraffic } from './video-traffic'
@@ -10,8 +11,8 @@ const mocks = vi.hoisted(() => ({ fetch: vi.fn(), created: vi.fn(), destroy: vi.
 vi.mock('@/helpers/api/request', () => ({ appFetch: mocks.fetch }))
 vi.mock('./peer-exchange', () => ({
   PeerExchange: class {
-    constructor() {
-      mocks.created()
+    constructor(_source: unknown, _hashes: unknown, _traffic: unknown, receiveOnly: boolean) {
+      mocks.created(receiveOnly)
     }
     destroy = mocks.destroy
   },
@@ -40,6 +41,31 @@ afterEach(() => {
 })
 
 describe('peer sharing policy for an active HLS player', () => {
+  it.each([undefined, 'unknown', 'cellular'])('requires opt-in to upload on %s', async (type) => {
+    vi.stubGlobal('navigator', { connection: type && Object.assign(new EventTarget(), { type }) })
+    mount()
+    await vi.waitFor(() => expect(mocks.created).toHaveBeenLastCalledWith(true))
+    const prefs = useAppPreferencesStore()
+    prefs.allowMobileVideoUpload = true
+    expect(mocks.destroy).toHaveBeenCalledTimes(1)
+    await vi.waitFor(() => expect(mocks.created).toHaveBeenLastCalledWith(false))
+    prefs.allowMobileVideoUpload = false
+    expect(mocks.destroy).toHaveBeenCalledTimes(2)
+    await vi.waitFor(() => expect(mocks.created).toHaveBeenLastCalledWith(true))
+  })
+  it('stops uploading on leaving Wi-Fi and resumes on Ethernet', async () => {
+    const connection = Object.assign(new EventTarget(), { type: 'wifi' })
+    vi.stubGlobal('navigator', { connection })
+    mount()
+    await vi.waitFor(() => expect(mocks.created).toHaveBeenLastCalledWith(false))
+    connection.type = 'cellular'
+    connection.dispatchEvent(new Event('change'))
+    expect(mocks.destroy).toHaveBeenCalledTimes(1)
+    await vi.waitFor(() => expect(mocks.created).toHaveBeenLastCalledWith(true))
+    connection.type = 'ethernet'
+    connection.dispatchEvent(new Event('change'))
+    await vi.waitFor(() => expect(mocks.created).toHaveBeenLastCalledWith(false))
+  })
   it('never starts peer discovery when Tor is enabled', () => {
     const tor = useTorStore()
     tor.enabled = true

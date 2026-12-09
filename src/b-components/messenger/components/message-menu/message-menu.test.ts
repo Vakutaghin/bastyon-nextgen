@@ -140,7 +140,7 @@ describe('правая кнопка мыши', () => {
     expect(menuEl()).not.toBeNull()
     const list = document.querySelector('[data-testid="message-list"]')!
     expect(list.querySelector('.message-menu-point')).not.toBeNull()
-    expect(keys()).toEqual(['reply', 'copy-text', 'select'])
+    expect(keys()).toEqual(['reply', 'copy-text', 'share', 'select'])
   })
 
   it('с Shift, в режиме выделения и в поле — меню системы', async () => {
@@ -288,7 +288,7 @@ describe('«⋯» и долгое нажатие', () => {
     const button = row('$1').querySelector<HTMLElement>('[data-testid="message-actions"]')!
     button.click()
     await wrapper!.vm.$nextTick()
-    expect(keys()).toEqual(['reply', 'copy-text', 'select'])
+    expect(keys()).toEqual(['reply', 'copy-text', 'share', 'select'])
     expect(button.getAttribute('aria-expanded')).toBe('true')
     button.click()
     await wrapper!.vm.$nextTick()

@@ -28,7 +28,7 @@ This app does not change the profile cover yet, but it keeps the one you set in 
 ## Network limits
 
 - The profile can be changed up to 10 times a day and no more than once a minute: **“You can change your profile up to 10 times a day. Please try again later.”**
-- If the description is too long, the network refuses: **“The content exceeds the size limit.”** Shorten the text.
+- The whole profile has a 2000-byte limit. The About field shows the space left after the name, website, avatar URL, donation addresses and messenger keys are counted. A basic Latin letter or space takes 1 byte, a Russian letter takes 2. When replacing the avatar, the final count includes its URL after upload.
 - Like any action, a profile change waits for the network’s confirmation — usually about a minute, see [Confirming actions](transactions.md).
 
 ## Everything is public

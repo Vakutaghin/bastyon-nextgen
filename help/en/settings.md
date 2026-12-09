@@ -40,6 +40,7 @@ Settings open from the account menu — **“Settings”**. They are available o
 - **“Page width”** — **“Limited”** or **“Full width”**, and **“Button in the header”** to switch quickly; on a computer only, see [Language and appearance](appearance.md).
 - **“Content”**:
   - **“Show embedded videos”** — YouTube and Vimeo players right in the post; turned off, a link remains;
+  - **"Allow video uploads over mobile data"** lets the player send PeerTube segments to other viewers on mobile data or when the connection type is unknown. By default, uploads are allowed only on recognized Wi-Fi or Ethernet connections.
   - **“Autoplay videos”** — a video starts once it appears on screen;
   - **“Link previews”** — a card with the title and image under a link;
   - **“Comments order”** — the order a discussion opens in, see [Comments](comments.md);

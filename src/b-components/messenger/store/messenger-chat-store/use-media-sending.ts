@@ -19,6 +19,7 @@ import { DEFAULT_ENCRYPTION_BLOCK } from '../consts'
 import type { Message } from '../../types'
 import type { ChatContext } from './types'
 import type { ChatCrypto } from './use-chat-crypto'
+import { departedDirectPeer } from '../../helpers'
 import { roomEncrypts } from './encryption-rule'
 import {
   createProgressHandler,
@@ -77,6 +78,7 @@ export function useMediaSending(
     const room = matrixService.getRoom(chatId)
     if (!room) throw new Error('Room not found')
     await room.loadMembersIfNeeded?.()
+    if (departedDirectPeer(room, client.getUserId?.())) throw new Error('Direct recipient left')
     return room
   }
 
@@ -115,6 +117,10 @@ export function useMediaSending(
     if (state?.kind === 'delivered') return
     if (state?.kind === 'pending') throw new Error('media message is still being sent')
     if (state?.kind === 'unsent') {
+      if (
+        departedDirectPeer(matrixService.getRoom(chatId), matrixService.getClient()?.getUserId?.())
+      )
+        throw new Error('Direct recipient left')
       // Вложение уже загружено, событие собрано: SDK повторяет его как есть.
       await state.resend()
       return

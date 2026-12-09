@@ -12,4 +12,6 @@
     <string name="offline_downloading">Преузимање %1$d%%</string>
     <string name="offline_downloading_unknown">Преузимање…</string>
     <string name="offline_cancel">Откажи</string>
+    <string name="call_incoming">Долазни позив</string>
+    <string name="call_active">Аудио позив је у току</string>
 </resources>

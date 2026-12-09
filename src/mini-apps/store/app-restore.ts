@@ -20,6 +20,7 @@ const log = logger.scope('[mini-apps:restore]')
 /** Минимум, которого хватает, чтобы зарегистрировать приложение без каталога. */
 export interface RestoreCandidate {
   id: AppId
+  publicId?: string
   name: string
   scope: string
   icon?: string
@@ -36,13 +37,14 @@ export function findRestoreCandidate(
 ): RestoreCandidate | null {
   const fav = favorites.find((f) => f.id === appId)
   if (fav?.scope) {
-    return { id: fav.id, name: fav.name, scope: fav.scope, icon: fav.icon }
+    return { id: fav.id, publicId: fav.publicId, name: fav.name, scope: fav.scope, icon: fav.icon }
   }
 
   const recent = history.find((e) => e.kind === 'app' && e.value === appId && !!e.meta?.scope)
   if (recent?.meta?.scope) {
     return {
       id: appId,
+      publicId: recent.meta.publicId,
       name: recent.meta.name ?? recent.label ?? appId,
       scope: recent.meta.scope,
       icon: recent.meta.icon,
@@ -71,6 +73,7 @@ export async function ensureAppAvailable(appId: AppId): Promise<InstalledApp | n
 
   const restored = appsStore.installFromRemoteEntry({
     id: candidate.id,
+    publicId: candidate.publicId,
     name: candidate.name,
     scope: candidate.scope,
     icon: candidate.icon,

@@ -38,6 +38,7 @@ export interface SearchHistoryEntry {
      * персистятся, и без scope запись «Недавнее» после перезапуска вела на
      * «Приложение не найдено» (G17/S46).
      */
+    publicId?: string
     scope?: string
   }
 }

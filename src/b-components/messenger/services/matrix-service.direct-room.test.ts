@@ -4,6 +4,7 @@
 
 import { describe, expect, it, vi } from 'vitest'
 
+import { tetatetid, getMatrixId } from '../helpers'
 import { MatrixService } from './matrix-service'
 
 const ME = '@50416c696365:matrix.pocketnet.app'
@@ -12,6 +13,13 @@ const BOB = '@50426f62:matrix.pocketnet.app'
 /** Комната, какой её видит клиент по мере синка: участники и наше вступление. */
 function roomWith(members: Record<string, string>) {
   return {
+    name: `#${tetatetid(getMatrixId(ME), getMatrixId(BOB))}`,
+    currentState: {
+      getMembers: () =>
+        Object.entries(members).map(([userId, membership]) => ({ userId, membership })),
+    },
+    getInvitedAndJoinedMemberCount: () =>
+      Object.values(members).filter((s) => s === 'join' || s === 'invite').length,
     getMyMembership: () => members[ME] ?? 'leave',
     getMember: (id: string) => (members[id] ? { membership: members[id] } : null),
   }
@@ -47,6 +55,11 @@ describe('MatrixService.createDirectRoom', () => {
   function serviceWith(members: Record<string, string>) {
     const client = {
       getUserId: () => ME,
+      getDomain: () => 'matrix.pocketnet.app',
+      invite: vi.fn(async () => {
+        members[BOB] = 'invite'
+      }),
+      joinRoom: vi.fn(async () => ({ roomId: '!existing:host' })),
       createRoom: vi.fn(async () => ({ room_id: '!new:matrix.pocketnet.app' })),
       getRoom: vi.fn(() => roomWith(members)),
     }
@@ -72,10 +85,47 @@ describe('MatrixService.createDirectRoom', () => {
     )
   })
 
+  it('по явному запросу приглашает вышедшего собеседника в ту же комнату', async () => {
+    const { svc, client } = serviceWith({ [ME]: 'join', [BOB]: 'leave' })
+    await expect(svc.reinviteDirectPeer('!old:host', BOB)).resolves.toBe(true)
+    await expect(svc.reinviteDirectPeer('!old:host', BOB)).resolves.toBe(false)
+    expect(client.invite.mock.calls).toEqual([['!old:host', BOB]])
+    expect(client.createRoom).not.toHaveBeenCalled()
+  })
+
   it('комната уже полная — без ожидания', async () => {
     const { svc } = serviceWith({ [ME]: 'join', [BOB]: 'invite' })
     const started = Date.now()
     await expect(svc.createDirectRoom(BOB)).resolves.toBe('!new:matrix.pocketnet.app')
     expect(Date.now() - started).toBeLessThan(100)
+  })
+  it('занятый алиас: вступаем, даже если в локальном синке ещё нет комнаты', async () => {
+    const { svc, client } = serviceWith({ [ME]: 'join', [BOB]: 'join' })
+    client.createRoom.mockRejectedValueOnce({ errcode: 'M_ROOM_IN_USE' })
+    await expect(svc.createDirectRoom(BOB)).resolves.toBe('!existing:host')
+    expect(client.joinRoom).toHaveBeenCalledWith(
+      `#${tetatetid(getMatrixId(ME), getMatrixId(BOB))}:matrix.pocketnet.app`
+    )
+    expect(client.getRoom).toHaveBeenCalledWith('!existing:host')
+  })
+
+  it('отказ во вступлении не создаёт новых комнат', async () => {
+    const { svc, client } = serviceWith({})
+    client.createRoom.mockRejectedValueOnce({ errcode: 'M_ROOM_IN_USE' })
+    client.joinRoom.mockRejectedValueOnce({ errcode: 'M_FORBIDDEN' })
+    await expect(svc.createDirectRoom(BOB)).rejects.toMatchObject({ errcode: 'M_FORBIDDEN' })
+    expect(client.createRoom).toHaveBeenCalledTimes(1)
+  })
+
+  it('сбой сети при создании не вызывает вступления', async () => {
+    const { svc, client } = serviceWith({})
+    client.createRoom.mockRejectedValueOnce(new TypeError('offline'))
+    await expect(svc.createDirectRoom(BOB)).rejects.toThrow('offline')
+    expect(client.joinRoom).not.toHaveBeenCalled()
+  })
+
+  it('третий участник исключает отправку первого личного сообщения', async () => {
+    const getRoom = () => roomWith({ [ME]: 'join', [BOB]: 'join', '@63:host': 'invite' })
+    await expect(MatrixService.waitForMember(getRoom, BOB, 25, 5)).resolves.toBe(false)
   })
 })

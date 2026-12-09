@@ -23,6 +23,7 @@ import com.bastyon.app.plugins.AppUpdaterPlugin;
 import com.bastyon.app.plugins.BackgroundMediaPlugin;
 import com.bastyon.app.plugins.MatrixHttpPlugin;
 import com.bastyon.app.plugins.NodeLinkPlugin;
+import com.bastyon.app.plugins.calls.AudioCallPlugin;
 import com.bastyon.app.plugins.offline.OfflineVideoPlugin;
 import com.bastyon.app.plugins.offline.OfflineWebViewClient;
 import com.bastyon.app.plugins.radio.MeshRadioPlugin;
@@ -38,6 +39,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(BackgroundMediaPlugin.class);
+        registerPlugin(AudioCallPlugin.class);
         registerPlugin(AppUpdaterPlugin.class);
         registerPlugin(AppBadgePlugin.class);
         registerPlugin(AppLockPlugin.class);

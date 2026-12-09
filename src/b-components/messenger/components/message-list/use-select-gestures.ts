@@ -141,7 +141,7 @@ export function useSelectGestures(opts: Options) {
       if (e.button === 0 && !e.shiftKey && (selection.active || !own)) startDrag(e, id, selection)
       return
     }
-    if (selection?.active) return
+    if (selection?.active || (e.target instanceof Element && e.target.closest('a[href]'))) return
     const id = opts.menu ? menuRowId(e.target) : selection ? rowId(e.target) : null
     if (id) startPress(e, id)
   }
@@ -219,13 +219,14 @@ export function useSelectGestures(opts: Options) {
   }
 
   /**
-   * Долгое нажатие пальцем Android сообщает и событием contextmenu: вместо
-   * меню ссылки или картинки — наше (или выделение сообщения). Правая кнопка
-   * мыши — меню сообщения у курсора; с Shift, в поле ввода и в режиме
-   * выделения — меню системы.
+   * Android сообщает долгое нажатие также через contextmenu. На ссылке его
+   * обрабатывает система, на остальной части сообщения открывается наше меню.
    */
   function onContextMenu(e: MouseEvent): void {
-    if (lastPointer === 'touch' || lastPointer === 'pen') {
+    const pointer = (e as PointerEvent).pointerType || lastPointer
+    if (pointer === 'touch' || pointer === 'pen') {
+      if (!opts.selection()?.active && e.target instanceof Element && e.target.closest('a[href]'))
+        return
       if (!(opts.menu ? menuRowId(e.target) : opts.selection() && rowId(e.target))) return
       e.preventDefault()
       if (press) firePress()

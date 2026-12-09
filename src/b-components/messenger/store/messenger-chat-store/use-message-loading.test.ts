@@ -70,6 +70,7 @@ function setup() {
   }
   // Копия на устройстве: по умолчанию пуста — лента как есть.
   const archive = {
+    readChat: vi.fn(async (_chatId: string): Promise<Message[]> => []),
     mergeInto: vi.fn(async (_chatId: string, server: unknown[]) => ({
       messages: server,
       more: false,
@@ -84,6 +85,28 @@ function setup() {
   )
   return { api, messages, uiStore, archive }
 }
+
+it('exports earlier pages and local history without opening or marking the room read', async () => {
+  const { api, archive, uiStore } = setup()
+  const event = (ts: number) => ({ id: '$' + ts, ts, getTs: () => ts })
+  const events = [event(30)]
+  let token: string | null = 'page'
+  const timeline = { getEvents: () => events, getPaginationToken: () => token }
+  matrix.getRoom.mockReturnValue({ getLiveTimeline: () => timeline, getMyMembership: () => 'join' })
+  matrix.getClient.mockReturnValue({
+    paginateEventTimeline: async () => {
+      events.unshift(event(20))
+      token = null
+      return false
+    },
+  })
+  archive.readChat.mockResolvedValue([{ id: '$10', timestamp: 10, text: 'archive' } as Message])
+  expect((await api.exportHistory('room', 0, 30, () => {})).map((m) => m.id)).toEqual([
+    '$10',
+    '$20',
+  ])
+  expect(uiStore.activeChatId).toBeNull()
+})
 
 /** Matrix вошёл и прошёл первый синк: комнаты известны. */
 function matrixReady(uiStore: { syncState: string }, rooms: ReturnType<typeof fakeRoom>[]) {
@@ -240,6 +263,16 @@ describe('useMessageLoading: чат открыт до конца входа в M
     expect(messages['!inv:host']?.map((m) => m.id)).toEqual(['$hi'])
     expect(api.history['!inv:host']?.invitedBy).toBeFalsy()
     expect(uiStore.dialogs[0]!.invite).toBeUndefined()
+  })
+
+  it('просмотр из приглашений оставляет выбор даже при включённом автопринятии', async () => {
+    acceptInvitesOnOpen()
+    const { api, uiStore } = setup()
+    const { room } = invitedRoom()
+    matrixReady(uiStore, [room])
+    await api.loadMessages('!inv:host', true)
+    expect(matrix.acceptInvite).not.toHaveBeenCalled()
+    expect(api.history['!inv:host']?.invitedBy).toBe('@bob:host')
   })
 
   it('«принимать сразу», а вступить нельзя — окно приглашения, как без настройки', async () => {

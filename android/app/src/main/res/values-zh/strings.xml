@@ -12,4 +12,6 @@
     <string name="offline_downloading">正在下载 %1$d%%</string>
     <string name="offline_downloading_unknown">正在下载…</string>
     <string name="offline_cancel">取消</string>
+    <string name="call_incoming">来电</string>
+    <string name="call_active">正在语音通话</string>
 </resources>

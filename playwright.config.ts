@@ -19,7 +19,18 @@ export default defineConfig({
   projects: [
     {
       name: 'chromium',
-      use: { ...devices['Desktop Chrome'] },
+      use: {
+        ...devices['Desktop Chrome'],
+        launchOptions: process.env.E2E_CALLS_HOMESERVER
+          ? {
+              args: [
+                '--use-fake-device-for-media-stream',
+                '--use-fake-ui-for-media-stream',
+                '--autoplay-policy=no-user-gesture-required',
+              ],
+            }
+          : undefined,
+      },
     },
     {
       name: 'webkit',

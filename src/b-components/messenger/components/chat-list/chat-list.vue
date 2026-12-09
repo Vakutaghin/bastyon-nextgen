@@ -61,6 +61,17 @@
           {{ hiddenNew[f.id] }}
         </SC_ChipCount>
       </SC_FilterChip>
+      <SC_FilterChip
+        type="button"
+        data-filter="invites"
+        :aria-pressed="invitesOnly"
+        :class="{ active: invitesOnly }"
+        @click="store.setChatFilter(invitesOnly ? [] : ['invites'])"
+      >
+        {{ t('messenger.filterInvites') }}
+        <SC_ChipCount v-if="inviteCount">{{ inviteCount }}</SC_ChipCount>
+      </SC_FilterChip>
+      <ChatExport />
     </SC_ChatFilter>
     <SC_ChatList v-if="isSearching" ref="searchListRef" data-testid="chat-search-results">
       <SC_SearchSection>{{ t('messenger.listSearch.chats') }}</SC_SearchSection>
@@ -153,7 +164,11 @@
       </SC_ChatsLoading>
       <template v-for="row in shown" :key="row.id">
         <ChannelListItem v-if="row.channel" :address="row.channel" @click="onSelect(row.id)" />
-        <ChatListItem v-else-if="row.dialog" :dialog="row.dialog" @click="onSelect(row.id)" />
+        <ChatListItem
+          v-else-if="row.dialog"
+          :dialog="row.dialog"
+          @click="emit('select', row.id, invitesOnly)"
+        />
       </template>
 
       <!-- Всё, что подходит под раздел, спрятал фильтр входящих: сказать, а не показать пустоту. -->
@@ -201,6 +216,7 @@
 </template>
 
 <script setup lang="ts">
+import ChatExport from '../chat-room/chat-export.vue'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
@@ -273,17 +289,19 @@ const KIND_CHIPS: Array<{ id: ChatKind; label: string }> = [
 const CHANNELS_REFRESH_EVERY = 3 * 60_000
 
 const props = defineProps<{ dialogs: Dialog[] }>()
-const emit = defineEmits<{ select: [id: string] }>()
+const emit = defineEmits<{ select: [id: string, reviewInvite?: boolean] }>()
 const { t } = useI18n()
 const store = useMessengerStore()
 const channels = useMessengerChannelsStore()
 const screen = useMessengerScreenStore()
 
+const invitesOnly = computed(() => store.chatFilter.includes('invites'))
 const showAll = computed<boolean>(() => store.chatFilter.length === 0)
 const isOn = (kind: ChatKind): boolean => store.chatFilter.includes(kind)
 /** Переписки ещё грузятся, а каналы уже видны: каналам строка не нужна. */
 const chatsLoading = computed<boolean>(
-  () => store.isChatsLoading && (showAll.value || isOn('direct') || isOn('groups'))
+  () =>
+    store.isChatsLoading && (showAll.value || invitesOnly.value || isOn('direct') || isOn('groups'))
 )
 
 interface Row {
@@ -294,7 +312,8 @@ interface Row {
   channel?: string
 }
 
-const inKind = (d: Dialog): boolean => showAll.value || isOn(isGroupDialog(d) ? 'groups' : 'direct')
+const inKind = (d: Dialog): boolean =>
+  invitesOnly.value ? !!d.invite : showAll.value || isOn(isGroupDialog(d) ? 'groups' : 'direct')
 
 /**
  * Спрятанные фильтром входящих: по умолчанию их нет в списке, меню глаза в
@@ -307,17 +326,23 @@ const visibleDialogs = computed<Dialog[]>(() => {
     : props.dialogs.filter((d) => !screen.hiddenIds.has(d.id))
 })
 
-/** Сколько чатов выбранного раздела спрятал фильтр. */
+function dialogListRows(dialogs: Dialog[]): Row[] {
+  return dialogs.map((dialog) => ({
+    id: dialog.id,
+    time: dialog.lastMessage?.timestamp ?? dialog.createdAt ?? 0,
+    dialog,
+  }))
+}
+
+const visibleRows = computed(() => dialogListRows(visibleDialogs.value))
+const inviteCount = computed(() => visibleRows.value.filter((row) => row.dialog?.invite).length)
+
 const screenedHere = computed<number>(
   () => props.dialogs.filter((d) => screen.hiddenIds.has(d.id) && inKind(d)).length
 )
 
-const dialogRows = computed<Row[]>(() =>
-  visibleDialogs.value.filter(inKind).map((d) => ({
-    id: d.id,
-    time: d.lastMessage?.timestamp ?? d.createdAt ?? 0,
-    dialog: d,
-  }))
+const dialogRows = computed(() =>
+  visibleRows.value.filter((row) => row.dialog && inKind(row.dialog))
 )
 
 /** Каналы по свежести последнего поста; ещё не загруженный — по времени добавления. */
@@ -365,14 +390,7 @@ function splitPinned(rows: Row[]): [Row[], Row[]] {
 
 // Поиск идёт по всем чатам, какой бы раздел ни был выбран.
 const searchCandidates = computed<SearchCandidate<Row>[]>(() =>
-  mergeByTime(
-    props.dialogs.map((d) => ({
-      id: d.id,
-      time: d.lastMessage?.timestamp ?? d.createdAt ?? 0,
-      dialog: d,
-    })),
-    channelRows.value
-  ).map((row) => ({
+  mergeByTime(dialogListRows(props.dialogs), channelRows.value).map((row) => ({
     item: row,
     name: row.dialog?.partner.name ?? store.userProfiles[row.channel ?? '']?.name ?? '',
   }))
@@ -482,6 +500,7 @@ function pickFirst(): void {
 
 /** Пустой список без каналов: чего именно нет. С каналами — подсказка, как их завести. */
 const emptyText = computed<string | null>(() => {
+  if (invitesOnly.value) return 'messenger.filterInvitesEmpty'
   if (showAll.value) return null
   if (isOn('direct') && isOn('groups')) return 'messenger.filterChatsEmpty'
   if (isOn('direct')) return 'messenger.filterDirectEmpty'

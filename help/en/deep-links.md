@@ -28,7 +28,7 @@ Links to posts and profiles on bastyon.com — `https://bastyon.com/post?s=…` 
 
 ## Links inside Bastyon
 
-`bastyon://` links and links to posts and profiles on bastyon.com in posts, comments and chats open in the app itself, not in a browser. In a chat, a link to a post turns into a card with the start of the post. If a full-screen chat was open at that moment, it closes so that the page becomes visible.
+`bastyon://` links and links to posts and profiles on bastyon.com in posts, comments and chats open in the app itself, not in a browser. When the first link in a message points to a post, a card below the text can show the start of the post. If a full-screen chat was open at that moment, it closes so that the page becomes visible.
 
 Links to other sites open in the browser.
 

@@ -24,12 +24,6 @@ export const SC_Input = styled.input`
   ${nuxtField}
 `
 
-export const SC_Textarea = styled.textarea`
-  ${nuxtField}
-  min-height: 88px;
-  resize: vertical;
-`
-
 export const SC_AvatarRow = styled.div`
   display: flex;
   align-items: center;

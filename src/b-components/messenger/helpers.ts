@@ -55,6 +55,7 @@ export interface MemberLike {
   userId: string
   /** join / invite / leave / ban — у участника из `currentState.getMembers()`. */
   membership?: string
+  getDMInviter?: () => string | undefined
 }
 
 // --- Извлечение данных из Matrix-событий ---
@@ -221,12 +222,27 @@ export const isTetatetchat = (room: RoomLike | null | undefined): boolean => {
 
   const roomName = room.name || ''
   const alias = typeof room.getCanonicalAlias === 'function' ? room.getCanonicalAlias() || '' : ''
-  const tt = roomName === `#${tid}` || alias.includes(tid)
+  const [first, second] = members
+  const directInvite =
+    first!.getDMInviter?.() === second!.userId || second!.getDMInviter?.() === first!.userId
+  const tt =
+    roomName === `#${tid}` || alias.split(':')[0]?.split('@')[0] === `#${tid}` || directInvite
 
   // Запоминаем только «личный»: «нет» могло получиться до того, как синк
   // принёс имя комнаты, и тогда новый чат навсегда остался бы групповым.
   if (tt) room.tetatet = true
   return tt
+}
+
+/** Адресат покинул личную комнату. Старая лента остаётся доступной отправителю. */
+export function departedDirectPeer(
+  room: RoomLike | null | undefined,
+  me?: string | null
+): string | undefined {
+  if (!me || !room || !isTetatetchat(room)) return
+  const members = room.currentState?.getMembers?.() ?? []
+  if (members.length !== 2) return
+  return members.find((m) => m.userId !== me && m.membership === 'leave')?.userId
 }
 
 /**

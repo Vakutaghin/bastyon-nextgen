@@ -29,7 +29,7 @@ patchedDependencies:
     hash: 100dd7f9bbbccaeb4ac0590adba17841503aefbcb757c816c1cc91ac79fb276e
     path: patches/@helia__delegated-routing-v1-http-api-client@9.0.2.patch
   matrix-js-sdk@40.1.0:
-    hash: 12ac992db00b7e52d82baa8772dfc46a9c5d21425f1af6bbd0f0436329015100
+    hash: 669da2d6ac907d78d40756561aada65bbc0308cf150b0ad4edcf3ffac0e9217d
     path: patches/matrix-js-sdk@40.1.0.patch
 
 importers:
@@ -200,7 +200,7 @@ importers:
         version: 15.0.2
       matrix-js-sdk:
         specifier: ^40.1.0
-        version: 40.1.0(patch_hash=12ac992db00b7e52d82baa8772dfc46a9c5d21425f1af6bbd0f0436329015100)
+        version: 40.1.0(patch_hash=669da2d6ac907d78d40756561aada65bbc0308cf150b0ad4edcf3ffac0e9217d)
       minisearch:
         specifier: ^7.2.0
         version: 7.2.0
@@ -12759,7 +12759,7 @@ snapshots:
 
   matrix-events-sdk@0.0.1: {}
 
-  matrix-js-sdk@40.1.0(patch_hash=12ac992db00b7e52d82baa8772dfc46a9c5d21425f1af6bbd0f0436329015100):
+  matrix-js-sdk@40.1.0(patch_hash=669da2d6ac907d78d40756561aada65bbc0308cf150b0ad4edcf3ffac0e9217d):
     dependencies:
       '@babel/runtime': 7.28.6
       '@matrix-org/matrix-sdk-crypto-wasm': 17.1.0

@@ -21,6 +21,8 @@ export type AppId = string
 export type AppSource = 'built-in' | 'local' | 'remote-session'
 
 export interface InstalledApp {
+  /** ID для SDK. Ключи разрешений и маршрутов используют manifest.id. */
+  readonly publicId?: string
   readonly manifest: ParsedManifest
 
   /**

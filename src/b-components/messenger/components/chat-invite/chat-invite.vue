@@ -130,11 +130,13 @@ const title = computed<string>(() => {
 
 async function accept(): Promise<void> {
   if (state.value === 'accepting') return
+  const chatId = props.chatId
   state.value = 'accepting'
   try {
     // Окно закроется само: история загрузится, как только синк принесёт вступление.
-    await store.acceptInvite(props.chatId)
+    await store.acceptInvite(chatId)
   } catch (e) {
+    if (props.chatId !== chatId) return
     log.warn('Приглашение не принято:', e)
     state.value = isInviteGone(e) ? 'gone' : 'failed'
   }

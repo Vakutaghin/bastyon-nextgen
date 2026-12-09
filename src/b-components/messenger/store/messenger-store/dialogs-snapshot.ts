@@ -52,6 +52,8 @@ function trimDialog(d: Dialog): Dialog {
     unreadCount: d.unreadCount,
     lastMessage: d.lastMessage ? trimMessage(d.lastMessage) : undefined,
     createdAt: d.createdAt,
+    invite: d.invite,
+    peerLeft: d.peerLeft,
     // Группа остаётся группой и до первого синка: значок, мозаика, число участников.
     group: d.group,
     muted: d.muted,
@@ -98,7 +100,7 @@ export function saveDialogsSnapshot(address: string, dialogs: Dialog[]): void {
     }
     const json = JSON.stringify({
       v: VERSION,
-      dialogs: dialogs.slice(0, MAX_DIALOGS).map(trimDialog),
+      dialogs: dialogs.filter((d, index) => index < MAX_DIALOGS || d.invite).map(trimDialog),
     })
     // Список перестраивается на каждое новое сообщение, а меняется реже.
     if (s.getItem(keyFor(address)) !== json) s.setItem(keyFor(address), json)

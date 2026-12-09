@@ -110,6 +110,21 @@
 
     <SC_SystemRow>
       <SC_SystemLabel>
+        <SC_SystemTitle>{{ t('settings.content.mobileVideoUpload') }}</SC_SystemTitle>
+        <SC_SystemHint id="mobile-video-upload-hint">{{
+          t('settings.content.mobileVideoUploadHint')
+        }}</SC_SystemHint>
+      </SC_SystemLabel>
+      <Switch
+        :aria-label="t('settings.content.mobileVideoUpload')"
+        aria-describedby="mobile-video-upload-hint"
+        :checked="prefs.allowMobileVideoUpload"
+        @change="setFlag('allowMobileVideoUpload', $event)"
+      />
+    </SC_SystemRow>
+
+    <SC_SystemRow>
+      <SC_SystemLabel>
         <SC_SystemTitle>{{ t('settings.content.linkPreviews') }}</SC_SystemTitle>
         <SC_SystemHint>{{ t('settings.content.linkPreviewsHint') }}</SC_SystemHint>
       </SC_SystemLabel>
@@ -250,6 +265,7 @@ const COMMENTS_ORDER_OPTIONS: {
 type BooleanPreferenceKey =
   | 'embeddedVideo'
   | 'videoAutoplay'
+  | 'allowMobileVideoUpload'
   | 'linkPreviews'
   | 'chatButton'
   | 'highContrast'

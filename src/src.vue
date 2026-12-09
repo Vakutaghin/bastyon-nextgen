@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent, onMounted, watch } from 'vue'
+import { Capacitor } from '@capacitor/core'
+import AndroidLinkMenu from '@/components/android-link-menu/android-link-menu.vue'
 import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import AppLayout from '@/b-components/app-layout/app-layout.vue'
@@ -35,9 +37,13 @@ import { useAuthStore } from '@/blockchain/store/auth-store'
 import { useUserRelationsStore } from '@/stores/user-relations-store'
 import { SC_FramedNotice, SC_FramedLink } from './src.styled'
 
+const isAndroid = Capacitor.getPlatform() === 'android'
 const isTauriBuild = import.meta.env.VITE_TAURI === 'true'
 // Загрузки видео — окно и плашка «Загрузки» в углу: загрузка идёт в фоне, пока
 // человек ходит по приложению (как в творческой студии YouTube).
+const AudioCallPanel = defineAsyncComponent(
+  () => import('@/b-components/messenger/components/audio-call/audio-call-panel.vue')
+)
 const VideoUploadDialog = defineAsyncComponent(
   () => import('@/b-components/video-studio/upload-dialog.vue')
 )
@@ -146,6 +152,8 @@ watch(
   <router-view v-else-if="isEmbed" />
   <template v-else>
     <AppLayout />
+    <AudioCallPanel />
+    <AndroidLinkMenu v-if="isAndroid" />
     <!-- Загрузка видео: окно из «Моих видео» и плашка с идущими загрузками. -->
     <VideoUploadDialog />
     <VideoUploadsPanel />

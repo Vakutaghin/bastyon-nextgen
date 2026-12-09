@@ -145,6 +145,10 @@ export function resolveDeepLink(rawUrl: string): string | null {
     return address ? `/${address}` : '/'
   }
 
+  if (head === 'post' && segments.length === 2 && HEX64_RE.test(segments[1]!)) {
+    return postRoute(segments[1]!.toLowerCase())
+  }
+
   if (head === 'post' || head === 'index') {
     // Дошли сюда — значит txid не распознан (битая ссылка): открываем ленту,
     // а не «страницу поста» с мусорным id.

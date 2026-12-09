@@ -53,12 +53,27 @@
 
         <SC_Field>
           <SC_Label for="edit-profile-about">{{ t('editProfile.about') }}</SC_Label>
-          <SC_Textarea
+          <Textarea
             id="edit-profile-about"
-            v-model="about"
+            v-model:value="about"
+            :auto-size="{ minRows: 4, maxRows: 10 }"
+            aria-describedby="edit-profile-budget"
+            :status="remaining < 0 ? 'error' : undefined"
             :placeholder="t('editProfile.aboutPlaceholder')"
             :disabled="saving"
           />
+          <SC_FieldError v-if="remaining < 0" id="edit-profile-budget">
+            {{ t('editProfile.bytesOver', { bytes: -remaining }) }}
+          </SC_FieldError>
+          <SC_Hint v-else id="edit-profile-budget">
+            {{
+              t('editProfile.spaceLeft', {
+                bytes: remaining,
+                letters: remainingLetters,
+              })
+            }}
+            <span v-if="pendingAvatar">{{ t('editProfile.avatarBudgetHint') }}</span>
+          </SC_Hint>
         </SC_Field>
 
         <SC_Field>
@@ -133,7 +148,12 @@
         <Button type="default" :disabled="saving" @click="handleCancel">
           {{ t('editProfile.cancel') }}
         </Button>
-        <Button type="primary" :loading="saving" :disabled="!hasChanges" @click="onSave">
+        <Button
+          type="primary"
+          :loading="saving"
+          :disabled="!hasChanges || remaining < 0"
+          @click="onSave"
+        >
           {{ saving && uploadingAvatar ? t('editProfile.uploadingAvatar') : t('editProfile.save') }}
         </Button>
       </SC_ModalActions>
@@ -146,6 +166,8 @@ import { ref, computed, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { userErrorText } from '@/helpers/common/user-error'
 import Button from '@/components/button'
+import Textarea from '@/components/textarea'
+import { profileDraftBytesRemaining } from '@/blockchain/core/actions/user-info-action'
 import { DeleteOutlined } from '@/components/icons'
 import { appToast } from '@/b-components/app-toast'
 import { useProfileStore } from '@/blockchain/store/profile-store'
@@ -171,7 +193,6 @@ import {
   SC_Field,
   SC_Label,
   SC_Input,
-  SC_Textarea,
   SC_AvatarRow,
   SC_AvatarPreview,
   SC_AvatarPlaceholder,
@@ -222,6 +243,23 @@ const addresses = ref<DonationAddress[]>([])
 const newCurrency = ref<string>(DONATION_CURRENCIES[0]!.value)
 const newAddress = ref('')
 const addressError = ref('')
+
+// A freshly selected image contributes its uploaded URL, never the local data URI.
+const pendingAvatar = computed(() => avatarChanged.value && avatarPreview.value.startsWith('data:'))
+const profileFields = computed(() => ({
+  name: name.value.trim(),
+  about: about.value.trim(),
+  site: site.value.trim(),
+  language: language.value,
+  image: pendingAvatar.value ? '' : avatarPreview.value,
+  addresses: addresses.value,
+}))
+const remaining = computed(() => profileDraftBytesRemaining(profileFields.value))
+// UTF-8 width of a typical letter in the alphabet named in the localized hint.
+const letterBytes: Record<string, number> = { ru: 2, sr: 2, kr: 3, zh: 3 }
+const remainingLetters = computed(() =>
+  Math.floor(remaining.value / (letterBytes[locale.value] ?? 1))
+)
 
 const avatarInitial = computed<string>(() => (name.value.trim()[0] || '?').toUpperCase())
 
@@ -357,6 +395,7 @@ function handleCancel(): void {
 }
 
 async function onSave(): Promise<void> {
+  if (saving.value || remaining.value < 0) return
   const trimmedName = name.value.trim()
   const nameError = validateProfileNickname(trimmedName, props.profile?.name)
   if (nameError) {
@@ -380,36 +419,26 @@ async function onSave(): Promise<void> {
     }
 
     // 1. Аватар: грузим новый data-URI на хостинг; пустой — снятие аватара.
-    let image = props.profile?.i || ''
-    if (avatarChanged.value) {
-      if (avatarPreview.value.startsWith('data:')) {
-        uploadingAvatar.value = true
-        try {
-          const { uploadImage } = await import('@/services/image-upload-service')
-          image = await uploadImage(avatarPreview.value)
-        } catch (e) {
-          console.error('[EditProfile] avatar upload failed', e)
-          appToast.error({ message: t('editProfile.errAvatarUpload') })
-          return
-        } finally {
-          uploadingAvatar.value = false
-        }
-      } else {
-        image = ''
+    if (pendingAvatar.value) {
+      uploadingAvatar.value = true
+      try {
+        const { uploadImage } = await import('@/services/image-upload-service')
+        avatarPreview.value = await uploadImage(avatarPreview.value)
+      } catch (e) {
+        console.error('[EditProfile] avatar upload failed', e)
+        appToast.error({ message: t('editProfile.errAvatarUpload') })
+        return
+      } finally {
+        uploadingAvatar.value = false
       }
+      // Keep the uploaded URL on retry and show the exact budget in the form.
+      if (remaining.value < 0) return
     }
 
     // 2. Отправляем userInfo-транзакцию.
     const { updateUserProfileInfo } =
       await import('@/blockchain/core/actions/profile-update-action')
-    const txid = await updateUserProfileInfo({
-      name: trimmedName,
-      about: about.value.trim(),
-      site: site.value.trim(),
-      language: language.value,
-      image,
-      addresses: addresses.value,
-    })
+    const txid = await updateUserProfileInfo(profileFields.value)
 
     // 3. Оптимистично обновляем закэшированный профиль (хедер/сайдбар) и страницу.
     const patch: Partial<UserProfile> = {
@@ -417,7 +446,7 @@ async function onSave(): Promise<void> {
       a: about.value.trim(),
       s: site.value.trim(),
       l: language.value,
-      i: image,
+      i: profileFields.value.image,
       b: JSON.stringify(addresses.value),
     }
     // До блока нода отдаёт прежний профиль: правка держится поверх него.

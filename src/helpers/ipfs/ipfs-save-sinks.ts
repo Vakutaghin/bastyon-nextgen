@@ -214,6 +214,42 @@ function toBase64(parts: Uint8Array<ArrayBuffer>[]): Promise<string> {
   })
 }
 
+/** Stage chat attachments in the app cache so the OS can grant the recipient read access. */
+export async function shareDeviceFiles(files: File[], text: string): Promise<void> {
+  const [{ Filesystem, Directory }, { Share }] = await Promise.all([
+    import('@capacitor/filesystem'),
+    import('@capacitor/share'),
+  ])
+  const directory = Directory.Cache
+  const root = 'chat-share'
+  const previous = await Filesystem.readdir({ directory, path: root }).catch(() => ({ files: [] }))
+  for (const item of previous.files) {
+    if (item.mtime && Date.now() - item.mtime > 86400000)
+      await Filesystem.rmdir({ directory, path: root + '/' + item.name, recursive: true }).catch(
+        () => {}
+      )
+  }
+  const batch = root + '/' + crypto.randomUUID()
+  const uris: string[] = []
+  try {
+    for (const [i, file] of files.entries()) {
+      const path = batch + '/' + i + '/' + file.name
+      for (let pos = 0; pos < file.size || pos === 0; pos += SHARE_FLUSH_BYTES) {
+        const data = await toBase64([
+          new Uint8Array(await file.slice(pos, pos + SHARE_FLUSH_BYTES).arrayBuffer()),
+        ])
+        if (pos) await Filesystem.appendFile({ directory, path, data })
+        else await Filesystem.writeFile({ directory, path, data, recursive: true })
+      }
+      uris.push((await Filesystem.getUri({ directory, path })).uri)
+    }
+    await Share.share({ files: uris, text: text || undefined })
+  } catch (error) {
+    await Filesystem.rmdir({ directory, path: batch, recursive: true }).catch(() => {})
+    throw error
+  }
+}
+
 export class ShareSink implements SaveSink {
   readonly kind = 'share'
   readonly maxBytes = MAX_FILE_BYTES

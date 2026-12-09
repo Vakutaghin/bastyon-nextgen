@@ -6,10 +6,17 @@
  * - тестировать без зависимости от Pinia.
  */
 
+import { directInviteTime } from './lib/direct-invites'
 import type { Room, RoomMember } from 'matrix-js-sdk'
 
 import { matrixService } from './services/matrix-service'
-import { resolveMatrixHost, getMatrixId, isTetatetchat, tetatetid } from './helpers'
+import {
+  departedDirectPeer,
+  resolveMatrixHost,
+  getMatrixId,
+  isTetatetchat,
+  tetatetid,
+} from './helpers'
 
 /**
  * Находит «партнёра» в DM-комнате: первого участника, отличного от текущего пользователя.
@@ -36,29 +43,45 @@ export const getPartnerMatrixId = (room: Room | null | undefined): string | null
  * Ищет существующую DM-комнату с указанным Bastyon-адресом.
  * Возвращает roomId или null, если такой комнаты нет.
  */
-export const findExistingRoomByAddress = (address: string): string | null => {
+export const findExistingRoomByAddress = (
+  address: string,
+  includeDeparted = false
+): string | null => {
   const hex = matrixService.addressToHex(address).toLowerCase()
   const host = resolveMatrixHost()
   const partnerId = `@${hex}:${host}`
   const myUserId = matrixService.getClient()?.getUserId() || ''
-  // Канонический признак личного чата — алиас `#<tetatetid>` (так делает и
-  // legacy). Сначала ищем по нему.
   const tid = myUserId ? tetatetid(getMatrixId(myUserId), hex) : null
   const rooms = matrixService.getRooms()
 
-  if (tid) {
-    for (const room of rooms) {
-      const alias = room.getCanonicalAlias?.() || ''
-      if (alias.includes(tid)) return room.roomId
-    }
-  }
-
+  // У приглашения синк может принести только наше членство и отправителя.
+  // Сначала продолжаем активную переписку, затем предлагаем входящую.
+  let invite: string | null = null
+  let newest = -1
+  let history: string | null = null
   for (const room of rooms) {
-    // Раньше DM-ом считалась ЛЮБАЯ комната, где нужный адрес оказался первым
-    // чужим участником — в том числе группа с этим человеком: сообщение уходило
-    // в групповой чат вместо личного (S40).
-    if (!isTetatetchat(room)) continue
-    if (getPartnerMatrixId(room) === partnerId) return room.roomId
+    const membership = room.getMyMembership?.()
+    if (membership === 'invite') {
+      const event = room.getMember?.(myUserId)?.events?.member
+      const alias = room.getCanonicalAlias?.()?.split(':')[0]
+      const direct =
+        event?.getContent?.()?.is_direct === true ||
+        (tid && (room.name === `#${tid}` || alias === `#${tid}`))
+      const time = directInviteTime(event)
+      if (
+        direct &&
+        event?.getSender?.() === partnerId &&
+        (time > newest || (time === newest && room.roomId > (invite ?? '')))
+      ) {
+        invite = room.roomId
+        newest = time
+      }
+      continue
+    }
+    if (membership !== 'join' || !isTetatetchat(room)) continue
+    if (includeDeparted && departedDirectPeer(room, myUserId) === partnerId) history = room.roomId
+    if (getPartnerMatrixId(room) === partnerId && room.getInvitedAndJoinedMemberCount?.() === 2)
+      return room.roomId
   }
-  return null
+  return invite ?? history
 }

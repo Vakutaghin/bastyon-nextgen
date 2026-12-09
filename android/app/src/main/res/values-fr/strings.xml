@@ -12,4 +12,6 @@
     <string name="offline_downloading">Téléchargement %1$d %%</string>
     <string name="offline_downloading_unknown">Téléchargement…</string>
     <string name="offline_cancel">Annuler</string>
+    <string name="call_incoming">Appel entrant</string>
+    <string name="call_active">Appel audio en cours</string>
 </resources>

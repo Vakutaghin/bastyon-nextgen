@@ -11,6 +11,7 @@ import type Hls from 'hls.js'
 
 /** Минимальная форма NetworkInformation, которую читаем (всё опционально). */
 export interface NetworkInformationLike {
+  type?: string
   saveData?: boolean
   effectiveType?: string
 }
@@ -39,13 +40,15 @@ export function getNetworkMaxHeight(
   }
 }
 
+type NetworkConnection = NetworkInformationLike & EventTarget
+
 /** Читает `navigator.connection` (с вендорными префиксами) — undefined, если API нет. */
-function readConnection(): NetworkInformationLike | undefined {
+export function readConnection(): NetworkConnection | undefined {
   if (typeof navigator === 'undefined') return undefined
   const nav = navigator as Navigator & {
-    connection?: NetworkInformationLike
-    mozConnection?: NetworkInformationLike
-    webkitConnection?: NetworkInformationLike
+    connection?: NetworkConnection
+    mozConnection?: NetworkConnection
+    webkitConnection?: NetworkConnection
   }
   return nav.connection ?? nav.mozConnection ?? nav.webkitConnection
 }

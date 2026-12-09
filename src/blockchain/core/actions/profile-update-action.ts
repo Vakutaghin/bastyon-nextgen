@@ -9,7 +9,12 @@
 
 import { UserError } from '@/helpers/common/user-error'
 import { useAuthStore } from '@/blockchain'
-import { serializeUserInfo, exportUserInfo, type UserInfoData } from './user-info-action'
+import {
+  serializeUserInfo,
+  exportUserInfo,
+  profileBytesRemaining,
+  type UserInfoData,
+} from './user-info-action'
 import { buildTransaction } from '../transactions/transaction-builder'
 import { sendTransactionWithMessage } from '../transactions/transaction-sender'
 import {
@@ -64,6 +69,8 @@ export async function updateUserProfileInfo(input: ProfileUpdateInput): Promise<
   }
 
   const serializedData = serializeUserInfo(userInfoData)
+  const remaining = profileBytesRemaining(serializedData)
+  if (remaining < 0) throw new UserError(t('editProfile.bytesOver', { bytes: -remaining }))
   const messageData = exportUserInfo(userInfoData, false)
 
   let unspents = await getUnspents(address, 0, 9999999)

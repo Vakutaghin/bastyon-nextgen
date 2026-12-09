@@ -6,11 +6,11 @@
   <SC_Frame v-else-if="app">
     <SC_IframeWrap>
       <!--
-        :key="iframeSrc" — принудительный re-mount iframe при смене src.
+        :key="frameKey" — принудительный re-mount iframe при смене src.
         credentialless — обязательно для cross-origin миниапп под нашим COEP credentialless.
       -->
       <SC_Iframe
-        :key="iframeSrc"
+        :key="frameKey"
         ref="iframeRef"
         :src="iframeSrc"
         credentialless
@@ -21,9 +21,13 @@
         @load="onIframeLoad"
         @error="onIframeError"
       />
-      <SC_Loader :class="{ hidden: loaded }">
+      <SC_Loader v-if="iframeStatus !== 'ready'" :class="{ broken }">
         <SC_LoaderIcon :src="app.icon" :alt="app.manifest.name" />
         <SC_LoaderText>{{ loaderText }}</SC_LoaderText>
+        <template v-if="broken">
+          <SC_LoadMoreBtn type="button" @click="attempt++">{{ t('help.retry') }}</SC_LoadMoreBtn>
+          <SC_LoadMoreBtn type="button" @click="leave">{{ t('miniapps.close') }}</SC_LoadMoreBtn>
+        </template>
       </SC_Loader>
     </SC_IframeWrap>
   </SC_Frame>
@@ -58,6 +62,7 @@ import { useAppsStore } from '@/mini-apps/store/apps-store'
 import { usePermissionsStore } from '@/mini-apps/store/permissions-store'
 import { miniAppsBridge } from '@/mini-apps/core/bridge'
 import { appBaseUrl } from '@/mini-apps/core/origin-guard'
+import { SC_LoadMoreBtn } from './mini-apps-grid.styled'
 import { onIframeLifecycleEvent } from './use-mini-app-bridge'
 import TorBlockedNotice from '@/components/tor-blocked-notice'
 import { useTorMedia } from '@/composables/use-tor-media'
@@ -85,10 +90,16 @@ const appsStore = useAppsStore()
 
 const app = computed(() => appsStore.byId(props.appId))
 const { mediaBlocked } = useTorMedia()
-const loaded = ref(false)
-const iframeStatus = ref<'pending' | 'loaded-html' | 'load-error' | 'load-timeout'>('pending')
+const attempt = ref(0)
+const iframeStatus = ref<'pending' | 'ready' | 'loaded-html' | 'load-error' | 'load-timeout'>(
+  'pending'
+)
 
-// Таймаут на HTML-загрузку iframe. Если сервер миниаппы зависнет, без таймаута
+const broken = computed(
+  () => iframeStatus.value === 'load-error' || iframeStatus.value === 'load-timeout'
+)
+
+// Таймаут до сигнала готовности SDK. Если сервер миниаппы зависнет, без таймаута
 // спиннер останется навсегда. См. CODE_AUDIT.md §9.1.
 const IFRAME_LOAD_TIMEOUT_MS = 45_000
 let loadTimerId: ReturnType<typeof setTimeout> | null = null
@@ -103,7 +114,7 @@ function clearLoadTimer() {
 function armLoadTimer() {
   clearLoadTimer()
   loadTimerId = setTimeout(() => {
-    if (iframeStatus.value === 'pending') {
+    if (iframeStatus.value === 'pending' || iframeStatus.value === 'loaded-html') {
       iframeStatus.value = 'load-timeout'
     }
     loadTimerId = null
@@ -129,6 +140,8 @@ const iframeSrc = computed(() => {
   const tail = path || start
   return tail ? `${withScheme}/${tail.replace(/^\/+/, '')}` : withScheme
 })
+
+const frameKey = computed(() => JSON.stringify([props.appId, iframeSrc.value, attempt.value]))
 
 const iframeAllow = computed(() => {
   if (!app.value) return ''
@@ -160,8 +173,7 @@ function attachFrameWindow() {
 }
 
 const onIframeLoad = () => {
-  iframeStatus.value = 'loaded-html'
-  clearLoadTimer()
+  if (iframeStatus.value === 'pending') iframeStatus.value = 'loaded-html'
   attachFrameWindow()
 }
 const onIframeError = () => {
@@ -172,7 +184,8 @@ const onIframeError = () => {
 // `event: 'loaded'` от миниаппы → снимаем спиннер
 const onIframeEvent = (eventApp: { manifest: { id: string } }, event: string) => {
   if (eventApp.manifest.id === props.appId && event === 'loaded') {
-    loaded.value = true
+    iframeStatus.value = 'ready'
+    clearLoadTimer()
   }
 }
 
@@ -188,7 +201,9 @@ onMounted(() => {
 
 // При смене источника iframe (новое приложение / innerPath) — перезапускаем
 // таймер и заново привязываем окно: :key пересоздаёт элемент.
-watch(iframeSrc, async () => {
+watch(frameKey, async () => {
+  miniAppsBridge.unregisterApp(props.appId)
+  iframeStatus.value = 'pending'
   armLoadTimer()
   await nextTick()
   attachFrameWindow()
@@ -197,8 +212,6 @@ watch(iframeSrc, async () => {
 watch(
   () => props.appId,
   (_next, prev) => {
-    loaded.value = false
-    iframeStatus.value = 'pending'
     if (prev) releaseApp(prev)
   }
 )
@@ -234,8 +247,7 @@ function leave(): void {
 
 const askClose = () => {
   // Приложения нет, оно не открылось или заблокировано — терять в нём нечего.
-  const broken = iframeStatus.value === 'load-error' || iframeStatus.value === 'load-timeout'
-  if (!app.value || mediaBlocked.value || broken) {
+  if (!app.value || mediaBlocked.value || broken.value) {
     leave()
     return
   }

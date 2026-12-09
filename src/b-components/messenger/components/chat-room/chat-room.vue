@@ -68,11 +68,11 @@
 
     <template v-else>
       <SC_SearchRow
-        v-if="messages && messages.length > 0"
+        v-if="messages?.length || directBlockRoom"
         :class="{ searching: !!searchQuery.trim() || searchActive || pickingSender }"
       >
         <!-- Узко — кнопки уходят второй строкой, полю остаётся место. -->
-        <SC_SearchField>
+        <SC_SearchField v-if="messages?.length">
           <SC_SearchIcon><SearchOutlined /></SC_SearchIcon>
           <!-- Ищем сообщения одного участника группы: «От: Боб ×». -->
           <SC_SenderChip
@@ -148,32 +148,24 @@
           >
             <UserOutlined />
           </SC_SearchNav>
-          <DateJumpButton :min="dateMin" :max="dateMax" @pick="jumpToDate" />
-          <!-- Здесь именно «скрыть сообщения» (matrix-ignore), а не блокировка в
-             социальном графе: она живёт в профиле и дополнительно глушит чат
-             (решение Р3, S43). В группе кнопка скрывала бы случайного
-             участника — там это делается в списке участников. -->
-          <Popconfirm
-            v-if="!isGroupChat"
-            :title="isBlocked ? t('messenger.unmuteConfirmTitle') : t('messenger.muteConfirmTitle')"
-            :description="t('messenger.muteExplain')"
-            :ok-text="isBlocked ? t('messenger.unmuteUser') : t('messenger.muteUser')"
-            :cancel-text="t('messenger.cancel')"
-            placement="bottomRight"
-            @confirm="toggleBlock"
-          >
-            <SC_BlockBtn
-              type="button"
-              :class="{ blocked: isBlocked }"
-              :title="isBlocked ? t('messenger.unmuteUser') : t('messenger.muteUser')"
-              :disabled="blockBusy"
-            >
-              <StopOutlined />
-            </SC_BlockBtn>
-          </Popconfirm>
+          <AudioCallControl v-if="directBlockRoom" :room-id="directBlockRoom" />
+          <ChatExport v-if="activeRoomId" :key="activeRoomId" :room-id="activeRoomId" />
+          <DateJumpButton
+            v-if="messages?.length"
+            :min="dateMin"
+            :max="dateMax"
+            @pick="jumpToDate"
+          />
+          <ChatBlockControl
+            v-if="directBlockRoom"
+            :key="directBlockRoom"
+            :room-id="directBlockRoom"
+            :remove-dialog="store.deleteDialog"
+          />
         </SC_SearchTools>
       </SC_SearchRow>
 
+      <AudioCallHistory v-if="directBlockRoom" :room-id="directBlockRoom" />
       <SenderPicker
         v-if="pickingSender"
         ref="senderPickerRef"
@@ -271,7 +263,13 @@
     />
 
     <!-- Спрятано, а не убрано: черновик, высота поля и диктовка остаются. -->
-    <SC_ChatInputBar v-if="!pendingInvite" v-show="!selection.active" ref="inputAreaRef">
+    <SC_SearchStatus v-if="!inviteMode && store.activeDialog?.peerLeft" role="status">
+      <span>{{ t('messenger.peerLeft') }}</span>
+      <SC_SearchStatusAction type="button" :disabled="reinviting" @click="reinvite">
+        {{ t('messenger.reinvite') }}
+      </SC_SearchStatusAction>
+    </SC_SearchStatus>
+    <SC_ChatInputBar v-else-if="!pendingInvite" v-show="!selection.active" ref="inputAreaRef">
       <!-- RECORDING STATE: с первого касания, не дожидаясь микрофона. -->
       <template v-if="isRecording">
         <SC_RecordingTimer data-testid="voice-timer" :class="{ live: isCapturing }">{{
@@ -373,6 +371,7 @@
            клавиатура телефона не пряталась. С клавиатуры — запись с замком. -->
       <SC_VoiceButton
         v-if="!inviteMode && !inputValue.trim() && !isLocked"
+        :disabled="!!audioCalls.call"
         :class="{ recording: isRecording }"
         :aria-label="
           isRecording ? t('messenger.recordingInProgress') : t('messenger.recordVoiceMessage')
@@ -416,6 +415,10 @@
 </template>
 
 <script setup lang="ts">
+import AudioCallControl from '../audio-call/audio-call-control.vue'
+import AudioCallHistory from '../audio-call/audio-call-history.vue'
+import { useAudioCallStore } from '../../store/audio-call-store'
+import ChatExport from '../chat-room/chat-export.vue'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
@@ -428,11 +431,11 @@ import {
   SearchOutlined,
   SendOutlined,
   SmileOutlined,
-  StopOutlined,
   UpOutlined,
   UserOutlined,
 } from '@/components/icons'
-import Popconfirm from '@/components/popconfirm'
+import ChatBlockControl from './chat-block-control.vue'
+import { isMeshDialogId } from '@/mesh/ids'
 import { debugLog } from '@/helpers/common/debug-log'
 import { formatLongDate } from '@/helpers/common/date-formatter'
 import { appToast } from '@/b-components/app-toast'
@@ -448,7 +451,6 @@ import DateJumpButton from './date-jump-button.vue'
 import SenderPicker from './sender-picker.vue'
 import { useTypingIndicator } from './use-typing-indicator'
 import { useReadReceipts } from './use-read-receipts'
-import { useBlockUser } from './use-block-user'
 import MessageList from '../message-list/message-list.vue'
 import { useMessageSelection } from '../message-list/use-message-selection'
 import MessageSelectionBar from '../message-selection-bar/message-selection-bar.vue'
@@ -515,7 +517,6 @@ import {
   SC_SearchStatus,
   SC_SearchStatusAction,
   SC_SenderChip,
-  SC_BlockBtn,
   SC_ReplyBanner,
   SC_ReplyBannerBar,
   SC_ReplyBannerBody,
@@ -566,6 +567,12 @@ const { t, locale } = useI18n()
 // Активная комната + typing-индикатор собеседника.
 const activeRoomId = computed<string | null>(() => uiStore.activeChatId)
 const isGroupChat = computed<boolean>(() => !!store.activeDialog?.group)
+const audioCalls = useAudioCallStore()
+const directBlockRoom = computed(() =>
+  activeRoomId.value && !isGroupChat.value && !isMeshDialogId(activeRoomId.value)
+    ? activeRoomId.value
+    : null
+)
 const privacy = useMessengerPrivacyStore()
 // Приглашение, ещё не принятое: из списка или, если списка ещё нет, из комнаты.
 const pendingInvite = computed<{ by: string } | null>(() => {
@@ -577,10 +584,25 @@ const pendingInvite = computed<{ by: string } | null>(() => {
   const by = store.activeHistory?.invitedBy
   return by ? { by } : null
 })
+const reinviting = ref(false)
+async function reinvite(): Promise<void> {
+  const dialog = store.activeDialog
+  if (reinviting.value || !dialog?.peerLeft || dialog.id !== activeRoomId.value) return
+  reinviting.value = true
+  try {
+    if (!(await matrixService.reinviteDirectPeer(dialog.id, dialog.partner.id))) {
+      appToast.error({ message: t('messenger.chatNotReady') })
+    }
+    await store.loadDialogs(true)
+  } catch {
+    appToast.error({ message: t('messenger.reinviteFailed') })
+  } finally {
+    reinviting.value = false
+  }
+}
 const { isTyping, typingName } = useTypingIndicator(activeRoomId)
 const { recordingName } = useRecordingIndicator(activeRoomId)
 const { seenIds } = useReadReceipts(activeRoomId)
-const { isBlocked, busy: blockBusy, toggleBlock } = useBlockUser(activeRoomId)
 
 // --- Поиск по переписке (use-room-search, use-history-search) ---
 const listRef = ref<InstanceType<typeof MessageList> | null>(null)
@@ -1006,6 +1028,16 @@ const {
 
 // Пока записываете — собеседникам «записывает голосовое…», если не выключено в настройках.
 // С ответа микрофона, а не с касания: короткое нажатие — не запись.
+watch(
+  isRecording,
+  (value) => {
+    audioCalls.recording = value
+  },
+  { flush: 'sync' }
+)
+onBeforeUnmount(() => {
+  audioCalls.recording = false
+})
 useRecordingBroadcast(activeRoomId, isCapturing, () => privacy.prefs.recording)
 
 /** Первое сообщение новому собеседнику: создаётся комната, потом уходит текст. */

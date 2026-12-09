@@ -126,6 +126,21 @@ describe('выделение сообщений: палец', () => {
     expect(document.querySelector('[data-testid="message-menu"]')).toBeNull()
   })
 
+  it('долгое нажатие на ссылку оставляет копирование браузеру', async () => {
+    vi.useFakeTimers()
+    render()
+    const link = row('$2').querySelector('a')!
+    link.dispatchEvent(pointer('pointerdown', { pointerType: 'touch' }))
+    const menu = new MouseEvent('contextmenu', { bubbles: true, cancelable: true })
+    link.dispatchEvent(menu)
+    vi.advanceTimersByTime(1000)
+    await wrapper!.vm.$nextTick()
+    expect(menu.defaultPrevented).toBe(false)
+    expect(list().classList.contains('pressing')).toBe(false)
+    expect(document.querySelector('[data-testid="message-menu"]')).toBeNull()
+    expect(selection.active).toBe(false)
+  })
+
   it('палец поехал — это прокрутка: ни меню, ни выделения', async () => {
     vi.useFakeTimers()
     render()

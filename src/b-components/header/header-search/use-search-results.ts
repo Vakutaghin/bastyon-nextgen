@@ -39,7 +39,11 @@ export function useSearchResults(query: Ref<string>): SearchResults {
 
   const users = computed<SearchUserResult[]>(() => usersQuery.data.value ?? [])
   const tags = computed<SearchTag[]>(() => tagsQuery.data.value ?? [])
-  const posts = computed<SearchPost[]>(() => postsQuery.data.value ?? [])
+  const posts = computed<SearchPost[]>(() =>
+    (postsQuery.data.value ?? []).filter(
+      (post) => post.deleted !== true && post.type !== 'contentDelete'
+    )
+  )
   const apps = computed<RemoteAppEntry[]>(() => appsQuery.data.value ?? [])
 
   const isLoading = computed(

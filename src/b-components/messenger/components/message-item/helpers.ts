@@ -1,43 +1,8 @@
-// Хелперы компонента message-item: форматирование текста, позиционирование
-
-import { escapeHtml } from '@/helpers/common/html-escape'
-
 import { MESSAGE_URL_PATTERN } from './consts'
-import {
-  BASTYON_LINK_RE,
-  parseBasytonLink,
-  toBasytonHttpsUrl,
-  type BastyonLinkTarget,
-} from '../../lib/bastyon-link'
-import { ENTITY_LINK_RE, entityOfMatch, type EntityLinkTarget } from '../../lib/entity-link'
+import { parseBasytonLink, toBasytonHttpsUrl } from '../../lib/bastyon-link'
+import { parseEntityLink } from '../../lib/entity-link'
 import { findMentions } from '../../lib/mentions'
-
-/** Базовые проверки безопасности URL: только http(s), без javascript:/data:/blob:. */
-const isSafeHttpUrl = (raw: string): boolean => {
-  try {
-    const u = new URL(raw)
-    return u.protocol === 'http:' || u.protocol === 'https:'
-  } catch {
-    return false
-  }
-}
-
-/**
- * Форматирует текст сообщения: экранирует HTML и оборачивает URL в ссылки.
- */
-export function formatMessageText(text: string): string {
-  const parts = text.split(MESSAGE_URL_PATTERN)
-
-  return parts
-    .map((part) => {
-      if (part.match(MESSAGE_URL_PATTERN)) {
-        const escapedHref = escapeHtml(part)
-        return `<a href="${escapedHref}" target="_blank" rel="noopener noreferrer" style="color: inherit; text-decoration: underline; text-underline-offset: 2px;">${escapedHref}</a>`
-      }
-      return escapeHtml(part)
-    })
-    .join('')
-}
+import { parseIpfsFileLink, parseIpfsNameLink } from '@/helpers/ipfs/ipfs-link'
 
 /**
  * Убирает пустые строки в начале и в конце сообщения: другие клиенты
@@ -53,157 +18,83 @@ export function trimBlankLines(text: string): string {
   return text.slice(start, tailBreak === -1 ? text.length : tailBreak)
 }
 
-/**
- * Сегмент текста сообщения: либо обычный текст (HTML-экранированный, с URL-ссылками),
- * либо распарсенная Бастион-ссылка под inline-embed.
- */
 export type MessageSegment =
-  | { kind: 'html'; html: string }
-  | { kind: 'bastyon'; target: BastyonLinkTarget; raw: string }
-  /** Ссылка на профиль или коллекцию (lib/entity-link) — карточкой. */
-  | { kind: 'entity'; target: EntityLinkTarget; raw: string }
-  /** Упоминание (lib/mentions) — «@имя» ссылкой на профиль, в строке. */
-  | { kind: 'mention'; address: string; name: string; raw: string }
+  | { kind: 'text'; text: string }
+  | { kind: 'link'; url: string }
+  | { kind: 'mention'; address: string; name: string }
 
-type EmbedSegment = Exclude<MessageSegment, { kind: 'html' }>
-type EmbedMatch = { start: number; end: number; segment: EmbedSegment }
-
-/** Ссылки, которые рисуются карточками: пост (видео, комментарий), профиль, коллекция. */
-function embedMatches(text: string): EmbedMatch[] {
-  const matches: EmbedMatch[] = []
-  BASTYON_LINK_RE.lastIndex = 0
-  let m: RegExpExecArray | null
-  while ((m = BASTYON_LINK_RE.exec(text)) !== null) {
-    const raw = m[0]
-    const target = parseBasytonLink(raw)
-    if (target) {
-      matches.push({
-        start: m.index,
-        end: m.index + raw.length,
-        segment: { kind: 'bastyon', target, raw },
-      })
-    }
+/** Хвост предложения остаётся текстом. Парные скобки внутри адреса сохраняются. */
+function linkAddress(token: string): string {
+  let end = token.length
+  while (end && /[.,;:!?)\]]/.test(token[end - 1]!)) end--
+  if (end === token.length) return token
+  const body = token.slice(0, end)
+  let parentheses = (body.match(/\(/g)?.length ?? 0) - (body.match(/\)/g)?.length ?? 0)
+  let brackets = (body.match(/\[/g)?.length ?? 0) - (body.match(/\]/g)?.length ?? 0)
+  while (end < token.length) {
+    if (token[end] === ')' && parentheses > 0) parentheses--
+    else if (token[end] === ']' && brackets > 0) brackets--
+    else break
+    end++
   }
-  ENTITY_LINK_RE.lastIndex = 0
-  while ((m = ENTITY_LINK_RE.exec(text)) !== null) {
-    const raw = m[0]
-    const target = entityOfMatch(m)
-    if (target) {
-      matches.push({
-        start: m.index,
-        end: m.index + raw.length,
-        segment: { kind: 'entity', target, raw },
-      })
-    }
-  }
-  return matches.sort((a, b) => a.start - b.start)
+  return token.slice(0, end)
 }
 
-/** Карточки и упоминания вместе; упоминание внутри ссылки — часть ссылки. */
-function segmentMatches(text: string): EmbedMatch[] {
-  const matches = embedMatches(text)
-  const mentions = findMentions(text)
-  if (!mentions.length) return matches
-  MESSAGE_URL_PATTERN.lastIndex = 0
-  const urls = [...text.matchAll(MESSAGE_URL_PATTERN)].map((m) => [
-    m.index!,
-    m.index! + m[0].length,
-  ])
-  const taken = [...matches.map((m) => [m.start, m.end]), ...urls]
-  for (const m of mentions) {
-    if (taken.some(([start, end]) => m.start < end! && m.end > start!)) continue
-    matches.push({
-      start: m.start,
-      end: m.end,
-      segment: { kind: 'mention', address: m.address, name: m.name, raw: m.raw },
-    })
+function appendText(segments: MessageSegment[], text: string): void {
+  let at = 0
+  for (const mention of findMentions(text)) {
+    if (at < mention.start) segments.push({ kind: 'text', text: text.slice(at, mention.start) })
+    segments.push({ kind: 'mention', address: mention.address, name: mention.name })
+    at = mention.end
   }
-  return matches.sort((a, b) => a.start - b.start)
+  if (at < text.length) segments.push({ kind: 'text', text: text.slice(at) })
 }
 
-/**
- * Разбивает текст сообщения на сегменты:
- *  - ссылки на пост (post/index/comment) — сегменты 'bastyon' под <PostEmbed>,
- *    на профиль и коллекцию — 'entity' под их карточки;
- *  - упоминания — 'mention', «@имя» в строке;
- *  - оставшийся текст обрабатываем как обычный (URL → <a>, остальное — escape).
- *
- * Если таких ссылок несколько — все попадают как embed-сегменты в исходном порядке.
- */
-export function formatMessageSegments(rawText: string): MessageSegment[] {
-  const text = trimBlankLines(rawText)
-  if (!text) return []
-
-  const matches = segmentMatches(text)
-  if (matches.length === 0) {
-    return [{ kind: 'html', html: formatMessageText(text) }]
-  }
-
-  // Сшиваем сегменты: куски обычного текста чередуются с карточками
+/** Текст и ссылки в исходном порядке. Упоминания распознаём только вне URL. */
+export function formatMessageSegments(raw: string): MessageSegment[] {
+  const text = trimBlankLines(raw)
   const segments: MessageSegment[] = []
-  let cursor = 0
-  for (const match of matches) {
-    if (match.start < cursor) continue
-    if (match.start > cursor) {
-      const chunk = text.slice(cursor, match.start)
-      if (chunk) segments.push({ kind: 'html', html: formatMessageText(chunk) })
-    }
-    segments.push(match.segment)
-    cursor = match.end
+  let at = 0
+  for (const match of text.matchAll(MESSAGE_URL_PATTERN)) {
+    const start = match.index!
+    const url = linkAddress(match[0])
+    appendText(segments, text.slice(at, start))
+    segments.push({ kind: 'link', url })
+    at = start + url.length
   }
-  if (cursor < text.length) {
-    const tail = text.slice(cursor)
-    if (tail) segments.push({ kind: 'html', html: formatMessageText(tail) })
-  }
+  appendText(segments, text.slice(at))
   return segments
 }
 
-/**
- * Извлекает первую внешнюю http(s) ссылку из текста, исключая Bastyon-линки
- * (для них уже рендерится PostEmbed). Возвращает null, если ничего нет.
- *
- * Берём ровно одну ссылку — иначе чат разрастается. Если пользователь
- * прислал несколько URL — превью получает только первая.
- */
-export function extractFirstExternalUrl(text: string): string | null {
-  if (!text) return null
-
-  // Ссылки, которые и так рисуются карточками (пост, профиль, коллекция), — не превью.
-  const bastyonRanges = embedMatches(text).map(({ start, end }) => [start, end] as const)
-  const inBastyon = (pos: number): boolean =>
-    bastyonRanges.some(([start, end]) => pos >= start && pos < end)
-
-  MESSAGE_URL_PATTERN.lastIndex = 0
-  let m: RegExpExecArray | null
-  while ((m = MESSAGE_URL_PATTERN.exec(text)) !== null) {
-    if (inBastyon(m.index)) continue
-    const raw = m[0]!.replace(/[.,;:!?)>\]]+$/, '') // обрезаем хвостовые знаки препинания
-    if (raw.startsWith('bastyon://')) continue
-    if (isSafeHttpUrl(raw)) return raw
+/** Вид карточки ссылки. Внешнее превью требует разрешения на сетевой запрос. */
+export function messageLinkPreview(url: string, allowExternal: boolean) {
+  const post = parseBasytonLink(url)
+  if (post) return { kind: 'post', target: post } as const
+  const entity = parseEntityLink(url)
+  if (entity) return { kind: 'entity', target: entity } as const
+  const file = parseIpfsFileLink(url)
+  if (file) return { kind: 'ipfs', file } as const
+  const name = parseIpfsNameLink(url)
+  if (name) return { kind: 'ipns', name } as const
+  if (allowExternal && /^https?:\/\//i.test(url)) {
+    try {
+      new URL(url)
+      return { kind: 'external', url } as const
+    } catch {
+      return null
+    }
   }
   return null
 }
 
-/** Хвостовые знаки препинания после ссылки в тексте — не часть адреса. */
-const LINK_TAIL = /[.,;:!?)>\]]+$/
-
-/**
- * Ссылка для «Копировать ссылку» в меню сообщения: первая в тексте. Ссылку
- * приложения на пост (`bastyon://post?s=…`) отдаём адресом https — его
- * откроет и браузер у того, кому её перешлют.
- */
 export function firstMessageLink(text: string): string | null {
-  if (!text) return null
-  MESSAGE_URL_PATTERN.lastIndex = 0
-  const m = MESSAGE_URL_PATTERN.exec(text)
-  MESSAGE_URL_PATTERN.lastIndex = 0
-  if (!m) return null
-  return shareableLink(m[0].replace(LINK_TAIL, ''))
+  const match = text.matchAll(MESSAGE_URL_PATTERN).next().value
+  return match ? shareableLink(linkAddress(match[0])) : null
 }
 
 /** Ссылка из текста или из `href` — в том виде, в каком её копировать. */
 export function shareableLink(raw: string): string | null {
-  if (!/^(?:https?|ftp|bastyon):\/\//i.test(raw)) return null
+  if (!/^(?:https?|ftp|bastyon|ipfs|ipns):\/\//i.test(raw)) return null
   if (!raw.toLowerCase().startsWith('bastyon://')) return raw
   const target = parseBasytonLink(raw)
   return target ? toBasytonHttpsUrl(target) : raw

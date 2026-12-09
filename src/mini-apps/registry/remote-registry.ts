@@ -22,6 +22,8 @@ const log = logger.scope('[mini-apps:remote]')
 /** Поле приходящее с ноды. Шейп нестрогий — нода может добавлять/убирать поля. */
 export interface RemoteAppEntry {
   id: string
+  /** Публичное имя из p.s2. Ключ записи каталога хранится в id. */
+  publicId?: string
   name: string
   scope: string
   /** URL иконки. Если нода не отдаёт — строим из scope (`https://<scope>/b_icon.png`). */
@@ -164,7 +166,7 @@ function normalizeEntry(entry: unknown): RemoteAppEntry | null {
 
   // Wire-формат: распаковываем p.s1 как JSON
   let unpacked: Record<string, unknown> | null = null
-  const pBlock = r.p as { s1?: unknown } | undefined
+  const pBlock = r.p as { s1?: unknown; s2?: unknown } | undefined
   if (pBlock && typeof pBlock.s1 === 'string') {
     try {
       const parsed = JSON.parse(pBlock.s1)
@@ -227,6 +229,7 @@ function normalizeEntry(entry: unknown): RemoteAppEntry | null {
 
   return {
     id,
+    publicId: typeof pBlock?.s2 === 'string' ? pBlock.s2.trim() || undefined : undefined,
     name,
     scope,
     icon: typeof r.icon === 'string' && r.icon ? r.icon : getBuiltInIconUrl(scope),

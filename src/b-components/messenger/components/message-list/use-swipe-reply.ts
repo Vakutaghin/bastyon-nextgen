@@ -18,6 +18,7 @@ const SETTLE_MS = 200
  * перемоткой, поля ввода.
  */
 const OWN_TOUCH = [
+  'a[href]',
   'input',
   'textarea',
   'select',

@@ -5,9 +5,11 @@ import Hls, {
   type LoaderConfiguration,
 } from 'hls.js'
 import { getActivePinia } from 'pinia'
-import { ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { appFetch } from '@/helpers/api/request'
 import { torEnabledInStorage } from '@/helpers/tor/tor-gate'
+import { readConnection } from './network-quality'
+import { useAppPreferencesStore } from '@/stores/app-preferences-store'
 import { useTorStore } from '@/stores/tor-store'
 import type { PeerVideoSource } from '@/helpers/api/peertube-url'
 import type { PeerExchange } from './peer-exchange'
@@ -27,7 +29,9 @@ export function attachPeerTransport(
   })
   if (!source || !window.RTCPeerConnection || !window.crypto?.subtle) return
 
-  const tor = getActivePinia() ? useTorStore() : undefined
+  const pinia = getActivePinia()
+  const tor = pinia && useTorStore(pinia)
+  const prefs = pinia && useAppPreferencesStore(pinia)
   const suspended = ref(false)
   const pauseSharing = () => {
     suspended.value = true
@@ -37,11 +41,16 @@ export function attachPeerTransport(
   }
   video.addEventListener('ended', pauseSharing)
   video.addEventListener('play', resumeSharing)
-  const connection = (navigator as Navigator & { connection?: EventTarget & { type?: string } })
-    .connection
-  const cellular = ref(connection?.type === 'cellular')
+  const connection = readConnection()
+  const networkType = ref(connection?.type)
+  const receiveOnly = computed(
+    () =>
+      !prefs?.allowMobileVideoUpload &&
+      networkType.value !== 'wifi' &&
+      networkType.value !== 'ethernet'
+  )
   const networkChanged = () => {
-    cellular.value = connection?.type === 'cellular'
+    networkType.value = connection?.type
   }
   connection?.addEventListener('change', networkChanged)
   const variants = new Map<string, string | undefined>()
@@ -54,7 +63,7 @@ export function attachPeerTransport(
 
   let exchange: PeerExchange | undefined
   const stop = watch(
-    [() => tor?.enabled, suspended, cellular],
+    [() => tor?.enabled, suspended, receiveOnly],
     ([torEnabled, paused, consumeOnly], _old, cleanup) => {
       if (torEnabled || torEnabledInStorage() || paused) return
       const controller = new AbortController()

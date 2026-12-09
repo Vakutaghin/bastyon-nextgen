@@ -6,7 +6,7 @@ import { reactive, ref } from 'vue'
 import { yieldToMain } from '@/helpers/common/yield-to-main'
 import { matrixService } from '../../services/matrix-service'
 import { getRoomTimelineEvents, isMessageEvent } from '../../helpers'
-import { earliestServerTs, isNotFoundError } from '../../lib/archive-merge'
+import { mergeWithArchive, earliestServerTs, isNotFoundError } from '../../lib/archive-merge'
 import { within } from '../../lib/within'
 import {
   reachedHistoryStart,
@@ -256,7 +256,7 @@ export function useMessageLoading(
     }
   }
 
-  const loadMessages = async (chatId: string) => {
+  const loadMessages = async (chatId: string, reviewInvite = false) => {
     const seq = ++loadSeq
     uiStore.activeChatId = chatId
     uiStore.isMessagesLoading = true
@@ -268,7 +268,7 @@ export function useMessageLoading(
 
       // Выбрано «принимать сразу»: открыли чат — вступили. Не вышло
       // (пригласивший ушёл, нет связи) — окно приглашения, как без настройки.
-      if (room?.getMyMembership?.() === 'invite' && acceptsInvitesOnOpen()) {
+      if (room?.getMyMembership?.() === 'invite' && !reviewInvite && acceptsInvitesOnOpen()) {
         const joined = await matrixService.acceptInvite(chatId).catch(() => false)
         if (joined) {
           // Список ещё помнит приглашение (его перечитают по синку) — окно не нужно.
@@ -440,6 +440,42 @@ export function useMessageLoading(
     }
   }
 
+  async function exportHistory(
+    chatId: string,
+    since: number,
+    until: number,
+    check: () => void
+  ): Promise<Message[]> {
+    const client = matrixService.getClient()
+    const room = matrixService.getRoom(chatId)
+    if (!client || !room || room.getMyMembership?.() !== 'join') throw new Error('Room unavailable')
+    ensurePcryptoInitialized()
+    if (!pcryptoService.value && uiStore.isInitInProgress) await waitForPcrypto()
+    const timeline = room.getLiveTimeline()
+    while (!reachedHistoryStart(room)) {
+      check()
+      const oldest = timeline.getEvents()[0]?.getTs?.()
+      if (oldest != null && oldest < since) break
+      const token = timeline.getPaginationToken('b')
+      const result = await within(
+        client.paginateEventTimeline(timeline, { backwards: true, limit: HISTORY_SCAN_PAGE }),
+        HISTORY_STEP_TIMEOUT
+      )
+      if (!result.done) throw new Error('History request timed out')
+      if (!result.value) break
+      if (token === timeline.getPaginationToken('b')) throw new Error('History pagination stalled')
+    }
+    const server: Message[] = []
+    for (const event of [...timeline.getEvents()]) {
+      check()
+      const ts = event.getTs()
+      if (ts < since || ts >= until || eventIdOf(event)?.startsWith('~')) continue
+      const message = await mapForOpen(event)
+      if (message) server.push(message)
+    }
+    return mergeWithArchive(server, await archive.readChat(chatId), 0)
+  }
+
   /**
    * Сообщения, которые уже есть на устройстве в ленте комнаты (синк, прошлые
    * подгрузки), — для поиска по всем чатам; ленту чата не трогает. Что не
@@ -557,6 +593,7 @@ export function useMessageLoading(
     loadMessages,
     loadMoreMessages,
     scanHistory,
+    exportHistory,
     revealMessage,
     revealDate,
     messageTime,

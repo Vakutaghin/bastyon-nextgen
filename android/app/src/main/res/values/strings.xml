@@ -18,4 +18,6 @@
     <string name="offline_downloading">Downloading %1$d%%</string>
     <string name="offline_downloading_unknown">Downloading…</string>
     <string name="offline_cancel">Cancel</string>
+    <string name="call_incoming">Incoming call</string>
+    <string name="call_active">Audio call in progress</string>
 </resources>

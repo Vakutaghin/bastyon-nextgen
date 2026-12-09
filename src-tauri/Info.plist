@@ -42,7 +42,7 @@
       <string>zh-Hans</string>
     </array>
     <key>NSMicrophoneUsageDescription</key>
-    <string>Bastyon uses the microphone for voice input and voice messages. Speech is recognized on this computer.</string>
+    <string>Bastyon uses the microphone for audio calls, voice input and voice messages. Speech is recognized on this computer.</string>
     <key>NSCameraUsageDescription</key>
     <string>Bastyon uses the camera to scan a QR code when you sign in.</string>
     <key>NSBluetoothAlwaysUsageDescription</key>

@@ -1,0 +1,95 @@
+#!/usr/bin/env bash
+# Local Chromium or E2E_CALLS_BROWSER=webkit, disposable Synapse and coturn. Set E2E_CALLS_ORIG_REPOS
+# to the directory with the two bare mirrors to also run the reference SDKs.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+engine=${E2E_CALLS_BROWSER:-chromium}
+case "$engine" in chromium|webkit) ;; *) echo 'Expected chromium or webkit' >&2; exit 2 ;; esac
+transport=${E2E_CALLS_TURN_TRANSPORT:-udp}
+case "$transport" in udp|tcp) ;; *) echo 'TURN transport must be udp or tcp' >&2; exit 2 ;; esac
+lab=$(mktemp -d)
+turn_id=''
+synapse_id=''
+cleanup() {
+  if [[ -n "$synapse_id" ]]; then docker rm -f "$synapse_id" >/dev/null || true; fi
+  if [[ -n "$turn_id" ]]; then docker rm -f "$turn_id" >/dev/null || true; fi
+  rm -rf -- "$lab"
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+password=$(openssl rand -hex 24)
+cat > "$lab/turn.conf" <<CONFIG
+lt-cred-mech
+user=probe:$password
+realm=call.test
+no-tls
+no-multicast-peers
+CONFIG
+turn_id=$(docker run -d --rm -p "127.0.0.1::3478/$transport" \
+  -v "$lab/turn.conf:/etc/coturn/turnserver.conf:ro" \
+  coturn/coturn@sha256:ccdbc51e6f072130b0fc9eebda21f8d026d0a25581746c52557e887818011a3f \
+  -c /etc/coturn/turnserver.conf)
+turn_addr=$(docker port "$turn_id" "3478/$transport")
+cat > "$lab/homeserver.yaml" <<CONFIG
+server_name: call.test
+pid_file: /data/synapse.pid
+listeners:
+- port: 8008
+  type: http
+  resources:
+  - names: [client]
+database:
+  name: sqlite3
+  args:
+    database: /data/homeserver.db
+media_store_path: /data/media_store
+signing_key_path: /data/call.test.signing.key
+report_stats: false
+enable_registration: true
+enable_registration_without_verification: true
+federation_domain_whitelist: []
+rc_registration: {per_second: 10, burst_count: 100}
+rc_message: {per_second: 50, burst_count: 100}
+turn_uris: ["turn:$turn_addr?transport=$transport"]
+turn_username: probe
+turn_password: "$password"
+turn_allow_guests: false
+CONFIG
+synapse_id=$(docker run -d --rm -p 127.0.0.1::8008 --tmpfs /data \
+  -v "$lab/homeserver.yaml:/config.yaml:ro" -e SYNAPSE_CONFIG_PATH=/config.yaml \
+  matrixdotorg/synapse@sha256:b425a347880b59350e76cee66da0a0aa68476b564c356952a9597f2e3fc2cfcc)
+export E2E_CALLS_HOMESERVER="http://$(docker port "$synapse_id" 8008/tcp)"
+export E2E_CALLS_TURN=1
+for ((attempt=0; attempt<60; attempt++)); do
+  if curl -fs "$E2E_CALLS_HOMESERVER/_matrix/client/versions" >/dev/null; then break; fi
+  sleep 1
+done
+curl -fsS "$E2E_CALLS_HOMESERVER/_matrix/client/versions" >/dev/null
+run_calls() {
+  echo "Testing Nextgen with $1 (TURN over $transport)"
+  E2E_CALLS_PEER_SDK="${2:-}" pnpm exec playwright test audio-calls.live --project="$engine" --workers=1 --reporter=line
+}
+run_calls Nextgen
+if [[ -z "${E2E_CALLS_ORIG_REPOS:-}" ]]; then exit 0; fi
+
+# Load the snapshot's own SDK from its existing webpack module table.
+# Replace only the GUI entry point. The SDK module itself stays byte-for-byte intact.
+git --git-dir="$E2E_CALLS_ORIG_REPOS/pocketnet.gui.git" show \
+  aeb30b12c8ae3f8fad761e9e57219225735d0e37:chat/matrix-element.js | \
+  sed 's/return __webpack_require__(__webpack_require__.s = "5a74");/window.callProbeSDK = __webpack_require__("9083");/' > "$lab/bastyon.js"
+run_calls Bastyon "$lab/bastyon.js"
+
+mkdir -p "$lab/forta/patches"
+git --git-dir="$E2E_CALLS_ORIG_REPOS/forta.chat.git" show \
+  cdb823187779031f2ded5bceb5a9c9206b394381:patches/matrix-js-sdk-bastyon+23.2.5.patch \
+  > "$lab/forta/patches/matrix-js-sdk-bastyon+23.2.5.patch"
+npm install --prefix "$lab/forta" --ignore-scripts --no-audit --no-fund \
+  matrix-js-sdk-bastyon@23.2.5 patch-package@8.0.0
+(cd "$lab/forta" && ./node_modules/.bin/patch-package --error-on-fail)
+esbuild_bin=$(node -p 'require.resolve("esbuild/bin/esbuild", {paths: [require.resolve("vite")]})')
+"$esbuild_bin" "$lab/forta/node_modules/matrix-js-sdk-bastyon/lib/matrix.js" \
+  --bundle --platform=browser --format=iife --global-name=callProbeSDK \
+  --define:global=globalThis --define:process.env.NODE_ENV='"production"' --outfile="$lab/forta.js"
+run_calls Forta "$lab/forta.js"

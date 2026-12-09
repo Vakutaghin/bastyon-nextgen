@@ -135,10 +135,17 @@
               t('search.seeAll')
             }}</SC_DropdownSeeAll>
           </SC_DropdownSectionHeader>
-          <SC_DropdownItem v-for="p in posts" :key="p.txid || p.hash" @click="onSelectPost(p)">
+          <SC_DropdownItem
+            v-for="{ p, link, description } in postRows"
+            :key="p.txid || p.hash"
+            @click="onSelectPost(p)"
+          >
             <SC_ItemBody>
-              <SC_ItemPrimary>{{ postTitle(p) }}</SC_ItemPrimary>
-              <SC_ItemSecondary v-if="p.m">{{ truncate(safeDecode(p.m), 100) }}</SC_ItemSecondary>
+              <SearchPostLinkLabel v-if="link" :link="link" />
+              <SC_ItemPrimary v-else>{{ postTitle(p) }}</SC_ItemPrimary>
+              <SC_ItemSecondary v-if="description">{{
+                truncate(description, 100)
+              }}</SC_ItemSecondary>
             </SC_ItemBody>
           </SC_DropdownItem>
         </SC_DropdownSection>
@@ -164,6 +171,8 @@ import { recordVisit } from '@/pages/block-explorer-page/components/shared/use-s
 import { shortenHash } from '@/pages/block-explorer-page/components/shared/format-explorer'
 import { searchUserReputation } from '@/pages/search-page/search-user-reputation'
 import { useSearchResults } from './use-search-results'
+import { searchPostLink } from './search-post-link'
+import SearchPostLinkLabel from './search-post-link-label.vue'
 import { useSearchRecent } from './use-search-recent'
 import { useSearchNavigation } from './use-search-navigation'
 import {
@@ -200,6 +209,15 @@ const queryRef = toRef(props, 'query')
 const showResults = computed(() => props.query.length >= MIN_QUERY_LENGTH)
 
 const { users, tags, posts, apps, isLoading, hasAny } = useSearchResults(queryRef)
+
+const postRows = computed(() =>
+  posts.value.map((p) => {
+    const link = searchPostLink(p)
+    const caption = safeDecode(p.c || '').trim()
+    const message = safeDecode(p.m || '').trim()
+    return { p, link, description: !link && caption && caption !== message ? message : '' }
+  })
+)
 
 function reputationOf(user: { reputation?: number }): string {
   const value = searchUserReputation(user)

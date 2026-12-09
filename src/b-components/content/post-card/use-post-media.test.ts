@@ -5,8 +5,9 @@ import { usePostMedia } from './use-post-media'
 
 const author = { name: 'a', address: 'P1', reputation: 0, letter: 'A' }
 const post = (fields: Partial<Post>): Post => ({ author, timestamp: '', ...fields })
+const itemsOf = (fields: Partial<Post>) => usePostMedia(() => post(fields)).previewItems.value
 const linkOf = (fields: Partial<Post>): string =>
-  usePostMedia(() => post(fields)).linkPreviewUrl.value
+  itemsOf(fields).find((item) => !item.embed)?.url ?? ''
 
 describe('usePostMedia.linkPreviewUrl', () => {
   it('обычная ссылка поста — под карточку', () => {
@@ -32,7 +33,7 @@ describe('usePostMedia.linkPreviewUrl', () => {
 
 describe('usePostMedia.videoEmbeds', () => {
   const embedsOf = (fields: Partial<Post>) =>
-    usePostMedia(() => post(fields)).videoEmbeds.value.map((e) => e.embedUrl)
+    itemsOf(fields).flatMap((item) => (item.embed ? [item.embed.embedUrl] : []))
 
   it('YouTube из ссылки поста и Vimeo из текста', () => {
     expect(
@@ -42,8 +43,8 @@ describe('usePostMedia.videoEmbeds', () => {
         content: 'и ещё https://vimeo.com/76979871',
       })
     ).toEqual([
-      'https://www.youtube.com/embed/dQw4w9WgXcQ',
       'https://player.vimeo.com/video/76979871',
+      'https://www.youtube.com/embed/dQw4w9WgXcQ',
     ])
   })
 
@@ -59,9 +60,11 @@ describe('usePostMedia.videoEmbeds', () => {
 })
 
 describe('usePostMedia.videoLinkCards', () => {
-  const cardsOf = (fields: Partial<Post>) => usePostMedia(() => post(fields)).videoLinkCards.value
-  const embedsOf = (fields: Partial<Post>) =>
-    usePostMedia(() => post(fields)).videoEmbeds.value.length
+  const cardsOf = (fields: Partial<Post>) =>
+    itemsOf(fields)
+      .filter((item) => !item.embed)
+      .map((item) => item.url)
+  const embedsOf = (fields: Partial<Post>) => itemsOf(fields).filter((item) => item.embed).length
 
   it('пост без вложений — большой плеер, карточек нет', () => {
     const fields = { type: 'share', content: 'смотрите https://youtu.be/dQw4w9WgXcQ' }
@@ -91,4 +94,16 @@ describe('usePostMedia.videoLinkCards', () => {
       })
     ).toEqual(['https://www.youtube.com/watch?v=dQw4w9WgXcQ'])
   })
+})
+
+it('keeps text order across ordinary links and videos, ignoring duplicate and non-link assets', () => {
+  const url = 'https://example.org/page'
+  const video = 'https://vimeo.com/76979871'
+  expect(
+    itemsOf({
+      content: url + ' <img src="https://example.org/photo.jpg"> ' + video + ' ' + url,
+      preview: url,
+      videoUrl: video,
+    }).map((item) => item.url)
+  ).toEqual([url, video])
 })

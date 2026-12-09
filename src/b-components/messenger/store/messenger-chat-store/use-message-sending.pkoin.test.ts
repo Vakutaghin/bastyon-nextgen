@@ -21,7 +21,8 @@ const { matrix, tx, encryptKey } = vi.hoisted(() => ({
 vi.mock('@/i18n', () => ({ t: (k: string) => k }))
 vi.mock('../../services/matrix-service', () => ({ matrixService: matrix }))
 vi.mock('../../services/encryption-service', () => ({ encryptTextWithSecret: vi.fn() }))
-vi.mock('../../helpers', () => ({
+vi.mock('../../helpers', async (importOriginal) => ({
+  departedDirectPeer: (await importOriginal<typeof import('../../helpers')>()).departedDirectPeer,
   isTetatetchat: () => true,
   getAddressFromMatrixId: () => 'PPARTNER',
   getMatrixId: (a: string) => a,

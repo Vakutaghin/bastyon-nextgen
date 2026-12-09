@@ -1028,6 +1028,11 @@ export const useMeshChatStore = defineStore('mesh-chat', () => {
     openDialog,
     markRead,
     messengerMessages,
+    async exportMessages(id: string): Promise<Message[]> {
+      await ensureLoaded()
+      if (!find(id)) throw new Error('Unknown mesh dialog')
+      return meshMessagesToMessenger(messages[id] ?? (await meshAPI.messages(id)))
+    },
     textLimit,
     canSend,
     send,

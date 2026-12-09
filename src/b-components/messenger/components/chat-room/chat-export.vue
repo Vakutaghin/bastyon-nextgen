@@ -1,0 +1,40 @@
+<template>
+  <SC_SearchNav type="button" :aria-label="title" :title="title" @click="open = true"
+    ><DownloadOutlined
+  /></SC_SearchNav>
+  <Modal :open="open" :title="title" :footer="null" @cancel="close">
+    <SC_ExportForm @submit.prevent="run">
+      <label
+        >{{ t('messenger.export.kind') }}
+        <select v-model="kind" :disabled="busy">
+          <option value="all">{{ t('messenger.export.everything') }}</option>
+          <option value="text">{{ t('messenger.export.text') }}</option>
+          <option value="image">{{ t('messenger.notifyImage') }}</option>
+          <option value="audio">{{ t('messenger.notifyAudio') }}</option>
+        </select>
+      </label>
+      <label
+        >{{ t('messenger.export.from')
+        }}<input v-model="from" type="date" :max="to || undefined" :disabled="busy"
+      /></label>
+      <label
+        >{{ t('messenger.export.to')
+        }}<input v-model="to" type="date" :min="from || undefined" :disabled="busy"
+      /></label>
+      <p>{{ t('messenger.export.hint') }}</p>
+      <p v-if="busy" role="status">{{ progress }}</p>
+      <button type="submit" :disabled="busy || !dialogs.length">
+        {{ t('messenger.export.save') }}
+      </button>
+    </SC_ExportForm>
+  </Modal>
+</template>
+
+<script setup lang="ts">
+import Modal from '@/components/modal'
+import { DownloadOutlined } from '@/components/icons'
+import { SC_SearchNav, SC_ExportForm } from './styled'
+import { useChatExport } from './use-chat-export'
+const props = defineProps<{ roomId?: string }>()
+const { t, open, busy, progress, from, to, kind, title, dialogs, run, close } = useChatExport(props)
+</script>

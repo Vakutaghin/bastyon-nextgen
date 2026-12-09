@@ -30,3 +30,265 @@ index 2044977402849702fd63924c20a189f51a6d1f17..cfeecf26ff625d38634bc6417db80a73
          const cacheKey = `${alignToWordBoundary}-${flags}-${pattern}`;
  
          if (!PushProcessor.cachedGlobToRegex[cacheKey]) {
+diff --git a/src/client.ts b/src/client.ts
+--- a/src/client.ts
++++ b/src/client.ts
+@@ -1238,6 +1238,8 @@
+     public enableEncryptedStateEvents: boolean;
+
+     public cryptoCallbacks: CryptoCallbacks; // XXX: Intended private, used in code.
++    /** Application admission policy, before WebRTC or TURN for this invite. */
++    acceptCallInvite?: (call: MatrixCall, event: MatrixEvent) => boolean;
+     public callEventHandler?: CallEventHandler; // XXX: Intended private, used in code.
+     public groupCallEventHandler?: GroupCallEventHandler;
+     public supportsCallTransfer = false; // XXX: Intended private, used in code.
+diff --git a/lib/client.d.ts b/lib/client.d.ts
+--- a/lib/client.d.ts
++++ b/lib/client.d.ts
+@@ -863,6 +863,8 @@
+      */
+     enableEncryptedStateEvents: boolean;
+     cryptoCallbacks: CryptoCallbacks;
++    /** Application admission policy, before WebRTC or TURN for this invite. */
++    acceptCallInvite?: (call: MatrixCall, event: MatrixEvent) => boolean;
+     callEventHandler?: CallEventHandler;
+     groupCallEventHandler?: GroupCallEventHandler;
+     supportsCallTransfer: boolean;
+diff --git a/src/webrtc/callEventHandler.ts b/src/webrtc/callEventHandler.ts
+--- a/src/webrtc/callEventHandler.ts
++++ b/src/webrtc/callEventHandler.ts
+@@ -136,7 +136,8 @@
+         }
+     }
+
+-    private onRoomTimeline = (event: MatrixEvent): void => {
++    private onRoomTimeline = (event: MatrixEvent, _room?: unknown, backfill?: boolean, removed?: boolean, data?: { liveEvent?: boolean }): void => {
++        if (this.client.acceptCallInvite && (backfill || removed || !data?.liveEvent)) return;
+         this.callEventBuffer.push(event);
+     };
+
+@@ -277,6 +278,7 @@
+             }
+
+             call.callId = content.call_id;
++            if (this.client.acceptCallInvite && !this.client.acceptCallInvite(call, event)) return;
+             const stats = groupCall?.getGroupCallStats();
+             if (stats) {
+                 call.initStats(stats);
+@@ -292,6 +294,10 @@
+                         logger.error(e);
+                     }
+                 }
++            }
++            if (call.state !== CallState.Ringing) {
++                if (!call.callHasEnded()) call.hangup(CallErrorCode.UserHangup, false);
++                return;
+             }
+             this.calls.set(call.callId, call);
+
+diff --git a/lib/webrtc/callEventHandler.js b/lib/webrtc/callEventHandler.js
+--- a/lib/webrtc/callEventHandler.js
++++ b/lib/webrtc/callEventHandler.js
+@@ -52,7 +52,8 @@
+         this.eventBufferPromiseChain = this.evaluateEventBuffer(currentEventBuffer);
+       }
+     });
+-    _defineProperty(this, "onRoomTimeline", event => {
++    _defineProperty(this, "onRoomTimeline", (event, _room, backfill, removed, data) => {
++      if (this.client.acceptCallInvite && (backfill || removed || !data?.liveEvent)) return;
+       this.callEventBuffer.push(event);
+     });
+     _defineProperty(this, "onToDeviceEvent", event => {
+@@ -213,6 +214,7 @@
+           return;
+         }
+         call.callId = content.call_id;
++        if (_this2.client.acceptCallInvite && !_this2.client.acceptCallInvite(call, event)) return;
+         var stats = (_groupCall = groupCall) === null || _groupCall === void 0 ? void 0 : _groupCall.getGroupCallStats();
+         if (stats) {
+           call.initStats(stats);
+@@ -228,6 +230,10 @@
+               logger.error(e);
+             }
+           }
++        }
++        if (call.state !== CallState.Ringing) {
++            if (!call.callHasEnded()) call.hangup(CallErrorCode.UserHangup, false);
++            return;
+         }
+         _this2.calls.set(call.callId, call);
+
+diff --git a/src/webrtc/call.ts b/src/webrtc/call.ts
+--- a/src/webrtc/call.ts
++++ b/src/webrtc/call.ts
+@@ -963,6 +963,7 @@
+             );
+         }
+
++        if (this.callHasEnded()) return;
+         this.peerConn = this.createPeerConnection();
+         this.emit(CallEvent.PeerConnectionCreated, this.peerConn, this);
+         // we must set the party ID before await-ing on anything: the call event
+@@ -997,6 +998,7 @@
+             return;
+         }
+
++        if (this.callHasEnded()) return;
+         this.state = CallState.Ringing;
+
+         if (event.getLocalAge()) {
+@@ -1078,6 +1080,10 @@
+
+             try {
+                 const stream = await this.client.getMediaHandler().getUserMediaStream(answerWithAudio, answerWithVideo);
++                if (this.callHasEnded()) {
++                    this.client.getMediaHandler().stopUserMediaStream(stream);
++                    return;
++                }
+                 this.waitForLocalAVStream = false;
+                 const usermediaFeed = new CallFeed({
+                     client: this.client,
+@@ -2693,7 +2699,7 @@
+         }
+         this.removeTrackListeners.clear();
+
+-        this.callStatsAtEnd = await this.collectCallStats();
++        this.callStatsAtEnd = await this.collectCallStats().catch(() => undefined);
+
+         // Order is important here: first we stopAllMedia() and only then we can deleteAllFeeds()
+         this.stopAllMedia();
+@@ -2708,7 +2714,7 @@
+             this.emit(CallEvent.Hangup, this);
+         }
+
+-        this.client.callEventHandler!.calls.delete(this.callId);
++        this.client.callEventHandler?.calls.delete(this.callId);
+     }
+
+     private stopAllMedia(): void {
+@@ -2815,6 +2821,10 @@
+         let callFeed: CallFeed;
+         try {
+             const stream = await this.client.getMediaHandler().getUserMediaStream(audio, video);
++                if (this.callHasEnded()) {
++                    this.client.getMediaHandler().stopUserMediaStream(stream);
++                    return;
++                }
+
+             // make sure all the tracks are enabled (same as pushNewLocalFeed -
+             // we probably ought to just have one code path for adding streams)
+@@ -2856,6 +2866,13 @@
+
+         await this.initOpponentCrypto();
+
++        if (this.callHasEnded()) {
++            for (const feed of callFeeds) {
++                this.client.getMediaHandler().stopUserMediaStream(feed.stream);
++                feed.dispose();
++            }
++            return;
++        }
+         // XXX Find a better way to do this
+         this.client.callEventHandler!.calls.set(this.callId, this);
+
+@@ -2868,6 +2885,13 @@
+             );
+         }
+
++        if (this.callHasEnded()) {
++            for (const feed of callFeeds) {
++                this.client.getMediaHandler().stopUserMediaStream(feed.stream);
++                feed.dispose();
++            }
++            return;
++        }
+         // create the peer connection now so it can be gathering candidates while we get user
+         // media (assuming a candidate pool size is configured)
+         this.peerConn = this.createPeerConnection();
+diff --git a/lib/webrtc/call.js b/lib/webrtc/call.js
+--- a/lib/webrtc/call.js
++++ b/lib/webrtc/call.js
+@@ -953,6 +953,7 @@
+       } else {
+         logger.debug("Call ".concat(_this8.callId, " initWithInvite() did not get any SDPStreamMetadata! Can not send/receive multiple streams"));
+       }
++      if (_this8.callHasEnded()) return;
+       _this8.peerConn = _this8.createPeerConnection();
+       _this8.emit(CallEvent.PeerConnectionCreated, _this8.peerConn, _this8);
+       // we must set the party ID before await-ing on anything: the call event
+@@ -983,6 +984,7 @@
+         _this8.terminate(CallParty.Local, CallErrorCode.SetRemoteDescription, false);
+         return;
+       }
++      if (_this8.callHasEnded()) return;
+       _this8.state = CallState.Ringing;
+       if (event.getLocalAge()) {
+         // Time out the call if it's ringing for too long
+@@ -1051,6 +1053,10 @@
+         try {
+           var _this9$client$getDevi;
+           var stream = yield _this9.client.getMediaHandler().getUserMediaStream(answerWithAudio, answerWithVideo);
++          if (_this9.callHasEnded()) {
++              _this9.client.getMediaHandler().stopUserMediaStream(stream);
++              return;
++          }
+           _this9.waitForLocalAVStream = false;
+           var usermediaFeed = new CallFeed({
+             client: _this9.client,
+@@ -2264,7 +2270,7 @@
+         stream.removeEventListener("removetrack", listener);
+       }
+       _this29.removeTrackListeners.clear();
+-      _this29.callStatsAtEnd = yield _this29.collectCallStats();
++      _this29.callStatsAtEnd = yield _this29.collectCallStats().catch(() => undefined);
+
+       // Order is important here: first we stopAllMedia() and only then we can deleteAllFeeds()
+       _this29.stopAllMedia();
+@@ -2276,7 +2282,7 @@
+       if (shouldEmit) {
+         _this29.emit(CallEvent.Hangup, _this29);
+       }
+-      _this29.client.callEventHandler.calls.delete(_this29.callId);
++      _this29.client.callEventHandler?.calls.delete(_this29.callId);
+     })();
+   }
+   stopAllMedia() {
+@@ -2373,6 +2379,10 @@
+       try {
+         var _this31$client$getDev;
+         var stream = yield _this31.client.getMediaHandler().getUserMediaStream(audio, video);
++        if (_this31.callHasEnded()) {
++            _this31.client.getMediaHandler().stopUserMediaStream(stream);
++            return;
++        }
+
+         // make sure all the tracks are enabled (same as pushNewLocalFeed -
+         // we probably ought to just have one code path for adding streams)
+@@ -2416,6 +2426,13 @@
+       _this32.direction = CallDirection.Outbound;
+       yield _this32.initOpponentCrypto();
+
++      if (_this32.callHasEnded()) {
++          for (const feed of callFeeds) {
++              _this32.client.getMediaHandler().stopUserMediaStream(feed.stream);
++              feed.dispose();
++          }
++          return;
++      }
+       // XXX Find a better way to do this
+       _this32.client.callEventHandler.calls.set(_this32.callId, _this32);
+
+@@ -2426,6 +2443,13 @@
+         logger.warn("Call ".concat(_this32.callId, " placeCallWithCallFeeds() failed to get TURN credentials! Proceeding with call anyway..."));
+       }
+
++      if (_this32.callHasEnded()) {
++          for (const feed of callFeeds) {
++              _this32.client.getMediaHandler().stopUserMediaStream(feed.stream);
++              feed.dispose();
++          }
++          return;
++      }
+       // create the peer connection now so it can be gathering candidates while we get user
+       // media (assuming a candidate pool size is configured)
+       _this32.peerConn = _this32.createPeerConnection();

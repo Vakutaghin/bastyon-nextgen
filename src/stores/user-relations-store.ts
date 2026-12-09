@@ -263,6 +263,7 @@ export const useUserRelationsStore = defineStore('userRelations', {
      * кнопка «Подписаться» показывалась бы и подписанным.
      */
     subscriptionsLoaded: false,
+    blocksLoaded: false,
     isInitialized: false,
     isLoading: false,
   }),
@@ -326,7 +327,9 @@ export const useUserRelationsStore = defineStore('userRelations', {
       this.isLoading = true
       try {
         const chain = new Set(await fetchUserBlockings(address))
+        if (useAuthStore().getUserAddress !== address) return
         this.blocked = new Set(chain)
+        this.blocksLoaded = true
         // Поверх цепочки — блокировки, ждущие блока.
         channelsOf(this).blocks.reconcile((a) => chain.has(a))
       } catch (e) {
@@ -439,6 +442,7 @@ export const useUserRelationsStore = defineStore('userRelations', {
       }
       initByStore.delete(this)
       stopSubscriptionsRetry(this)
+      this.blocksLoaded = false
       this.blocked = new Set()
       this.pending = new Set()
       this.bannedBy = new Set()

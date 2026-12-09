@@ -13,6 +13,9 @@ export interface ShareToChatTarget {
   link: string
   /** Что отправляем, одной строкой: заголовок поста, ник, название коллекции. */
   title?: string
+  /** Selected chat text and prepared attachments, kept only while the picker is open. */
+  conversation?: boolean
+  files?: { file: File; kind: string; duration?: number }[]
   /**
    * В ссылке ключ (приватный файл IPFS): в чат без шифрования — открытую или
    * большую группу — её не отправить, ключ увидел бы сервер.
@@ -28,13 +31,14 @@ export const useShareToChatStore = defineStore('share-to-chat', {
 
   actions: {
     open(target: ShareToChatTarget): void {
-      if (!target?.link) return
+      if (!target?.link && !target?.files?.length) return
       this.target = target
       this.isOpen = true
     },
 
     close(): void {
       this.isOpen = false
+      this.target = null
     },
   },
 })

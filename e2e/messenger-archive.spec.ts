@@ -1,3 +1,5 @@
+import { unzipSync, strFromU8 } from 'fflate'
+import { readFile } from 'node:fs/promises'
 import { test, expect, type Page } from '@playwright/test'
 import { useMockNode, type MockNodeData } from './support/mock-node'
 import { primeMessengerProfiles } from './support/offline-messenger'
@@ -142,6 +144,39 @@ async function archiveCall(page: Page, method: string, ...args: unknown[]): Prom
     { method, args }
   )
 }
+
+test('экспорт беседы сохраняет Markdown в ZIP за выбранный день', async ({ page }) => {
+  await signedIn(page)
+  await openFullMessenger(page, [
+    {
+      id: '$sample',
+      senderId: mx(BOB),
+      text: 'Запись для архива',
+      timestamp: new Date(2025, 4, 10, 12).getTime(),
+    },
+  ])
+  await page.evaluate((dm) => {
+    const stores = (
+      document.querySelector('#app') as unknown as {
+        __vue_app__: { config: { globalProperties: { $pinia: { _s: Stores } } } }
+      }
+    ).__vue_app__.config.globalProperties.$pinia._s
+    const messages = stores.get('messenger-chat')!.messages as Record<string, unknown[]>
+    stores.get('messenger')!.exportHistory = async () => messages[dm]
+    Object.defineProperty(window, 'showSaveFilePicker', { configurable: true, value: undefined })
+  }, DM)
+  await page.getByRole('button', { name: 'Экспорт беседы', exact: true }).click()
+  const modal = page.getByRole('dialog', { name: 'Экспорт беседы' })
+  await modal.getByLabel('Что сохранить').selectOption('text')
+  await modal.getByLabel('С даты', { exact: true }).fill('2025-05-10')
+  await modal.getByLabel('По дату включительно').fill('2025-05-10')
+  const downloaded = page.waitForEvent('download')
+  await modal.getByRole('button', { name: 'Сохранить ZIP' }).click()
+  const download = await downloaded
+  expect(download.suggestedFilename()).toBe('bastyon-chats.zip')
+  const files = unzipSync(await readFile((await download.path())!))
+  expect(strFromU8(files['chat-1/messages.md']!)).toContain('Запись для архива')
+})
 
 test('большой мессенджер: меню у сообщения поверх окна, удаление спрашивает поверх', async ({
   page,

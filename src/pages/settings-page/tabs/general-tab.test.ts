@@ -25,7 +25,7 @@ import GeneralTab from './general-tab.vue'
 
 let wrapper: VueWrapper | null = null
 
-describe('GeneralTab — анонимная статистика', () => {
+describe('GeneralTab', () => {
   beforeAll(async () => {
     await setI18nLocale('ru')
   })
@@ -37,6 +37,21 @@ describe('GeneralTab — анонимная статистика', () => {
     wrapper?.unmount()
     wrapper = null
     vi.unstubAllEnvs()
+  })
+
+  it('сохраняет разрешение на раздачу видео через мобильную сеть', async () => {
+    wrapper = mount(GeneralTab, { global: { plugins: [i18n] } })
+    const toggle = wrapper.get(
+      '[role="switch"][aria-label="Разрешить раздачу видео через мобильный интернет"]'
+    )
+    expect(toggle.attributes('aria-checked')).toBe('false')
+    await toggle.trigger('click')
+    await flushPromises()
+    expect(toggle.attributes('aria-checked')).toBe('true')
+    setActivePinia(createPinia())
+    const restored = useAppPreferencesStore()
+    await restored.load()
+    expect(restored.allowMobileVideoUpload).toBe(true)
   })
 
   it('без адреса сервера в сборке раздела нет', async () => {

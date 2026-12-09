@@ -88,8 +88,8 @@ export const useMessengerChatStore = defineStore('messenger-chat', () => {
     if (service) redecrypt.retryNow()
   })
 
-  const loadMessages = async (chatId: string) => {
-    await loading.loadMessages(chatId)
+  const loadMessages = async (chatId: string, reviewInvite = false) => {
+    await loading.loadMessages(chatId, reviewInvite)
     redecrypt.watchChat(chatId)
   }
 
@@ -158,6 +158,8 @@ export const useMessengerChatStore = defineStore('messenger-chat', () => {
     loadMessages,
     loadMoreMessages,
     /** Поиск по чату: страница истории глубже ленты; сама лента не меняется. */
+    exportHistory: loading.exportHistory,
+    attachmentBlob: mediaTransfer.attachmentBlob,
     scanHistory: loading.scanHistory,
     revealMessage,
     revealDate,

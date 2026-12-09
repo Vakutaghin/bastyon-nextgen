@@ -19,7 +19,7 @@ Your computer serves the file while Bastyon is open, and the file shows up in yo
 
 ## Receiving
 
-The file arrives as a card: name, size, **“private, via IPFS”** and a **“Download”** button. It can be downloaded in any version of the app: on a computer, in the browser and on a phone. The browser and the phone have size limits — see [Opening an IPFS link](open-ipfs-links.md). In the chat list, such a message shows as “📎” and the file name.
+The file arrives as a link. The card below it shows the name, size, **"private, via IPFS"** label and **"Download"** button. It can be downloaded in any version of the app: on a computer, in the browser and on a phone. The browser and the phone have size limits — see [Opening an IPFS link](open-ipfs-links.md). In the chat list, such a message shows as “📎” and the file name.
 
 If the other person uses the previous Bastyon app, they see an `ipfs://…` link instead of a card.
 
@@ -31,7 +31,7 @@ The file appears in [My files](my-files.md) labelled **“received, sharing”**
 
 ## A permanent link in chat
 
-A message that holds only a permanent link `ipns://k51…` is shown in chat as a **“Permanent link”** card. Its owner can switch such a link to a new version, so you see what it leads to with **“Open”**. The card itself does not go to the network. How to make a permanent link of your own — in [My files](my-files.md).
+When the first link in a message is a permanent link like `ipns://k51...`, a **"Permanent link"** card can appear below the text. Its owner can switch such a link to a new version, so you see what it leads to with **“Open”**. The card itself does not go to the network. How to make a permanent link of your own — in [My files](my-files.md).
 
 **“Follow updates”** — while Bastyon is open, it checks the link once an hour and says **“A permanent link was updated”** when it is switched to a new version. The app also republishes the link’s record every 12 hours, so the link keeps opening while its owner is offline, until the record expires. To stop, click **“Stop following”**. When checking, the delegated-ipfs.dev service sees the link and your IP address; with [Tor](tor.md) on, there are no checks.
 

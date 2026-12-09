@@ -51,10 +51,16 @@ import { settingsAPI } from '@/db/apis/settings-api'
 import { useMediaLibraryStore } from '@/stores/media-library-store'
 import { MEDIA_LIBRARY_ACCOUNT_DATA } from '@/services/media-library/media-library-doc'
 import { CHANNELS_ACCOUNT_DATA, channelChatId, isChannelChatId } from '../lib/channels'
+import { isNotInRoomError } from '../lib/invite-error'
 import { canRedactOthers } from '../lib/redaction-rights'
 import { markDeleted } from '../lib/chat-history'
 import { chatActivityOf, listActivityOf } from '../lib/messenger-activity'
 import type { MessengerStoreContext } from './messenger-store/types'
+import {
+  olderDirectInvites,
+  declineOlderDirectInvite,
+  resolveInviteTimes,
+} from '../lib/direct-invites'
 import { loadDialogsSnapshot, saveDialogsSnapshot } from './messenger-store/dialogs-snapshot'
 import { useDialogMapping } from './messenger-store/use-dialog-mapping'
 import { registerMatrixListeners } from './messenger-store/use-matrix-listeners'
@@ -178,7 +184,8 @@ export const useMessengerStore = defineStore('messenger', () => {
     if (uiStore.dialogs.length > 0) return
     const cached = loadDialogsSnapshot(address)
     if (cached.length === 0) return
-    uiStore.setDialogs(cached)
+    const older = olderDirectInvites(cached)
+    uiStore.setDialogs(cached.filter((d) => !older.has(d.id)))
     showingSnapshot = true
     if (chatStore.currentUser.id === 'me') {
       const hex = matrixService.addressToHex(address).toLowerCase()
@@ -262,6 +269,9 @@ export const useMessengerStore = defineStore('messenger', () => {
       }
 
       let dialogsList = await Promise.all(rooms.map(mapRoomToDialog))
+      const client = matrixService.getClient()
+      if (client?.getSyncState?.() === 'SYNCING' && dialogsList.some((d) => d.invite))
+        await resolveInviteTimes(client, dialogsList)
       if (run !== session || seq < shownSeq) return
       shownSeq = seq
       // После ожиданий: удалить могли, пока список собирался.
@@ -289,12 +299,23 @@ export const useMessengerStore = defineStore('messenger', () => {
         return d
       })
 
+      const older = olderDirectInvites(dialogsList)
+      dialogsList = dialogsList.filter((d) => !older.has(d.id))
+      if (client?.getSyncState?.() === 'SYNCING') {
+        for (const [roomId, latest] of older) {
+          void declineOlderDirectInvite(client, roomId, latest).catch(() => {
+            // Следующая загрузка списка после восстановления связи повторит отказ.
+          })
+        }
+      }
+
       // Сохраняем активный диалог если его ещё нет в списке
       const activeId = uiStore.activeChatId
       let keptActiveId: string | null = null
       if (activeId && !dialogsList.some((d) => d.id === activeId)) {
         const existing = uiStore.dialogs.find((d) => d.id === activeId)
-        if (existing) {
+        if (older.has(activeId) || (complete && existing?.invite)) uiStore.setActiveChatId(null)
+        else if (existing) {
           dialogsList = [existing, ...dialogsList]
           keptActiveId = activeId
         }
@@ -588,7 +609,7 @@ export const useMessengerStore = defineStore('messenger', () => {
 
   // --- Открытие/переключение ---
 
-  const openChat = async (chatId: string) => {
+  const openChat = async (chatId: string, reviewInvite = false) => {
     // Канал — лента автора с ноды, Matrix тут ни при чём.
     if (isChannelChatId(chatId)) {
       uiStore.switchToChat(chatId)
@@ -604,7 +625,7 @@ export const useMessengerStore = defineStore('messenger', () => {
     // mesh-маршрут собеседника: его LXMF — в этой же ленте.
     void meshRoutes.openRouted(chatId)
 
-    await chatStore.loadMessages(chatId)
+    await chatStore.loadMessages(chatId, reviewInvite)
     // Read-marker уходит, только если чат действительно на экране (V30).
     await markRoomRead(chatId)
   }
@@ -657,9 +678,20 @@ export const useMessengerStore = defineStore('messenger', () => {
     if (!address || !authStore.isUserAuthenticated) return null
     const inFlight = startingChats.get(address)
     if (inFlight) return inFlight
-    const run = startChatWithAddressInner(address).finally(() => {
-      startingChats.delete(address)
-    })
+    const run = startChatWithAddressInner(address)
+      .then((id) => {
+        if (!id) appToast.error({ message: t('messenger.chatNotReady') })
+        return id
+      })
+      .catch((error: unknown) => {
+        appToast.error({
+          message: t(
+            isNotInRoomError(error) ? 'messenger.chatAccessDenied' : 'messenger.startChatFailed'
+          ),
+        })
+        return null
+      })
+      .finally(() => startingChats.delete(address))
     startingChats.set(address, run)
     return run
   }
@@ -738,10 +770,7 @@ export const useMessengerStore = defineStore('messenger', () => {
       return false
     }
     const roomId = await startChatWithAddress(address)
-    if (!roomId) {
-      appToast.error({ message: t('messenger.startChatFailed') })
-      return false
-    }
+    if (!roomId) return false
     // Шифровать можно, когда синк принёс комнату с обоими участниками. Без
     // собеседника в комнате сообщение ушло бы групповым, ключом для одного
     // себя, и собеседник его не расшифровал бы. Не дождались — текст остаётся
@@ -752,7 +781,7 @@ export const useMessengerStore = defineStore('messenger', () => {
       partnerMatrixId(address)
     )
     if (!partnerInRoom) {
-      appToast.error({ message: t('messenger.startChatFailed') })
+      appToast.error({ message: t('messenger.chatNotReady') })
       return false
     }
     switchToChatAndLoad(roomId)
@@ -797,7 +826,7 @@ export const useMessengerStore = defineStore('messenger', () => {
     await openMessenger()
     await initMatrix()
     await waitForFirstSync()
-    const existingRoomId = findExistingRoomByAddress(address)
+    const existingRoomId = findExistingRoomByAddress(address, true)
     if (existingRoomId) {
       switchToChatAndLoad(existingRoomId)
       return
@@ -850,11 +879,10 @@ export const useMessengerStore = defineStore('messenger', () => {
    */
   const acceptInvite = async (chatId: string): Promise<void> => {
     if (!matrixService.getRoom(chatId)) await waitForFirstSync()
-    const joined = await matrixService.acceptInvite(chatId)
+    if (!(await matrixService.acceptInvite(chatId))) throw new Error('Invite sync timed out')
     // Обработчик не сработал (синк принёс комнату сразу вступившей) — окно
     // приглашения иначе так и стояло бы с «Приглашение принимается…».
     if (
-      joined &&
       uiStore.activeChatId === chatId &&
       !uiStore.isMessagesLoading &&
       chatStore.history[chatId]?.invitedBy
@@ -864,7 +892,25 @@ export const useMessengerStore = defineStore('messenger', () => {
   }
 
   /** Отклонить приглашение: выйти из комнаты и забыть её, как прежний клиент. */
-  const declineInvite = (chatId: string): void => deleteDialog(chatId)
+  const declineInvite = async (chatId: string): Promise<void> => {
+    const run = session
+    await waitForFirstSync()
+    if (run !== session) return
+    const membership = matrixService.getRoom(chatId)?.getMyMembership?.()
+    if (membership === 'join') {
+      await loadDialogs(true)
+      return
+    }
+    if (uiStore.syncState !== 'SYNCING') {
+      appToast.error({ message: t('messenger.invite.declineFailed') })
+      return
+    }
+    if (!membership) {
+      await loadDialogs(true)
+      return
+    }
+    deleteDialog(chatId)
+  }
 
   /**
    * «Без звука» для чата: правило уведомлений на сервере, общее с прежним
@@ -1174,6 +1220,11 @@ export const useMessengerStore = defineStore('messenger', () => {
 
     // Методы
     loadDialogs,
+    async exportHistory(id: string, since: number, until: number, check: () => void) {
+      if (isMeshDialogId(id)) return meshChat.exportMessages(id)
+      return meshRoutes.exportRouted(id, await chatStore.exportHistory(id, since, until, check))
+    },
+    attachmentBlob: chatStore.attachmentBlob,
     loadMessages: chatStore.loadMessages,
     loadMoreMessages: chatStore.loadMoreMessages,
     openChat,

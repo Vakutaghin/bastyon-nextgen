@@ -223,6 +223,15 @@ export function useMeshRoutes(ctx: {
     openRouted,
     sendRoute,
     toggleForced,
+    async exportRouted(chatId: string, matrix: Message[]): Promise<Message[]> {
+      const r = routeOf(chatId)
+      if (!r) return matrix
+      const mesh = await Promise.all(historyIds(r.routes).map((id) => meshChat.exportMessages(id)))
+      return mergeRoutedMessages(matrix, mesh.flat(), {
+        id: r.dialog.partner.id,
+        name: r.dialog.partner.name,
+      })
+    },
     messagesOf,
     dialogsOf,
     offlineRouted,

@@ -8,6 +8,7 @@
  */
 
 import { onMounted, ref, watch, type Ref } from 'vue'
+import { setUserIgnored } from '../../services/matrix-service/ignored-users'
 import { matrixService } from '../../services/matrix-service'
 
 export function useBlockUser(activeRoomId: Ref<string | null>) {
@@ -21,7 +22,7 @@ export function useBlockUser(activeRoomId: Ref<string | null>) {
     try {
       const room = client.getRoom?.(rid)
       const myId = client.getUserId?.()
-      if (!room) return null
+      if (!room || !myId) return null
       // В группе «собеседника» нет: первым нашёлся бы случайный участник.
       if ((room.getInvitedAndJoinedMemberCount?.() ?? 0) > 2) return null
       // Сначала joined, затем invited: у свежего DM собеседник ещё лишь приглашён
@@ -53,21 +54,18 @@ export function useBlockUser(activeRoomId: Ref<string | null>) {
     isBlocked.value = !!pid && ignored.includes(pid)
   }
 
-  async function toggleBlock(): Promise<void> {
+  async function setChatBlocked(blocked: boolean): Promise<boolean> {
     const client = matrixService.getClient()
     const pid = partnerId()
-    if (!client || !pid || busy.value) return
+    if (!client?.setIgnoredUsers || !pid || busy.value) return false
     busy.value = true
     try {
-      const ignored = new Set<string>(client.getIgnoredUsers?.() ?? [])
-      if (ignored.has(pid)) ignored.delete(pid)
-      else ignored.add(pid)
-      await client.setIgnoredUsers?.([...ignored])
-      // Пока сервер отвечал, могли открыть другой чат: его кнопке ответ не про него.
-      if (partnerId() === pid) isBlocked.value = ignored.has(pid)
+      await setUserIgnored(client, pid, blocked)
+      if (partnerId() === pid) isBlocked.value = blocked
+      return true
     } catch {
-      // Сервер не принял — пере-синхронизируемся с фактическим состоянием.
       refresh()
+      return false
     } finally {
       busy.value = false
     }
@@ -76,5 +74,5 @@ export function useBlockUser(activeRoomId: Ref<string | null>) {
   watch(activeRoomId, refresh)
   onMounted(refresh)
 
-  return { isBlocked, busy, toggleBlock }
+  return { isBlocked, busy, setChatBlocked, partnerId, refresh }
 }

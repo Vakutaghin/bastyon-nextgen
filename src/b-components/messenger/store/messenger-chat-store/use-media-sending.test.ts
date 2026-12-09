@@ -58,6 +58,7 @@ vi.mock('../../services/media-metadata', () => ({
   extractVideoMetadata: vi.fn(async () => ({ duration: 1.5, w: 30, h: 40, posterBlob: null })),
 }))
 vi.mock('../../helpers', async (importOriginal) => ({
+  departedDirectPeer: (await importOriginal<typeof import('../../helpers')>()).departedDirectPeer,
   // Лента комнаты — настоящая: по ней txn-state ищет дошедшее событие.
   getRoomTimelineEvents: (await importOriginal<typeof import('../../helpers')>())
     .getRoomTimelineEvents,

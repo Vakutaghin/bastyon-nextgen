@@ -27,7 +27,7 @@ The **“Share”** button under a post opens a menu:
 
 The menu also has **“Copy embed code”**, **“On blockchain”** and **“Report”** — about them below and in [Blockchain explorer](explorer.md#on-blockchain-without-leaving-the-feed) and [Reports](reports.md).
 
-In a Bastyon chat a link to a post is shown as a card: the author, an image and the beginning of the text. Click the card to open the post — see [Messages](messages.md).
+The post link stays in the chat message. If it comes first, a card below the text can show the author, an image and the beginning of the post. Click the card to open the post — see [Messages](messages.md).
 
 If a post is visible only to subscribers or only to signed-in users, whoever gets the link has to meet that condition, otherwise they see a note instead of the post — see [Visibility, language and publishing time](post-settings.md).
 
@@ -44,7 +44,7 @@ A post, a comment, a profile, a collection and more can go straight into one of 
 
 The **“Send to chat”** window opens: at the top what you are sending, below your chats, the freshest first, with a search by name. Tick one or several chats, up to ten at a time, add a caption if you like and click **“Send”**. Each chat gets one message: the caption and the link. The window closes at once, and the message joins the chat just like one typed there: with no connection to the chat server it waits and goes out when the connection is back, and one that failed can be retried in the chat itself.
 
-In the chat a link to a post, video or comment becomes a post card, a link to a profile a card with the avatar, nickname and reputation, a link to a collection or playlist a card with the cover, title, number of items and author, and a link to an IPFS file a file card. Clicking a card opens it in the app. A link to a mini app opens in the app too, and for someone using the old client all of them lead to bastyon.com. The app builds a profile link from the address, not the nickname: a nickname can change, and a link in a conversation should stay right.
+The first link in the message can have a preview underneath. Posts, videos and comments have post cards. Profiles show the avatar, nickname and reputation. Collections and playlists show the cover, title, item count and author. IPFS files have a file card. Clicking a card opens it in the app. A link to a mini app opens in the app too, and for someone using the old client all of them lead to bastyon.com. The app builds a profile link from the address, not the nickname: a nickname can change, and a link in a conversation should stay right.
 
 A link to a private file can’t go to a public group or a group of 50 members or more: messages there aren’t encrypted, and the server would see the file key. Such chats are unavailable in the window and marked **“Not encrypted — not allowed here”**.
 

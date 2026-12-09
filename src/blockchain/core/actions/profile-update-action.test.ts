@@ -181,6 +181,16 @@ describe('updateUserProfileInfo', () => {
     expect(tx.opReturn[1]).toBe(hash256('Bob' + '[]' + MESSENGER_KEYS.join(',')))
   })
 
+  it('accepts exactly 2000 UTF-8 bytes and rejects one extra byte before contacting the node', async () => {
+    const fields = { name: 'me_ng', language: 'ru', about: 'я'.repeat(592) + '🌍' }
+    await expect(updateUserProfileInfo({ ...fields, site: 'x' })).rejects.toThrow(
+      'editProfile.bytesOver'
+    )
+    expect(mocks.rpcCall).not.toHaveBeenCalled()
+    await updateUserProfileInfo(fields)
+    expect(lastBroadcast().messageData.a).toBe(fields.about)
+  })
+
   it.each(['', '   '])('имя «%s» — отказ до сети', async (name) => {
     await expect(updateUserProfileInfo({ name })).rejects.toThrow('editProfile.errNameRequired')
     expect(mocks.rpcCall).not.toHaveBeenCalled()

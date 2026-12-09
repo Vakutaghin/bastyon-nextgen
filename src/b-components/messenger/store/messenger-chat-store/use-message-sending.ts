@@ -13,7 +13,12 @@ import {
   findCommonKeyStateEvent,
   decryptGroupCommonKey,
 } from '../../services/group-encryption'
-import { getAddressFromMatrixId, getMatrixId, isTetatetchat } from '../../helpers'
+import {
+  departedDirectPeer,
+  getAddressFromMatrixId,
+  getMatrixId,
+  isTetatetchat,
+} from '../../helpers'
 import { getPartnerMatrixId } from '../../room-helpers'
 import type { Message } from '../../types'
 import { markDeleted } from '../../lib/chat-history'
@@ -222,8 +227,6 @@ export function useMessageSending(
     extraContent: Record<string, unknown> | undefined,
     txnId: string
   ) => {
-    await room.loadMembersIfNeeded?.()
-
     ensurePcryptoInitialized()
     if (!pcryptoService.value && uiStore.isInitInProgress) await waitForPcrypto()
     if (!pcryptoService.value) throw new Error('PcryptoService not initialized')
@@ -303,10 +306,12 @@ export function useMessageSending(
     // Без комнаты шифрование невозможно (нет участников/ключей). Не деградируем к
     // открытому тексту — бросаем, как это делает и медиа-путь.
     if (!room) throw new Error('Room not found')
+    await room.loadMembersIfNeeded?.()
+    if (departedDirectPeer(room, matrixService.getClient()?.getUserId?.()))
+      throw new Error('Direct recipient left')
     const direct = isTetatetchat(room)
     let memberIds: string[] = []
     if (!direct) {
-      await room.loadMembersIfNeeded?.()
       memberIds = getOrderedMemberIds(room, Date.now())
       if (!groupCanBeEncrypted(room, memberIds.length)) {
         return matrixService.sendMessage(chatId, text, extraContent, txnId)
@@ -423,6 +428,10 @@ export function useMessageSending(
     failed.id = localId
     failed.status = 'sending'
     try {
+      if (
+        departedDirectPeer(matrixService.getRoom(chatId), matrixService.getClient()?.getUserId?.())
+      )
+        throw new Error('Direct recipient left')
       const res =
         state.kind === 'unsent'
           ? await state.resend()

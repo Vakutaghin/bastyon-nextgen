@@ -16,3 +16,6 @@ export const MAIN_ADDRESS_PATH = "m/44'/0'/0'"
 export function getMainAddressPath(index: number = 0): string {
   return `${MAIN_ADDRESS_PATH}/${index}'`
 }
+
+/** Number of compressed public keys published with a userInfo transaction. */
+export const MESSENGER_KEY_COUNT = 12

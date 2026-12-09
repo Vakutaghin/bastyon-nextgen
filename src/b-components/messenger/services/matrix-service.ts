@@ -3,6 +3,7 @@ import * as sdk from 'matrix-js-sdk'
 import type { KeyPair } from '@/blockchain/types/keys'
 import { matrixFetch } from '@/helpers/api/request'
 import { addressToHex, hexToAddress } from './matrix-service/address-codec'
+import { setUserIgnored } from './matrix-service/ignored-users'
 import { resolveMxcHttpUrl } from './matrix-service/mxc-resolver'
 import { normalizeLoginAddress, performMatrixLogin } from './matrix-service/auth'
 import {
@@ -34,7 +35,14 @@ import {
   sendEncryptedDirectMessage as sendEncryptedDirectMessageImpl,
   sendReaction as sendReactionImpl,
 } from './matrix-service/messaging'
-import { tetatetid, getMatrixId, resolveMatrixHost } from '../helpers'
+import {
+  departedDirectPeer,
+  tetatetid,
+  getMatrixId,
+  isTetatetchat,
+  resolveMatrixHost,
+  type RoomLike,
+} from '../helpers'
 import { ARCHIVE_REDACT_EVENT } from '../lib/archive-redact'
 import { RECORDING_EVENT, RECORDING_MAX_RECIPIENTS } from '../lib/chat-privacy'
 import { logger } from '@/services/logger'
@@ -48,6 +56,7 @@ import { isNotFoundError } from '../lib/archive-merge'
 const log = logger.scope('[matrix]')
 
 export class MatrixService {
+  private detachCalls?: () => void
   private client: SdkMatrixClient | null = null
   // In development we use Vite proxy (relative); in production — URL из servers.json (matrix.pocketnet.app)
   private baseUrl: string = getDefaultMatrixBaseUrl()
@@ -129,6 +138,17 @@ export class MatrixService {
       store = null
       client = sdk.createClient(opts)
     }
+    // Attach the policy before startClient can process its first live invite.
+    let attachCalls: (() => () => void) | undefined
+    if (accessToken && client.callEventHandler) {
+      client.acceptCallInvite = () => false
+      const { getActivePinia } = await import('pinia')
+      const pinia = getActivePinia()
+      if (pinia) {
+        const { useAudioCallStore } = await import('../store/audio-call-store')
+        attachCalls = () => useAudioCallStore(pinia).bind(client)
+      }
+    }
     if (session !== this.session || this.client) {
       // Хранилище прежнего аккаунта: закрываем, данные на диске остаются.
       void store?.destroy().catch(() => {})
@@ -136,6 +156,7 @@ export class MatrixService {
     }
     this.store = store
     this.client = client
+    this.detachCalls = attachCalls?.()
 
     // Re-attach listeners. Событие — динамическая строка из нашего fluent-API `on()`,
     // приводим к типу события SDK (а не к any).
@@ -207,6 +228,8 @@ export class MatrixService {
 
       if (response && response.access_token) {
         if (this.client) {
+          this.detachCalls?.()
+          this.detachCalls = undefined
           this.client.stopClient()
           this.client = null
         }
@@ -403,10 +426,11 @@ export class MatrixService {
    */
   static async waitForMember(
     getRoom: () =>
-      | {
+      | (RoomLike & {
           getMyMembership?: () => string
+          getInvitedAndJoinedMemberCount: () => number
           getMember?: (userId: string) => { membership?: string } | null
-        }
+        })
       | null
       | undefined,
     userId: string,
@@ -419,12 +443,27 @@ export class MatrixService {
       const membership = room?.getMember?.(userId)?.membership
       if (
         room?.getMyMembership?.() === 'join' &&
-        (membership === 'invite' || membership === 'join')
+        (membership === 'invite' || membership === 'join') &&
+        room.getInvitedAndJoinedMemberCount() === 2 &&
+        isTetatetchat(room)
       )
         return true
       await new Promise((resolve) => setTimeout(resolve, stepMs))
     }
     return false
+  }
+
+  /** По явному выбору отправителя возвращает приглашение в ту же личную комнату. */
+  public async reinviteDirectPeer(roomId: string, peer: string): Promise<boolean> {
+    const client = this.client
+    const room = client?.getRoom(roomId)
+    if (!client || room?.getMyMembership() !== 'join') return false
+    if (departedDirectPeer(room, client.getUserId()) !== peer) return false
+    await client.invite(roomId, peer)
+    return MatrixService.waitForMember(
+      () => (client === this.client ? client.getRoom(roomId) : null),
+      peer
+    )
   }
 
   /**
@@ -435,7 +474,8 @@ export class MatrixService {
   public async createDirectRoom(inviteeId: string): Promise<string | null> {
     if (!this.client) throw new Error('Client not initialized')
 
-    const myUserId = this.client.getUserId() || ''
+    const client = this.client
+    const myUserId = client.getUserId() || ''
     // Алиас комнаты = tetatetid(я, собеседник), как в bastyon-chat
     // (`application/index.js`: `room_alias_name: commonAliasName`). Без него
     // комната не проходила ни наш `isTetatetchat` (текст уходил групповым
@@ -443,31 +483,26 @@ export class MatrixService {
     // создавал ВТОРУЮ комнату с тем же собеседником (S42).
     const tid = tetatetid(getMatrixId(myUserId), getMatrixId(inviteeId))
 
+    let roomId: string
     try {
-      const res = await this.client.createRoom({
+      const res = await client.createRoom({
         invite: [inviteeId],
         is_direct: true,
         preset: Preset.TrustedPrivateChat,
         visibility: Visibility.Private,
         ...(tid ? { room_alias_name: tid, name: `#${tid}` } : {}),
       })
-
-      const roomId = (res && (res.room_id || (res as { roomId?: string }).roomId)) || null
-      if (typeof roomId !== 'string') return null
-      // Синк может принести комнату посреди создания: имя и алиас уже есть,
-      // а приглашения собеседника ещё нет. Сообщение, отправленное в такую
-      // комнату, считалось групповым и шифровалось ключом для одного
-      // отправителя — собеседник первое сообщение не расшифровывал.
-      await MatrixService.waitForMember(() => this.client?.getRoom?.(roomId), inviteeId)
-      return roomId
-    } catch (e) {
-      // Алиас занят — значит комната с этим собеседником уже есть (её мог
-      // создать legacy-клиент). Берём её вместо создания второй.
-      const existing = tid ? await this.resolveRoomByAlias(tid) : null
-      if (existing) return existing
-      console.error('Matrix createDirectRoom failed:', e)
-      return null
+      roomId = res.room_id || (res as { roomId?: string }).roomId || ''
+    } catch (error) {
+      if (!tid || (error as { errcode?: string })?.errcode !== 'M_ROOM_IN_USE') throw error
+      // Как в прежнем клиенте: при конфликте вступаем по алиасу. Запись в
+      // каталоге сама по себе не даёт права отправлять и не запускает sync комнаты.
+      const host = client.getDomain() || resolveMatrixHost()
+      roomId = (await client.joinRoom(`#${tid}:${host}`)).roomId
     }
+    if (!roomId) return null
+    const ready = await MatrixService.waitForMember(() => client.getRoom(roomId), inviteeId)
+    return ready && client === this.client ? roomId : null
   }
 
   /**
@@ -480,27 +515,7 @@ export class MatrixService {
     if (!this.client || !address) return
     const host = resolveMatrixHost()
     const userId = `@${this.addressToHex(address).toLowerCase()}:${host}`
-    const current = new Set<string>(this.client.getIgnoredUsers?.() ?? [])
-    if (ignored) {
-      if (current.has(userId)) return
-      current.add(userId)
-    } else {
-      if (!current.has(userId)) return
-      current.delete(userId)
-    }
-    await this.client.setIgnoredUsers?.([...current])
-  }
-
-  /** roomId по локальной части алиаса (`#<localpart>:<host>`), либо null. */
-  public async resolveRoomByAlias(localpart: string): Promise<string | null> {
-    if (!this.client || !localpart) return null
-    try {
-      const host = resolveMatrixHost()
-      const res = await this.client.getRoomIdForAlias(`#${localpart}:${host}`)
-      return res?.room_id ?? null
-    } catch {
-      return null
-    }
+    await setUserIgnored(this.client, userId, ignored)
   }
 
   public async sendMessage(
@@ -789,6 +804,8 @@ export class MatrixService {
     this.session++
     const client = this.client
     if (client) {
+      this.detachCalls?.()
+      this.detachCalls = undefined
       client.stopClient()
       // Синк, который клиент ещё дочитывает, доигрывается и после остановки: его
       // события попадали бы уже в следующий аккаунт — «синк идёт», пока входа

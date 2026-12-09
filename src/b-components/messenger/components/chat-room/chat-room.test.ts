@@ -64,10 +64,6 @@ vi.mock('./use-read-receipts', async () => {
   const { ref } = await import('vue')
   return { useReadReceipts: () => ({ seenIds: ref(new Set<string>()) }) }
 })
-vi.mock('./use-block-user', async () => {
-  const { ref } = await import('vue')
-  return { useBlockUser: () => ({ isBlocked: ref(false), busy: ref(false), toggleBlock: vi.fn() }) }
-})
 vi.mock('./use-ipfs-send', async () => {
   const { ref } = await import('vue')
   return { useIpfsSend: () => ({ available: ref(false), sendViaIpfs: vi.fn() }) }
@@ -154,7 +150,7 @@ function open(
         PkoinTransferModal: true,
         VoiceInputButton: dictation ? false : DictationStub,
         MeshRouteBar: true,
-        Popconfirm: true,
+        ChatBlockControl: true,
         SupportReportBar: true,
       },
     },

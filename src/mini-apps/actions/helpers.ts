@@ -17,6 +17,23 @@
 import { ActionSchemas } from './_schema'
 import type { ActionDefinition, ActionMap } from './types'
 
+import type { InstalledApp } from '../types/app'
+import { manifestLoader } from '../registry/manifest-loader'
+
+async function sdkApplicationId(app: InstalledApp): Promise<string> {
+  if (app.publicId) return app.publicId
+  const id = app.manifest.id
+  // Старые записи в избранном и истории содержат только хеш регистрации.
+  if (app.source === 'remote-session' && /^[a-f0-9]{64}$/i.test(id)) {
+    try {
+      return (await manifestLoader.load(app.scope)).id
+    } catch {
+      // Сервис может работать и с недоступным манифестом.
+    }
+  }
+  return id
+}
+
 const appinfo: ActionDefinition<unknown, Record<string, unknown>> = {
   schema: ActionSchemas.appinfo,
   rateLimitClass: 'cheap',
@@ -30,7 +47,7 @@ const appinfo: ActionDefinition<unknown, Record<string, unknown>> = {
     locale: host.getLocale(),
     theme: host.getTheme(),
     margintop: host.getMarginTop(),
-    application: app.manifest,
+    application: { ...app.manifest, id: await sdkApplicationId(app) },
     project: host.getProject(),
     transactionsApiVersion: host.transactionsApiVersion,
     alttransport: host.isTorActive(),

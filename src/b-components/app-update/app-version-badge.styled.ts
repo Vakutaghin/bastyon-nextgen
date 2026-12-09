@@ -3,6 +3,12 @@ import styled from 'vue3-styled-components'
 // Номер версии с кнопкой проверки обновлений: внизу левой панели и в шапке
 // мобильного меню. Размер кнопки место задаёт через --version-button-size.
 
+export const SC_VersionGroup = styled.div`
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+`
+
 export const SC_VersionBadge = styled.div`
   display: flex;
   align-items: center;

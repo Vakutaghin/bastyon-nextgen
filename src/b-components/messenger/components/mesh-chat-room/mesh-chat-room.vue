@@ -13,6 +13,7 @@
           {{ t('mesh.chat.connect') }}
         </SC_MeshConnectButton>
       </SC_MeshRadioState>
+      <ChatExport :key="dialogId" :room-id="dialogId" />
     </SC_MeshInfoBar>
 
     <SC_ChatRoomEmptyHint v-if="messages.length === 0">
@@ -123,6 +124,7 @@
 </template>
 
 <script setup lang="ts">
+import ChatExport from '../chat-room/chat-export.vue'
 /**
  * Чат через mesh-сети (Meshtastic, MeshCore, Reticulum). Отдельно от
  * ChatRoom: «печатает» и прочтений нет, зато есть предел в байтах и радио

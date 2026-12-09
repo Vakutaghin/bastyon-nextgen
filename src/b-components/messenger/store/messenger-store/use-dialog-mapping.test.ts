@@ -323,6 +323,7 @@ describe('useDialogMapping — mapRoomToDialog', () => {
           getMember: (id: string) => (id === PEER_ID ? peer : null),
         })
       )
+      expect(d.peerLeft).toBe(true)
       expect(d.partner.id).toBe(PEER_ID)
       expect(d.partner.name).toBe(PEER_ADDR)
       expect(profileCache.fetchProfiles).toHaveBeenCalledWith([PEER_ADDR])

@@ -1,27 +1,32 @@
 <template>
-  <SC_VersionBadge :class="{ compact }">
-    <SC_VersionText v-if="!compact" :class="tone" aria-live="polite">
-      {{ status || version }}
-    </SC_VersionText>
-    <SC_UpdateButton
-      type="button"
-      :class="tone"
-      :title="buttonTitle"
-      :aria-label="buttonTitle"
-      :disabled="checking"
-      @click="onCheck"
-    >
-      <CheckOutlined v-if="flash === 'upToDate'" />
-      <ExclamationCircleOutlined v-else-if="flash === 'failed'" />
-      <DownloadOutlined v-else-if="hasUpdate && !checking" />
-      <SyncOutlined v-else :spin="checking" />
-    </SC_UpdateButton>
-  </SC_VersionBadge>
+  <SC_VersionGroup>
+    <SC_VersionBadge :class="{ compact }">
+      <SC_VersionText v-if="!compact" :class="tone" aria-live="polite">
+        {{ status || version }}
+      </SC_VersionText>
+      <SC_UpdateButton
+        type="button"
+        :class="tone"
+        :title="buttonTitle"
+        :aria-label="buttonTitle"
+        :disabled="checking"
+        @click="onCheck"
+      >
+        <CheckOutlined v-if="flash === 'upToDate'" />
+        <ExclamationCircleOutlined v-else-if="flash === 'failed'" />
+        <DownloadOutlined v-else-if="hasUpdate && !checking" />
+        <SyncOutlined v-else :spin="checking" />
+      </SC_UpdateButton>
+    </SC_VersionBadge>
+    <SC_VersionText v-if="!compact && downloads">{{ downloadLabel }}</SC_VersionText>
+  </SC_VersionGroup>
 </template>
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { bcp47 } from '@/i18n'
+import { useReleaseDownloads } from '@/composables/use-release-downloads'
 import { useAppUpdate } from '@/composables/use-app-update'
 import {
   CheckOutlined,
@@ -29,7 +34,12 @@ import {
   ExclamationCircleOutlined,
   SyncOutlined,
 } from '@/components/icons'
-import { SC_VersionBadge, SC_VersionText, SC_UpdateButton } from './app-version-badge.styled'
+import {
+  SC_VersionGroup,
+  SC_VersionBadge,
+  SC_VersionText,
+  SC_UpdateButton,
+} from './app-version-badge.styled'
 
 // Номер версии и кнопка «проверить обновления». Найденную версию предлагает
 // окно обновления (update-modal), а «последняя версия» и «не удалось» на пару
@@ -40,7 +50,13 @@ const FLASH_MS = 4000
 
 const props = withDefaults(defineProps<{ compact?: boolean }>(), { compact: false })
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
+const { data: downloads } = useReleaseDownloads()
+const downloadLabel = computed(() => {
+  const total = downloads.value?.total
+  if (total === undefined) return ''
+  return t('update.downloads', { formatted: total.toLocaleString(bcp47(locale.value)) }, total)
+})
 const { available, hasUpdate, checking, failed, currentVersion, check } = useAppUpdate()
 
 const version = `v${currentVersion}`

@@ -33,7 +33,9 @@ Type in the **“Type a message...”** field and press Enter or the send button
 
 An unfinished message stays in its chat: you can go back to the list or to another chat and return to it. These drafts live only in the app's memory — they are never written to disk and are gone after you sign out or restart the app.
 
-A link to a Bastyon post turns into a card: the author, a picture and the start of the text (for an article, the start of the article), and a click opens the post. Under the card there is **“Copy link”**: the link to the post goes to the clipboard and the post does not open. Links to other sites get no card in an encrypted conversation: building one would mean showing the link to a server.
+All links stay in the message text. With previews enabled, the first link can show a card automatically. Choose "More links" to load the other previews, or "Collapse links" to hide them again. Posts use the same controls. On a phone, press and hold the link you want to copy.
+
+A Bastyon post card shows the author, a picture and the start of the text. Tap it to open the post. Under the card there is **“Copy link”**: the link to the post goes to the clipboard and the post does not open. Links to other sites get no card in an encrypted conversation: building one would mean showing the link to a server.
 
 Other people’s messages have the sender’s photo on the left, at the first message of their run and level with its top: you can see where the other person’s messages begin.
 

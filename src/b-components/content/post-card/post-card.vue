@@ -138,11 +138,6 @@
           @seek-timecode="handleSeekTimecode"
         />
 
-        <!-- Ссылка поста (`u`): карточка с заголовком и картинкой страницы от ноды. -->
-        <LinkPreviewCard v-if="linkPreviewUrl" :url="linkPreviewUrl" lazy />
-        <!-- YouTube и Vimeo у поста со своими картинками или видео — карточкой, не плеером. -->
-        <LinkPreviewCard v-for="url in videoLinkCards" :key="url" :url="url" lazy fallback />
-
         <PostCardPoll
           v-if="poll && postId"
           :post-id="postId"
@@ -150,20 +145,22 @@
           :post-pending="post.pending"
         />
 
-        <!-- Под Tor iframe YouTube ушёл бы напрямую, с реальным IP (V21). -->
-        <TorBlockedNotice
-          v-if="videoEmbeds.length && mediaBlocked"
-          :message="t('torMedia.embedBlocked')"
-        />
-        <SC_PostCardYoutube v-else-if="videoEmbeds.length && prefs.embeddedVideo">
-          <template v-for="(embed, i) in videoEmbeds" :key="embed.embedUrl">
+        <LinkPreviewList :key="postId" :items="visiblePreviewItems" v-slot="{ item, first }">
+          <LinkPreviewCard
+            v-if="!item.embed"
+            :url="item.url"
+            :lazy="first"
+            :fallback="item.fallback"
+          />
+          <TorBlockedNotice v-else-if="mediaBlocked" :message="t('torMedia.embedBlocked')" />
+          <SC_PostCardYoutube v-else>
             <SC_VideoEmbedLink
-              v-if="embed.kind === 'youtube' && !youtubeEmbeddable"
-              :href="embed.watchUrl"
-              @click.prevent="openExternal(embed.watchUrl)"
+              v-if="item.embed.kind === 'youtube' && !youtubeEmbeddable"
+              :href="item.embed.watchUrl"
+              @click.prevent="openExternal(item.embed.watchUrl)"
             >
               <img
-                :src="`https://i.ytimg.com/vi/${embed.id}/hqdefault.jpg`"
+                :src="`https://i.ytimg.com/vi/${item.embed.id}/hqdefault.jpg`"
                 alt=""
                 loading="lazy"
               />
@@ -174,8 +171,10 @@
             </SC_VideoEmbedLink>
             <iframe
               v-else
-              :src="autoplayVideo && i === 0 ? autoplayEmbedUrl(embed.embedUrl) : embed.embedUrl"
-              :title="embed.kind === 'vimeo' ? 'Vimeo video player' : 'YouTube video player'"
+              :src="
+                autoplayVideo && first ? autoplayEmbedUrl(item.embed.embedUrl) : item.embed.embedUrl
+              "
+              :title="item.embed.kind === 'vimeo' ? 'Vimeo video player' : 'YouTube video player'"
               frameborder="0"
               allow="
                 accelerometer;
@@ -189,8 +188,8 @@
               referrerpolicy="strict-origin-when-cross-origin"
               allowfullscreen
             />
-          </template>
-        </SC_PostCardYoutube>
+          </SC_PostCardYoutube>
+        </LinkPreviewList>
 
         <PostCardCategoriesTags :post="post" />
 
@@ -361,6 +360,7 @@ import PostCardImages from '@/b-components/content/post-card/components/post-car
 import PostCardContent from '@/b-components/content/post-card/components/post-card-content/post-card-content.vue'
 import PostCardCategoriesTags from '@/b-components/content/post-card/components/post-card-categories-tags/post-card-categories-tags.vue'
 import PostCardVideoPlaceholder from '@/b-components/content/post-card/components/post-card-video-placeholder/post-card-video-placeholder.vue'
+import LinkPreviewList from '@/components/link-preview-list/link-preview-list.vue'
 import LinkPreviewCard from '@/b-components/content/link-preview-card/link-preview-card.vue'
 import PostCardPoll from '@/b-components/content/post-card/components/post-card-poll/post-card-poll.vue'
 import { parsePoll } from '@/helpers/content/poll'
@@ -476,14 +476,15 @@ const prefs = useAppPreferencesStore()
 const youtubeEmbeddable = canEmbedYoutube(
   typeof window !== 'undefined' ? window.location.protocol : undefined
 )
-const {
-  videoPlayerRef,
-  chapters,
-  videoEmbeds,
-  videoLinkCards,
-  linkPreviewUrl,
-  handleSeekTimecode,
-} = usePostMedia(() => props.post)
+const { videoPlayerRef, chapters, previewItems, handleSeekTimecode } = usePostMedia(
+  () => props.post
+)
+
+const visiblePreviewItems = computed(() =>
+  previewItems.value.filter((item) =>
+    item.embed ? prefs.embeddedVideo || mediaBlocked.value : prefs.linkPreviews
+  )
+)
 
 // Просмотры ролика или прослушивания трека — с видеосервера, как в старом клиенте.
 const isPeerTubeMedia = computed<boolean>(

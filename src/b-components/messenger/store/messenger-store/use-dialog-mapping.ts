@@ -11,6 +11,7 @@ import { userMark, type UserMark } from '@/helpers/profile/user-mark'
 import { matrixService } from '../../services/matrix-service'
 import type { Dialog, DialogGroup, Message } from '../../types'
 import {
+  departedDirectPeer,
   chatUserAvatar,
   chatUserName,
   editTargetOf,
@@ -19,6 +20,8 @@ import {
   getEventTs,
   getRoomTimelineEvents,
   isMessageEvent,
+  getMatrixId,
+  tetatetid,
   isTetatetchat,
 } from '../../helpers'
 import { groupMembers, membersTitle, previewMemberIds, readGroupState } from '../../lib/group-chat'
@@ -252,7 +255,16 @@ export function useDialogMapping(ctx: MessengerStoreContext) {
     // Группа на двоих — всё равно группа: прежний клиент называет группы с «@».
     // Личная комната, где собеседник ещё не пришёл с синком, узнаётся по имени-хэшу.
     const roomName = typeof room.name === 'string' ? room.name : ''
+    const invited = room.getMyMembership?.() === 'invite'
+    const myMemberEvent = myUserId ? room.getMember?.(myUserId)?.events?.member : null
+    const sender = invited ? myMemberEvent?.getSender?.() : undefined
+    const directInvite =
+      !!sender &&
+      (myMemberEvent?.getContent?.()?.is_direct === true ||
+        isTetatet ||
+        (myUserId && roomName === `#${tetatetid(getMatrixId(myUserId), getMatrixId(sender))}`))
     const isDirect =
+      directInvite ||
       isTetatet ||
       TETATET_ROOM_NAME.test(roomName) ||
       (memberCount === 2 && !roomName.startsWith('@'))
@@ -273,7 +285,7 @@ export function useDialogMapping(ctx: MessengerStoreContext) {
     let partner: Dialog['partner']
     let group: DialogGroup | undefined
     if (isDirect) {
-      partner = await directPartner(room, otherMember)
+      partner = await directPartner(room, directInvite ? { userId: sender } : otherMember)
     } else {
       ;({ partner, group } = groupPartner(room, myUserId || '', memberCount))
     }
@@ -301,11 +313,12 @@ export function useDialogMapping(ctx: MessengerStoreContext) {
     // Чат создал собеседник, а нас только пригласили: до вступления (кнопкой
     // «Принять» или сразу при открытии — как в настройках) Matrix ленту не отдаёт, и чат с новыми сообщениями стоял в
     // самом низу списка. Его время — время приглашения, как в прежнем клиенте.
-    const invited = room.getMyMembership?.() === 'invite'
-    const myMemberEvent = myUserId ? room.getMember?.(myUserId)?.events?.member : null
-    const createdAt = timelineEvents.length
-      ? Math.min(...timelineEvents.map(getEventTs))
-      : getEventTs(myMemberEvent) || undefined
+    const inviteTime = invited ? getEventTs(myMemberEvent) : 0
+    const createdAt =
+      inviteTime ||
+      (timelineEvents.length
+        ? Math.min(...timelineEvents.map(getEventTs))
+        : getEventTs(myMemberEvent) || undefined)
     // Кто пригласил — в списке «Приглашение в чат» вместо пустой строки.
     const invitedBy = invited ? myMemberEvent?.getSender?.() || partner.id : ''
 
@@ -337,6 +350,7 @@ export function useDialogMapping(ctx: MessengerStoreContext) {
       lastMessage,
       createdAt,
       ...(group ? { group } : {}),
+      ...(departedDirectPeer(room, myUserId) ? { peerLeft: true } : {}),
       ...(muted ? { muted } : {}),
       ...(hasUnread ? { hasUnread } : {}),
       ...(invited ? { invite: { by: invitedBy } } : {}),

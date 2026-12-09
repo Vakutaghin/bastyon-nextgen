@@ -81,6 +81,7 @@ function setup(
     retryUndecrypted: vi.fn(),
   }
   const uiStore = {
+    dialogs: [],
     activeChatId,
     syncState: 'STOPPED',
     syncError: null as string | null,
@@ -406,6 +407,17 @@ describe('Room.receipt', () => {
       'name-of-@peer:host',
       'messenger.history.invitePreview'
     )
+  })
+
+  it('приглашение без времени уведомляет при новом синке, но не на старте', async () => {
+    const { uiStore } = setup(null)
+    handlers['Room.myMembership']!(invitedRoom(0), 'invite', undefined)
+    await settle()
+    expect(notifyMessage).not.toHaveBeenCalled()
+    uiStore.syncState = 'SYNCING'
+    handlers['Room.myMembership']!(invitedRoom(0), 'invite', undefined)
+    await settle()
+    expect(notifyMessage).toHaveBeenCalledTimes(1)
   })
 
   it('давнее приглашение (SDK сообщает о нём на старте), открытый чат, фильтр входящих — тихо', async () => {

@@ -8,6 +8,7 @@
 
 import { computed, ref, watch, type Ref } from 'vue'
 import { userMark, type UserMark } from '@/helpers/profile/user-mark'
+import { setUserIgnored } from '../../services/matrix-service/ignored-users'
 import { matrixService } from '../../services/matrix-service'
 import { useMessengerStore } from '../../store'
 import { chatUserAvatar, chatUserName, getAddressFromMatrixId } from '../../helpers'
@@ -103,11 +104,8 @@ export function useGroupMembers(roomId: Ref<string | null>) {
     if (!client?.setIgnoredUsers || ignoreBusy.value) return
     ignoreBusy.value = true
     try {
-      const next = new Set<string>(client.getIgnoredUsers?.() ?? [])
-      if (next.has(userId)) next.delete(userId)
-      else next.add(userId)
-      await client.setIgnoredUsers([...next])
-      ignored.value = [...next]
+      const hide = !client.getIgnoredUsers().includes(userId)
+      ignored.value = await setUserIgnored(client, userId, hide)
     } catch {
       ignored.value = client.getIgnoredUsers?.() ?? []
     } finally {

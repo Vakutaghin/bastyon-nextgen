@@ -14,6 +14,12 @@ export const SC_MessageItem = styled.div`
   box-sizing: border-box;
   overflow: hidden;
 
+  .message-url {
+    color: inherit;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+
   &.mine {
     background-color: rgb(var(--ui-primary-rgb) / 10%);
     color: var(--color-text-primary);
