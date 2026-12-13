@@ -3,6 +3,8 @@
 import { createApp, h, nextTick, ref, watch } from 'vue'
 import { createPinia, setActivePinia } from 'pinia'
 import { i18n } from '../../src/i18n'
+import { useMessengerStore } from '../../src/b-components/messenger/store/messenger-store'
+import { useMessengerUiStore } from '../../src/b-components/messenger/store/messenger-ui-store'
 import { useAudioCallStore } from '../../src/b-components/messenger/store/audio-call-store'
 import { useUserRelationsStore } from '../../src/stores/user-relations-store'
 import { useTorStore } from '../../src/stores/tor-store'
@@ -80,6 +82,11 @@ export async function callProbe(server: string, session: TestSession, relay: boo
     matrixService.configure(server)
     await matrixService.init(session.user_id, session.access_token, session.device_id)
     client = matrixService.getClient()
+    const ui = useMessengerUiStore(pinia)
+    ui.syncState = client.getSyncState() ?? 'STOPPED'
+    client.on(ClientEvent.Sync, (state) => {
+      ui.syncState = state
+    })
   }
   client.setForceTURN(relay)
   const audio = new Audio()
@@ -165,6 +172,14 @@ export async function callProbe(server: string, session: TestSession, relay: boo
     },
     receivedPackets: () => controller.metrics?.receiving.packets,
     liveRoute: () => controller.routes?.sending.kind,
+    phase: () => controller.phase,
+    routeChanges: () => controller.transitions.map((entry) => entry.sending),
+    allowDirect: () => {
+      const pc = call!.peerConn!
+      pc.setConfiguration({ ...pc.getConfiguration(), iceTransportPolicy: 'all' })
+    },
+    restartIce: () => call!.peerConn!.restartIce(),
+    playerMuted: () => document.querySelector('audio')?.muted,
     player: () => {
       const el = document.querySelector('audio')
       return !!el?.srcObject && !el.paused
@@ -186,9 +201,14 @@ export async function callProbe(server: string, session: TestSession, relay: boo
     turnReady: () =>
       client.getTurnServers().length > 0 && client.getTurnServersExpiry() > Date.now(),
     create: (peerId: string) => matrixService.createDirectRoom(peerId),
+    invited: (id: string) => client.getRoom(id)?.getMyMembership() === 'invite',
     join: async (id: string) => {
-      await client.joinRoom(id)
+      if (peerSDK) await client.joinRoom(id)
+      else await useMessengerStore(pinia).acceptInvite(id)
     },
+    notice: () => controller.notice,
+    visible: () => controller.visible,
+    decline: () => click('decline'),
     permission: (room: string, user: string) => {
       const state = client.getRoom(room)?.currentState
       return state ? readCallPermission(state, user) : null

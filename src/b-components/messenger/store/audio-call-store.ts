@@ -189,7 +189,6 @@ export const useAudioCallStore = defineStore('audioCall', () => {
     let sampling = false
     let generation = 0
     let previous: AudioMetrics | undefined
-    let lastPath = ''
     const iceTransports = new Set<RTCIceTransport>()
     // Matrix hold disables the sender track independently of the user's microphone mute.
     let heldForPhone = false
@@ -277,16 +276,16 @@ export const useAudioCallStore = defineStore('audioCall', () => {
         }
         previous = sampleMetrics
         metrics.value = display
-        const signature = JSON.stringify(paths)
+        // The history lists routes, not individual ICE candidate types.
+        const last = transitions.value[transitions.value.length - 1]
         if (
-          signature !== lastPath &&
+          (last?.sending !== paths.sending.kind || last?.receiving !== paths.receiving.kind) &&
           (paths.sending.kind !== 'unknown' || paths.receiving.kind !== 'unknown')
         ) {
           transitions.value = [
             ...transitions.value.slice(-7),
             { time: elapsed.value, sending: paths.sending.kind, receiving: paths.receiving.kind },
           ]
-          lastPath = signature
         }
       } finally {
         sampling = false

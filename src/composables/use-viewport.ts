@@ -32,6 +32,9 @@ type ViewportState = {
   isDesktop: Ref<boolean>
   /** Каркас телефона — `compact` или `rail`. */
   isMobileOrTablet: Ref<boolean>
+  /** Меню поверх страницы независимо от наличия нижней навигации. */
+  hasDrawerMenu: Ref<boolean>
+  canShowRightSidebar: Ref<boolean>
   isPhoneLandscape: Ref<boolean>
   shell: Ref<Shell>
 }
@@ -77,6 +80,12 @@ export function useViewport(): ViewportState {
   const phoneLandscape = ref(isPhoneLandscape())
   const shell = computed<Shell>(() => shellFor(width.value, phoneLandscape.value))
 
+  // На планшете сохраняем поиск и чаты в шапке. В альбомной ориентации
+  // места хватает для рекомендаций, но меню по-прежнему открывается по касанию.
+  const touch = hasWindow ? window.matchMedia?.('(hover: none) and (pointer: coarse)') : null
+  const touchPrimary = ref(touch?.matches ?? false)
+  const wide = computed(() => shell.value === 'desktop' && width.value > BREAKPOINT_VALUES.DESKTOP)
+
   const applyShell = () => {
     if (typeof document !== 'undefined') document.documentElement.dataset.shell = shell.value
   }
@@ -89,6 +98,9 @@ export function useViewport(): ViewportState {
   }
 
   if (hasWindow) {
+    touch?.addEventListener?.('change', (event) => {
+      touchPrimary.value = event.matches
+    })
     window.addEventListener('resize', update, { passive: true })
     window.addEventListener('orientationchange', update, { passive: true })
   }
@@ -102,6 +114,8 @@ export function useViewport(): ViewportState {
     isTablet: computed(() => width.value <= BREAKPOINT_VALUES.TABLET),
     isDesktop: computed(() => width.value > BREAKPOINT_VALUES.TABLET),
     isMobileOrTablet: computed(() => shell.value !== 'desktop'),
+    hasDrawerMenu: computed(() => !wide.value || touchPrimary.value),
+    canShowRightSidebar: wide,
     isPhoneLandscape: phoneLandscape,
     shell,
   }

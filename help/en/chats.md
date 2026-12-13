@@ -52,6 +52,8 @@ On Android you can turn the screen off after answering or starting a call. Tap t
 
 Expand "Direct" or "Via TURN" to see the sending and receiving paths. Each TURN connection is labelled with the person using it. Both connections can use the same server. The panel shows "Route unknown" while the device determines the path. Enabling Tor ends the current call.
 
+If you are signed in on multiple devices and answer on one, the others stop ringing as soon as they receive the answer. If the connection drops during a call, the app tries to restore audio. You can check the current route in the call panel once the connection returns.
+
 "Call history" shows calls in the loaded conversation. Calls connected on this device during the current session also show their measured duration.
 
 ## Starting a chat
@@ -63,6 +65,8 @@ You can find a person right in the messenger — with the magnifier above the ch
 ## Invitations <!-- #invites -->
 
 Select **Invitations** above the chat list to see direct and group invitations awaiting your response. The count includes invitations you have already viewed. Opening one from this list lets you choose **Accept** or **Decline**, even when automatic acceptance is enabled.
+
+Right after launch, the app may show an invitation from the saved chat list. When you choose "Accept" or "Decline", the app reconnects if needed and checks the invitation with the server. If the connection fails, try again when you are back online.
 
 If someone new writes to you, the chat with them appears in the list by itself, labelled **“Invitation to chat”** (for a group, with the name of who invited you) and with the time of the invitation. Open it and a card appears: who invites you, with **“Accept”** and **“Decline”** buttons. Until you accept, you do not join the chat: messages do not load, and the person who invited you does not see that you opened it. A declined invitation disappears from the list. If the person who invited you has already left the chat, you can no longer join — the card then has **“Remove from list”**.
 

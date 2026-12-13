@@ -35,15 +35,21 @@
       /></SC_InviteText>
 
       <SC_InviteActions>
-        <Button v-if="state === 'gone'" type="primary" @click="decline">
+        <Button v-if="state === 'gone'" :loading="declining" type="primary" @click="decline">
           {{ t('messenger.invite.remove') }}
         </Button>
         <template v-else>
-          <Button :disabled="state === 'accepting'" data-testid="invite-decline" @click="decline">
+          <Button
+            :loading="declining"
+            :disabled="state === 'accepting'"
+            data-testid="invite-decline"
+            @click="decline"
+          >
             {{ t('messenger.invite.decline') }}
           </Button>
           <Button
             type="primary"
+            :disabled="declining"
             :loading="state === 'accepting'"
             data-testid="invite-accept"
             @click="accept"
@@ -95,9 +101,13 @@ const log = logger.scope('[ChatInvite]')
 
 type InviteState = 'idle' | 'accepting' | 'failed' | 'gone'
 const state = ref<InviteState>('idle')
+const declining = ref(false)
 watch(
   () => props.chatId,
-  () => (state.value = 'idle')
+  () => {
+    state.value = 'idle'
+    declining.value = false
+  }
 )
 
 // В группе пригласивший — не собеседник из списка: его профиль может быть не загружен.
@@ -129,7 +139,7 @@ const title = computed<string>(() => {
 })
 
 async function accept(): Promise<void> {
-  if (state.value === 'accepting') return
+  if (state.value === 'accepting' || declining.value) return
   const chatId = props.chatId
   state.value = 'accepting'
   try {
@@ -142,7 +152,14 @@ async function accept(): Promise<void> {
   }
 }
 
-function decline(): void {
-  store.declineInvite(props.chatId)
+async function decline(): Promise<void> {
+  if (state.value === 'accepting' || declining.value) return
+  const chatId = props.chatId
+  declining.value = true
+  try {
+    await store.declineInvite(chatId)
+  } finally {
+    if (props.chatId === chatId) declining.value = false
+  }
 }
 </script>

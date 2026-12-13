@@ -23,6 +23,7 @@ export default defineConfig({
         ...devices['Desktop Chrome'],
         launchOptions: process.env.E2E_CALLS_HOMESERVER
           ? {
+              ignoreDefaultArgs: process.env.E2E_CALLS_SOUND === '1' ? ['--mute-audio'] : [],
               args: [
                 '--use-fake-device-for-media-stream',
                 '--use-fake-ui-for-media-stream',

@@ -1,26 +1,26 @@
 <template>
-  <SC_HomeWork class="adj" :class="{ 'is-mobile': mobile }">
+  <SC_HomeWork class="adj" :class="{ 'has-drawer': hasDrawerMenu }">
     <h1 class="visually-hidden">{{ t('misc.bastyonFeed') }}</h1>
-    <SidebarLeft v-if="!mobile" :collapsed="leftSidebarCollapsed" />
-    <SC_HomeMainContent :class="{ 'sidebar-right-hidden': !rightSidebarVisible || mobile }">
+    <SidebarLeft v-if="!hasDrawerMenu" :collapsed="leftSidebarCollapsed" />
+    <SC_HomeMainContent :class="{ 'sidebar-right-hidden': !showRightSidebar }">
       <!-- Нет сети — смотреть можно скачанное. -->
       <OfflineBanner />
       <ContentFeed
         :feed-data="null"
         :loading="false"
         :error="null"
-        :right-sidebar-visible="!mobile && rightSidebarVisible"
+        :right-sidebar-visible="showRightSidebar"
         :left-sidebar-collapsed="leftSidebarCollapsed"
         @toggle-right-sidebar="rightSidebarVisible = !rightSidebarVisible"
         @toggle-left-sidebar="leftSidebarCollapsed = !leftSidebarCollapsed"
       />
     </SC_HomeMainContent>
-    <SidebarRight v-if="!mobile && rightSidebarVisible" />
+    <SidebarRight v-if="showRightSidebar" />
   </SC_HomeWork>
 </template>
 
 <script setup lang="ts">
-import { onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import SidebarLeft from '@/b-components/sidebar/sidebar-left/sidebar-left.vue'
 import SidebarRight from '@/b-components/sidebar/sidebar-right/sidebar-right.vue'
@@ -37,9 +37,9 @@ const SETTING_KEY_LEFT_SIDEBAR_COLLAPSED = 'bastyonLeftSidebarCollapsed'
 
 const rightSidebarVisible = ref(true)
 const leftSidebarCollapsed = ref(false)
-// По ширине экрана, как шапка и нижняя панель: раньше по платформе, и на
-// планшете с Android шире 768 px боковые панели пропадали, а меню не появлялось.
-const { isMobileOrTablet: mobile } = useViewport()
+const { hasDrawerMenu, canShowRightSidebar } = useViewport()
+// Изменение ширины окна не перезаписывает выбор для широкого экрана.
+const showRightSidebar = computed(() => canShowRightSidebar.value && rightSidebarVisible.value)
 
 async function loadSidebarSettings(): Promise<void> {
   try {

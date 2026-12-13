@@ -9,7 +9,10 @@ import { nextTick, reactive } from 'vue'
 import type { Dialog } from '../types'
 
 const h = vi.hoisted(() => {
-  const client = { getUserId: () => '@50416c696365:matrix.pocketnet.app' }
+  const client = {
+    retryImmediately: vi.fn(),
+    getUserId: () => '@50416c696365:matrix.pocketnet.app',
+  }
   const matrix = {
     client: null as typeof client | null,
     rooms: [] as { dialog: Dialog; roomId?: string }[],
@@ -159,6 +162,13 @@ beforeEach(() => {
   setActivePinia(createPinia())
   vi.clearAllMocks()
   h.matrix.client = null
+  h.matrix.login.mockImplementation(async () => {
+    h.matrix.client = {
+      retryImmediately: vi.fn(),
+      getUserId: () => '@50416c696365:matrix.pocketnet.app',
+    }
+    return true
+  })
   h.matrix.rooms = []
   h.auth.address = 'PAlice'
   h.chat = makeChat()
@@ -494,14 +504,6 @@ describe('messenger-store: повтор входа в Matrix в фоне', () =>
 })
 
 describe('messenger-store: «Начать чат» сразу после запуска', () => {
-  beforeEach(() => {
-    // Тесты повтора входа выше оставляют login с отказом.
-    h.matrix.login.mockImplementation(async () => {
-      h.matrix.client = { getUserId: () => '@50416c696365:matrix.pocketnet.app' }
-      return true
-    })
-  })
-
   it('ждёт ответа сервера и открывает существующий чат, а не карточку собеседника', async () => {
     const store = useMessengerStore()
     const ui = useMessengerUiStore()
@@ -559,10 +561,6 @@ describe('messenger-store: первое сообщение новому собе
   const KEYS = Array.from({ length: 12 }, (_, i) => `key${i}`).join(',')
 
   beforeEach(() => {
-    h.matrix.login.mockImplementation(async () => {
-      h.matrix.client = { getUserId: () => '@50416c696365:matrix.pocketnet.app' }
-      return true
-    })
     h.profiles.userProfiles = { PBob: { name: 'Bob', k: KEYS } }
     vi.mocked(findExistingRoomByAddress).mockReturnValue(null)
   })
@@ -587,6 +585,27 @@ describe('messenger-store: первое сообщение новому собе
     )
     expect(h.chat.sendMessage).toHaveBeenCalledWith('!new:host', 'Привет')
     expect(ui.activeChatId).toBe('!new:host')
+  })
+
+  it('сбой входа не создает чат и не очищает ввод', async () => {
+    const { store, ui } = startInvite()
+    h.matrix.login.mockResolvedValueOnce(false)
+    await expect(store.sendToNewChat('Привет')).resolves.toBe(false)
+    expect(h.matrix.login).toHaveBeenCalledOnce()
+    expect(h.matrix.createDirectRoom).not.toHaveBeenCalled()
+    expect(h.chat.sendMessage).not.toHaveBeenCalled()
+    expect(ui.inviteViewActive).toBe(true)
+    store.logout()
+  })
+
+  it('нельзя отправить первый текст из другой сессии', async () => {
+    const { store } = startInvite()
+    h.service.waitForMember.mockImplementationOnce(async () => {
+      store.logout()
+      return true
+    })
+    await expect(store.sendToNewChat('Привет')).resolves.toBe(false)
+    expect(h.chat.sendMessage).not.toHaveBeenCalled()
   })
 
   it('сервер отказал во вступлении: показываем причину и оставляем ввод открытым', async () => {
@@ -673,9 +692,125 @@ describe('messenger-store: каналы', () => {
 })
 
 describe('messenger-store: ответ на приглашение', () => {
+  const roomId = '!room:host'
+  const invite = { getMyMembership: () => 'invite' }
+
+  it('приглашение из кеша после сбоя входа ждет ответа сервера и принимается без перезапуска', async () => {
+    vi.useFakeTimers()
+    const store = useMessengerStore()
+    const ui = useMessengerUiStore()
+    h.matrix.login.mockResolvedValueOnce(false)
+    await store.initMatrix()
+    expect(ui.syncState).toBe('ERROR')
+    h.matrix.getRoom.mockReturnValueOnce(invite)
+    const accepting = store.acceptInvite(roomId)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(h.matrix.login).toHaveBeenCalledTimes(2)
+    ui.syncState = 'PREPARED'
+    await nextTick()
+    expect(h.matrix.acceptInvite).not.toHaveBeenCalled()
+    ui.syncState = 'SYNCING'
+    await accepting
+    expect(h.matrix.acceptInvite).toHaveBeenCalledWith(roomId)
+    await vi.advanceTimersByTimeAsync(6_000)
+    expect(h.matrix.login).toHaveBeenCalledTimes(2)
+  })
+
+  it('после сбоя запуска синка новый вход не использует сломанный клиент', async () => {
+    const store = useMessengerStore()
+    const login = h.matrix.login.getMockImplementation()!
+    h.matrix.login.mockImplementationOnce(async () => {
+      await login()
+      return false
+    })
+    await store.initMatrix()
+    expect(h.matrix.client).toBeNull()
+    const accepting = store.acceptInvite(roomId)
+    h.matrix.getRoom.mockReturnValueOnce(invite)
+    useMessengerUiStore().syncState = 'SYNCING'
+    await accepting
+    expect(h.matrix.login).toHaveBeenCalledTimes(2)
+    expect(h.matrix.acceptInvite).toHaveBeenCalledWith(roomId)
+  })
+
+  it('повторный вход уже идет, ждем его даже при старой ошибке', async () => {
+    const store = useMessengerStore()
+    const ui = useMessengerUiStore()
+    ui.syncState = 'ERROR'
+    let finish!: () => void
+    const login = h.matrix.login.getMockImplementation()!
+    h.matrix.login.mockImplementationOnce(async () => {
+      await new Promise<void>((resolve) => (finish = resolve))
+      return login()
+    })
+    const entering = store.initMatrix()
+    const accepting = store.acceptInvite(roomId)
+    await nextTick()
+    expect(h.matrix.login).toHaveBeenCalledTimes(1)
+    finish()
+    await entering
+    h.matrix.getRoom.mockReturnValueOnce(invite)
+    ui.syncState = 'SYNCING'
+    await accepting
+    expect(h.matrix.acceptInvite).toHaveBeenCalledTimes(1)
+  })
+
+  it('если вход снова не удался, не вызываем join и оставляем возможность повтора', async () => {
+    const store = useMessengerStore()
+    h.matrix.login.mockResolvedValueOnce(false)
+    await expect(store.acceptInvite(roomId)).rejects.toThrow('Invite sync unavailable')
+    expect(h.matrix.acceptInvite).not.toHaveBeenCalled()
+    store.logout()
+  })
+
+  it('после смены аккаунта нельзя принять приглашение предыдущего', async () => {
+    const store = useMessengerStore()
+    await store.initMatrix()
+    const accepting = store.acceptInvite(roomId)
+    store.logout()
+    await store.initMatrix()
+    useMessengerUiStore().syncState = 'SYNCING'
+    await accepting
+    expect(h.matrix.acceptInvite).not.toHaveBeenCalled()
+  })
+
+  it('при восстановлении связи отклоняем только после проверки актуального приглашения', async () => {
+    const store = useMessengerStore()
+    await store.initMatrix()
+    const ui = useMessengerUiStore()
+    ui.syncState = 'RECONNECTING'
+    const declining = store.declineInvite(roomId)
+    await nextTick()
+    expect(h.matrix.client?.retryImmediately).toHaveBeenCalledOnce()
+    expect(h.matrix.leaveAndForgetRoom).not.toHaveBeenCalled()
+    h.matrix.getRoom.mockReturnValueOnce(invite)
+    ui.syncState = 'SYNCING'
+    await declining
+    expect(h.matrix.leaveAndForgetRoom).toHaveBeenCalledWith(roomId)
+  })
+
+  it('по истечении времени ожидания синка не вступаем по кешу', async () => {
+    vi.useFakeTimers()
+    const store = useMessengerStore()
+    const accepting = expect(store.acceptInvite(roomId)).rejects.toThrow('Invite sync unavailable')
+    await vi.advanceTimersByTimeAsync(15_000)
+    await accepting
+    expect(h.matrix.acceptInvite).not.toHaveBeenCalled()
+  })
+
+  it.each(['join', 'leave'])('после синка статус %s, повторно не вступаем', async (membership) => {
+    const store = useMessengerStore()
+    await store.initMatrix()
+    useMessengerUiStore().syncState = 'SYNCING'
+    h.matrix.getRoom.mockReturnValueOnce({ getMyMembership: () => membership })
+    await store.acceptInvite(roomId)
+    expect(h.matrix.acceptInvite).not.toHaveBeenCalled()
+  })
+
   it('синк не подтвердил вступление: окно может предложить повтор', async () => {
     const store = useMessengerStore()
     useMessengerUiStore().syncState = 'SYNCING'
+    h.matrix.getRoom.mockReturnValueOnce(invite)
     h.matrix.acceptInvite.mockResolvedValueOnce(false)
     await expect(store.acceptInvite('!room:host')).rejects.toThrow('Invite sync timed out')
   })

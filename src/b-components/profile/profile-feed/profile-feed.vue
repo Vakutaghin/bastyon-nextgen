@@ -92,6 +92,8 @@
         </SC_EmptyFeed>
       </SC_LoadMoreTrigger>
     </div>
+
+    <ScrollToTop />
   </SC_ProfileFeed>
 </template>
 
@@ -101,6 +103,7 @@ import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import { LoadingOutlined } from '@/components/icons'
 import PostCard from '@/b-components/content/post-card/post-card.vue'
+import ScrollToTop from '@/b-components/content/scroll-to-top/scroll-to-top.vue'
 import Spin from '@/components/spin/spin.vue'
 import Button from '@/components/button/button.vue'
 import InputSearch from '@/components/input-search/input-search.vue'

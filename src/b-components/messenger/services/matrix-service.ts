@@ -5,7 +5,11 @@ import { matrixFetch } from '@/helpers/api/request'
 import { addressToHex, hexToAddress } from './matrix-service/address-codec'
 import { setUserIgnored } from './matrix-service/ignored-users'
 import { resolveMxcHttpUrl } from './matrix-service/mxc-resolver'
-import { normalizeLoginAddress, performMatrixLogin } from './matrix-service/auth'
+import {
+  loginFailureDetail,
+  normalizeLoginAddress,
+  performMatrixLogin,
+} from './matrix-service/auth'
 import {
   getDefaultMatrixBaseUrl,
   createIndexedDbStore,
@@ -188,8 +192,14 @@ export class MatrixService {
     return true
   }
 
-  public async login(address: string, passwordOrKeyPair?: string | KeyPair, loginToken?: string) {
+  public async login(
+    address: string,
+    passwordOrKeyPair?: string | KeyPair,
+    loginToken?: string,
+    onFailure?: (detail: string) => void
+  ) {
     const session = this.session
+    let stage: 'login' | 'init' = 'login'
     try {
       const loginOpts: ICreateClientOpts = { baseUrl: this.baseUrl }
       loginOpts.fetchFn = (input: RequestInfo | URL, init?: RequestInit) => matrixFetch(input, init)
@@ -217,6 +227,7 @@ export class MatrixService {
         password,
         keyPair,
         loginToken,
+        onFailure,
       })
 
       if (session !== this.session) {
@@ -234,12 +245,13 @@ export class MatrixService {
           this.client = null
         }
 
+        stage = 'init'
         return await this.init(response.user_id, response.access_token, response.device_id, session)
       }
 
       return false
     } catch (e) {
-      console.error('Matrix login failed:', e)
+      onFailure?.(loginFailureDetail(stage, e))
       return false
     }
   }

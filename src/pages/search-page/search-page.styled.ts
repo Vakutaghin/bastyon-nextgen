@@ -16,7 +16,7 @@ export const SC_SearchWork = styled.div`
   align-items: flex-start;
   background: var(--color-bg-primary);
 
-  &.is-mobile {
+  &.has-drawer {
     gap: 0;
     padding: var(--header-height-total) 0 0;
   }

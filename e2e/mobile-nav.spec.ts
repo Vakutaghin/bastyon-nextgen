@@ -176,3 +176,69 @@ test.describe('Телефон боком', () => {
     expect(box!.y + box!.height).toBeLessThanOrEqual(390)
   })
 })
+
+test.describe('Планшет', () => {
+  test.use({ viewport: { width: 820, height: 1312 } })
+
+  test('меню поверх ленты и поиска, в том числе после поворота', async ({ page }) => {
+    await open(page, '/')
+    const main = page.getByRole('main')
+    const header = page.getByRole('banner')
+    const button = header.getByRole('button', { name: 'Меню', exact: true })
+    const search = page.getByPlaceholder('Поиск...')
+    const right = page.getByRole('complementary', { name: 'Рекомендации и комментарии' })
+    await expect(button).toBeVisible()
+    await expect(header.getByPlaceholder('Поиск...')).toBeVisible()
+    await expect(page.getByTestId('sidebar-left')).toHaveCount(0)
+    await expect(page.getByTitle('Свернуть меню')).toHaveCount(0)
+    await expect(page.getByTitle('Скрыть боковую панель')).toHaveCount(0)
+    await expect(right).toHaveCount(0)
+    await expect(main).toHaveCSS('width', '820px')
+
+    await button.tap()
+    await expect(menu(page).getByText('Категории')).toBeVisible()
+    await expect(main).toHaveCSS('width', '820px')
+    await page.touchscreen.tap(720, 400)
+    await expect(menu(page)).toHaveCount(0)
+
+    await page.setViewportSize({ width: 1312, height: 820 })
+    await expect(right).toBeVisible()
+    await expect(page.getByTestId('sidebar-left')).toHaveCount(0)
+    await page.getByTitle('Скрыть боковую панель').tap()
+    await expect(main).toHaveCSS('width', '1312px')
+    await search.fill('море')
+    await search.press('Enter')
+    await expect(page).toHaveURL(/\/search\?q=/)
+    await expect(search).toHaveCount(1)
+    await expect(page.getByTestId('sidebar-left')).toHaveCount(0)
+    await button.tap()
+    await menu(page).getByRole('button', { name: 'Статьи', exact: true }).tap()
+    await expect(page).toHaveURL(/\/\?feedMode=article$/)
+    await expect(menu(page)).toHaveCount(0)
+  })
+})
+
+test.describe('Окно компьютера', () => {
+  test.use({ isMobile: false, hasTouch: false, viewport: { width: 1400, height: 900 } })
+
+  test('при расширении окна выдвижное меню закрывается, выбор панелей сохраняется', async ({
+    page,
+  }) => {
+    await open(page, '/')
+    const sidebar = page.getByTestId('sidebar-left')
+    await page.getByTitle('Свернуть меню').click()
+    await expect(sidebar).toHaveClass(/collapsed/)
+    await page.getByTitle('Скрыть боковую панель').click()
+
+    await page.setViewportSize({ width: 1024, height: 900 })
+    await expect(sidebar).toHaveCount(0)
+    await page.getByRole('button', { name: 'Меню', exact: true }).click()
+    await expect(menu(page)).toBeVisible()
+
+    await page.setViewportSize({ width: 1400, height: 900 })
+    await expect(menu(page)).toHaveCount(0)
+    await expect(page.locator('body')).not.toHaveCSS('overflow', 'hidden')
+    await expect(sidebar).toHaveClass(/collapsed/)
+    await expect(page.getByTitle('Показать боковую панель')).toBeVisible()
+  })
+})

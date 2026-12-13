@@ -76,6 +76,21 @@ describe('shellFor', () => {
 describe('useViewport', () => {
   beforeEach(() => vi.resetModules())
 
+  it('в окне до 1200 px меню выезжает, поиск остаётся в шапке', async () => {
+    setScreen(1440, 900, 'landscape-primary')
+    setWindow(1200, 900)
+    const { useViewport } = await import('./use-viewport')
+    const vp = useViewport()
+    expect(vp.shell.value).toBe('desktop')
+    expect(vp.hasDrawerMenu.value).toBe(true)
+    expect(vp.canShowRightSidebar.value).toBe(false)
+
+    setWindow(1201, 900)
+    window.dispatchEvent(new Event('resize'))
+    expect(vp.hasDrawerMenu.value).toBe(false)
+    expect(vp.canShowRightSidebar.value).toBe(true)
+  })
+
   it('ставит data-shell на <html> и меняет его при повороте', async () => {
     setScreen(390, 844, 'portrait-primary')
     setWindow(390, 844)

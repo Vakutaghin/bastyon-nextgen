@@ -40,7 +40,7 @@ The feed, tags and recommendations are in the feed language: the app passes it t
 - While **“New posts live”** is off (see below), every minute and a half and when you come back to the window, the app checks whether there are new posts. If there are, a "Show new posts" button with their number appears at the top of the feed.
 - **“Refresh feed”** above the feed loads it again. On a phone a gesture does the same: pull the feed down from the very top — a circle with an arrow slides out from above; let go once it has slid out far enough, and the feed refreshes. While it loads, the circle spins.
 - Older posts load by themselves as you scroll down.
-- **“To top”** at the bottom of the screen takes you back to the start of the feed — the button appears once you have scrolled.
+- The **"To top"** button appears at the bottom after you scroll down more than one screen. It takes you back to the first posts in the feed or to the profile header on an author's page.
 
 If you turn on **“New posts live”** — the switch under **“Best first”** in the left panel, on a phone in the side menu — there is no button to wait for: new posts appear at the top of the feed by themselves, all together, about 2 seconds after each new [block](glossary.md#block). A post enters the feed with its block, and a new block appears on the network about once a minute. If no signal about a new block arrives, the app checks the feed every 30 seconds. This works in feeds sorted by date; in **“Discussed”** new posts do not appear by themselves, and while **“Best first”** is on, the switch is unavailable. If the feed stayed in the background for a long time and many new posts piled up, the same "Show new posts" button appears instead.
 

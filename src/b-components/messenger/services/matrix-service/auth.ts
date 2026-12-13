@@ -5,6 +5,7 @@
  * чтобы покрыть тестами без поднятия SDK-клиента (см. CODE_AUDIT.md §1).
  */
 import CryptoJS from 'crypto-js'
+import { syncErrorReason } from '../../lib/sync-error'
 
 import type { KeyPair } from '@/blockchain/types/keys'
 import { isValidAddress } from '@/blockchain/core/addresses'
@@ -53,6 +54,29 @@ export interface MatrixLoginParams {
   keyPair: KeyPair | null
   /** SSO/одноразовый токен (приоритетнее keyPair/password). */
   loginToken?: string
+  onFailure?: (detail: string) => void
+}
+
+/** Сообщение исключения и URL могут содержать данные входа. Оставляем только категорию и код. */
+export function loginFailureDetail(
+  stage: 'login' | 'register' | 'availability' | 'init',
+  error: unknown
+): string {
+  const { kind, status, code } = syncErrorReason(error)
+  const http =
+    status && Number.isInteger(status) && status >= 100 && status <= 599 ? 'HTTP ' + status : kind
+  const reason =
+    code &&
+    [
+      'M_FORBIDDEN',
+      'M_LIMIT_EXCEEDED',
+      'M_USER_IN_USE',
+      'M_UNKNOWN_TOKEN',
+      'M_USER_DEACTIVATED',
+    ].includes(code)
+      ? ' ' + code
+      : ''
+  return stage + ' ' + http + reason
 }
 
 /**
@@ -85,23 +109,43 @@ export async function performMatrixLogin(
       password: passwordHash,
       initial_device_display_name: 'Bastyon Web',
     }
+    let loginError: unknown
     try {
       response = await client.login('m.login.password', loginParams)
-    } catch {
-      response = undefined
+    } catch (error) {
+      loginError = error
+      // При недоступном сервере или ограничении запросов проверка имени и
+      // регистрация не помогут. Оставляем исходную причину для диагностики.
+      const { kind, status } = syncErrorReason(error)
+      if (
+        ['timeout', 'tor', 'network'].includes(kind) ||
+        status === 429 ||
+        (status && status >= 500)
+      ) {
+        params.onFailure?.(loginFailureDetail('login', error))
+        return undefined
+      }
     }
 
     if (!response?.access_token) {
+      let stage: 'availability' | 'register' = 'availability'
       try {
-        const available = await client.isUsernameAvailable(loginParams.user)
-
-        if (available) {
-          response = await client.register(loginParams.user, loginParams.password, null, {
-            type: 'm.login.dummy',
-          })
+        if (!(await client.isUsernameAvailable(loginParams.user))) {
+          params.onFailure?.(loginFailureDetail('login', loginError))
+          return undefined
         }
-      } catch {
-        response = undefined
+        stage = 'register'
+        response = await client.register(loginParams.user, loginParams.password, null, {
+          type: 'm.login.dummy',
+        })
+      } catch (error) {
+        const { code } = syncErrorReason(error)
+        params.onFailure?.(
+          code === 'M_USER_IN_USE' && loginError
+            ? loginFailureDetail('login', loginError)
+            : loginFailureDetail(stage, error)
+        )
+        return undefined
       }
     }
   } else if (password) {

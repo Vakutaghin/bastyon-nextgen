@@ -138,12 +138,17 @@ export const useMessengerStore = defineStore('messenger', () => {
    * ждать нечего; вход, который ещё идёт (его мог начать openMessenger), —
    * ждём.
    */
-  const waitForFirstSync = (): Promise<void> => {
-    const settled = () =>
-      uiStore.syncState === 'SYNCING' ||
-      uiStore.syncState === 'ERROR' ||
-      uiStore.syncState === 'RECONNECTING' ||
-      (!matrixService.getClient() && !uiStore.isInitInProgress)
+  const waitForFirstSync = (requireLive = false): Promise<void> => {
+    const run = session
+    const settled = () => {
+      if (run !== session) return true
+      const client = matrixService.getClient()
+      if (!client) return !uiStore.isInitInProgress
+      if (uiStore.syncState === 'SYNCING' && client.clientRunning !== false) return true
+      // Открыть список можно и из кеша. Для ответа на приглашение нужен
+      // свежий состав комнаты, даже если прошлый вход закончился ошибкой.
+      return !requireLive && ['ERROR', 'RECONNECTING'].includes(uiStore.syncState)
+    }
     if (settled()) return Promise.resolve()
     return new Promise((resolve) => {
       const finish = () => {
@@ -441,14 +446,18 @@ export const useMessengerStore = defineStore('messenger', () => {
   const recoverFromRejectedToken = () => {
     if (Date.now() - lastTokenRecovery < 60_000) return
     lastTokenRecovery = Date.now()
+    const run = session
+    const rejected = matrixService.getClient()
     // Не внутри обработчика события синка: SDK ещё заканчивает остановку.
     setTimeout(() => {
+      if (run !== session || rejected !== matrixService.getClient()) return
       // stop() снимает подписки — initMatrix зарегистрирует их заново.
       matrixService.stop()
       listenersRegistered = false
       // Токен бывает отвергнут первым же синком, пока первый вход ещё не
       // закончился, — тогда initMatrix вышел бы сразу («уже идёт»).
       const relogin = () => {
+        if (run !== session || matrixService.getClient()) return
         if (uiStore.isInitInProgress) setTimeout(relogin, 500)
         else void initMatrix()
       }
@@ -470,6 +479,7 @@ export const useMessengerStore = defineStore('messenger', () => {
   }
 
   const cancelLoginRetry = () => {
+    window.removeEventListener('online', retryLoginNow)
     if (loginRetryTimer) clearTimeout(loginRetryTimer)
     loginRetryTimer = null
     loginRetryDelay = LOGIN_RETRY_MIN_DELAY
@@ -568,16 +578,32 @@ export const useMessengerStore = defineStore('messenger', () => {
             window.addEventListener('online', retryLoginNow, { once: true })
             return
           }
-          const success = await matrixService.login(authStore.address, authStore.keyPair)
+          uiStore.syncErrorDetail = null
+          const success = await matrixService.login(
+            authStore.address,
+            authStore.keyPair,
+            undefined,
+            (detail) => {
+              if (run === session) uiStore.syncErrorDetail = detail
+            }
+          )
           // Пока шёл вход, аккаунт сменили: этот вход уже чужой.
           if (run !== session) return
-          if (!success) throw new Error('Matrix login failed')
+          if (!success) {
+            // startClient мог упасть уже после установки клиента в сервис.
+            // Без сброса следующая попытка сочтет его работающим.
+            if (matrixService.getClient()) {
+              matrixService.stop({ revoke: true })
+              listenersRegistered = false
+            }
+            throw new Error('Matrix login failed')
+          }
           cancelLoginRetry()
           uiStore.syncError = null
           await syncCurrentUser()
-        } catch (e) {
+        } catch {
           if (run !== session) return
-          log.error('Ошибка инициализации Matrix:', e)
+          log.error('Ошибка инициализации Matrix:', uiStore.syncErrorDetail ?? 'init')
           // Провал логина был виден только в консоли — пользователь смотрел на
           // вечную «Загрузку диалогов» (S37).
           uiStore.syncState = 'ERROR'
@@ -605,6 +631,28 @@ export const useMessengerStore = defineStore('messenger', () => {
     } finally {
       if (run === session) uiStore.isInitInProgress = false
     }
+  }
+
+  // Приглашение видно из сохраненного списка даже после неудачного входа.
+  // Не запускаем второй логин параллельно с первым и не ждем фонового таймера.
+  const ensureLiveClient = async () => {
+    if (isOfflineNow()) return null
+    const run = session
+    if (!uiStore.isInitInProgress) {
+      const client = matrixService.getClient()
+      if (!client || client.clientRunning === false || uiStore.syncState !== 'SYNCING') retrySync()
+    }
+    await waitForFirstSync(true)
+    const client = matrixService.getClient()
+    if (
+      run !== session ||
+      !client ||
+      client.clientRunning === false ||
+      uiStore.syncState !== 'SYNCING' ||
+      isOfflineNow()
+    )
+      return null
+    return client
   }
 
   // --- Открытие/переключение ---
@@ -678,8 +726,10 @@ export const useMessengerStore = defineStore('messenger', () => {
     if (!address || !authStore.isUserAuthenticated) return null
     const inFlight = startingChats.get(address)
     if (inFlight) return inFlight
+    const owner = session
     const run = startChatWithAddressInner(address)
       .then((id) => {
+        if (owner !== session) return null
         if (!id) appToast.error({ message: t('messenger.chatNotReady') })
         return id
       })
@@ -691,7 +741,9 @@ export const useMessengerStore = defineStore('messenger', () => {
         })
         return null
       })
-      .finally(() => startingChats.delete(address))
+      .finally(() => {
+        if (owner === session) startingChats.delete(address)
+      })
     startingChats.set(address, run)
     return run
   }
@@ -700,21 +752,25 @@ export const useMessengerStore = defineStore('messenger', () => {
     `@${matrixService.addressToHex(address).toLowerCase()}:${resolveMatrixHost()}`
 
   const startChatWithAddressInner = async (address: string): Promise<string | null> => {
+    const run = session
     uiStore.lastTargetAddress = address
     try {
       await profileCache.fetchProfiles([address])
     } catch {
       /* ignore */
     }
+    if (run !== session) return null
     await openMessenger()
-    await initMatrix()
-    await waitForFirstSync()
+    if (run !== session || (!matrixService.getClient() && !uiStore.isInitInProgress)) return null
+    const client = await ensureLiveClient()
+    if (run !== session || !client || client !== matrixService.getClient()) return null
 
     const partnerId = partnerMatrixId(address)
 
     let roomId = findExistingRoomByAddress(address)
     if (!roomId) {
       roomId = await matrixService.createDirectRoom(partnerId)
+      if (run !== session || client !== matrixService.getClient()) return null
       if (roomId) {
         const profile = profileCache.userProfiles[address]
         const partnerName = profile?.name || address || ''
@@ -755,11 +811,13 @@ export const useMessengerStore = defineStore('messenger', () => {
   const sendToNewChat = async (text: string): Promise<boolean> => {
     const address = uiStore.lastTargetAddress
     if (!address || !text.trim()) return false
+    const run = session
     try {
       await profileCache.fetchProfiles([address])
     } catch {
       /* ниже скажем, что ключей нет */
     }
+    if (run !== session) return false
     // Без ключей собеседника сообщение не зашифровать — комната осталась бы пустой.
     if (!partnerHasKeys(address)) {
       // Профиль не пришёл — о ключах ничего не известно, это не «не опубликовал».
@@ -770,7 +828,7 @@ export const useMessengerStore = defineStore('messenger', () => {
       return false
     }
     const roomId = await startChatWithAddress(address)
-    if (!roomId) return false
+    if (run !== session || !roomId) return false
     // Шифровать можно, когда синк принёс комнату с обоими участниками. Без
     // собеседника в комнате сообщение ушло бы групповым, ключом для одного
     // себя, и собеседник его не расшифровал бы. Не дождались — текст остаётся
@@ -780,6 +838,7 @@ export const useMessengerStore = defineStore('messenger', () => {
       () => matrixService.getRoom(roomId),
       partnerMatrixId(address)
     )
+    if (run !== session) return false
     if (!partnerInRoom) {
       appToast.error({ message: t('messenger.chatNotReady') })
       return false
@@ -872,40 +931,40 @@ export const useMessengerStore = defineStore('messenger', () => {
       })
   }
 
-  /**
-   * Принять приглашение в чат (окно chat-invite). Историю загрузит обработчик
-   * вступления (use-matrix-listeners) — так же, как при вступлении на другом
-   * устройстве. Ошибку сервера бросаем: окно скажет, почему вступить нельзя.
-   */
   const acceptInvite = async (chatId: string): Promise<void> => {
-    if (!matrixService.getRoom(chatId)) await waitForFirstSync()
-    if (!(await matrixService.acceptInvite(chatId))) throw new Error('Invite sync timed out')
-    // Обработчик не сработал (синк принёс комнату сразу вступившей) — окно
-    // приглашения иначе так и стояло бы с «Приглашение принимается…».
+    const run = session
+    const client = await ensureLiveClient()
+    if (run !== session) return
+    if (!client || client !== matrixService.getClient()) throw new Error('Invite sync unavailable')
+    const membership = matrixService.getRoom(chatId)?.getMyMembership?.()
+    if (membership === 'invite') {
+      const joined = await matrixService.acceptInvite(chatId)
+      if (run !== session) return
+      if (client !== matrixService.getClient() || !joined) throw new Error('Invite sync timed out')
+    } else {
+      // На другом устройстве уже вступили или приглашение отозвано.
+      await loadDialogs(true)
+      if (run !== session || membership !== 'join') return
+    }
+    // При вступлении из кеша перехода invite -> join в событиях SDK может не быть.
     if (
       uiStore.activeChatId === chatId &&
       !uiStore.isMessagesLoading &&
-      chatStore.history[chatId]?.invitedBy
+      (membership === 'join' || chatStore.history[chatId]?.invitedBy)
     ) {
       await chatStore.loadMessages(chatId)
     }
   }
 
-  /** Отклонить приглашение: выйти из комнаты и забыть её, как прежний клиент. */
   const declineInvite = async (chatId: string): Promise<void> => {
     const run = session
-    await waitForFirstSync()
+    const client = await ensureLiveClient()
     if (run !== session) return
-    const membership = matrixService.getRoom(chatId)?.getMyMembership?.()
-    if (membership === 'join') {
-      await loadDialogs(true)
-      return
-    }
-    if (uiStore.syncState !== 'SYNCING') {
+    if (!client || client !== matrixService.getClient()) {
       appToast.error({ message: t('messenger.invite.declineFailed') })
       return
     }
-    if (!membership) {
+    if (matrixService.getRoom(chatId)?.getMyMembership?.() !== 'invite') {
       await loadDialogs(true)
       return
     }
@@ -966,6 +1025,7 @@ export const useMessengerStore = defineStore('messenger', () => {
     // auth-store к этому моменту уже обнулил address — берём id из matrix-клиента.
     const userId = matrixService.getClient()?.getUserId() || undefined
     session++
+    lastTokenRecovery = 0
     // Серверную сессию отзываем всегда (N21): следующий вход всё равно делает
     // новый login, а без отзыва на homeserver'е копятся device'ы с токенами.
     // Остановка синхронная (initMatrix сразу после должен увидеть «клиента нет»),
@@ -976,6 +1036,7 @@ export const useMessengerStore = defineStore('messenger', () => {
     readMarkers.reset()
     cancelLoginRetry()
     showingSnapshot = false
+    startingChats.clear()
     removedChats.clear()
     uiStore.reset()
     chatStore.reset()

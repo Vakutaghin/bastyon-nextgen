@@ -90,7 +90,9 @@ To the right of the menu button, the **“Back”** arrow appears when there is 
 
 On a phone posts take the full width of the screen, without frames: pictures and videos run edge to edge, with a thin line between posts. A post opened in full takes the whole screen.
 
-A phone turned sideways works the same way, except that the section bar becomes a column at the left edge and the header gets lower: there is little height. Pictures and videos in the feed are no taller than the screen, windows fit on the screen, and chats show the list and the conversation side by side when the screen is wide enough. A tablet turned sideways gets the computer layout: side panels and the chat window in the corner.
+A phone turned sideways works the same way, except that the section bar becomes a column at the left edge and the header gets lower: there is little height. Pictures and videos in the feed are no taller than the screen, windows fit on the screen, and chats show the list and the conversation side by side when the screen is wide enough.
+
+On a touchscreen tablet, tap the three-line button in the header in either orientation. The menu opens over the feed or search results. To close it, choose a section, tap the close button or tap outside the menu. Search stays in the header in windows wider than 768 pixels. If recommendations and comments appear on the right, you can hide them with the button next to "Create post".
 
 Without an account, **“Chats”**, **“Wallet”** and **“Subscriptions”** open the sign-in window, and after you sign in, the section itself. More in [The phone app](mobile-app.md).
 

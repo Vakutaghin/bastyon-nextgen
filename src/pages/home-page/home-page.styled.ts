@@ -13,9 +13,10 @@ export const SC_HomeWork = styled.div`
   align-items: flex-start;
   background: var(--color-bg-primary);
 
-  &.is-mobile {
-    gap: 0;
+  &.has-drawer {
     padding: var(--header-height-total) 0 0;
+
+    --feed-padding-left: 20px;
   }
 `
 
@@ -23,7 +24,7 @@ export const SC_HomeMainContent = styled.main`
   flex: 1;
   min-width: 0;
   background: var(--color-bg-primary);
-  padding: 20px 0;
+  padding: 20px 0 20px var(--feed-padding-left, 0);
   border-radius: var(--ui-radius-lg);
 
   &.sidebar-right-hidden {

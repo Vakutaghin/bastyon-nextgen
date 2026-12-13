@@ -32,7 +32,7 @@ export const SC_LogoLink = styled.button`
   transition: opacity var(--transition-normal);
   cursor: pointer;
 
-  @media (max-width: ${BREAKPOINTS.TABLET}) {
+  @media (max-width: ${() => BREAKPOINTS.DESKTOP}) {
     width: 31px;
     overflow: hidden;
   }

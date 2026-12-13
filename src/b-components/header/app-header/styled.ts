@@ -85,8 +85,6 @@ export const SC_UnreadBadge = styled.span`
   box-shadow: 0 0 0 2px var(--ui-bg);
 `
 
-// Есть только в каркасе телефона (app-header.vue решает по useViewport): у
-// телефона боком он шире 768 px, и ширина в CSS тут не указ.
 export const SC_HamburgerButton = styled.button`
   display: inline-flex;
   align-items: center;
@@ -101,6 +99,12 @@ export const SC_HamburgerButton = styled.button`
   color: var(--ui-text);
   -webkit-tap-highlight-color: transparent;
   flex-shrink: 0;
+
+  @media (min-width: ${() => BREAKPOINTS.TABLET}) {
+    width: 44px;
+    height: 44px;
+    margin: 0;
+  }
 
   & .anticon {
     font-size: 22px;

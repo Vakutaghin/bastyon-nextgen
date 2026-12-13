@@ -110,6 +110,20 @@ describe('окно приглашения в чат', () => {
     expect(mocks.acceptInvite).not.toHaveBeenCalled()
   })
 
+  it('пока отказ ждет соединения, нельзя одновременно принять приглашение', async () => {
+    let finish!: () => void
+    mocks.declineInvite.mockReturnValueOnce(new Promise<void>((resolve) => (finish = resolve)))
+    open(direct())
+    await wrapper!.find('[data-testid="invite-decline"]').trigger('click')
+    const accept = wrapper!.find('[data-testid="invite-accept"]')
+    expect(accept.attributes('disabled')).toBeDefined()
+    await accept.trigger('click')
+    expect(mocks.acceptInvite).not.toHaveBeenCalled()
+    finish()
+    await flushPromises()
+    expect(accept.attributes('disabled')).toBeUndefined()
+  })
+
   it('сбой связи — можно попробовать ещё раз', async () => {
     mocks.acceptInvite.mockRejectedValueOnce(new Error('network'))
     open(direct())

@@ -1,7 +1,7 @@
 {
   "name": "bst",
   "private": true,
-  "version": "0.40.0",
+  "version": "0.41.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -17,6 +17,7 @@
     "cap:update": "cap update",
     "cap:open:ios": "cap open ios",
     "cap:open:android": "cap open android",
+    "emulator:quiet": "emulator -no-audio",
     "cap:build:ios": "cross-env VITE_CAPACITOR=true npm run build && cap sync ios",
     "cap:build:android": "cross-env VITE_CAPACITOR=true npm run build && cap sync android",
     "test": "vitest run",

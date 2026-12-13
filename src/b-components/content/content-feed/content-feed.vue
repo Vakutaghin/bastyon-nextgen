@@ -13,8 +13,7 @@
     </SC_PullIndicator>
     <SC_FeedHeader>
       <SC_FeedHeaderLeft>
-        <!-- Боковых панелей на телефоне и планшете нет — нет и кнопок для них. -->
-        <SC_SidebarToggleWrap v-if="!isMobileOrTablet">
+        <SC_SidebarToggleWrap v-if="!hasDrawerMenu">
           <Button
             type="text"
             size="small"
@@ -50,7 +49,7 @@
           {{ t('postCard.createPost') }}
         </Button>
 
-        <SC_SidebarToggleWrap v-if="!isMobileOrTablet">
+        <SC_SidebarToggleWrap v-if="canShowRightSidebar">
           <Button
             type="text"
             size="small"
@@ -196,18 +195,7 @@
       <Empty v-else-if="!isLoading && hasSettled" :description="emptyText" />
     </SC_FeedContent>
 
-    <SC_ScrollToTop
-      v-show="showScrollToTopVisible"
-      type="button"
-      :aria-label="t('postCard.scrollToTop')"
-      :style="scrollToTopButtonStyle"
-      @click="scrollToTop"
-      @mouseenter="isHoveringScrollToTop = true"
-      @mouseleave="isHoveringScrollToTop = false"
-    >
-      <UpOutlined />
-      {{ t('postCard.scrollToTop') }}
-    </SC_ScrollToTop>
+    <ScrollToTop />
   </SC_Feed>
 </template>
 
@@ -253,6 +241,8 @@ import { useViewport } from '@/composables/use-viewport'
 import { isPageOverlaid } from '@/composables/use-page-overlay'
 import { PULL_THRESHOLD, usePullToRefresh } from '@/composables/use-pull-to-refresh'
 import PostCard from '@/b-components/content/post-card/post-card.vue'
+import ScrollToTop from '@/b-components/content/scroll-to-top/scroll-to-top.vue'
+import { scrollToTop } from '@/b-components/content/scroll-to-top/use-scroll-to-top'
 import MiniAppsShelf from '@/mini-apps/ui/mini-apps-shelf.vue'
 import Button from '@/components/button/button.vue'
 import Spin from '@/components/spin/spin.vue'
@@ -271,7 +261,6 @@ import {
   SC_FeedEnd,
   SC_FeedHiddenPause,
   SC_FeedRefreshWrap,
-  SC_ScrollToTop,
   SC_FeedErrorColumn,
   SC_RetryButton,
   SC_NewPostsPill,
@@ -301,7 +290,7 @@ const authStore = useAuthStore()
 const modalStore = useModalStore()
 const router = useRouter()
 const route = useRoute()
-const { isMobileOrTablet } = useViewport()
+const { hasDrawerMenu, canShowRightSidebar } = useViewport()
 
 const {
   allPosts,
@@ -384,6 +373,8 @@ function refreshFeed(): Promise<unknown> {
   if (showBoosted.value) jobs.push(refetchBoosted(), refetchHighlights())
   return Promise.all(jobs)
 }
+
+const feedRootRef = ref<HTMLElement | { $el: HTMLElement } | null>(null)
 
 // Протянули ленту вниз в самом верху — то же «Обновить ленту».
 const pull = usePullToRefresh({
@@ -722,56 +713,6 @@ function firstVisibleCard(): Element | null {
   return null
 }
 
-// Плавающая кнопка «наверх» при прокрутке > 100vh —
-// центрируем относительно контентной части (SC_HomeMainContent).
-const feedRootRef = ref<HTMLElement | { $el: HTMLElement } | null>(null)
-const showScrollToTop = ref(false)
-const isHoveringScrollToTop = ref(false)
-const scrollToTopLeftPx = ref<number | null>(null)
-
-function scrollThreshold(): number {
-  return typeof window !== 'undefined' ? window.innerHeight : 800
-}
-
-function updateScrollToTopPosition(): void {
-  const root = feedRootRef.value
-  const el = root && ((root as { $el?: HTMLElement }).$el ?? (root as HTMLElement))
-  const parent = el?.parentElement
-  if (parent && typeof window !== 'undefined') {
-    const rect = parent.getBoundingClientRect()
-    scrollToTopLeftPx.value = rect.left + rect.width / 2
-  } else {
-    scrollToTopLeftPx.value = null
-  }
-}
-
-function onScroll(): void {
-  if (typeof window !== 'undefined') {
-    showScrollToTop.value = window.scrollY > scrollThreshold()
-  }
-}
-
-// Середина колонки меняется от ширины окна и боковых панелей, не от прокрутки:
-// замер на каждое событие скролла лишь заставлял браузер пересчитывать
-// раскладку. Колонку сторожит ResizeObserver, окно — resize.
-let columnObserver: ResizeObserver | null = null
-
-// Не скрываем кнопку, пока на неё наведён курсор.
-const showScrollToTopVisible = computed<boolean>(
-  () => showScrollToTop.value || isHoveringScrollToTop.value
-)
-
-const scrollToTopButtonStyle = computed<Record<string, string>>(() => {
-  const left = scrollToTopLeftPx.value
-  return left != null ? { left: `${left}px` } : { left: '50%' }
-})
-
-function scrollToTop(): void {
-  if (typeof window !== 'undefined') {
-    window.scrollTo({ top: 0, behavior: 'smooth' })
-  }
-}
-
 function handleCreatePost(): void {
   // На телефоне — страница композера во весь экран: модалка там тесная. Раньше
   // здесь открывалась камера и показывала снимок, а до редактора дело не
@@ -782,30 +723,4 @@ function handleCreatePost(): void {
   }
   modalStore.openPostComposerModal()
 }
-
-onMounted(() => {
-  if (typeof window !== 'undefined') {
-    window.addEventListener('scroll', onScroll, { passive: true })
-    window.addEventListener('resize', updateScrollToTopPosition)
-    nextTick(() => {
-      onScroll()
-      updateScrollToTopPosition()
-      const root = feedRootRef.value
-      const column = root && ((root as { $el?: HTMLElement }).$el ?? (root as HTMLElement))
-      if (column?.parentElement && typeof ResizeObserver !== 'undefined') {
-        columnObserver = new ResizeObserver(updateScrollToTopPosition)
-        columnObserver.observe(column.parentElement)
-      }
-    })
-  }
-})
-
-onUnmounted(() => {
-  if (typeof window !== 'undefined') {
-    window.removeEventListener('scroll', onScroll)
-    window.removeEventListener('resize', updateScrollToTopPosition)
-  }
-  columnObserver?.disconnect()
-  columnObserver = null
-})
 </script>

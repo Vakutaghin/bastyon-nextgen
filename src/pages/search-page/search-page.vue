@@ -1,10 +1,10 @@
 <template>
-  <SC_SearchWork class="adj" :class="{ 'is-mobile': mobile }">
-    <SidebarLeft v-if="!mobile" :collapsed="leftSidebarCollapsed" />
+  <SC_SearchWork class="adj" :class="{ 'has-drawer': hasDrawerMenu }">
+    <SidebarLeft v-if="!hasDrawerMenu" :collapsed="leftSidebarCollapsed" />
 
     <SC_SearchMainContent>
       <SC_SearchPage>
-        <!-- На телефоне и планшете строки поиска в шапке нет — поле здесь. -->
+        <!-- В компактной шапке нет поиска, поле переносится на страницу. -->
         <SC_MobileSearch v-if="mobile">
           <HeaderSearch :autofocus="!queryRaw" />
         </SC_MobileSearch>
@@ -157,9 +157,7 @@ const route = useRoute()
 const router = useRouter()
 const searchStore = useSearchStore()
 
-// По ширине экрана, как шапка и нижняя панель: раньше по платформе, и на
-// планшете с Android шире 768 px левая панель пропадала, а меню не появлялось.
-const { isMobileOrTablet: mobile } = useViewport()
+const { isMobileOrTablet: mobile, hasDrawerMenu } = useViewport()
 const leftSidebarCollapsed = ref(false)
 
 // Подхватываем то же состояние, что использует home-page, чтобы сайдбар

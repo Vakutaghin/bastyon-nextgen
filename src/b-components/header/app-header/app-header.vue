@@ -1,11 +1,9 @@
 <template>
   <SC_Header ref="headerRef" data-screen-edge="top">
     <SC_Sections>
-      <!-- Телефон: логотип, за ним меню и «Назад» — одной группой слева; на
-           компьютере обе стрелки у поиска, как у адресной строки. Группа — один
-           элемент шапки: иначе space-between разносил бы их по ширине. -->
-      <SC_Left v-if="mobile">
-        <HeaderLogo compact />
+      <!-- На планшете меню выезжает поверх ленты, а поиск остаётся в шапке. -->
+      <SC_Left v-if="hasDrawerMenu">
+        <HeaderLogo :compact="mobile" />
         <SC_HamburgerButton
           :aria-label="t('header.menu')"
           aria-haspopup="dialog"
@@ -14,7 +12,7 @@
         >
           <MenuOutlined />
         </SC_HamburgerButton>
-        <HeaderHistoryNav compact />
+        <HeaderHistoryNav v-if="mobile" compact />
       </SC_Left>
 
       <HeaderLogo v-else />
@@ -67,11 +65,11 @@
        приложения, а не на ленте, проезжающей под её значками. -->
   <SC_StatusBarShield v-if="autohide" />
 
-  <MobileNavDrawer :is-open="drawerOpen" @close="closeDrawer" />
+  <MobileNavDrawer v-if="hasDrawerMenu" :is-open="drawerOpen" @close="closeDrawer" />
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useI18n } from 'vue-i18n'
 import { unreadLabel } from '@/helpers/a11y/unread-label'
@@ -117,7 +115,7 @@ const { t } = useI18n()
 const messengerStore = useMessengerStore()
 const authStore = useAuthStore()
 const { isFullScreen, totalUnreadCount } = storeToRefs(messengerStore)
-const { isMobileOrTablet: mobile, shell } = useViewport()
+const { isMobileOrTablet: mobile, shell, hasDrawerMenu } = useViewport()
 
 // Телефон стоя: шапка уезжает при прокрутке вниз. Боком под ней колонка
 // разделов, которая без шапки повисла бы с пустотой сверху.
@@ -129,6 +127,7 @@ useHeaderAutohide(() => {
 }, autohide)
 
 const drawerOpen = ref(false)
+watch(hasDrawerMenu, closeDrawer)
 
 function toggleMessenger(): void {
   if (!authStore.isUserAuthenticated) return

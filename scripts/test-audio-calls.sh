@@ -10,7 +10,12 @@ case "$transport" in udp|tcp) ;; *) echo 'TURN transport must be udp or tcp' >&2
 lab=$(mktemp -d)
 turn_id=''
 synapse_id=''
+outage_pid=''
 cleanup() {
+  if [[ -n "$outage_pid" ]]; then
+    kill "$outage_pid" 2>/dev/null || true
+    wait "$outage_pid" 2>/dev/null || true
+  fi
   if [[ -n "$synapse_id" ]]; then docker rm -f "$synapse_id" >/dev/null || true; fi
   if [[ -n "$turn_id" ]]; then docker rm -f "$turn_id" >/dev/null || true; fi
   rm -rf -- "$lab"
@@ -71,7 +76,20 @@ run_calls() {
   echo "Testing Nextgen with $1 (TURN over $transport)"
   E2E_CALLS_PEER_SDK="${2:-}" pnpm exec playwright test audio-calls.live --project="$engine" --workers=1 --reporter=line
 }
+# Only this disposable relay is suspended. Leave Matrix and the host network online.
+if [[ "$engine" == chromium && "${E2E_CALLS_OUTAGE:-0}" == 1 ]]; then
+  export E2E_CALLS_OUTAGE_DIR="$lab"
+  (
+    while [[ ! -f "$lab/pause" ]]; do sleep 0.2; done
+    docker pause "$turn_id" >/dev/null
+    while [[ ! -f "$lab/resume" ]]; do sleep 0.2; done
+    docker unpause "$turn_id" >/dev/null
+    touch "$lab/resumed"
+  ) &
+  outage_pid=$!
+fi
 run_calls Nextgen
+unset E2E_CALLS_OUTAGE_DIR
 if [[ -z "${E2E_CALLS_ORIG_REPOS:-}" ]]; then exit 0; fi
 
 # Load the snapshot's own SDK from its existing webpack module table.
