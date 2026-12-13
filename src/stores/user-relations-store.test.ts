@@ -96,6 +96,23 @@ describe('userRelations store', () => {
     vi.restoreAllMocks()
   })
 
+  it('повторяет проверку блокировок после сбоя без повторного init', async () => {
+    vi.useFakeTimers()
+    try {
+      node({ profiles: { PMe: { blocking: ['PBlocked'] } } })
+      mocks.rpcCall.mockRejectedValueOnce(new Error('offline'))
+      const store = useUserRelationsStore()
+      await store.init()
+      expect(store.blocksLoaded).toBe(false)
+      await vi.advanceTimersByTimeAsync(3000)
+      expect(store.blocksLoaded).toBe(true)
+      expect(store.isBlocked('PBlocked')).toBe(true)
+      expect(mocks.rpcCall).toHaveBeenCalledTimes(3)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('init: блок-лист из своего профиля, подписки — публичные и приватные, один раз за сессию', async () => {
     node({
       profiles: { PMe: { blocking: ['PBad', '', 42, 'PWorse'] } },

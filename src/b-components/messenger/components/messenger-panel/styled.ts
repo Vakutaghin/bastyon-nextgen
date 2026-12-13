@@ -31,12 +31,13 @@ const sidebarProps = {
 export const SC_SidebarColumn = styled('div', sidebarProps)`
   ${noSelect}
   width: 320px;
+  min-width: 0;
   border-right: 1px solid var(--ui-border);
   display: flex;
   flex-direction: column;
   background: var(--color-bg-primary);
 
-  @media (max-width: ${BREAKPOINTS.TABLET}) {
+  @media (max-width: ${() => BREAKPOINTS.TABLET}) {
     width: 100%;
     display: ${(props) => (props.isHidden ? 'none' : 'flex')};
   }
@@ -56,12 +57,13 @@ const chatProps = {
 
 export const SC_ChatColumn = styled('div', chatProps)`
   flex: 1;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   background: var(--color-bg-primary);
   position: relative;
 
-  @media (max-width: ${BREAKPOINTS.TABLET}) {
+  @media (max-width: ${() => BREAKPOINTS.TABLET}) {
     display: ${(props) => (props.isActive ? 'flex' : 'none')};
     width: 100%;
   }
@@ -74,7 +76,9 @@ export const SC_ChatColumn = styled('div', chatProps)`
 
 /** Шапка сайдбара со списком чатов. */
 export const SC_SidebarHeader = styled.div`
-  padding: 16px;
+  height: 56px;
+  flex-shrink: 0;
+  padding: 0 12px;
   border-bottom: 1px solid var(--ui-border);
   font-weight: 600;
   display: flex;
@@ -85,12 +89,13 @@ export const SC_SidebarHeader = styled.div`
   /* Список во всю ширину: справа над шапкой крестик полноэкранного мессенджера,
      лупа — левее него. */
   @media (max-width: ${() => BREAKPOINTS.TABLET}) {
-    padding-right: calc(var(--safe-right) + 64px);
+    padding-right: 50px;
   }
 
   /* Телефон боком: список тоже во всю ширину, а высоты мало. */
   ${() => SHELL.RAIL} & {
-    padding: 10px calc(var(--safe-right) + 64px) 10px 16px;
+    height: 48px;
+    padding-right: 50px;
   }
 `
 
@@ -102,6 +107,12 @@ export const SC_SidebarTitle = styled.div`
   align-items: center;
   gap: 8px;
   min-width: 0;
+
+  & > span:first-child {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
 `
 
 /** Верхняя панель в активном чате (back-button + имя собеседника). */
@@ -112,12 +123,27 @@ export const SC_ChatTopBar = styled.div`
   border-bottom: 1px solid var(--ui-border);
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 0 16px;
+  gap: 4px;
+  padding: 0 50px 0 16px;
+
+  /* Крестик оверлея занимает последние 46px шапки. */
+  & > div:last-child {
+    margin-left: auto;
+  }
+
+  @media (max-width: ${() => BREAKPOINTS.TABLET}) {
+    padding-left: 4px;
+  }
+
+  @media (max-width: ${() => BREAKPOINTS.SMALL_MOBILE}) {
+    gap: 0;
+    padding: 0 46px 0 2px;
+  }
 
   /* Телефон боком: каждый пиксель высоты — переписке. */
   ${() => SHELL.RAIL} & {
     height: 48px;
+    padding-left: 4px;
   }
 `
 
@@ -141,7 +167,9 @@ export const SC_EmptyState = styled.div`
 `
 
 export const SC_MobileBackButton = styled.button`
-  margin-right: 12px;
+  flex: none;
+  width: 40px;
+  height: 40px;
   background: none;
   border: none;
   color: var(--ui-text);
@@ -158,7 +186,7 @@ export const SC_MobileBackButton = styled.button`
   justify-content: center;
   padding: 0;
 
-  @media (max-width: ${BREAKPOINTS.TABLET}) {
+  @media (max-width: ${() => BREAKPOINTS.TABLET}) {
     display: flex;
   }
 

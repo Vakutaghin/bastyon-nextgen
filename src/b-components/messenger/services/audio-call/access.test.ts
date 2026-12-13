@@ -1,7 +1,7 @@
 import { MatrixEvent, RoomState } from 'matrix-js-sdk'
 import { describe, expect, it, vi } from 'vitest'
 import type { MatrixClient } from 'matrix-js-sdk'
-import { answerCallAccessRequest, readCallPermission, sendCallAccessRequest } from './access'
+import { readCallPermission, saveCallAccess } from './access'
 
 const roomId = '!dm:test.invalid'
 const me = '@peer:test.invalid'
@@ -29,19 +29,105 @@ describe('legacy call access', () => {
     write(me, false)
     expect(readCallPermission(state, me)).toBe(false)
   })
-  it('writes each decision under the signed-in localpart before updating the shared request', async () => {
-    const sendStateEvent = vi.fn().mockResolvedValue({})
-    const client = { getSafeUserId: () => me, sendStateEvent } as unknown as MatrixClient
-    await sendCallAccessRequest(client, roomId)
-    await answerCallAccessRequest(client, roomId, false)
-    expect(sendStateEvent.mock.calls).toEqual([
-      [roomId, 'm.room.callsEnabled', { enabled: true }, 'peer'],
-      [roomId, 'm.room.request_calls_access', { accepted: null }, ''],
-      [roomId, 'm.room.callsEnabled', { enabled: false }, 'peer'],
-      [roomId, 'm.room.request_calls_access', { accepted: false }, ''],
-    ])
-    sendStateEvent.mockClear().mockRejectedValueOnce(new Error('M_FORBIDDEN'))
-    await expect(answerCallAccessRequest(client, roomId, true)).rejects.toThrow('M_FORBIDDEN')
-    expect(sendStateEvent).toHaveBeenCalledTimes(1)
+  function fixture() {
+    type Event = {
+      type: string
+      state_key: string
+      event_id: string
+      sender: string
+      content: unknown
+    }
+    const events = new Map<string, Event>()
+    let seq = 0
+    const write = async (_room: string, type: string, content: unknown, state_key: string) => {
+      const event_id = String(++seq)
+      events.set(type, { type, state_key, content, event_id, sender: me })
+      return { event_id }
+    }
+    const sendStateEvent = vi.fn(write)
+    const client = {
+      getSafeUserId: () => me,
+      getRoom: () => ({
+        currentState: {
+          getStateEvents: (type: string) => ({ getId: () => events.get(type)?.event_id }),
+        },
+      }),
+      roomState: async () => [...events.values()],
+      sendStateEvent,
+    } as unknown as MatrixClient
+    return { client, write, sendStateEvent }
+  }
+  const valid = () => true
+  it.each(['request', 'allow', 'decline'] as const)(
+    'retries only the missing %s prompt',
+    async (choice) => {
+      const { client, write, sendStateEvent } = fixture()
+      sendStateEvent.mockImplementationOnce(write).mockRejectedValueOnce(Error())
+      const result = await saveCallAccess(client, roomId, choice, valid)
+      expect(result?.message).toBe(choice === 'decline' ? 'accessOff' : 'accessOn')
+      expect(result?.retry?.choice).toBe(choice)
+      await expect(
+        saveCallAccess(client, roomId, choice, valid, result!.retry!.version)
+      ).resolves.toBeUndefined()
+      expect(sendStateEvent.mock.calls.map((call) => call[1])).toEqual([
+        'm.room.callsEnabled',
+        'm.room.request_calls_access',
+        'm.room.request_calls_access',
+      ])
+      expect(sendStateEvent.mock.calls[2]).toEqual([
+        roomId,
+        'm.room.request_calls_access',
+        { accepted: choice === 'request' ? null : choice === 'allow' },
+        '',
+      ])
+    }
+  )
+  it('does not send the prompt after a failed first write', async () => {
+    const { client, sendStateEvent } = fixture()
+    sendStateEvent.mockRejectedValueOnce(Error())
+    expect((await saveCallAccess(client, roomId, 'request', valid))?.message).toBe('accessOff')
+    expect(sendStateEvent).toHaveBeenCalledExactlyOnceWith(
+      roomId,
+      'm.room.callsEnabled',
+      { enabled: true },
+      'peer'
+    )
   })
+  it.each(['request', 'allow', 'decline'] as const)(
+    'reconciles lost acknowledgements for %s',
+    async (choice) => {
+      for (const second of [false, true]) {
+        const { client, write, sendStateEvent } = fixture()
+        if (second) sendStateEvent.mockImplementationOnce(write)
+        sendStateEvent.mockImplementationOnce(async (...args) => {
+          await write(...args)
+          throw Error()
+        })
+        const result = await saveCallAccess(client, roomId, choice, valid)
+        if (second) expect(result).toBeUndefined()
+        else {
+          expect(result?.retry).toBeDefined()
+          await saveCallAccess(client, roomId, choice, valid, result!.retry!.version)
+        }
+        expect(sendStateEvent).toHaveBeenCalledTimes(2)
+      }
+    }
+  )
+  it.each(['m.room.callsEnabled', 'm.room.request_calls_access'])(
+    'does not overwrite a newer %s on retry',
+    async (type) => {
+      const { client, write, sendStateEvent } = fixture()
+      sendStateEvent.mockImplementationOnce(write).mockRejectedValueOnce(Error())
+      const issue = await saveCallAccess(client, roomId, 'request', valid)
+      await write(
+        roomId,
+        type,
+        { enabled: false, accepted: false },
+        type === 'm.room.callsEnabled' ? 'peer' : ''
+      )
+      const result = await saveCallAccess(client, roomId, 'request', valid, issue!.retry!.version)
+      expect(result).toEqual({ message: 'accessChanged' })
+      expect(sendStateEvent).toHaveBeenCalledTimes(2)
+    }
+  )
 })

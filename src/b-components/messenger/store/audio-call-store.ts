@@ -1,24 +1,23 @@
-import { computed, ref, shallowRef, watch } from 'vue'
+import { computed, ref, shallowRef, watch, watchEffect } from 'vue'
 import { defineStore } from 'pinia'
 import {
   CallEvent,
   ClientEvent,
   RoomStateEvent,
+  RoomEvent,
   type MatrixCall,
   type MatrixClient,
   type MatrixEvent,
 } from 'matrix-js-sdk'
 import { CallErrorCode, CallState, type CallError } from 'matrix-js-sdk/lib/webrtc/call'
+import { useMicrophoneActivityStore } from '@/stores/microphone-activity-store'
 import { useTorStore } from '@/stores/tor-store'
 import { torEnabledInStorage, TOR_ENABLED_KEY } from '@/helpers/tor/tor-gate'
 import { useUserRelationsStore } from '@/stores/user-relations-store'
 import { chatUserName, getAddressFromMatrixId } from '../helpers'
-import {
-  answerCallAccessRequest,
-  sendCallAccessRequest,
-  setCallPermission,
-} from '../services/audio-call/access'
+import { saveCallAccess, type AccessChoice, type AccessIssue } from '../services/audio-call/access'
 import { useAndroidCallOutputs, useAndroidCallService } from '../services/audio-call/android'
+import { useCallMicrophone } from '../services/audio-call/microphone'
 import { audioCallPeer, validAudioInvite } from '../services/audio-call/policy'
 import {
   counterDelta,
@@ -27,7 +26,20 @@ import {
   type AudioMetrics,
 } from '../services/audio-call/route'
 
-import { callHistory, type CallResult, type CallRecord } from '../services/audio-call/history'
+import {
+  deviceStatus,
+  pendingInvites,
+  reportDevice,
+  resolved,
+  useEndDelivery,
+  type DeviceStatus,
+} from '../services/audio-call/signalling'
+import {
+  callHistory,
+  isHistoryEvent,
+  type CallResult,
+  type CallRecord,
+} from '../services/audio-call/history'
 type CallPhase = 'incoming' | 'outgoing' | 'connecting' | 'connected' | 'recovering'
 
 function outcome(call: MatrixCall, connected: boolean, inbound: boolean): CallResult {
@@ -49,29 +61,57 @@ export const useAudioCallStore = defineStore('audioCall', () => {
   const metrics = shallowRef<AudioMetrics | null>(null)
   const transitions = shallowRef<{ time: number; sending: string; receiving: string }[]>([])
   const stream = shallowRef<MediaStream | null>(null)
-  const muted = ref(false)
   const capturing = ref<string | null>(null)
   const androidOutputs = useAndroidCallOutputs(capturing)
+  const mic = useCallMicrophone(call, capturing, androidOutputs.interrupted)
   const backgroundUnavailable = useAndroidCallService(capturing)
   const inviteExpiresAt = ref(0)
-  const recording = ref(false)
+  const activity = useMicrophoneActivityStore()
+  const recording = computed(() => activity.recording)
   const incoming = ref(false)
+  const delivery = useEndDelivery()
+  const remoteStatus = ref<DeviceStatus>()
+  const waitingName = ref('')
+  const retryInvite = shallowRef<MatrixEvent>()
+  let queue: ReturnType<typeof pendingInvites> | undefined
   const pendingRoom = ref('')
   const revision = ref(0)
   const notice = ref<CallResult | null>(null)
   const recent = shallowRef(new Map<string, CallRecord & { room: string }>())
+  const shortcut = shallowRef<{ room: string; target: 'access' | 'history' }>()
+  const viewed = ref(new Map<string, string>())
+  const cache = new WeakMap<MatrixEvent[], MatrixEvent[]>()
   function history(room: string) {
     void revision.value
     const timeline = client.value?.getRoom(room)?.getLiveTimeline().getEvents() ?? []
+    // Rows also need missed calls. Don't scan every message on each sync.
+    let signals = cache.get(timeline)
+    if (!signals) {
+      signals = timeline.filter(isHistoryEvent)
+      cache.set(timeline, signals)
+    }
     const entries = new Map(
-      callHistory(timeline, Date.now(), call.value?.callId).map((entry) => [entry.id, entry])
+      callHistory(signals, Date.now(), call.value?.callId, client.value?.getUserId()).map(
+        (entry) => [entry.id, entry]
+      )
     )
     for (const record of recent.value.values()) {
-      if (record.room === room) {
+      if (record.room === room && record.id !== call.value?.callId) {
         const server = entries.get(record.id)
+        if (
+          server?.result === 'answered' &&
+          record.direction === 'inbound' &&
+          (record.result === 'micError' || record.result === 'failed') &&
+          record.seconds === undefined
+        ) {
+          // An answer was delivered despite a local error. It may be a
+          // different device or a lost acknowledgement. Keep the server row.
+          continue
+        }
         entries.set(
           record.id,
           server &&
+            server.result !== 'incomplete' &&
             record.seconds === undefined &&
             ['missed', 'cancelled', 'declined'].includes(record.result)
             ? server
@@ -80,6 +120,19 @@ export const useAudioCallStore = defineStore('audioCall', () => {
       }
     }
     return [...entries.values()].sort((a, b) => b.time - a.time)
+  }
+  function rowAction(room: string) {
+    if (!client.value) return
+    const mode = action(room)
+    if (!mode || mode === 'checkBlocks') return
+    if (mode === 'allow') return 'access'
+    const latest = history(room)[0]
+    if (
+      latest?.result === 'missed' &&
+      latest.direction === 'inbound' &&
+      viewed.value.get(room) !== latest.id
+    )
+      return 'history'
   }
   const tor = useTorStore()
   const relations = useUserRelationsStore()
@@ -93,7 +146,7 @@ export const useAudioCallStore = defineStore('audioCall', () => {
   let result: CallResult | null = null
   let started = 0
 
-  function peer(room: string) {
+  function inspect(room: string) {
     // Matrix models are mutable. SDK state/account-data events invalidate this read.
     void revision.value
     const c = client.value
@@ -105,41 +158,55 @@ export const useAudioCallStore = defineStore('audioCall', () => {
       !c.supportsVoip()
     )
       return null
-    return audioCallPeer(c, room, (id) => {
+    const p = audioCallPeer(c, room, (id) => {
       const address = getAddressFromMatrixId(id)
-      return !!address && (!relations.blocksLoaded || relations.isBlocked(address))
+      return !!address && relations.isBlocked(address)
     })
+    if (!p) return null
+    return { ...p, unchecked: !!getAddressFromMatrixId(p.id) && !relations.blocksLoaded }
+  }
+  function peer(room: string) {
+    const p = inspect(room)
+    return p?.unchecked ? null : p
   }
   function eligible(room: string) {
     const p = peer(room)
     return p?.mine && p.theirs ? p : null
   }
   function action(room: string) {
-    const p = peer(room)
+    const p = inspect(room)
     if (!p || !client.value?.isInitialSyncComplete()) return null
+    if (p.unchecked) return 'checkBlocks'
     if (p.mine && p.theirs) return 'dial'
     if (p.theirs && p.requestedBy === p.id) return 'allow'
     if (p.mine && p.requestedBy === client.value.getUserId()) return 'pending'
     return 'request'
   }
-  async function permission(room: string, choice: 'request' | 'allow' | 'decline' | 'revoke') {
+  async function permission(room: string, choice: AccessChoice, retry?: AccessIssue['retry']) {
     const c = client.value
     const mode = action(room)
     if (
       !c ||
       !mode ||
+      mode === 'checkBlocks' ||
       pendingRoom.value ||
-      (choice === 'request' && mode !== 'request') ||
-      ((choice === 'allow' || choice === 'decline') && mode !== 'allow')
+      (retry
+        ? retry.choice !== choice
+        : (choice === 'request' && mode !== 'request') ||
+          ((choice === 'allow' || choice === 'decline') && mode !== 'allow'))
     )
       return
+    const id = peer(room)?.id
     pendingRoom.value = room
     try {
-      if (choice === 'request') await sendCallAccessRequest(c, room)
-      else if (choice === 'revoke') await setCallPermission(c, room, false)
-      else await answerCallAccessRequest(c, room, choice === 'allow')
-    } catch {
-      if (client.value === c) notice.value = 'failed'
+      const issue = await saveCallAccess(
+        c,
+        room,
+        choice,
+        () => client.value === c && !!id && peer(room)?.id === id,
+        retry?.version
+      )
+      if (client.value === c) return issue
     } finally {
       if (client.value === c) pendingRoom.value = ''
     }
@@ -149,7 +216,7 @@ export const useAudioCallStore = defineStore('audioCall', () => {
     const current = call.value
     if (!current) return
     if (immediate) {
-      // SDK collects final stats asynchronously. Stop direct traffic synchronously.
+      // A policy change also invalidates any streams cached by this client.
       current.peerConn?.close()
       client.value?.getMediaHandler().stopAllStreams()
     }
@@ -162,19 +229,36 @@ export const useAudioCallStore = defineStore('audioCall', () => {
     }
   }
 
-  function track(next: MatrixCall, id: string, name: string, inbound: boolean, remaining?: number) {
+  function track(
+    next: MatrixCall,
+    id: string,
+    name: string,
+    inbound: boolean,
+    invite?: MatrixEvent,
+    autoAnswer = false
+  ) {
+    const remaining = invite
+      ? Math.min(120000, invite.getContent().lifetime) - Math.max(0, invite.getLocalAge())
+      : undefined
+    remoteStatus.value = undefined
+    if (
+      retryInvite.value &&
+      queue?.pending.get(retryInvite.value.getRoomId()!) === retryInvite.value
+    )
+      queue.drop(retryInvite.value.getRoomId()!)
+    retryInvite.value = undefined
     capturing.value = null
     inviteExpiresAt.value = remaining === undefined ? 0 : Date.now() + remaining
     incoming.value = inbound
     peerId.value = id
     peerName.value = chatUserName(id, {}, name)
     phase.value = inbound ? 'connecting' : 'outgoing'
+    activity.call = true
     call.value = next
     elapsed.value = 0
     started = 0
     result = null
     answering.value = false
-    muted.value = false
     notice.value = null
     const time = Date.now()
     // Also covers TURN lookup before the SDK installs its own ringing timer.
@@ -203,20 +287,53 @@ export const useAudioCallStore = defineStore('audioCall', () => {
     const stopPhoneHold = watch(androidOutputs.interrupted, syncPhoneHold, { flush: 'sync' })
     const feeds = () => {
       if (call.value !== next || (inbound && !answering.value && !started)) return
-      if (next.localUsermediaStream?.getAudioTracks().some((track) => track.readyState === 'live'))
-        capturing.value = next.callId
       syncPhoneHold()
+      mic.sync()
       stream.value = next.remoteUsermediaStream ?? null
     }
     const update = () => {
       if (call.value !== next) return
       if (next.state === CallState.Ended) {
-        notice.value = result ?? outcome(next, !!started, inbound)
+        if (next.hangupReason === CallErrorCode.Replaced) {
+          release()
+          return
+        }
+        // ICE may connect before the SDK finishes sending the answer.
+        // A local answer failure is never a completed conversation.
+        const answerFailed =
+          next.hangupParty === 'local' &&
+          (next.hangupReason === CallErrorCode.NoUserMedia ||
+            next.hangupReason === CallErrorCode.SendAnswer ||
+            next.hangupReason === CallErrorCode.CreateAnswer ||
+            next.hangupReason === CallErrorCode.SetLocalDescription)
+        if (answerFailed) started = 0
+        if (!started)
+          delivery.setDeadline(next, remaining === undefined ? time + 60000 : time + remaining)
+        if (
+          invite &&
+          answering.value &&
+          !started &&
+          client.value &&
+          answerFailed &&
+          eligible(next.roomId)?.id === id
+        ) {
+          reportDevice(client.value, invite, 'unavailable')
+          queue?.keep(invite)
+          if (queue?.pending.get(next.roomId) === invite) retryInvite.value = invite
+        }
+        let final = result ?? outcome(next, !!started, inbound)
+        if (!inbound && final === 'missed')
+          final =
+            remoteStatus.value === 'busy' || remoteStatus.value === 'unavailable'
+              ? remoteStatus.value
+              : 'noAnswer'
+        notice.value = final
         const records = new Map(recent.value)
         records.set(next.callId, {
           room: next.roomId,
           id: next.callId,
-          result: notice.value,
+          direction: inbound ? 'inbound' : 'outbound',
+          result: final,
           time,
           seconds: started ? Math.floor((Date.now() - started) / 1000) : undefined,
         })
@@ -225,8 +342,22 @@ export const useAudioCallStore = defineStore('audioCall', () => {
         release()
         return
       }
-      if (next.state === CallState.Ringing) phase.value = 'incoming'
-      else if (next.state === CallState.Connected) {
+      if (next.state === CallState.Ringing) {
+        phase.value = 'incoming'
+        if (autoAnswer) {
+          autoAnswer = false
+          // Let the SDK register the call and replay buffered ICE first.
+          setTimeout(() => {
+            if (
+              call.value === next &&
+              client.value &&
+              !resolved(client.value, next.roomId, next.callId, true) &&
+              eligible(next.roomId)?.id === id
+            )
+              void answer()
+          }, 0)
+        }
+      } else if (next.state === CallState.Connected) {
         if (!started) started = Date.now()
         phase.value = 'connected'
         feeds()
@@ -241,6 +372,8 @@ export const useAudioCallStore = defineStore('audioCall', () => {
       }
     }
     const sample = async () => {
+      if (call.value !== next) return
+      mic.sync()
       if (started) elapsed.value = Math.floor((Date.now() - started) / 1000)
       if (!pc || sampling || phase.value !== 'connected') return
       sampling = true
@@ -324,8 +457,9 @@ export const useAudioCallStore = defineStore('audioCall', () => {
       // Its listener must no longer touch the following call.
       next.off(CallEvent.Error, failure)
       next.on(CallEvent.Error, () => {})
-      capturing.value = null
+      mic.reset()
       inviteExpiresAt.value = 0
+      activity.call = false
       call.value = null
       stream.value = null
       metrics.value = null
@@ -343,30 +477,79 @@ export const useAudioCallStore = defineStore('audioCall', () => {
   function bind(c: MatrixClient) {
     unbind()
     client.value = c
+    const invites = pendingInvites(c)
+    queue = invites
+    const detachDelivery = delivery.bind(c)
+    const onDevice = (event: MatrixEvent) => {
+      const active = call.value
+      if (!active || incoming.value || phase.value !== 'outgoing') return
+      const status = deviceStatus(event, active, peerId.value)
+      if (status) remoteStatus.value = status
+    }
+    c.on(ClientEvent.ToDeviceEvent, onDevice)
     const admit = (next: MatrixCall, ev: MatrixEvent) => {
-      const p = eligible(next.roomId)
-      if (!p || !c.isInitialSyncComplete() || !validAudioInvite(ev, p.id, next.roomId)) return false
-      if (call.value) {
-        // Simultaneous outgoing invites: both ends keep the smaller call ID.
-        if (
-          incoming.value ||
-          call.value.roomId !== next.roomId ||
-          phase.value !== 'outgoing' ||
-          call.value.callId <= next.callId
-        )
-          return false
-        end(true)
+      const p = inspect(next.roomId)
+      if (!p?.mine || !p.theirs || !validAudioInvite(ev, p.id, next.roomId)) return false
+      if (p.unchecked || !c.isInitialSyncComplete()) {
+        invites.keep(ev)
+        return false
       }
-      track(
-        next,
-        p.id,
-        p.name,
-        true,
-        Math.min(120_000, ev.getContent().lifetime) - ev.getLocalAge()
-      )
+      let crossing = false
+      if (call.value) {
+        if (!incoming.value && call.value.roomId === next.roomId && phase.value === 'outgoing') {
+          // Both peers dialled. The smaller ID wins, and only a local dial
+          // authorizes answering the winning offer without a second tap.
+          if (call.value.callId <= next.callId) return false
+          crossing = true
+          call.value.hangup(CallErrorCode.Replaced, true)
+        } else {
+          if (
+            call.value.callId !== next.callId &&
+            invites.pending.get(next.roomId)?.getId() !== ev.getId()
+          ) {
+            invites.keep(ev)
+            reportDevice(c, ev, 'busy')
+          }
+          return false
+        }
+      }
+      invites.drop(next.roomId)
+      track(next, p.id, p.name, true, ev, crossing)
       return true
     }
     c.acceptCallInvite = admit
+    const stopQueue = watchEffect(() => {
+      void revision.value
+      const retry = retryInvite.value
+      if (retry && invites.pending.get(retry.getRoomId()!) !== retry) retryInvite.value = undefined
+      let first: { event: MatrixEvent; name: string } | undefined
+      for (const [room, event] of invites.pending) {
+        const p = inspect(room)
+        if (!p?.mine || !p.theirs || p.id !== event.getSender()) {
+          invites.drop(room)
+          if (retry === event) retryInvite.value = undefined
+          continue
+        }
+        if (!first && !p.unchecked && c.isInitialSyncComplete() && retry !== event)
+          first = { event, name: chatUserName(p.id, {}, p.name) }
+      }
+      waitingName.value = call.value && first ? first.name : ''
+      if (!first || call.value) return
+      const { event } = first
+      invites.resume(event, () => {
+        if (client.value !== c || call.value) return false
+        if (eligible(event.getRoomId()!)?.id === event.getSender())
+          reportDevice(c, event, 'ringing')
+        return true
+      })
+    })
+    const onTimeline = (e: MatrixEvent) => {
+      if (!isHistoryEvent(e)) return
+      const events = c.getRoom(e.getRoomId()!)?.getLiveTimeline().getEvents()
+      if (events) cache.delete(events)
+      revision.value++
+    }
+    c.on(RoomEvent.Timeline, onTimeline)
     const stateChanged = (e: MatrixEvent) => {
       if (
         [
@@ -399,6 +582,14 @@ export const useAudioCallStore = defineStore('audioCall', () => {
     )
     unbind = () => {
       c.acceptCallInvite = () => false
+      c.off(RoomEvent.Timeline, onTimeline)
+      c.off(ClientEvent.ToDeviceEvent, onDevice)
+      stopQueue()
+      invites.dispose()
+      queue = undefined
+      retryInvite.value = undefined
+      waitingName.value = ''
+      detachDelivery()
       stop()
       c.off(RoomStateEvent.Events, stateChanged)
       c.off(ClientEvent.AccountData, refresh)
@@ -409,6 +600,8 @@ export const useAudioCallStore = defineStore('audioCall', () => {
       notice.value = null
       pendingRoom.value = ''
       recent.value = new Map()
+      viewed.value.clear()
+      shortcut.value = undefined
       client.value = null
       unbind = () => {}
     }
@@ -454,19 +647,43 @@ export const useAudioCallStore = defineStore('audioCall', () => {
       }
     }
   }
-  async function toggleMute() {
-    const next = call.value
-    if (!next || phase.value !== 'connected' || androidOutputs.interrupted.value) return
-    try {
-      const value = await next.setMicrophoneMuted(!muted.value)
-      if (call.value === next) muted.value = value
-    } catch {
-      if (call.value === next) notice.value = 'micError'
-    }
+  function toggleMute() {
+    if (phase.value === 'connected' || phase.value === 'recovering') return mic.toggleMute()
+  }
+  function restoreMic() {
+    if (client.value && (phase.value === 'connected' || phase.value === 'recovering'))
+      return mic.restore(client.value)
   }
   return {
     bind,
     history,
+    shortcut,
+    rowAction,
+    markViewed: (room: string, id: string) => viewed.value.set(room, id),
+    waitingName,
+    remoteStatus,
+    deliveryFailed: delivery.failed,
+    checkingBlocks: computed(() => relations.isLoading),
+    retryBlocks: () => {
+      if (!relations.isLoading) void relations.refresh()
+    },
+    canRetryAnswer: computed(() => !!retryInvite.value),
+    retryAnswer: () => {
+      const event = retryInvite.value
+      if (!event || call.value || recording.value) return
+      queue?.resume(event, () => {
+        const room = event.getRoomId()!
+        if (
+          call.value ||
+          event !== retryInvite.value ||
+          !client.value ||
+          eligible(room)?.id !== event.getSender()
+        )
+          return false
+        reportDevice(client.value, event, 'ringing')
+        return true
+      })
+    },
     action,
     permission,
     peer,
@@ -478,8 +695,13 @@ export const useAudioCallStore = defineStore('audioCall', () => {
     visible,
     phase,
     peerName,
-    muted,
+    restoreMic,
+    muted: mic.muted,
+    micLost: mic.micLost,
+    restoringMic: mic.restoringMic,
+    muteSyncFailed: mic.muteSyncFailed,
     recording,
+    dictating: computed(() => activity.dictation),
     inviteExpiresAt,
     androidOutputs,
     backgroundUnavailable,

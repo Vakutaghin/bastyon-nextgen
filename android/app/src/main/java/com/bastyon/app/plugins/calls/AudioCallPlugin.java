@@ -2,6 +2,9 @@ package com.bastyon.app.plugins.calls;
 
 import android.Manifest;
 import android.app.NotificationManager;
+import android.app.NotificationChannel;
+import android.os.Build;
+import com.getcapacitor.JSObject;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.os.Bundle;
@@ -135,6 +138,19 @@ public class AudioCallPlugin extends Plugin {
             stopActiveService();
             call.resolve();
         });
+    }
+
+    @PluginMethod
+    public void incomingPermission(PluginCall call) {
+        NotificationManager manager = manager();
+        boolean enabled = manager.areNotificationsEnabled();
+        if (enabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            NotificationChannel channel = manager.getNotificationChannel(AudioCallService.INCOMING_CHANNEL);
+            enabled = channel == null || channel.getImportance() != NotificationManager.IMPORTANCE_NONE;
+        }
+        JSObject result = new JSObject();
+        result.put("enabled", enabled);
+        call.resolve(result);
     }
 
     @PluginMethod

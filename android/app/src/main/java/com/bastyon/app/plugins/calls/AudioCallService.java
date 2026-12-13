@@ -21,12 +21,13 @@ import com.bastyon.app.R;
 
 /** The WebView owns WebRTC and the microphone. This service keeps an accepted call active. */
 public class AudioCallService extends Service {
+    static final String INCOMING_CHANNEL = "incoming_audio_calls";
     static final int ACTIVE = 7350;
     static final int INCOMING = 7351;
     private PowerManager.WakeLock wakeLock;
 
     static Notification notification(Context ctx, boolean incoming, long timeout) {
-        String channel = incoming ? "incoming_audio_calls" : "active_audio_call";
+        String channel = incoming ? INCOMING_CHANNEL : "active_audio_call";
         int importance = incoming ? NotificationManager.IMPORTANCE_HIGH : NotificationManager.IMPORTANCE_LOW;
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             NotificationChannel nc = new NotificationChannel(channel,

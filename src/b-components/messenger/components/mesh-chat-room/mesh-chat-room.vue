@@ -67,7 +67,7 @@
         type="button"
         :aria-label="voiceTitle"
         :title="voiceTitle"
-        :disabled="!canSend || sending"
+        :disabled="!canSend || sending || voiceBusy"
         @click="recording ? stopVoice() : startVoice()"
       >
         {{ recording ? '■' : '🎤' }}
@@ -359,6 +359,7 @@ function voiceError(e: MeshVoiceError): void {
 const {
   recording,
   seconds: voiceSeconds,
+  busy: voiceBusy,
   available: voiceAvailable,
   start: startVoice,
   stop: stopVoice,
@@ -366,7 +367,11 @@ const {
 } = useMeshVoice({ onRecorded: (v) => void sendVoice(v), onError: voiceError })
 
 const voiceTitle = computed<string>(() =>
-  recording.value ? t('mesh.chat.voiceSend') : t('mesh.chat.voice')
+  voiceBusy.value
+    ? t('messenger.calls.micBusy')
+    : recording.value
+      ? t('mesh.chat.voiceSend')
+      : t('mesh.chat.voice')
 )
 
 const voiceTime = computed<string>(() => {

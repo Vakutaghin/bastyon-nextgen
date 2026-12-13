@@ -112,11 +112,11 @@ export const SC_Header = styled.div`
   border-bottom: 1px solid var(--ui-border);
   display: flex;
   align-items: center;
-  padding: 0 8px 0 12px;
+  padding: 0 6px 0 10px;
   font-weight: 600;
   font-size: 16px;
   flex-shrink: 0;
-  gap: 8px;
+  gap: 4px;
 `
 
 /** Длинное имя собеседника — в одну строку с многоточием, целиком в подсказке. */
@@ -151,8 +151,8 @@ export const SC_CloseButton = styled.button`
   border: none;
   padding: 0;
   background: transparent;
-  width: 32px;
-  height: 32px;
+  width: 34px;
+  height: 36px;
   flex-shrink: 0;
   display: flex;
   align-items: center;

@@ -24,15 +24,13 @@
     <SC_ChatColumn :is-active="!!activeChatId || !!(lastTargetAddress && inviteViewActive)">
       <template v-if="activeChatId">
         <SC_ChatTopBar>
-          <SC_MobileBackButton
-            :aria-label="t('chat.back')"
-            @click="store.closeActiveChat ? store.closeActiveChat() : (store.activeChatId = null)"
-          >
+          <SC_MobileBackButton :aria-label="t('chat.back')" @click="store.activeChatId = null">
             <ArrowLeftIcon />
           </SC_MobileBackButton>
           <ChatPartnerTitle v-if="shownPartner" :partner="shownPartner">
             <MessengerActivity v-if="isMatrixChat" scope="chat" />
           </ChatPartnerTitle>
+          <div v-if="isMatrixChat" :id="toolsId" />
         </SC_ChatTopBar>
         <ChannelRoom
           v-if="channelAddressOf(activeChatId)"
@@ -47,10 +45,11 @@
         <ChatRoom
           v-else
           :key="activeChatId"
+          :tools-target="'#' + toolsId"
           :messages="store.activeMessages"
           :invite-mode="false"
           :is-loading="store.isMessagesLoading"
-          @send="(text) => store.sendMessage(activeChatId, text)"
+          @send="(text) => activeChatId && store.sendMessage(activeChatId, text)"
           @load-more="handleLoadMore"
         />
       </template>
@@ -72,7 +71,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted } from 'vue'
+import { computed, onMounted, useId } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useI18n } from 'vue-i18n'
 import { useMessengerStore } from '../../store'
@@ -105,6 +104,7 @@ import {
 } from './styled'
 import { ArrowLeftIcon, MessagesIcon } from '@/components/icons'
 
+const toolsId = useId()
 const store = useMessengerStore()
 const { activeChatId, lastTargetAddress, inviteViewActive } = storeToRefs(store)
 const authStore = useAuthStore()

@@ -38,7 +38,21 @@ How to start a conversation, find a chat or a message, see a group’s members, 
 
 ## Audio calls
 
-Open an accepted personal chat and choose "Request calls". The other person can allow calls or decline the request in that chat. Once both people agree, choose "Call". To withdraw permission, open "Call access".
+In a direct chat, tap the phone icon next to the person's name and choose "Request calls". This gives them permission to call you. Once they agree, tapping the highlighted phone icon starts a call immediately.
+
+Open a call request directly from the chat list. If you revoked permission and your contact still allows calls, choose "Allow calls again". You can call each other immediately. This does not start a call.
+
+While the block list is loading, calls are temporarily unavailable. The app retries automatically. To check again now, tap the phone icon and choose "Retry".
+
+If both people dial at the same time in the same chat, the call connects without another tap. During a conversation the panel shows the name of another caller. Finish the current call to answer the second one if it is still ringing.
+
+If one device is busy or cannot answer, NextGen callers can wait for another device to answer. If you denied microphone access, restore permission in system settings and choose "Retry" while the call is still available. Stop dictating or finish recording your voice message before answering.
+
+A clock on the phone icon means you are waiting for a reply. A dot means the other person has requested permission. Tap the phone and choose "Allow calls" or "Decline".
+
+To revoke permission, open the three-dot menu in the chat header and choose "Call access".
+
+If only some changes were saved, the dialog shows whether your permission is active. Choose "Retry" to send the missing data. If permission changed on another device, open "Call access" again.
 
 An incoming call appears over the open app. Choose "Answer" to turn on the microphone. During a call you can switch pages, mute the microphone or hang up. The panel offers an output selector on supported browsers. If the selected headset disconnects, audio returns to the system default.
 
@@ -46,15 +60,21 @@ To see incoming calls in a background tab, enable "Browser notifications" in not
 
 On Android 12 and later, "Audio output" shows the device currently carrying the call. Choose the earpiece, speakerphone or a connected headset. Without a headset, calls start on the earpiece if one is available. Earlier Android versions offer system output and speakerphone.
 
+You can mute or unmute on the collapsed panel, including while reconnecting. If the other person did not receive your microphone status, the button still shows the action available on your device. If your microphone disconnects, choose "Reconnect microphone". A muted microphone stays muted after reconnection.
+
 When Android switches audio to a phone call, Bastyon puts your conversation on hold. The other participant can no longer hear you, and their audio is muted on your phone. After you decline or end the phone call, the Bastyon conversation resumes if the other participant is still connected. A microphone you muted yourself stays muted.
 
 On Android you can turn the screen off after answering or starting a call. Tap the ongoing call notification to return to the panel. To see incoming calls while Bastyon is running in the background and receiving messages, enable "Incoming call notifications" in notification settings and allow notifications in Android. The lock screen shows "Incoming call". Open the app to answer.
 
-Expand "Direct" or "Via TURN" to see the sending and receiving paths. Each TURN connection is labelled with the person using it. Both connections can use the same server. The panel shows "Route unknown" while the device determines the path. Enabling Tor ends the current call.
+Expand "Direct" or "Via TURN" to see the sending and receiving paths. Each TURN connection is labelled with the person using it. Both connections can use the same server. The panel shows "Route unknown" if there is too little information to determine the path. For example, your device might be unable to tell if the other person is using TURN. Enabling Tor ends the current call.
 
 If you are signed in on multiple devices and answer on one, the others stop ringing as soon as they receive the answer. If the connection drops during a call, the app tries to restore audio. You can check the current route in the call panel once the connection returns.
 
-"Call history" shows calls in the loaded conversation. Calls connected on this device during the current session also show their measured duration.
+The three-dot menu shows "Call history" when the loaded conversation contains calls. The list shows the date, direction and outcome. Open the latest missed incoming call from the chat list. "No answer" means you placed the call. Load earlier chat messages to fill gaps in the history. An answer alone does not confirm a connection. Duration is available for connected calls among the last 100 calls across all chats on this device during the current session.
+
+Hanging up stops the microphone immediately. If the app cannot deliver the hangup after retrying, the panel displays a warning.
+
+Choose "Export conversation" in the same menu to save messages or attachments for a date range.
 
 ## Starting a chat
 
@@ -132,7 +152,7 @@ A group has its name and member count in the header instead of a profile link; t
 
 ## Search <!-- #search -->
 
-The **“Search in conversation…”** field is at the top of an open chat. Start typing: the conversation stays where it is, and the newest message with those words moves to the middle of the screen in a frame, with the words highlighted. On the right you see how many were found — for example, “1 of 12”.
+Tap the magnifying glass next to the person's name and type in the "Search in conversation" field. The latest match appears in the middle of the conversation with the matching words highlighted. The counter on the right shows how many results were found. Use the X in the search bar to close it.
 
 - **Enter** or the **up** arrow — the next match, earlier; **Shift+Enter** or the **down** arrow — back.
 - The start of a word is matched: “hel” finds “Hello”. Case does not matter. Several words find messages that contain all of them, in any order. For files and voice messages the name is searched.
@@ -201,7 +221,7 @@ In the three-dot menu of a private chat or an invitation:
 
 ## An unpleasant contact
 
-- In a direct chat, select "Block user" next to search to block someone in chats or also on Bastyon. You can also remove the conversation for yourself. In a group, hide individual members in "About the group".
+- In a direct chat, open the three-dot menu in the chat header and select "Block user". You can block someone in chats or also on Bastyon. You can also remove the conversation for yourself. In a group, hide individual members in "About the group".
 - **“Block”** in the person’s profile goes further: it removes them from your feeds and from the chat.
 
 More in [Blocking](blocking.md).

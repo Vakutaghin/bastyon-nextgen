@@ -1,3 +1,4 @@
+import { useMicrophoneActivityStore } from '@/stores/microphone-activity-store'
 import { defineStore } from 'pinia'
 
 import { t } from '@/i18n'
@@ -314,6 +315,7 @@ export const useVoiceInputStore = defineStore('voice-input', {
     finishSession(): void {
       stopIdleWatch()
       if (this.ownerId) targets.get(this.ownerId)?.settle()
+      useMicrophoneActivityStore().dictation = false
       this.phase = 'idle'
       this.session = null
       this.ownerId = null
@@ -393,6 +395,12 @@ export const useVoiceInputStore = defineStore('voice-input', {
         return
       }
       if (this.session !== null) await this.cancel()
+      const mic = useMicrophoneActivityStore()
+      if (mic.call || mic.mesh || mic.message) {
+        appToast.error({ message: t('messenger.calls.micBusy') })
+        return
+      }
+      mic.dictation = true
       this.phase = 'starting'
       this.ownerId = ownerId
       this.level = 0
@@ -464,7 +472,8 @@ export const useVoiceInputStore = defineStore('voice-input', {
       if (session !== null) await voiceInvoke('asr_cancel', { session }).catch(() => {})
     },
 
-    async installModel(model: VoiceModelId = this.model): Promise<void> {
+    async installModel(selected?: VoiceModelId): Promise<void> {
+      const model = selected ?? this.model
       if (this.install) return
       this.setModel(model)
       const info = this.status?.models.find((m) => m.id === model)

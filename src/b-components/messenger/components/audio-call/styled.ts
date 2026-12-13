@@ -47,3 +47,49 @@ export const SC_CallActions = styled.div`
     opacity: 0.6;
   }
 `
+
+export const SC_CallLog = styled.ul`
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 55vh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+
+  li {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 12px 4px;
+    color: var(--ui-text-muted);
+    font-variant-numeric: tabular-nums;
+  }
+
+  li + li {
+    border-top: 1px solid var(--ui-border);
+  }
+
+  .anticon {
+    font-size: 18px;
+  }
+
+  div {
+    flex: 1;
+    min-width: 0;
+  }
+
+  strong {
+    display: block;
+    color: var(--ui-text-highlighted);
+    font-weight: 500;
+  }
+
+  time {
+    font-size: 13px;
+  }
+
+  .missed strong,
+  .missed .anticon {
+    color: var(--ui-error);
+  }
+`

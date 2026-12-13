@@ -33,31 +33,56 @@ index 2044977402849702fd63924c20a189f51a6d1f17..cfeecf26ff625d38634bc6417db80a73
 diff --git a/src/client.ts b/src/client.ts
 --- a/src/client.ts
 +++ b/src/client.ts
-@@ -1238,6 +1238,8 @@
+@@ -1238,6 +1238,9 @@
      public enableEncryptedStateEvents: boolean;
 
      public cryptoCallbacks: CryptoCallbacks; // XXX: Intended private, used in code.
 +    /** Application admission policy, before WebRTC or TURN for this invite. */
 +    acceptCallInvite?: (call: MatrixCall, event: MatrixEvent) => boolean;
++    onCallEndFailure?: (call: MatrixCall, error: unknown, resend: () => Promise<void>) => void;
      public callEventHandler?: CallEventHandler; // XXX: Intended private, used in code.
      public groupCallEventHandler?: GroupCallEventHandler;
      public supportsCallTransfer = false; // XXX: Intended private, used in code.
 diff --git a/lib/client.d.ts b/lib/client.d.ts
 --- a/lib/client.d.ts
 +++ b/lib/client.d.ts
-@@ -863,6 +863,8 @@
+@@ -863,6 +863,9 @@
       */
      enableEncryptedStateEvents: boolean;
      cryptoCallbacks: CryptoCallbacks;
 +    /** Application admission policy, before WebRTC or TURN for this invite. */
 +    acceptCallInvite?: (call: MatrixCall, event: MatrixEvent) => boolean;
++    onCallEndFailure?: (call: MatrixCall, error: unknown, resend: () => Promise<void>) => void;
      callEventHandler?: CallEventHandler;
      groupCallEventHandler?: GroupCallEventHandler;
      supportsCallTransfer: boolean;
 diff --git a/src/webrtc/callEventHandler.ts b/src/webrtc/callEventHandler.ts
 --- a/src/webrtc/callEventHandler.ts
 +++ b/src/webrtc/callEventHandler.ts
-@@ -136,7 +136,8 @@
+@@ -83,6 +83,13 @@
+         this.client.removeListener(ClientEvent.ToDeviceEvent, this.onToDeviceEvent);
+     }
+
++    /** Replay an admitted live invite behind already queued answers and cancellations. */
++    public retryInvite(event: MatrixEvent, valid: () => boolean): void {
++        this.eventBufferPromiseChain = Promise.resolve(this.eventBufferPromiseChain).then(() => {
++            if (valid()) return this.evaluateEventBuffer([event]);
++        });
++    }
++
+     private onSync = (): void => {
+         // Process the current event buffer and start queuing into a new one.
+         const currentEventBuffer = this.callEventBuffer;
+@@ -113,7 +120,7 @@
+         for (const event of callEvents) {
+             const eventType = event.getType();
+
+-            if (eventType === EventType.CallAnswer || eventType === EventType.CallHangup) {
++            if (eventType === EventType.CallAnswer || eventType === EventType.CallReject || eventType === EventType.CallHangup) {
+                 ignoreCallIds.add(event.getContent().call_id);
+             }
+         }
+@@ -136,7 +143,8 @@
          }
      }
 
@@ -67,7 +92,7 @@ diff --git a/src/webrtc/callEventHandler.ts b/src/webrtc/callEventHandler.ts
          this.callEventBuffer.push(event);
      };
 
-@@ -277,6 +278,7 @@
+@@ -277,6 +285,7 @@
              }
 
              call.callId = content.call_id;
@@ -75,17 +100,17 @@ diff --git a/src/webrtc/callEventHandler.ts b/src/webrtc/callEventHandler.ts
              const stats = groupCall?.getGroupCallStats();
              if (stats) {
                  call.initStats(stats);
-@@ -292,6 +294,10 @@
-                         logger.error(e);
+@@ -293,6 +302,10 @@
                      }
                  }
-+            }
+             }
 +            if (call.state !== CallState.Ringing) {
 +                if (!call.callHasEnded()) call.hangup(CallErrorCode.UserHangup, false);
 +                return;
-             }
++            }
              this.calls.set(call.callId, call);
 
+             // if we stashed candidate events for that call ID, play them back now
 diff --git a/lib/webrtc/callEventHandler.js b/lib/webrtc/callEventHandler.js
 --- a/lib/webrtc/callEventHandler.js
 +++ b/lib/webrtc/callEventHandler.js
@@ -99,7 +124,28 @@ diff --git a/lib/webrtc/callEventHandler.js b/lib/webrtc/callEventHandler.js
        this.callEventBuffer.push(event);
      });
      _defineProperty(this, "onToDeviceEvent", event => {
-@@ -213,6 +214,7 @@
+@@ -116,6 +117,11 @@
+     this.client.removeListener(RoomEvent.Timeline, this.onRoomTimeline);
+     this.client.removeListener(ClientEvent.ToDeviceEvent, this.onToDeviceEvent);
+   }
++  retryInvite(event, valid) {
++    this.eventBufferPromiseChain = Promise.resolve(this.eventBufferPromiseChain).then(() => {
++      if (valid()) return this.evaluateEventBuffer([event]);
++    });
++  }
+   evaluateEventBuffer(eventBuffer) {
+     var _this = this;
+     return _asyncToGenerator(function* () {
+@@ -130,7 +136,7 @@
+       // or hung up before passing them to the call event handler.
+       for (var event of callEvents) {
+         var eventType = event.getType();
+-        if (eventType === EventType.CallAnswer || eventType === EventType.CallHangup) {
++        if (eventType === EventType.CallAnswer || eventType === EventType.CallReject || eventType === EventType.CallHangup) {
+           ignoreCallIds.add(event.getContent().call_id);
+         }
+       }
+@@ -213,6 +219,7 @@
            return;
          }
          call.callId = content.call_id;
@@ -107,21 +153,29 @@ diff --git a/lib/webrtc/callEventHandler.js b/lib/webrtc/callEventHandler.js
          var stats = (_groupCall = groupCall) === null || _groupCall === void 0 ? void 0 : _groupCall.getGroupCallStats();
          if (stats) {
            call.initStats(stats);
-@@ -228,6 +230,10 @@
-               logger.error(e);
+@@ -229,6 +236,10 @@
              }
            }
-+        }
+         }
 +        if (call.state !== CallState.Ringing) {
 +            if (!call.callHasEnded()) call.hangup(CallErrorCode.UserHangup, false);
 +            return;
-         }
++        }
          _this2.calls.set(call.callId, call);
 
+         // if we stashed candidate events for that call ID, play them back now
 diff --git a/src/webrtc/call.ts b/src/webrtc/call.ts
 --- a/src/webrtc/call.ts
 +++ b/src/webrtc/call.ts
-@@ -963,6 +963,7 @@
+@@ -379,6 +379,7 @@
+     private candidateSendTries = 0;
+     private candidatesEnded = false;
+     private feeds: Array<CallFeed> = [];
++    private pendingInviteFeeds?: CallFeed[];
+
+     // our transceivers for each purpose and type of media
+     private transceivers = new Map<TransceiverKey, RTCRtpTransceiver>();
+@@ -963,6 +964,7 @@
              );
          }
 
@@ -129,7 +183,7 @@ diff --git a/src/webrtc/call.ts b/src/webrtc/call.ts
          this.peerConn = this.createPeerConnection();
          this.emit(CallEvent.PeerConnectionCreated, this.peerConn, this);
          // we must set the party ID before await-ing on anything: the call event
-@@ -997,6 +998,7 @@
+@@ -997,6 +999,7 @@
              return;
          }
 
@@ -137,7 +191,7 @@ diff --git a/src/webrtc/call.ts b/src/webrtc/call.ts
          this.state = CallState.Ringing;
 
          if (event.getLocalAge()) {
-@@ -1078,6 +1080,10 @@
+@@ -1078,6 +1081,10 @@
 
              try {
                  const stream = await this.client.getMediaHandler().getUserMediaStream(answerWithAudio, answerWithVideo);
@@ -148,16 +202,87 @@ diff --git a/src/webrtc/call.ts b/src/webrtc/call.ts
                  this.waitForLocalAVStream = false;
                  const usermediaFeed = new CallFeed({
                      client: this.client,
-@@ -2693,7 +2699,7 @@
+@@ -1158,15 +1165,17 @@
+         if (this.callHasEnded()) return;
+
+         logger.debug(`Call ${this.callId} hangup() ending call (reason=${reason})`);
++        const previous = this.state;
+         this.terminate(CallParty.Local, reason, !suppressEvent);
+         // We don't want to send hangup here if we didn't even get to sending an invite
+-        if ([CallState.Fledgling, CallState.WaitLocalMedia].includes(this.state)) return;
++        if (previous === CallState.Fledgling || (previous === CallState.WaitLocalMedia && this.direction !== CallDirection.Inbound)) return;
+         const content: Omit<MCallHangupReject, "version" | "call_id" | "party_id" | "conf_id"> = {};
+         // Don't send UserHangup reason to older clients
+         if ((this.opponentVersion && this.opponentVersion !== 0) || reason !== CallErrorCode.UserHangup) {
+             content["reason"] = reason;
+         }
+-        this.sendVoipEvent(EventType.CallHangup, content);
++        const send = () => this.sendVoipEvent(EventType.CallHangup, content);
++        send().catch(error => this.client.onCallEndFailure?.(this, error, send));
+     }
+
+     /**
+@@ -1189,7 +1198,8 @@
+
+         logger.debug("Rejecting call: " + this.callId);
+         this.terminate(CallParty.Local, CallErrorCode.UserHangup, true);
+-        this.sendVoipEvent(EventType.CallReject, {});
++        const send = () => this.sendVoipEvent(EventType.CallReject, {});
++        send().catch(error => this.client.onCallEndFailure?.(this, error, send));
+     }
+
+     /**
+@@ -1657,8 +1667,8 @@
+             // we may have candidates queued up, so send them now.
+             this.inviteOrAnswerSent = true;
+         } catch (error) {
+-            // We've failed to answer: back to the ringing state
+-            this.state = CallState.Ringing;
++            // An answer failure is local. Other devices may still answer.
++            if (this.callHasEnded()) return;
+             if (error instanceof MatrixError && error.event) this.client.cancelPendingEvent(error.event);
+
+             let code = CallErrorCode.SendAnswer;
+@@ -1668,12 +1678,10 @@
+                 message = "Unknown devices present in the room";
+             }
+             this.emit(CallEvent.Error, new CallError(code, message, <Error>error), this);
+-            throw error;
++            return this.terminate(CallParty.Local, code, true);
+         }
+
+-        // error handler re-throws so this won't happen on error, but
+-        // we don't want the same error handling on the candidate queue
+-        this.sendCandidateQueue();
++        if (!this.callHasEnded()) this.sendCandidateQueue();
+     }
+
+     private queueGotCallFeedsForAnswer(callFeeds: CallFeed[]): void {
+@@ -1784,7 +1792,7 @@
+             // make sure the call hasn't ended before we continue
+             if (this.callHasEnded()) return;
+
+-            this.sendAnswer();
++            await this.sendAnswer();
+         } catch (err) {
+             logger.debug(`Call ${this.callId} gotCallFeedsForAnswer() error setting local description!`, err);
+             this.terminate(CallParty.Local, CallErrorCode.SetLocalDescription, true);
+@@ -2693,7 +2701,13 @@
          }
          this.removeTrackListeners.clear();
 
 -        this.callStatsAtEnd = await this.collectCallStats();
-+        this.callStatsAtEnd = await this.collectCallStats().catch(() => undefined);
++        // Closing media and transports must never wait for a stats report.
++        this.collectCallStats().then(stats => { this.callStatsAtEnd = stats; }).catch(() => undefined);
++        for (const feed of this.pendingInviteFeeds ?? []) {
++            this.client.getMediaHandler().stopUserMediaStream(feed.stream);
++            feed.dispose();
++        }
++        this.pendingInviteFeeds = undefined;
 
          // Order is important here: first we stopAllMedia() and only then we can deleteAllFeeds()
          this.stopAllMedia();
-@@ -2708,7 +2714,7 @@
+@@ -2708,7 +2722,7 @@
              this.emit(CallEvent.Hangup, this);
          }
 
@@ -166,7 +291,7 @@ diff --git a/src/webrtc/call.ts b/src/webrtc/call.ts
      }
 
      private stopAllMedia(): void {
-@@ -2815,6 +2821,10 @@
+@@ -2815,6 +2829,10 @@
          let callFeed: CallFeed;
          try {
              const stream = await this.client.getMediaHandler().getUserMediaStream(audio, video);
@@ -177,34 +302,43 @@ diff --git a/src/webrtc/call.ts b/src/webrtc/call.ts
 
              // make sure all the tracks are enabled (same as pushNewLocalFeed -
              // we probably ought to just have one code path for adding streams)
-@@ -2856,6 +2866,13 @@
+@@ -2853,9 +2871,12 @@
+     public async placeCallWithCallFeeds(callFeeds: CallFeed[], requestScreenshareFeed = false): Promise<void> {
+         this.checkForErrorListener();
+         this.direction = CallDirection.Outbound;
++        // Own captured media even while crypto or TURN is pending.
++        this.pendingInviteFeeds = callFeeds;
 
          await this.initOpponentCrypto();
 
-+        if (this.callHasEnded()) {
-+            for (const feed of callFeeds) {
-+                this.client.getMediaHandler().stopUserMediaStream(feed.stream);
-+                feed.dispose();
-+            }
-+            return;
-+        }
++        if (this.callHasEnded()) return;
          // XXX Find a better way to do this
          this.client.callEventHandler!.calls.set(this.callId, this);
 
-@@ -2868,6 +2885,13 @@
+@@ -2868,17 +2889,22 @@
              );
          }
 
-+        if (this.callHasEnded()) {
-+            for (const feed of callFeeds) {
-+                this.client.getMediaHandler().stopUserMediaStream(feed.stream);
-+                feed.dispose();
-+            }
-+            return;
-+        }
++        if (this.callHasEnded()) return;
          // create the peer connection now so it can be gathering candidates while we get user
          // media (assuming a candidate pool size is configured)
          this.peerConn = this.createPeerConnection();
+         this.emit(CallEvent.PeerConnectionCreated, this.peerConn, this);
++        this.pendingInviteFeeds = undefined;
+         this.gotCallFeedsForInvite(callFeeds, requestScreenshareFeed);
+     }
+
+     private createPeerConnection(): RTCPeerConnection {
++        // checkTurnServers can replace the array after the call was created.
++        const fresh = this.client.getTurnServers();
++        const servers = fresh.length ? fresh : this.turnServers;
+         const pc = new window.RTCPeerConnection({
+             iceTransportPolicy: this.forceTURN ? "relay" : undefined,
+-            iceServers: this.turnServers.length ? this.turnServers : undefined,
++            iceServers: servers.length ? servers : undefined,
+             iceCandidatePoolSize: this.client.iceCandidatePoolSize,
+             bundlePolicy: "max-bundle",
+         });
 diff --git a/lib/webrtc/call.js b/lib/webrtc/call.js
 --- a/lib/webrtc/call.js
 +++ b/lib/webrtc/call.js
@@ -235,16 +369,87 @@ diff --git a/lib/webrtc/call.js b/lib/webrtc/call.js
            _this9.waitForLocalAVStream = false;
            var usermediaFeed = new CallFeed({
              client: _this9.client,
-@@ -2264,7 +2270,7 @@
+@@ -1120,15 +1126,17 @@
+   hangup(reason, suppressEvent) {
+     if (this.callHasEnded()) return;
+     logger.debug("Call ".concat(this.callId, " hangup() ending call (reason=").concat(reason, ")"));
++    const previous = this.state;
+     this.terminate(CallParty.Local, reason, !suppressEvent);
+     // We don't want to send hangup here if we didn't even get to sending an invite
+-    if ([CallState.Fledgling, CallState.WaitLocalMedia].includes(this.state)) return;
++    if (previous === CallState.Fledgling || (previous === CallState.WaitLocalMedia && this.direction !== CallDirection.Inbound)) return;
+     var content = {};
+     // Don't send UserHangup reason to older clients
+     if (this.opponentVersion && this.opponentVersion !== 0 || reason !== CallErrorCode.UserHangup) {
+       content["reason"] = reason;
+     }
+-    this.sendVoipEvent(EventType.CallHangup, content);
++    const send = () => this.sendVoipEvent(EventType.CallHangup, content);
++    send().catch(error => this.client.onCallEndFailure?.(this, error, send));
+   }
+
+   /**
+@@ -1147,7 +1155,8 @@
+     }
+     logger.debug("Rejecting call: " + this.callId);
+     this.terminate(CallParty.Local, CallErrorCode.UserHangup, true);
+-    this.sendVoipEvent(EventType.CallReject, {});
++    const send = () => this.sendVoipEvent(EventType.CallReject, {});
++    send().catch(error => this.client.onCallEndFailure?.(this, error, send));
+   }
+
+   /**
+@@ -1569,8 +1578,8 @@
+         // we may have candidates queued up, so send them now.
+         _this15.inviteOrAnswerSent = true;
+       } catch (error) {
+-        // We've failed to answer: back to the ringing state
+-        _this15.state = CallState.Ringing;
++        // An answer failure is local. Other devices may still answer.
++        if (_this15.callHasEnded()) return;
+         if (error instanceof MatrixError && error.event) _this15.client.cancelPendingEvent(error.event);
+         var code = CallErrorCode.SendAnswer;
+         var message = "Failed to send answer";
+@@ -1579,12 +1588,10 @@
+           message = "Unknown devices present in the room";
+         }
+         _this15.emit(CallEvent.Error, new CallError(code, message, error), _this15);
+-        throw error;
++        return _this15.terminate(CallParty.Local, code, true);
+       }
+
+-      // error handler re-throws so this won't happen on error, but
+-      // we don't want the same error handling on the candidate queue
+-      _this15.sendCandidateQueue();
++      if (!_this15.callHasEnded()) _this15.sendCandidateQueue();
+     })();
+   }
+   queueGotCallFeedsForAnswer(callFeeds) {
+@@ -1686,7 +1693,7 @@
+
+         // make sure the call hasn't ended before we continue
+         if (_this18.callHasEnded()) return;
+-        _this18.sendAnswer();
++        yield _this18.sendAnswer();
+       } catch (err) {
+         logger.debug("Call ".concat(_this18.callId, " gotCallFeedsForAnswer() error setting local description!"), err);
+         _this18.terminate(CallParty.Local, CallErrorCode.SetLocalDescription, true);
+@@ -2264,7 +2271,13 @@
          stream.removeEventListener("removetrack", listener);
        }
        _this29.removeTrackListeners.clear();
 -      _this29.callStatsAtEnd = yield _this29.collectCallStats();
-+      _this29.callStatsAtEnd = yield _this29.collectCallStats().catch(() => undefined);
++      // Closing media and transports must never wait for a stats report.
++      _this29.collectCallStats().then(stats => { _this29.callStatsAtEnd = stats; }).catch(() => undefined);
++      for (const feed of _this29.pendingInviteFeeds ?? []) {
++        _this29.client.getMediaHandler().stopUserMediaStream(feed.stream);
++        feed.dispose();
++      }
++      _this29.pendingInviteFeeds = undefined;
 
        // Order is important here: first we stopAllMedia() and only then we can deleteAllFeeds()
        _this29.stopAllMedia();
-@@ -2276,7 +2282,7 @@
+@@ -2276,7 +2289,7 @@
        if (shouldEmit) {
          _this29.emit(CallEvent.Hangup, _this29);
        }
@@ -253,7 +458,7 @@ diff --git a/lib/webrtc/call.js b/lib/webrtc/call.js
      })();
    }
    stopAllMedia() {
-@@ -2373,6 +2379,10 @@
+@@ -2373,6 +2386,10 @@
        try {
          var _this31$client$getDev;
          var stream = yield _this31.client.getMediaHandler().getUserMediaStream(audio, video);
@@ -264,31 +469,93 @@ diff --git a/lib/webrtc/call.js b/lib/webrtc/call.js
 
          // make sure all the tracks are enabled (same as pushNewLocalFeed -
          // we probably ought to just have one code path for adding streams)
-@@ -2416,6 +2426,13 @@
+@@ -2414,8 +2431,11 @@
+       var requestScreenshareFeed = _arguments2.length > 1 && _arguments2[1] !== undefined ? _arguments2[1] : false;
+       _this32.checkForErrorListener();
        _this32.direction = CallDirection.Outbound;
++      // Own captured media even while crypto or TURN is pending.
++      _this32.pendingInviteFeeds = callFeeds;
        yield _this32.initOpponentCrypto();
 
-+      if (_this32.callHasEnded()) {
-+          for (const feed of callFeeds) {
-+              _this32.client.getMediaHandler().stopUserMediaStream(feed.stream);
-+              feed.dispose();
-+          }
-+          return;
-+      }
++      if (_this32.callHasEnded()) return;
        // XXX Find a better way to do this
        _this32.client.callEventHandler.calls.set(_this32.callId, _this32);
 
-@@ -2426,6 +2443,13 @@
+@@ -2426,18 +2446,23 @@
          logger.warn("Call ".concat(_this32.callId, " placeCallWithCallFeeds() failed to get TURN credentials! Proceeding with call anyway..."));
        }
 
-+      if (_this32.callHasEnded()) {
-+          for (const feed of callFeeds) {
-+              _this32.client.getMediaHandler().stopUserMediaStream(feed.stream);
-+              feed.dispose();
-+          }
-+          return;
-+      }
++      if (_this32.callHasEnded()) return;
        // create the peer connection now so it can be gathering candidates while we get user
        // media (assuming a candidate pool size is configured)
        _this32.peerConn = _this32.createPeerConnection();
+       _this32.emit(CallEvent.PeerConnectionCreated, _this32.peerConn, _this32);
++      _this32.pendingInviteFeeds = undefined;
+       _this32.gotCallFeedsForInvite(callFeeds, requestScreenshareFeed);
+     })();
+   }
+   createPeerConnection() {
+     var _this$stats;
++    // checkTurnServers can replace the array after the call was created.
++    const fresh = this.client.getTurnServers();
++    const servers = fresh.length ? fresh : this.turnServers;
+     var pc = new window.RTCPeerConnection({
+       iceTransportPolicy: this.forceTURN ? "relay" : undefined,
+-      iceServers: this.turnServers.length ? this.turnServers : undefined,
++      iceServers: servers.length ? servers : undefined,
+       iceCandidatePoolSize: this.client.iceCandidatePoolSize,
+       bundlePolicy: "max-bundle"
+     });
+diff --git a/src/webrtc/mediaHandler.ts b/src/webrtc/mediaHandler.ts
+--- a/src/webrtc/mediaHandler.ts
++++ b/src/webrtc/mediaHandler.ts
+@@ -216,7 +216,7 @@
+     public async getUserMediaStream(audio: boolean, video: boolean, reusable = true): Promise<MediaStream> {
+         // Serialise calls, othertwise we can't sensibly re-use the stream
+         if (this.getMediaStreamPromise) {
+-            this.getMediaStreamPromise = this.getMediaStreamPromise.then(() => {
++            this.getMediaStreamPromise = this.getMediaStreamPromise.catch(() => undefined).then(() => {
+                 return this.getUserMediaStreamInternal(audio, video, reusable);
+             });
+         } else {
+@@ -233,7 +233,7 @@
+         let stream: MediaStream;
+
+         let canReuseStream = true;
+-        if (this.localUserMediaStream) {
++        if (this.localUserMediaStream?.getTracks().every(track => track.readyState === "live")) {
+             // This figures out if we can reuse the current localUsermediaStream
+             // based on whether or not the "mute state" (presence of tracks of a
+             // given kind) matches what is being requested
+diff --git a/lib/webrtc/mediaHandler.js b/lib/webrtc/mediaHandler.js
+--- a/lib/webrtc/mediaHandler.js
++++ b/lib/webrtc/mediaHandler.js
+@@ -190,7 +190,7 @@
+       var reusable = _arguments.length > 2 && _arguments[2] !== undefined ? _arguments[2] : true;
+       // Serialise calls, othertwise we can't sensibly re-use the stream
+       if (_this6.getMediaStreamPromise) {
+-        _this6.getMediaStreamPromise = _this6.getMediaStreamPromise.then(() => {
++        _this6.getMediaStreamPromise = _this6.getMediaStreamPromise.catch(() => undefined).then(() => {
+           return _this6.getUserMediaStreamInternal(audio, video, reusable);
+         });
+       } else {
+@@ -206,7 +206,7 @@
+       var shouldRequestVideo = video && (yield _this7.hasVideoDevice());
+       var stream;
+       var canReuseStream = true;
+-      if (_this7.localUserMediaStream) {
++      if (_this7.localUserMediaStream?.getTracks().every(track => track.readyState === "live")) {
+         var _this7$localUserMedia, _this7$localUserMedia2;
+         // This figures out if we can reuse the current localUsermediaStream
+         // based on whether or not the "mute state" (presence of tracks of a
+diff --git a/lib/webrtc/callEventHandler.d.ts b/lib/webrtc/callEventHandler.d.ts
+--- a/lib/webrtc/callEventHandler.d.ts
++++ b/lib/webrtc/callEventHandler.d.ts
+@@ -28,6 +28,7 @@
+     constructor(client: MatrixClient);
+     start(): void;
+     stop(): void;
++    retryInvite(event: MatrixEvent, valid: () => boolean): void;
+     private onSync;
+     private evaluateEventBuffer;
+     private onRoomTimeline;

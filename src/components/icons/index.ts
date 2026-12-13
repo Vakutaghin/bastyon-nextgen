@@ -100,6 +100,9 @@ import {
   Paperclip,
   Pause,
   Pencil,
+  Phone,
+  PhoneIncoming,
+  PhoneMissed,
   Pin,
   PinOff,
   Play,
@@ -279,6 +282,9 @@ export const MoreOutlined = lucideIcon('MoreOutlined', EllipsisVertical)
 export const NotificationOutlined = lucideIcon('NotificationOutlined', Megaphone)
 export const PaperClipOutlined = lucideIcon('PaperClipOutlined', Paperclip)
 export const PauseCircleOutlined = lucideIcon('PauseCircleOutlined', CirclePause)
+export const PhoneIcon = lucideIcon('PhoneIcon', Phone)
+export const PhoneIncomingIcon = lucideIcon('PhoneIncomingIcon', PhoneIncoming)
+export const PhoneMissedIcon = lucideIcon('PhoneMissedIcon', PhoneMissed)
 export const PictureOutlined = lucideIcon('PictureOutlined', Image)
 export const PlayCircleFilled = lucideIcon('PlayCircleFilled', CirclePlay, 'soft')
 export const PlayCircleOutlined = lucideIcon('PlayCircleOutlined', CirclePlay)

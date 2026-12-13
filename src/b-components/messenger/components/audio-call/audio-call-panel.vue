@@ -50,6 +50,10 @@ watch(
     if (wasHeld && !held && calls.call && stream.value) void play()
   }
 )
+function dismiss() {
+  calls.notice = null
+  calls.deliveryFailed = false
+}
 const compact = ref(false)
 useIncomingCallAlert(
   computed(() => {
@@ -86,18 +90,21 @@ watch(
 const directions = ['sending', 'receiving'] as const
 const routeLabel = computed(() => {
   const r = calls.routes
-  if (!r) return 'unknown'
+  if (!r) return 'measuring'
   if (r.sending.kind === r.receiving.kind) return r.sending.kind
   return 'paths'
 })
 function path(route: AudioRoute | undefined, receiving = false) {
-  const side = (v: AudioRoute['local'], owner: string) =>
-    v === 'relay' ? 'TURN (' + owner + ')' : v ? '' : t('messenger.calls.unknown')
+  if (!route || route.kind === 'unknown') return t('messenger.calls.unknown')
+  const side = (v: AudioRoute['local'], owner: string) => {
+    if (v === 'relay') return 'TURN (' + owner + ')'
+    return !v || v === 'prflx' ? t('messenger.calls.unknown') : ''
+  }
   const me = t('messenger.you')
   const nodes = [
     me,
-    side(route?.local ?? null, me),
-    side(route?.remote ?? null, calls.peerName),
+    side(route.localRelay ? 'relay' : route.local, me),
+    side(route.remote, calls.peerName),
     calls.peerName,
   ].filter(Boolean)
   return (receiving ? nodes.reverse() : nodes).join(' -> ')
@@ -113,6 +120,19 @@ function path(route: AudioRoute | undefined, receiving = false) {
         formatDuration(calls.elapsed)
       }}</span>
     </p>
+    <p v-if="calls.phase === 'incoming' && calls.recording" role="status">
+      {{ t(calls.dictating ? 'messenger.calls.dictating' : 'messenger.calls.recording') }}
+    </p>
+    <p v-if="calls.waitingName" role="status">
+      {{ t('messenger.calls.waiting', { name: calls.waitingName }) }}
+    </p>
+    <p
+      v-if="calls.phase === 'outgoing' && calls.remoteStatus && calls.remoteStatus !== 'ringing'"
+      role="status"
+    >
+      {{ t('messenger.calls.' + calls.remoteStatus) }} {{ t('messenger.calls.otherDevices') }}
+    </p>
+    <p v-if="calls.deliveryFailed" role="alert">{{ t('messenger.calls.endFailed') }}</p>
     <p v-if="native.interrupted" role="status">{{ t('messenger.calls.phoneHold') }}</p>
     <details v-if="!compact && calls.phase === 'connected'">
       <summary>{{ t('messenger.calls.' + routeLabel) }}</summary>
@@ -158,6 +178,10 @@ function path(route: AudioRoute | undefined, receiving = false) {
     </label>
     <p v-if="calls.backgroundUnavailable" role="status">{{ t('messenger.calls.keepOpen') }}</p>
     <p v-if="outputError" role="status">{{ t('messenger.calls.outputFailed') }}</p>
+    <p v-if="calls.micLost" role="alert">{{ t('messenger.calls.micLost') }}</p>
+    <p v-else-if="calls.muteSyncFailed" role="alert">
+      {{ t('messenger.calls.muteSyncFailed') }}
+    </p>
     <SC_CallActions>
       <button
         v-if="calls.phase === 'incoming'"
@@ -169,13 +193,21 @@ function path(route: AudioRoute | undefined, receiving = false) {
       </button>
       <button v-if="blocked" type="button" @click="play">{{ t('messenger.calls.play') }}</button>
       <button
-        v-if="!compact && calls.phase === 'connected'"
+        v-if="calls.micLost"
+        type="button"
+        :disabled="native.interrupted || calls.restoringMic"
+        @click="calls.restoreMic()"
+      >
+        {{ t('messenger.calls.restoreMic') }}
+      </button>
+      <button
+        v-else-if="calls.phase === 'connected' || calls.phase === 'recovering'"
         type="button"
         :aria-pressed="calls.muted"
         :disabled="native.interrupted"
         @click="calls.toggleMute()"
       >
-        {{ t('messenger.calls.mute') }}
+        {{ t(calls.muted ? 'messenger.calls.unmute' : 'messenger.calls.mute') }}
       </button>
       <button type="button" @click="calls.end()">
         {{ t(calls.phase === 'incoming' ? 'messenger.invite.decline' : 'messenger.calls.hangup') }}
@@ -190,10 +222,19 @@ function path(route: AudioRoute | undefined, receiving = false) {
       </button>
     </SC_CallActions>
   </SC_CallPanel>
-  <SC_CallPanel v-else-if="calls.notice">
-    <p role="status">{{ t('messenger.calls.' + calls.notice) }}</p>
-    <SC_CallActions
-      ><button type="button" @click="calls.notice = null">
+  <SC_CallPanel v-else-if="calls.notice || calls.deliveryFailed">
+    <p v-if="calls.notice" role="status">{{ t('messenger.calls.' + calls.notice) }}</p>
+    <p v-if="calls.deliveryFailed" role="alert">{{ t('messenger.calls.endFailed') }}</p>
+    <SC_CallActions>
+      <button
+        v-if="calls.canRetryAnswer"
+        type="button"
+        :disabled="calls.recording"
+        @click="calls.retryAnswer()"
+      >
+        {{ t('messenger.history.retry') }}
+      </button>
+      <button type="button" @click="dismiss">
         {{ t('messenger.close') }}
       </button></SC_CallActions
     >

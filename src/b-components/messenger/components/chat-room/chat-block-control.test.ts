@@ -46,7 +46,7 @@ vi.mock('../../services/matrix-service', () => {
   }
 })
 
-let w: VueWrapper
+let w: VueWrapper<InstanceType<typeof ChatBlockControl>>
 const button = (label: string) =>
   w
     .get('[role="dialog"]')
@@ -57,7 +57,7 @@ const confirm = async (label = 'Заблокировать') => {
   await flushPromises()
 }
 async function open() {
-  await w.get('button[aria-label]').trigger('click')
+  w.vm.show()
   await flushPromises()
 }
 beforeAll(async () => {

@@ -4,6 +4,7 @@
  * «✕» — отменить. Запись дольше MAX_SECONDS останавливается и уходит сама.
  */
 
+import { useMicrophoneActivityStore } from '@/stores/microphone-activity-store'
 import { computed, onBeforeUnmount, ref } from 'vue'
 import type { MeshAttachment } from '@/db/types'
 import { VOICE_BITRATE, VOICE_TYPES, voiceAttachment } from '@/mesh/voice'
@@ -22,6 +23,9 @@ export function useMeshVoice(opts: {
   onRecorded: (voice: MeshAttachment) => void
   onError: (e: MeshVoiceError) => void
 }) {
+  const mic = useMicrophoneActivityStore()
+  let reserved = false
+  let generation = 0
   const recording = ref(false)
   const seconds = ref(0)
   const available = computed(() => !!navigator.mediaDevices?.getUserMedia && !!supportedType())
@@ -39,6 +43,9 @@ export function useMeshVoice(opts: {
     stream?.getTracks().forEach((t) => t.stop())
     stream = null
     recorder = null
+    generation++
+    if (reserved) mic.mesh = false
+    reserved = false
     recording.value = false
   }
 
@@ -51,17 +58,27 @@ export function useMeshVoice(opts: {
   }
 
   async function start(): Promise<void> {
-    if (recording.value) return
+    if (mic.call || mic.recording) return
     const type = supportedType()
     if (!type) {
       opts.onError('unsupported')
       return
     }
+    reserved = true
+    mic.mesh = true
+    const attempt = ++generation
     try {
-      stream = await navigator.mediaDevices.getUserMedia({
+      const source = await navigator.mediaDevices.getUserMedia({
         audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true },
       })
+      if (attempt !== generation) {
+        source.getTracks().forEach((track) => track.stop())
+        return
+      }
+      stream = source
     } catch (e) {
+      if (attempt !== generation) return
+      release()
       opts.onError({ mic: e })
       return
     }
@@ -73,6 +90,7 @@ export function useMeshVoice(opts: {
         if (ev.data.size > 0) chunks.push(ev.data)
       }
       mr.onstop = () => {
+        if (attempt !== generation) return
         const deliver = send
         release()
         if (deliver) void finish(type)
@@ -113,5 +131,6 @@ export function useMeshVoice(opts: {
 
   onBeforeUnmount(cancel)
 
-  return { recording, seconds, available, start, stop, cancel }
+  const busy = computed(() => !recording.value && (mic.call || mic.recording))
+  return { busy, recording, seconds, available, start, stop, cancel }
 }

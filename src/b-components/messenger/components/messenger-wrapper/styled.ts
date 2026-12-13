@@ -74,13 +74,17 @@ export const SC_FullScreenOverlay = styled.div`
  */
 export const SC_CloseOverlayButton = styled.button`
   position: absolute;
-  top: calc(var(--safe-top) + 10px);
-  right: calc(var(--safe-right) + 14px);
+  top: calc(var(--panel-pad) + 8px);
+  right: calc(var(--panel-pad) + 6px);
+
+  ${() => SHELL.RAIL} & {
+    top: 4px;
+  }
   z-index: 10;
   width: 40px;
   height: 40px;
   border-radius: 50%;
-  background-color: var(--color-bg-tertiary);
+  background-color: transparent;
   border: none;
   cursor: pointer;
   display: flex;
@@ -105,18 +109,21 @@ export const SC_CloseOverlayButton = styled.button`
 export const SC_OverlayContent = styled.div`
   flex: 1;
   overflow: hidden;
-  padding: 20px;
+
+  --panel-pad: 20px;
+  position: relative;
+  padding: var(--panel-pad);
   width: 100%;
   margin: 0 auto;
   max-width: var(--content-max-width);
 
-  @media (max-width: ${BREAKPOINTS.TABLET}) {
-    padding: 0;
+  @media (max-width: ${() => BREAKPOINTS.TABLET}) {
+    --panel-pad: 0px;
   }
 
   /* Телефону боком поля вокруг чатов не по высоте. */
   ${() => SHELL.RAIL} & {
-    padding: 0;
+    --panel-pad: 0px;
   }
 `
 

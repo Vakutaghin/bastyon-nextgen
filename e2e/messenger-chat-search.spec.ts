@@ -54,10 +54,10 @@ async function signedIn(page: Page): Promise<void> {
 }
 
 /** Список чатов и переписка DM в сторах, мессенджер во весь экран. */
-async function openChat(page: Page): Promise<void> {
+async function openChat(page: Page, layout: 'widget' | 'full' | 'phone' = 'full'): Promise<void> {
   await primeMessengerProfiles(page, DATA.profiles)
   await page.evaluate(
-    async ({ dialogs, dm, messages }) => {
+    async ({ dialogs, dm, messages, layout }) => {
       const stores = (
         document.querySelector('#app') as unknown as {
           __vue_app__: { config: { globalProperties: { $pinia: { _s: Stores } } } }
@@ -83,10 +83,10 @@ async function openChat(page: Page): Promise<void> {
       chat.history[dm] = { reachedStart: true }
       ui.setDialogs(dialogs)
       await (stores.get('messenger') as { openMessenger: () => Promise<void> }).openMessenger()
-      ui.isFullScreen = true
+      ui.isFullScreen = layout !== 'widget'
       ui.switchToChat(dm)
     },
-    { dialogs: DIALOGS, dm: DM, messages: MESSAGES }
+    { dialogs: DIALOGS, dm: DM, messages: MESSAGES, layout }
   )
   await expect(page.getByText('Сообщение 199')).toBeVisible({ timeout: 30_000 })
 }
@@ -110,6 +110,7 @@ test.describe.configure({ timeout: 90_000 })
 test('найденное перебирается стрелками, лента на месте, слова подсвечены', async ({ page }) => {
   await signedIn(page)
   await openChat(page)
+  await page.getByTestId('chat-search-toggle').click()
   const search = page.getByTestId('chat-search')
   const count = page.getByTestId('chat-search-count')
 
@@ -146,6 +147,7 @@ test('найденное перебирается стрелками, лента
 test('далёкое найденное — лента открывается на нём; «к последним» — вниз', async ({ page }) => {
   await signedIn(page)
   await openChat(page)
+  await page.getByTestId('chat-search-toggle').click()
   const search = page.getByTestId('chat-search')
   await search.fill('отпуск')
   await expect(page.getByTestId('chat-search-count')).toHaveText('1 из 10')
@@ -166,6 +168,7 @@ test('далёкое найденное — лента открывается н
 test('ничего не нашлось — «Не найдено»; Esc сбрасывает поиск, чат открыт', async ({ page }) => {
   await signedIn(page)
   await openChat(page)
+  await page.getByTestId('chat-search-toggle').click()
   const search = page.getByTestId('chat-search')
   await search.fill('самокат')
   await expect(page.getByTestId('chat-search-count')).toHaveText('Не найдено')
@@ -175,3 +178,90 @@ test('ничего не нашлось — «Не найдено»; Esc сбра
   await expect(page.getByTestId('chat-search-count')).toHaveCount(0)
   await expect(page.getByText('Сообщение 199')).toBeVisible()
 })
+
+for (const layout of ['widget', 'full', 'phone'] as const) {
+  test('шапка чата в одну строку, доступ и журнал в меню - ' + layout, async ({ page }) => {
+    await signedIn(page)
+    if (layout === 'phone') await page.setViewportSize({ width: 320, height: 640 })
+    await openChat(page, layout)
+    await page.evaluate(() => {
+      const stores = (
+        document.querySelector('#app') as unknown as {
+          __vue_app__: { config: { globalProperties: { $pinia: { _s: Stores } } } }
+        }
+      ).__vue_app__.config.globalProperties.$pinia._s
+      const calls = stores.get('audioCall')!
+      calls.action = () => 'dial'
+      calls.peer = () => ({ mine: true })
+      calls.history = () => [
+        { id: 'test1', direction: 'outbound', result: 'ended', seconds: 65, time: Date.now() },
+        { id: 'test2', direction: 'inbound', result: 'missed', time: Date.now() - 600000 },
+      ]
+      calls.dial = () => {
+        throw Error('Unexpected call')
+      }
+    })
+    const tools = page.getByTestId('chat-room-tools')
+    const phone = tools.getByRole('button', { name: 'Позвонить' })
+    const search = page.getByTestId('chat-search')
+    await expect(phone).toBeVisible()
+    await expect(search).toBeHidden()
+    await expect(page.getByText('Отозвать разрешение')).toHaveCount(0)
+    await expect(page.getByText('Разговор завершен')).toHaveCount(0)
+    const actions = page.getByTestId('chat-actions')
+    const name = page.getByText('bob_ng', { exact: true }).filter({ visible: true })
+    await expect(tools).toBeInViewport()
+    const box = (await tools.boundingBox())!
+    const feed = (await page.getByTestId('message-list').boundingBox())!
+    expect(box.x + box.width).toBeLessThanOrEqual(feed.x + feed.width - 32)
+    expect(feed.y - box.y).toBeLessThan(56)
+    expect(
+      await name.evaluateAll(
+        (els, y) => els.some((el) => Math.abs(el.getBoundingClientRect().top - y) < 16),
+        box.y
+      )
+    ).toBeTruthy()
+    await actions.click()
+    const menu = page.getByRole('menu')
+    await expect(menu.getByRole('menuitem', { name: 'Заблокировать' })).toBeVisible()
+    await menu.getByText('Доступ к звонкам').click()
+    const access = page.getByRole('dialog', { name: 'Доступ к звонкам' })
+    await expect(access.getByRole('button', { name: 'Отозвать разрешение' })).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(access).toBeHidden()
+    await actions.click()
+    await menu.getByText('История звонков (2)').click()
+    const history = page.getByRole('dialog', { name: 'История звонков' })
+    await expect(history.getByText('Входящий - Пропущенный звонок')).toBeVisible()
+    await expect(history.getByText('01:05')).toBeVisible()
+    await page.keyboard.press('Escape')
+    await actions.click()
+    await menu.getByText('Экспорт беседы').click()
+    await expect(page.getByRole('dialog', { name: 'Экспорт беседы' })).toBeVisible()
+    await page.keyboard.press('Escape')
+    await tools.getByTestId('chat-search-toggle').click()
+    await expect(search).toBeFocused()
+    await search.press('Escape')
+    await expect(search).toBeHidden()
+    await expect(phone).toBeVisible()
+    if (layout === 'full') {
+      for (const target of ['history', 'access']) {
+        await page.evaluate((target) => {
+          const stores = (
+            document.querySelector('#app') as unknown as {
+              __vue_app__: { config: { globalProperties: { $pinia: { _s: Stores } } } }
+            }
+          ).__vue_app__.config.globalProperties.$pinia._s
+          const calls = stores.get('audioCall')!
+          calls.rowAction = () => target
+          calls.action = () => (target === 'access' ? 'allow' : 'dial')
+        }, target)
+        const shortcut = page.getByTestId('chat-call-hint')
+        await expect(shortcut).toBeVisible()
+        await shortcut.press('Enter')
+        await expect(target === 'history' ? history : access).toBeVisible()
+        await page.keyboard.press('Escape')
+      }
+    }
+  })
+}

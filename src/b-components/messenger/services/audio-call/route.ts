@@ -1,9 +1,9 @@
-// Candidate types are sufficient to draw both ends of the route. Never retain
-// candidate addresses, server URLs, SDP or the raw stats report in call state.
+// Never retain addresses, server URLs, SDP or the raw stats report in call state.
 export interface AudioRoute {
   kind: 'unknown' | 'direct' | 'turn'
   local: RTCIceCandidateType | null
   remote: RTCIceCandidateType | null
+  localRelay?: boolean
 }
 
 export type Direction = 'sending' | 'receiving'
@@ -24,9 +24,10 @@ function candidateType(value: unknown): RTCIceCandidateType | null {
 function route(localType?: unknown, remoteType?: unknown): AudioRoute {
   const local = candidateType(localType)
   const remote = candidateType(remoteType)
-  const kind =
-    local === 'relay' || remote === 'relay' ? 'turn' : local && remote ? 'direct' : 'unknown'
-  return { kind, local, remote }
+  // Chromium can report a TURN leg as peer-reflexive on both endpoints.
+  if (local === 'relay' || remote === 'relay') return { kind: 'turn', local, remote }
+  const direct = local && remote && local !== 'prflx' && remote !== 'prflx'
+  return { kind: direct ? 'direct' : 'unknown', local, remote }
 }
 
 interface StatsEntry {
@@ -111,10 +112,15 @@ function transportRoute(
     metrics.remoteProtocol = protocol(remote?.protocol)
     metrics.relayProtocol = protocol(local?.relayProtocol)
   }
-  return route(
+  const result = route(
     local?.type === 'local-candidate' && local.candidateType,
     remote?.type === 'remote-candidate' && remote.candidateType
   )
+  if (local?.type === 'local-candidate' && protocol(local.relayProtocol)) {
+    result.kind = 'turn'
+    result.localRelay = true
+  }
+  return result
 }
 
 export function audioRoutesFromStats(
@@ -202,10 +208,21 @@ export async function readAudioCallRoutes(
   const unknown = { sending: route(), receiving: route() }
   if (!connected()) return unknown
   let routes = unknown
+  let timer: ReturnType<typeof setTimeout> | undefined
   try {
-    routes = audioRoutesFromStats(await pc.getStats(), metrics)
+    // Some WebViews leave getStats pending. Never let an old route stick
+    // indefinitely or let a late report overwrite the next sample.
+    const stats = await Promise.race([
+      pc.getStats(),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(reject, 2500)
+      }),
+    ])
+    routes = audioRoutesFromStats(stats, metrics)
   } catch {
     // Some WebViews expose only the selected pair on the ICE transport.
+  } finally {
+    clearTimeout(timer)
   }
   if (!connected()) return unknown
   for (const direction of ['sending', 'receiving'] as const) {
@@ -221,6 +238,17 @@ export async function readAudioCallRoutes(
     } catch {
       // Diagnostics are best-effort, including WebViews with partial ICE APIs.
     }
+  }
+  try {
+    // Preserve the original ICE types for diagnostics, including prflx.
+    if (pc.getConfiguration?.().iceTransportPolicy === 'relay') {
+      for (const path of [routes.sending, routes.receiving]) {
+        path.kind = 'turn'
+        path.localRelay = true
+      }
+    }
+  } catch {
+    // Some WebViews omit configuration details.
   }
   return routes
 }

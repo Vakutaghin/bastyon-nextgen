@@ -1,7 +1,4 @@
 <template>
-  <SC_BlockBtn type="button" :class="{ blocked }" :title="label" :aria-label="label" @click="show">
-    <StopOutlined />
-  </SC_BlockBtn>
   <Modal
     :open="open"
     centered
@@ -43,9 +40,8 @@ import { useI18n } from 'vue-i18n'
 import Modal from '@/components/modal'
 import Checkbox from '@/components/checkbox'
 import Radio, { RadioGroup } from '@/components/radio'
-import { StopOutlined } from '@/components/icons'
 import { useChatBlockDialog } from './use-chat-block-dialog'
-import { SC_BlockBtn, SC_BlockOptions } from './styled'
+import { SC_BlockOptions } from './styled'
 
 const props = defineProps<{ roomId: string; removeDialog: (roomId: string) => void }>()
 const { t } = useI18n()
@@ -64,4 +60,6 @@ const {
   show,
   apply,
 } = useChatBlockDialog(toRef(props, 'roomId'), props.removeDialog)
+
+defineExpose({ show, label, blocked })
 </script>

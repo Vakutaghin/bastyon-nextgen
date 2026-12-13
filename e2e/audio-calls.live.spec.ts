@@ -259,6 +259,8 @@ for (const mode of ['automatic', 'turn'] as const) {
               .poll(() => a.evaluate((p) => p.phase()), { timeout: 20_000, intervals: [100] })
               .toBe('recovering')
             expect(await a.evaluate((p) => p.liveRoute())).toBeUndefined()
+            await a.evaluate((p) => p.mute())
+            expect(await a.evaluate((p) => p.muted())).toBe(true)
           } else await a.evaluate((p) => p.restartIce())
           for (const peer of [a, b]) {
             await expect
@@ -274,12 +276,16 @@ for (const mode of ['automatic', 'turn'] as const) {
               .toBeGreaterThan(first.received)
           }
           if (outage) {
+            expect(await a.evaluate((p) => p.muted())).toBe(true)
+            await a.evaluate((p) => p.mute())
             writeFileSync(join(outage, 'resume'), '', { flag: 'wx' })
             await expect.poll(() => existsSync(join(outage, 'resumed'))).toBe(true)
           }
         }
         await a.evaluate((p) => p.mute())
         await expect.poll(() => a.evaluate((p) => p.muted())).toBe(true)
+        await a.evaluate((p) => p.compact())
+        expect(await a.evaluate((p) => p.muteLabel())).toBe(true)
         if (caller === b) await a.evaluate((p) => p.tor(true))
         else await caller.evaluate((p) => p.hangup())
         for (const peer of [a, b])
@@ -349,9 +355,10 @@ test('answer on one device stops ringing on the other', async ({
     for (const peer of peers)
       await expect.poll(() => peer.evaluate((p, id) => p.accessAction(id), room)).toBe('dial')
 
-    for (const action of ['cancel', 'decline', 'answer'] as const) {
+    for (const action of ['cancel', 'decline', 'answer', 'failed', 'deferred'] as const) {
+      if (action === 'deferred') await other.evaluate((p) => p.blocksLoaded(false))
       await a.evaluate((p, id) => p.dial(id), room)
-      for (const peer of [b, other])
+      for (const peer of action === 'deferred' ? [b] : [b, other])
         await expect
           .poll(() => peer.evaluate((p) => p.state()), { timeout: 15_000 })
           .toBe('ringing')
@@ -360,8 +367,15 @@ test('answer on one device stops ringing on the other', async ({
       if (action === 'cancel') await a.evaluate((p) => p.hangup())
       else if (action === 'decline') await b.evaluate((p) => p.decline())
       else {
+        if (action === 'failed') {
+          await other.evaluate((p) => p.denyMic())
+          await other.evaluate((p) => p.answer())
+          await expect.poll(() => a.evaluate((p) => p.remote())).toBe('unavailable')
+          await other.evaluate((p) => p.releaseMic())
+        }
         await b.evaluate((p) => p.answer())
-        await expect.poll(() => other.evaluate((p) => p.notice())).toBe('elsewhere')
+        if (action === 'answer')
+          await expect.poll(() => other.evaluate((p) => p.notice())).toBe('elsewhere')
         await expect.poll(() => other.evaluate((p) => p.closed())).toBe(true)
         expect(await other.evaluate((p) => p.visible())).toBe(false)
         for (const peer of [a, b]) {
@@ -371,6 +385,11 @@ test('answer on one device stops ringing on the other', async ({
           await expect
             .poll(() => peer.evaluate(async (p) => (await p.sample()).received))
             .toBeGreaterThan(0)
+        }
+        if (action === 'deferred') {
+          await other.evaluate((p) => p.blocksLoaded(true))
+          await expect.poll(() => other.evaluate((p, r) => p.accessAction(r), room)).toBe('dial')
+          expect(await other.evaluate((p) => p.visible())).toBe(false)
         }
         await b.evaluate((p) => p.hangup())
       }
@@ -384,5 +403,263 @@ test('answer on one device stops ringing on the other', async ({
     await Promise.all(peers.map((peer) => peer.evaluate((p) => p.stop())))
   } finally {
     await Promise.all(contexts.map((context) => context.close()))
+  }
+})
+
+for (const mode of ['recovery', 'caller relay', 'callee relay'] as const) {
+  test('Nextgen call faults - ' + mode, async ({ browser, browserName, baseURL }) => {
+    test.skip(
+      !!process.env.E2E_CALLS_PEER_SDK || !process.env.E2E_CALLS_TURN,
+      'local Nextgen pair with TURN only'
+    )
+    test.setTimeout(90000)
+    const permissions = browserName === 'chromium' ? ['local-network-access', 'microphone'] : []
+    const sessions = await Promise.all([register(), register()])
+    const contexts = await Promise.all(
+      sessions.map(() => browser.newContext({ baseURL, permissions }))
+    )
+    try {
+      const [a, b] = await Promise.all([
+        start(await contexts[0].newPage(), sessions[0], mode === 'caller relay'),
+        start(await contexts[1].newPage(), sessions[1], mode === 'callee relay'),
+      ])
+      const room = await a.evaluate((p, id) => p.create(id), sessions[1].user_id)
+      if (!room) throw Error('Direct room was not created')
+      await expect.poll(() => b.evaluate((p, id) => p.invited(id), room)).toBe(true)
+      await b.evaluate((p, id) => p.join(id), room)
+      await expect.poll(() => a.evaluate((p, id) => p.accessAction(id), room)).toBe('request')
+      if (mode === 'recovery') await a.evaluate((p) => p.failPromptOnce())
+      await a.evaluate((p, id) => p.consent(id, 'request'), room)
+      if (mode === 'recovery') {
+        await expect.poll(() => a.evaluate((p) => p.partialConsent())).toBe(true)
+        await a.evaluate((p) => p.retryConsent())
+      }
+      await expect.poll(() => b.evaluate((p, id) => p.accessAction(id), room)).toBe('allow')
+      if (mode === 'recovery') await b.evaluate((p) => p.failPromptOnce())
+      await b.evaluate((p, id) => p.consent(id, 'allow'), room)
+      if (mode === 'recovery') {
+        await expect.poll(() => b.evaluate((p) => p.partialConsent())).toBe(true)
+        await b.evaluate((p) => p.retryConsent())
+        await expect
+          .poll(() =>
+            a.evaluate((p, { id, user }) => p.accessEvent(id, user), {
+              id: room,
+              user: sessions[1].user_id,
+            })
+          )
+          .toBe(true)
+      }
+      for (const peer of [a, b])
+        await expect.poll(() => peer.evaluate((p, id) => p.accessAction(id), room)).toBe('dial')
+      const ring = async () => {
+        await a.evaluate((p, id) => p.dial(id), room)
+        await expect.poll(() => b.evaluate((p) => p.state()), { timeout: 15000 }).toBe('ringing')
+      }
+      if (mode === 'recovery') {
+        // A failed local answer must free the mic without rejecting on other devices.
+        for (const failure of ['permission', 'answer']) {
+          await ring()
+          if (failure === 'permission') await b.evaluate((p) => p.denyMic())
+          else await b.evaluate((p) => p.failAnswer())
+          await b.evaluate((p) => p.answer())
+          await expect
+            .poll(() => b.evaluate((p) => p.notice()))
+            .toBe(failure === 'permission' ? 'micError' : 'failed')
+          expect(await b.evaluate((p) => [p.visible(), p.activeMic(), p.closed()])).toEqual([
+            false,
+            false,
+            true,
+          ])
+          await expect
+            .poll(() => a.evaluate((p) => p.remote()), { message: failure })
+            .toBe('unavailable')
+          await b.evaluate((p) => p.releaseMic())
+          if (failure === 'permission') {
+            await b.evaluate((p) => p.retry())
+            await expect.poll(() => b.evaluate((p) => p.state())).toBe('ringing')
+            await b.evaluate((p) => p.answer())
+            await expect
+              .poll(() => a.evaluate((p) => p.state()), { timeout: 15000 })
+              .toBe('connected')
+          }
+          await a.evaluate((p) => p.hangup())
+          await expect.poll(() => a.evaluate((p) => p.closed())).toBe(true)
+        }
+        await a.evaluate((p) => p.delayOutgoingTurn())
+        await a.evaluate((p, id) => p.dial(id), room)
+        await expect.poll(() => a.evaluate((p) => p.micTrack())).toBe('live')
+        await a.evaluate((p) => p.hangup())
+        expect(await a.evaluate((p) => p.micTrack())).toBe('ended')
+      } else {
+        // Refresh in the same attempt on both peers, including a rotated cache.
+        await a.evaluate((p) => p.expireTurn(false))
+        await b.evaluate((p) => p.expireTurn(true))
+      }
+      await ring()
+      await b.evaluate((p) => p.answer())
+      for (const peer of [a, b]) {
+        await expect
+          .poll(() => peer.evaluate((p) => p.state()), { timeout: 20000 })
+          .toBe('connected')
+        if (mode !== 'recovery') expect(await peer.evaluate((p) => p.freshTurn())).toBe(true)
+        const initial = await peer.evaluate((p) => p.sample())
+        await expect
+          .poll(async () => {
+            const next = await peer.evaluate((p) => p.sample())
+            return next.sent > initial.sent && next.received > initial.received
+          })
+          .toBe(true)
+      }
+      const outage = process.env.E2E_CALLS_OUTAGE_DIR
+      if (outage) {
+        // Ground truth independent of the ICE types reported by the browser.
+        // The direct control should keep receiving while either relay leg should stall.
+        const suffix = '-' + mode.split(' ')[0]
+        const sample = () => Promise.all([a, b].map((peer) => peer.evaluate((p) => p.sample())))
+        writeFileSync(join(outage, 'pause' + suffix), '', { flag: 'wx' })
+        try {
+          await expect.poll(() => existsSync(join(outage, 'paused' + suffix))).toBe(true)
+          await new Promise((resolve) => setTimeout(resolve, 450))
+          const before = await sample()
+          await new Promise((resolve) => setTimeout(resolve, 1500))
+          const after = await sample()
+          for (const [i, current] of after.entries()) {
+            expect(current.sent).toBeGreaterThan(before[i].sent)
+            if (mode === 'recovery') expect(current.received).toBeGreaterThan(before[i].received)
+            else expect(current.received).toBe(before[i].received)
+          }
+        } finally {
+          writeFileSync(join(outage, 'resume' + suffix), '', { flag: 'wx' })
+          await expect.poll(() => existsSync(join(outage, 'resumed' + suffix))).toBe(true)
+        }
+        const resumed = await sample()
+        await expect
+          .poll(async () =>
+            (await sample()).every((current, i) => current.received > resumed[i].received)
+          )
+          .toBe(true)
+      }
+      if (mode === 'recovery') {
+        await a.evaluate((p) => p.releaseTurn())
+        await a.evaluate((p) => p.delayMetadata())
+        await a.evaluate((p) => p.mute())
+        const muted = { enabled: false, muted: true, pressed: 'true', capturing: true, lost: false }
+        expect(await a.evaluate((p) => p.micStatus())).toMatchObject(muted)
+        await a.evaluate((p) => {
+          p.failMetadata()
+          p.mute()
+        })
+        await a.evaluate((p) => p.releaseMic())
+        await expect
+          .poll(() => a.evaluate((p) => p.micStatus()))
+          .toMatchObject({ enabled: true, muted: false, pressed: 'false', alert: true })
+        await a.evaluate((p) => p.mute())
+        await expect
+          .poll(() => a.evaluate((p) => p.micStatus()))
+          .toMatchObject({ ...muted, alert: true })
+        for (const fireEnded of [true, false]) {
+          await a.evaluate((p, fire) => p.loseMic(fire), fireEnded)
+          await expect
+            .poll(() => a.evaluate((p) => p.micStatus()))
+            .toMatchObject({ lost: true, capturing: false })
+          await a.evaluate((p) => p.restoreMic())
+          await expect.poll(() => a.evaluate((p) => p.micStatus())).toMatchObject(muted)
+        }
+        await a.evaluate((p) => p.mute())
+        const before = await b.evaluate(async (p) => (await p.sample()).received)
+        await expect
+          .poll(() => b.evaluate(async (p) => (await p.sample()).received))
+          .toBeGreaterThan(before)
+        for (const peer of [a, b]) await peer.evaluate((p) => p.freezeStats())
+      } else {
+        const [forced, other] = mode === 'caller relay' ? [a, b] : [b, a]
+        await expect.poll(() => forced.evaluate((p) => p.liveRoute())).toBe('turn')
+        await expect.poll(() => other.evaluate((p) => p.liveRoute())).toMatch(/^(turn|unknown)$/)
+      }
+      await a.evaluate((p) => p.hangup())
+      for (const peer of [a, b]) {
+        await expect.poll(() => peer.evaluate((p) => p.closed())).toBe(true)
+        expect(await peer.evaluate((p) => p.activeMic())).toBe(false)
+      }
+    } finally {
+      await Promise.all(contexts.map((c) => c.close()))
+    }
+  })
+}
+
+test('Nextgen deferred, busy and simultaneous calls, lost decline and hangup', async ({
+  browser,
+  browserName,
+  baseURL,
+}) => {
+  test.skip(!!process.env.E2E_CALLS_PEER_SDK, 'Nextgen devices only')
+  test.setTimeout(100000)
+  const sessions = await Promise.all([register(), register(), register()])
+  const permissions = browserName === 'chromium' ? ['local-network-access', 'microphone'] : []
+  const contexts = await Promise.all(
+    sessions.map(() => browser.newContext({ baseURL, permissions }))
+  )
+  try {
+    const [a, b, c] = await Promise.all(
+      contexts.map(async (ctx, i) => start(await ctx.newPage(), sessions[i], false))
+    )
+    const setup = async (peer: typeof a) => {
+      const room = await peer.evaluate((p, id) => p.create(id), sessions[1].user_id)
+      if (!room) throw Error('No room')
+      await expect.poll(() => b.evaluate((p, r) => p.invited(r), room)).toBe(true)
+      await b.evaluate((p, r) => p.join(r), room)
+      await expect.poll(() => peer.evaluate((p, r) => p.accessAction(r), room)).toBe('request')
+      await peer.evaluate((p, r) => p.consent(r, 'request'), room)
+      await expect.poll(() => b.evaluate((p, r) => p.rowAction(r), room)).toBe('access')
+      await b.evaluate((p, r) => p.consent(r, 'allow'), room)
+      for (const who of [peer, b])
+        await expect.poll(() => who.evaluate((p, r) => p.accessAction(r), room)).toBe('dial')
+      return room
+    }
+    const room = await setup(a),
+      second = await setup(c)
+    const dial = () => a.evaluate((p, r) => p.dial(r), room)
+    const ringing = () =>
+      expect.poll(() => b.evaluate((p) => p.state()), { timeout: 15000 }).toBe('ringing')
+    const connected = async () => {
+      for (const who of [a, b])
+        await expect
+          .poll(() => who.evaluate((p) => p.state()), { timeout: 15000 })
+          .toBe('connected')
+    }
+    await b.evaluate((p) => p.blocksLoaded(false))
+    await dial()
+    await expect.poll(() => a.evaluate((p) => p.state())).toBe('invite_sent')
+    await expect.poll(() => b.evaluate((p, r) => p.accessAction(r), room)).toBe('checkBlocks')
+    expect(await b.evaluate((p) => p.connections())).toBe(0)
+    await b.evaluate((p) => p.recording(true))
+    await b.evaluate((p) => p.blocksLoaded(true))
+    await ringing()
+    expect(await b.evaluate((p) => p.answerBlocked())).toBe(true)
+    await b.evaluate((p) => p.recording(false))
+    await b.evaluate((p) => p.failEnd(1))
+    await b.evaluate((p) => p.decline())
+    expect(await b.evaluate((p) => p.closed())).toBe(true)
+    await expect.poll(() => a.evaluate((p) => p.notice())).toBe('declined')
+    const before = await a.evaluate((p, r) => p.log(r), room)
+    await Promise.all([dial(), b.evaluate((p, r) => p.dial(r), room)])
+    await connected()
+    expect(await b.evaluate((p) => p.callId())).toBe(await a.evaluate((p) => p.callId()))
+    expect(await a.evaluate((p, r) => p.log(r), room)).toEqual(before)
+    await c.evaluate((p, r) => p.dial(r), second)
+    await expect.poll(() => c.evaluate((p) => p.remote())).toBe('busy')
+    expect(await b.evaluate((p) => p.waiting())).toBe(true)
+    await connected()
+    await a.evaluate((p) => p.failEnd(1))
+    await a.evaluate((p) => p.hangup())
+    await ringing()
+    await b.evaluate((p) => p.failEnd(4))
+    await b.evaluate((p) => p.decline())
+    await expect.poll(() => b.evaluate((p) => p.deliveryFailed()), { timeout: 9000 }).toBe(true)
+    expect(await b.evaluate((p) => p.activeMic())).toBe(false)
+    await c.evaluate((p) => p.hangup())
+    await Promise.all([a, b, c].map((peer) => peer.evaluate((p) => p.stop())))
+  } finally {
+    await Promise.all(contexts.map((ctx) => ctx.close()))
   }
 })

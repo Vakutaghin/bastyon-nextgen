@@ -78,7 +78,30 @@ describe('audio calls in a personal room', () => {
       signal('answer', {}, now, me),
       signal('hangup'),
     ]
-    expect(callHistory(signals, now)).toEqual([{ id: 'sample', time: now, result: 'ended' }])
+    expect(callHistory(signals, now)).toEqual([{ id: 'sample', time: now, result: 'answered' }])
     expect(callHistory(signals, now, 'sample')).toEqual([])
+  })
+})
+
+it('does not invent connection or duration for incomplete history and reconciles backfill', () => {
+  const answer = signal('answer', {}, now, me)
+  const end = signal('hangup')
+  const invite = signal()
+  expect(callHistory([answer, end], now, undefined, me)).toEqual([
+    { id: 'sample', time: now, direction: 'inbound', result: 'incomplete' },
+  ])
+  expect(callHistory([invite, answer], now + 86400000, undefined, me)[0]?.result).toBe('incomplete')
+  expect(callHistory([end, answer, invite], now, undefined, me)[0]?.result).toBe('answered')
+  expect(callHistory([invite, signal('hangup', { reason: 'replaced' })], now)).toEqual([])
+  expect(callHistory([invite, answer, signal('reject'), end], now, undefined, me)[0]?.result).toBe(
+    'answered'
+  )
+  expect(callHistory([invite], now + 61000, undefined, me)[0]).toMatchObject({
+    direction: 'inbound',
+    result: 'missed',
+  })
+  expect(callHistory([invite], now + 61000, undefined, peer)[0]).toMatchObject({
+    direction: 'outbound',
+    result: 'noAnswer',
   })
 })

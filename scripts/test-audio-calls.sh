@@ -80,11 +80,17 @@ run_calls() {
 if [[ "$engine" == chromium && "${E2E_CALLS_OUTAGE:-0}" == 1 ]]; then
   export E2E_CALLS_OUTAGE_DIR="$lab"
   (
-    while [[ ! -f "$lab/pause" ]]; do sleep 0.2; done
-    docker pause "$turn_id" >/dev/null
-    while [[ ! -f "$lab/resume" ]]; do sleep 0.2; done
-    docker unpause "$turn_id" >/dev/null
-    touch "$lab/resumed"
+    while true; do
+      for suffix in '' '-recovery' '-caller' '-callee'; do
+        [[ -f "$lab/pause$suffix" && ! -f "$lab/resumed$suffix" ]] || continue
+        docker pause "$turn_id" >/dev/null
+        touch "$lab/paused$suffix"
+        while [[ ! -f "$lab/resume$suffix" ]]; do sleep 0.2; done
+        docker unpause "$turn_id" >/dev/null
+        touch "$lab/resumed$suffix"
+      done
+      sleep 0.2
+    done
   ) &
   outage_pid=$!
 fi

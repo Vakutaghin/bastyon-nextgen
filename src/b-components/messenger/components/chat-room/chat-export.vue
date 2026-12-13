@@ -1,5 +1,10 @@
 <template>
-  <SC_SearchNav type="button" :aria-label="title" :title="title" @click="open = true"
+  <SC_SearchNav
+    v-if="!fromMenu"
+    type="button"
+    :aria-label="title"
+    :title="title"
+    @click="open = true"
     ><DownloadOutlined
   /></SC_SearchNav>
   <Modal :open="open" :title="title" :footer="null" @cancel="close">
@@ -35,6 +40,11 @@ import Modal from '@/components/modal'
 import { DownloadOutlined } from '@/components/icons'
 import { SC_SearchNav, SC_ExportForm } from './styled'
 import { useChatExport } from './use-chat-export'
-const props = defineProps<{ roomId?: string }>()
+const props = defineProps<{ roomId?: string; fromMenu?: boolean }>()
 const { t, open, busy, progress, from, to, kind, title, dialogs, run, close } = useChatExport(props)
+defineExpose({
+  show: () => {
+    open.value = true
+  },
+})
 </script>

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { audioRoutesFromStats, counterDelta, readAudioCallRoutes, type AudioMetrics } from './route'
 
 function report(...entries: Record<string, unknown>[]): RTCStatsReport {
@@ -42,7 +42,9 @@ describe('audio route', () => {
     ['redacted', 'relay', 'turn'],
     ['relay', 'redacted', 'turn'],
     ['prflx', 'redacted', 'unknown'],
-    ['prflx', 'host', 'direct'],
+    ['prflx', 'host', 'unknown'],
+    ['host', 'prflx', 'unknown'],
+    ['relay', 'prflx', 'turn'],
   ])('classifies %s / %s as %s', (local, remote, kind) => {
     expect(
       audioRoutesFromStats(report(transport('a'), ...pair('apair', local, remote))).sending.kind
@@ -116,6 +118,40 @@ describe('audio route', () => {
       local: 'relay',
       remote: 'host',
     })
+  })
+  it('uses relay-only policy without rewriting or leaking ICE data', async () => {
+    const pc = {
+      iceConnectionState: 'connected',
+      getStats: async () => report(transport('a'), ...pair('apair', 'prflx', 'host')),
+      getConfiguration: () => ({ iceTransportPolicy: 'relay', iceServers: [{ urls: 'private' }] }),
+    }
+    const routes = await readAudioCallRoutes(pc as unknown as RTCPeerConnection)
+    for (const path of Object.values(routes))
+      expect(path).toEqual({ kind: 'turn', local: 'prflx', remote: 'host', localRelay: true })
+  })
+  it('discards a stuck report and lets the next sample recover', async () => {
+    vi.useFakeTimers()
+    try {
+      let finish!: (stats: RTCStatsReport) => void
+      const stuck = new Promise<RTCStatsReport>((resolve) => {
+        finish = resolve
+      })
+      const direct = report(transport('a'), ...pair('apair', 'host', 'host'))
+      const pc = {
+        iceConnectionState: 'connected',
+        getStats: vi.fn().mockReturnValueOnce(stuck).mockResolvedValue(direct),
+      } as unknown as RTCPeerConnection
+      const pending = readAudioCallRoutes(pc)
+      await vi.advanceTimersByTimeAsync(3000)
+      const result = await pending
+      expect(result.sending.kind).toBe('unknown')
+      expect((await readAudioCallRoutes(pc)).sending.kind).toBe('direct')
+      finish(direct)
+      await Promise.resolve()
+      expect(result.sending.kind).toBe('unknown')
+    } finally {
+      vi.useRealTimers()
+    }
   })
   it('drops a sample if ICE disconnected while getStats was pending', async () => {
     const pc = {

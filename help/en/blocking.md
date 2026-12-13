@@ -33,7 +33,7 @@ A block is a blockchain record: anyone can see who blocked whom.
 
 ## Hiding messages in a chat
 
-In a direct conversation, select "Block user" next to search. Choose "Chats only" to hide messages from this person in the messenger, or "Chats and Bastyon account" to also block them on Bastyon. The account block is public.
+In a direct conversation, open the three-dot menu in the chat header and select "Block user". Choose "Chats only" to hide messages from this person in the messenger, or "Chats and Bastyon account" to also block them on Bastyon. The account block is public.
 
 Optionally select "Delete this conversation and its history for me". After blocking, the app leaves the room and removes the conversation from your list along with its locally archived history. The other person keeps their copy.
 

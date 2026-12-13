@@ -5,6 +5,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { i18n } from '../../src/i18n'
 import { useMessengerStore } from '../../src/b-components/messenger/store/messenger-store'
 import { useMessengerUiStore } from '../../src/b-components/messenger/store/messenger-ui-store'
+import { useMicrophoneActivityStore } from '../../src/stores/microphone-activity-store'
 import { useAudioCallStore } from '../../src/b-components/messenger/store/audio-call-store'
 import { useUserRelationsStore } from '../../src/stores/user-relations-store'
 import { useTorStore } from '../../src/stores/tor-store'
@@ -17,8 +18,6 @@ import { matrixService } from '../../src/b-components/messenger/services/matrix-
 import { readAudioCallRoutes } from '../../src/b-components/messenger/services/audio-call/route'
 import {
   readCallPermission,
-  sendCallAccessRequest,
-  answerCallAccessRequest,
   setCallPermission,
 } from '../../src/b-components/messenger/services/audio-call/access'
 
@@ -49,7 +48,10 @@ export async function callProbe(server: string, session: TestSession, relay: boo
       key === 'decline' ? 'messenger.invite.decline' : 'messenger.calls.' + key
     )
     const btn = [...document.querySelectorAll('button')].find(
-      (b) => b.textContent?.trim() === label
+      (b) =>
+        !b.closest('[data-state="closed"]') &&
+        (b.textContent?.trim() === label ||
+          (key === 'dial' && b.getAttribute('aria-label') === label))
     )
     if (!btn || btn.disabled) throw Error('Unavailable call control: ' + key)
     btn.click()
@@ -87,6 +89,10 @@ export async function callProbe(server: string, session: TestSession, relay: boo
     client.on(ClientEvent.Sync, (state) => {
       ui.syncState = state
     })
+  }
+  async function legacyAccess(room: string, accepted: boolean | null) {
+    await setCallPermission(client, room, accepted !== false)
+    await client.sendStateEvent(room, 'm.room.request_calls_access', { accepted }, '')
   }
   client.setForceTURN(relay)
   const audio = new Audio()
@@ -132,6 +138,140 @@ export async function callProbe(server: string, session: TestSession, relay: boo
   let releaseTurn: (() => void) | undefined
   let waitingForTurn = false
   return {
+    blocksLoaded: (value: boolean) => {
+      useUserRelationsStore(pinia).blocksLoaded = value
+    },
+    recording: (value: boolean) => {
+      useMicrophoneActivityStore(pinia).message = value
+    },
+    answerBlocked: () =>
+      [...document.querySelectorAll('button')].some(
+        (b) => b.disabled && b.textContent?.trim() === i18n.global.t('messenger.calls.answer')
+      ) && document.body.textContent?.includes(i18n.global.t('messenger.calls.recording')),
+    waiting: () => !!controller.waitingName,
+    remote: () => controller.remoteStatus,
+    retry: () => controller.retryAnswer(),
+    rowAction: (room: string) => controller.rowAction(room),
+    log: (room: string) => controller.history(room).map((e) => [e.result, e.direction]),
+    failEnd: (count: number) => {
+      const current = call! as unknown as {
+        sendVoipEvent: (type: string, ...args: unknown[]) => Promise<void>
+      }
+      const send = current.sendVoipEvent.bind(current)
+      current.sendVoipEvent = (type, ...args) =>
+        ['m.call.reject', 'm.call.hangup'].includes(type) && count-- > 0
+          ? Promise.reject(Error('test'))
+          : send(type, ...args)
+    },
+    deliveryFailed: () => controller.deliveryFailed,
+    compact: () => document.querySelector<HTMLButtonElement>('button[aria-expanded]')!.click(),
+    muteLabel: () =>
+      document.querySelector('button[aria-pressed]')?.textContent?.trim() ===
+      i18n.global.t(controller.muted ? 'messenger.calls.unmute' : 'messenger.calls.mute'),
+    failPromptOnce: () => {
+      const send = client.sendStateEvent.bind(client)
+      client.sendStateEvent = (...args) => {
+        if (args[1] !== 'm.room.request_calls_access') return send(...args)
+        client.sendStateEvent = send
+        return Promise.reject(Error('test'))
+      }
+    },
+    partialConsent: () =>
+      document.querySelector('[role="dialog"] [role="alert"]')?.textContent ===
+      i18n.global.t('messenger.calls.accessOn'),
+    retryConsent: () => {
+      const retry = [
+        ...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button'),
+      ].find((button) => button.textContent?.trim() === i18n.global.t('messenger.history.retry'))
+      if (!retry || retry.disabled) throw Error('Missing access retry')
+      retry.click()
+    },
+    delayOutgoingTurn: () => {
+      const original = client.checkTurnServers.bind(client)
+      client.checkTurnServers = async () => {
+        client.checkTurnServers = original
+        heldMic = client.getMediaHandler().userMediaStreams[0]
+        await new Promise<void>((resolve) => {
+          releaseTurn = resolve
+        })
+        return original()
+      }
+    },
+    expireTurn: (stale: boolean) => {
+      Object.assign(client, {
+        turnServers: stale ? [{ urls: ['stun:127.0.0.1:9'] }] : [],
+        turnServersExpiry: 0,
+      })
+    },
+    freshTurn: () => {
+      const active = call?.peerConn?.getConfiguration().iceServers
+      const fresh = client.getTurnServers()[0]
+      return (
+        !!fresh &&
+        !!active?.some(
+          (s) =>
+            s.username === fresh.username &&
+            s.credential === fresh.credential &&
+            String(s.urls) === String(fresh.urls)
+        )
+      )
+    },
+    denyMic: () => {
+      const devices = navigator.mediaDevices
+      const original = devices.getUserMedia.bind(devices)
+      devices.getUserMedia = async () => {
+        throw new DOMException('test', 'NotAllowedError')
+      }
+      releaseMic = () => {
+        devices.getUserMedia = original
+      }
+    },
+    failAnswer: () => {
+      const current = call! as unknown as {
+        sendVoipEvent: (type: string, ...args: unknown[]) => Promise<void>
+      }
+      const send = current.sendVoipEvent.bind(current)
+      current.sendVoipEvent = (type, ...args) =>
+        type === 'm.call.answer' ? Promise.reject(Error('test')) : send(type, ...args)
+    },
+    activeMic: () =>
+      client
+        .getMediaHandler()
+        .userMediaStreams.some((stream) =>
+          stream.getAudioTracks().some((t) => t.readyState === 'live')
+        ),
+    micStatus: () => ({
+      enabled: call?.localUsermediaStream?.getAudioTracks()[0]?.enabled,
+      muted: controller.muted,
+      pressed: document.querySelector('button[aria-pressed]')?.getAttribute('aria-pressed'),
+      lost: controller.micLost,
+      capturing: !!controller.capturing,
+      alert: !!document.querySelector('[role="alert"]'),
+    }),
+    failMetadata: () => {
+      call!.sendMetadataUpdate = async () => {
+        throw Error('test')
+      }
+    },
+    delayMetadata: () => {
+      const current = call!
+      const send = current.sendMetadataUpdate.bind(current)
+      current.sendMetadataUpdate = () => {
+        current.sendMetadataUpdate = send
+        return new Promise<void>((resolve) => {
+          releaseMic = resolve
+        })
+      }
+    },
+    loseMic: (event: boolean) => {
+      const track = call!.localUsermediaStream!.getAudioTracks()[0]!
+      track.stop()
+      if (event) track.dispatchEvent(new Event('ended'))
+    },
+    restoreMic: () => click('restoreMic'),
+    freezeStats: () => {
+      call!.peerConn!.getStats = () => new Promise<RTCStatsReport>(() => {})
+    },
     observedInvite: (id: string) => observedInvites.has(id),
     delayMic: () => {
       const devices = navigator.mediaDevices
@@ -185,7 +325,7 @@ export async function callProbe(server: string, session: TestSession, relay: boo
       return !!el?.srcObject && !el.paused
     },
     muted: () => controller.muted,
-    mute: () => click('mute'),
+    mute: () => click(controller.muted ? 'unmute' : 'mute'),
     testInvite: (room: string) =>
       client.sendEvent(room, 'm.call.invite' as never, {
         call_id: crypto.randomUUID(),
@@ -220,14 +360,18 @@ export async function callProbe(server: string, session: TestSession, relay: boo
       if (event?.getSender() !== sender) return 'absent'
       return event.getContent().accepted
     },
-    request: (room: string) => sendCallAccessRequest(client, room),
+    request: (room: string) => legacyAccess(room, null),
     accessAction: (room: string) => controller.action(room),
     consent: async (room: string, choice: 'request' | 'allow' | 'decline') => {
       if (peerSDK) {
-        if (choice === 'request') await sendCallAccessRequest(client, room)
-        else await answerCallAccessRequest(client, room, choice === 'allow')
+        if (choice === 'request') await legacyAccess(room, null)
+        else await legacyAccess(room, choice === 'allow')
       } else {
         openRoom.value = room
+        await nextTick()
+        const phone = document.querySelector<HTMLButtonElement>('[data-testid="chat-phone"]')
+        if (!phone || phone.disabled) throw Error('Unavailable phone button')
+        phone.click()
         await nextTick()
         click(choice)
       }
@@ -270,7 +414,11 @@ export async function callProbe(server: string, session: TestSession, relay: boo
       const local = report.get(pair?.localCandidateId)?.candidateType
       const remote = report.get(pair?.remoteCandidateId)?.candidateType
       const selected =
-        local && remote ? (local === 'relay' || remote === 'relay' ? 'turn' : 'direct') : null
+        local === 'relay' || remote === 'relay'
+          ? 'turn'
+          : [local, remote].every((type) => type === 'host' || type === 'srflx')
+            ? 'direct'
+            : null
       return { routes, sent, received, selected }
     },
     hangup: () => (peerSDK ? call!.hangup(CallErrorCode.UserHangup, false) : click('hangup')),

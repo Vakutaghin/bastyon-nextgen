@@ -59,6 +59,19 @@
         </SC_MutedMark>
       </SC_Name>
 
+      <SC_CallHint
+        v-if="callAction"
+        type="button"
+        :class="callAction"
+        data-testid="chat-call-hint"
+        @click="calls.shortcut = { room: dialog.id, target: callAction }"
+      >
+        <PhoneIncomingIcon v-if="callAction === 'access'" />
+        <PhoneMissedIcon v-else />
+        {{
+          t(callAction === 'access' ? 'messenger.calls.accessRequest' : 'messenger.calls.missed')
+        }}
+      </SC_CallHint>
       <SC_LastMessage v-if="lastMessage">
         <!-- Своё сообщение: галочка, как в переписке. В личном чате она и говорит,
              что сообщение ваше, — «Вы:» остаётся только в группах. -->
@@ -175,6 +188,8 @@ import type { MenuActionItem } from '@/components/menu'
 import { appToast } from '@/b-components/app-toast'
 import Avatar from '@/components/avatar/avatar.vue'
 import {
+  PhoneIncomingIcon,
+  PhoneMissedIcon,
   BellOffOutlined,
   BellOutlined,
   DeleteOutlined,
@@ -189,6 +204,7 @@ import {
 } from '@/components/icons'
 import { isMeshDialogId } from '@/mesh/ids'
 import { isGroupDialog, isMeshTransport, type Dialog, type Message } from '../../types'
+import { useAudioCallStore } from '../../store/audio-call-store'
 import { useMessengerStore } from '../../store'
 import { useMessengerChatStore } from '../../store/messenger-chat-store'
 import { useMessengerArchiveStore } from '../../store/messenger-archive-store'
@@ -203,6 +219,7 @@ import GroupAvatar from '../group-avatar/group-avatar.vue'
 import DeliveryTicks from '../message-item/delivery-ticks.vue'
 import RowMenu from './row-menu.vue'
 import {
+  SC_CallHint,
   SC_AvatarSlot,
   SC_GroupMark,
   SC_ListFailed,
@@ -250,6 +267,13 @@ const networkTitle = computed<string>(() => {
 })
 
 const isGroup = computed<boolean>(() => isGroupDialog(props.dialog))
+
+const calls = useAudioCallStore()
+const callAction = computed(() =>
+  !props.dialog.invite && !isGroup.value && !isMeshDialogId(props.dialog.id)
+    ? calls.rowAction(props.dialog.id)
+    : undefined
+)
 
 const groupTitle = computed<string>(() => {
   const g = props.dialog.group

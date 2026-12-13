@@ -4,7 +4,14 @@
   /></SC_SettingsSectionTitle>
   <SC_NotificationsList>
     <SC_NotificationsRow v-for="key in NOTIFICATION_KEYS" :key="key">
-      <SC_NotificationsRowLabel>{{ t(labelKey(key)) }}</SC_NotificationsRowLabel>
+      <SC_NotificationsRowLabel
+        >{{ t(labelKey(key)) }}
+        <small
+          v-if="key === 'browserNotif' && notificationSettings.browserNotif && warning"
+          role="status"
+          >{{ t('messenger.calls.' + warning) }}</small
+        >
+      </SC_NotificationsRowLabel>
       <Switch
         :aria-label="t(labelKey(key))"
         :checked="notificationSettings.getFilter(key)"
@@ -15,6 +22,7 @@
 </template>
 
 <script setup lang="ts">
+import { useCallNotificationPermission } from './use-call-notification-permission'
 import Switch from '@/components/switch'
 import { useI18n } from 'vue-i18n'
 import { useNotificationSettingsStore } from '@/stores'
@@ -49,6 +57,7 @@ const NOTIFICATION_KEYS: NotificationFilterKey[] = [
 
 const notificationSettings = useNotificationSettingsStore()
 const { t } = useI18n()
+const { warning, refresh } = useCallNotificationPermission()
 
 function labelKey(key: NotificationFilterKey) {
   return key === 'browserNotif' && hasAndroidCalls()
@@ -57,12 +66,17 @@ function labelKey(key: NotificationFilterKey) {
 }
 
 async function onChange(key: NotificationFilterKey, checked: boolean): Promise<void> {
-  await notificationSettings.setFilter(key, checked)
+  const saved = notificationSettings.setFilter(key, checked)
   if (key === 'browserNotif' && checked) {
     if (hasAndroidCalls()) await ensureAppBadgePermission(true)
     else await ensureBrowserNotifPermission()
+    await refresh()
   }
   // На Android число на значке держится на уведомлении — нужно разрешение.
-  if (key === 'appBadge' && checked) await ensureAppBadgePermission(true)
+  if (key === 'appBadge' && checked) {
+    await ensureAppBadgePermission(true)
+    await refresh()
+  }
+  await saved
 }
 </script>

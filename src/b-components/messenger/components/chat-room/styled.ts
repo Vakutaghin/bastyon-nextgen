@@ -1,5 +1,4 @@
 import styled from 'vue3-styled-components'
-import { SHELL, VIEWPORT_HEIGHTS } from '@/styles/design-tokens'
 import { SC_UserStats } from '@/b-components/profile/profile-sidebar/styled'
 
 export const SC_ChatRoomContainer = styled.div`
@@ -556,39 +555,36 @@ export const SC_SearchRow = styled.div`
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px 8px;
-  padding: 8px 12px;
+  gap: 4px 6px;
+  padding: 6px 10px;
   border-bottom: 1px solid var(--ui-border);
   flex-shrink: 0;
-
-  /* Телефон боком с открытой клавиатурой: по высоте остаётся полторы сотни
-     пикселей, и строка поиска съедала треть того, что видно из переписки.
-     Пустая — прячется, пока клавиатура открыта; с запросом остаётся. */
-  @media (max-height: ${() => VIEWPORT_HEIGHTS.KEYBOARD_OPEN}) {
-    ${() => SHELL.RAIL} &:not(.searching) {
-      display: none;
-    }
-  }
 `
 
-/** Значок, участник и поле: не уже 160 px — иначе кнопки переносятся второй строкой. */
+/** На узком экране стрелки переносятся вместе, полю остается место для ввода. */
 export const SC_SearchField = styled.div`
-  flex: 1 1 160px;
+  flex: 1 1 120px;
   display: flex;
   align-items: center;
   gap: 8px;
   min-width: 0;
 `
 
-/** Счёт, стрелки, участник, дата, «скрыть сообщения» — переносятся вместе, справа. */
+/** Счёт, стрелки, участник, дата, закрытие — переносятся вместе, справа. */
 export const SC_SearchTools = styled.div`
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 2px;
   margin-left: auto;
   flex-wrap: wrap;
   justify-content: flex-end;
   max-width: 100%;
+
+  & > button,
+  & > span:has(input) {
+    width: 32px;
+    height: 32px;
+  }
 `
 
 export const SC_SearchIcon = styled.span`
@@ -612,6 +608,7 @@ export const SC_SearchInput = styled.input`
 `
 
 export const SC_SearchCount = styled.span`
+  margin-right: 4px;
   flex-shrink: 0;
   font-size: 12px;
   color: var(--ui-text-dimmed);
@@ -835,33 +832,6 @@ export const SC_SearchStatusAction = styled.button`
 
   &:hover {
     text-decoration: underline;
-  }
-`
-
-export const SC_BlockBtn = styled.button`
-  flex-shrink: 0;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: 4px;
-  border: none;
-  background: none;
-  color: var(--ui-text-dimmed);
-  font-size: 16px;
-  cursor: pointer;
-  transition: color var(--transition-fast);
-
-  &:hover {
-    color: var(--color-danger);
-  }
-
-  &.blocked {
-    color: var(--color-danger);
-  }
-
-  &:disabled {
-    opacity: 0.75;
-    cursor: not-allowed;
   }
 `
 

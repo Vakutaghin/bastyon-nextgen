@@ -232,7 +232,7 @@ export const SC_ConfirmDialog = styled.div`
   width: 95%;
   max-width: 480px;
   box-sizing: border-box;
-  box-shadow: ${COLORS.SHADOW_LG};
+  box-shadow: ${() => COLORS.SHADOW_LG};
 `
 
 export const SC_ConfirmTitle = styled.div`
@@ -284,5 +284,22 @@ export const SC_ConfirmDeleteBtn = styled.button`
 
   &:hover {
     background-color: var(--color-red-dark);
+  }
+`
+
+export const SC_CallHint = styled.button`
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: none;
+  border: 0;
+  color: var(--ui-primary);
+  cursor: pointer;
+  font-size: 13px;
+  padding: 4px 0;
+  text-align: start;
+
+  &.history {
+    color: var(--ui-error);
   }
 `

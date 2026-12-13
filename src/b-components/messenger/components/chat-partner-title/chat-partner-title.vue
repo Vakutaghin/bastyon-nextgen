@@ -18,13 +18,13 @@
       <SC_GroupTitleText>
         <SC_PartnerTitleName>{{ partner.name }}</SC_PartnerTitleName>
         <SC_GroupTitleSub>
-          {{
+          <span class="members">{{
             t(
               'messenger.group.members',
               { n: partner.group.memberCount },
               partner.group.memberCount
             )
-          }}
+          }}</span>
           <!-- Переписка открыта — видно сразу, а почему, скажет окно группы. -->
           <SC_UnencryptedMark v-if="partner.group.unencrypted" data-testid="group-unencrypted">
             · <UnlockOutlined />{{ t('messenger.group.unencrypted') }}

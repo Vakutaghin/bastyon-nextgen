@@ -10,10 +10,10 @@
     data-own-hotkeys
     :class="{ 'above-bottom-nav': aboveBottomNav }"
   >
-    <SC_CloseOverlayButton :aria-label="t('messenger.close')" @click="closeFullScreen">
-      <CloseOutlined />
-    </SC_CloseOverlayButton>
     <SC_OverlayContent>
+      <SC_CloseOverlayButton :aria-label="t('messenger.close')" @click="closeFullScreen">
+        <CloseOutlined />
+      </SC_CloseOverlayButton>
       <MessengerPanel />
     </SC_OverlayContent>
   </SC_FullScreenOverlay>
@@ -46,10 +46,13 @@
           :scope="activityScope"
         />
       </template>
-      <template v-if="listShown" #tools>
-        <ChatScreenToggle />
-        <ChatSearchToggle />
-        <ChatSettingsButton />
+      <template #tools>
+        <template v-if="listShown">
+          <ChatScreenToggle />
+          <ChatSearchToggle />
+          <ChatSettingsButton />
+        </template>
+        <div v-else-if="activityScope === 'chat'" :id="toolsId" />
       </template>
 
       <!-- Без него окошко при сбое синка показывало только вечную «Загрузку диалогов». -->
@@ -82,6 +85,7 @@
         :messages="activeMessages"
         :invite-mode="false"
         :is-loading="isMessagesLoading"
+        :tools-target="'#' + toolsId"
         focus-on-open
         @send="handleSendMessage"
         @load-more="handleLoadMore"
@@ -117,7 +121,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, watch } from 'vue'
+import { computed, onMounted, onUnmounted, useId, watch } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
@@ -161,6 +165,7 @@ import {
   SC_MessengerWrapperSpinner,
 } from './styled'
 
+const toolsId = useId()
 const store = useMessengerStore()
 const modalStore = useModalStore()
 const {

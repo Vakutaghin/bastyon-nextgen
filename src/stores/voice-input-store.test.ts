@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { useMicrophoneActivityStore } from '@/stores/microphone-activity-store'
 import { createPinia, setActivePinia } from 'pinia'
 
 type Handler = (e: { payload: unknown }) => void
@@ -67,6 +68,20 @@ beforeEach(() => {
 })
 
 describe('voice input store', () => {
+  it('does not start dictation during a call and releases its reservation on cancellation', async () => {
+    const mic = useMicrophoneActivityStore()
+    const store = useVoiceInputStore()
+    store.register(target())
+    invoke.mockImplementation(async (cmd: string) => (cmd === 'asr_status' ? status(['small']) : 7))
+    mic.call = true
+    await store.start('field-1')
+    expect(invoke).not.toHaveBeenCalledWith('asr_start', expect.anything())
+    mic.call = false
+    await store.start('field-1')
+    expect(mic.dictation).toBe(true)
+    await store.cancel()
+    expect(mic.dictation).toBe(false)
+  })
   it('без скачанной модели — окно согласия, диктовка не начинается', async () => {
     invoke.mockResolvedValueOnce(status([]))
     const store = useVoiceInputStore()

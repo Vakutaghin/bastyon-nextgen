@@ -1,4 +1,5 @@
 import styled from 'vue3-styled-components'
+import { BREAKPOINTS } from '@/styles/design-tokens'
 
 /** Занимает всю середину шапки, чтобы длинное имя обрезалось, а не выталкивало кнопки. */
 export const SC_PartnerTitle = styled.div`
@@ -6,6 +7,13 @@ export const SC_PartnerTitle = styled.div`
   min-width: 0;
   display: flex;
   align-items: center;
+
+  @media (max-width: ${() => BREAKPOINTS.SMALL_MOBILE}) {
+    & > .chip {
+      padding-right: 4px;
+      gap: 6px;
+    }
+  }
 `
 
 export const SC_PartnerTitleName = styled.span`
@@ -54,14 +62,25 @@ export const SC_GroupTitleText = styled.span`
 `
 
 export const SC_GroupTitleSub = styled.span`
+  display: flex;
+  overflow: hidden;
+  text-overflow: ellipsis;
   font-size: 12px;
   line-height: 1.2;
   color: var(--color-text-secondary);
   white-space: nowrap;
+
+  /* При нехватке места сначала сокращаем число участников, сохраняя предупреждение. */
+  .members {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
 `
 
 /** «без шифрования» под названием группы: замок открыт, цвет предупреждения. */
 export const SC_UnencryptedMark = styled.span`
+  flex: none;
+  margin-left: 3px;
   color: var(--color-warning-text);
 
   .anticon {

@@ -1241,6 +1241,33 @@ export default {
   },
   messenger: {
     calls: {
+      dictating: 'Arrêtez la dictée avant de continuer.',
+      micBusy: 'Le microphone est utilisé dans Bastyon.',
+      checkBlocks: 'Vérifier les blocages',
+      checkBlocksHint:
+        'Les appels nécessitent une vérification des blocages. Vérifiez votre connexion et réessayez.',
+      renew: 'Autoriser à nouveau les appels',
+      renewHint: 'Votre contact autorise déjà les appels. Vous pourrez vous appeler immédiatement.',
+      recording: 'Terminez le message vocal avant de répondre.',
+      waiting: 'Autre appel de {name}',
+      busy: 'Appareil occupé.',
+      unavailable: 'Impossible de répondre sur cet appareil.',
+      otherDevices: 'Vous pouvez attendre une réponse depuis un autre appareil.',
+      endFailed: 'Fin non confirmée. La sonnerie peut continuer sur un autre appareil.',
+      measuring: 'Recherche du trajet...',
+      historyHint:
+        'Appels du seul historique chargé. Durée des 100 derniers appels de cette session sur cet appareil, toutes discussions confondues.',
+      inbound: 'Entrant',
+      outbound: 'Sortant',
+      noAnswer: 'Sans réponse',
+      incomplete: 'Données incomplètes',
+      answered: 'Réponse envoyée',
+      accessRequest: 'Demande pour les appels',
+      androidBlocked:
+        'Dans Android, ouvrez les paramètres de cette application puis Notifications et autorisez les appels entrants.',
+      browserBlocked: 'Autorisez les notifications dans les paramètres du site dans le navigateur.',
+      noNotifications: 'Notifications indisponibles dans ce navigateur.',
+      permissionUnknown: 'Impossible de vérifier les autorisations de notification.',
       keepOpen: "Gardez l'application ouverte pour continuer cet appel.",
       incomingNotifications: "Notifications d'appels entrants",
       lost: 'paquets perdus',
@@ -1259,6 +1286,14 @@ export default {
       pending: 'Demande envoyée',
       revoke: "Retirer l'autorisation",
       access: 'Accès aux appels',
+      requestHint:
+        'En envoyant la demande, vous autorisez cette personne à vous appeler. Vous devez tous les deux donner votre accord.',
+      allowHint:
+        'Cette personne souhaite vous appeler. Autoriser les appels dans cette conversation ?',
+      pendingHint:
+        'Demande envoyée. Les appels seront possibles dès que votre interlocuteur aura accepté.',
+      dialHint:
+        'Vous pouvez vous appeler. Si vous retirez votre autorisation, les appels seront désactivés dans cette conversation.',
       incoming: 'Appel entrant',
       outgoing: 'Appel en cours...',
       connecting: 'Connexion...',
@@ -1281,6 +1316,15 @@ export default {
       cancelled: 'Appel annulé',
       elsewhere: 'Répondu sur un autre appareil',
       failed: "Échec de l'appel. Vérifiez la connexion et réessayez.",
+      unmute: 'Activer le micro',
+      micLost: 'Micro indisponible. Votre interlocuteur ne vous entend pas.',
+      restoreMic: 'Reconnecter le micro',
+      muteSyncFailed: 'Impossible de transmettre le statut du micro.',
+      accessOn: 'Votre autorisation est active. Certaines modifications ont échoué.',
+      accessOff: 'Votre autorisation est inactive. Certaines modifications ont échoué.',
+      accessChanged: "Les droits d'appel ont changé. Vérifiez-les à nouveau.",
+      accessUnknown:
+        "Impossible de vérifier les droits d'appel. Vérifiez la connexion et réessayez.",
       micError: 'Vérifiez les autorisations du micro dans les réglages système et rappelez.',
       history: 'Historique des appels',
     },

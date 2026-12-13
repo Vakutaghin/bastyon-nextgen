@@ -177,6 +177,7 @@ beforeEach(() => {
   voice.listeners.clear()
   mocks.store = reactive({
     activeChatId: null,
+    deleteDialog: vi.fn(),
     currentUser: { id: 'me', name: 'Я' },
     userProfiles: {},
     lastTargetAddress: null,

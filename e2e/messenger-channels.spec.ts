@@ -77,6 +77,22 @@ async function callStore(page: Page, id: string, action: string, ...args: unknow
   )
 }
 
+/** Вход закрывает окно до завершения resetMessenger. Пока аккаунт не
+ * подключен к списку каналов, setChannel пропускает запись. Синк Matrix не нужен. */
+async function addChannel(page: Page, address: string): Promise<void> {
+  await page.waitForFunction(() => {
+    const app = (
+      document.querySelector('#app') as unknown as {
+        __vue_app__: {
+          config: { globalProperties: { $pinia: { _s: Map<string, { owner?: string }> } } }
+        }
+      }
+    ).__vue_app__
+    return !!app.config.globalProperties.$pinia._s.get('messenger-channels')?.owner
+  })
+  await callStore(page, 'messenger-channels', 'setChannel', address, true)
+}
+
 async function readAliceInMessenger(page: Page): Promise<void> {
   await page.goto(`/${ALICE}`)
   // Кнопка и в боковой колонке (компьютер), и в шапке профиля (телефон) — видна одна.
@@ -289,7 +305,7 @@ test('длинная лента: посты целиком, ролики отк�
   await page.route('https://i.ytimg.com/**', (route) =>
     route.fulfill({ status: 200, contentType: 'image/png', body: PIXEL })
   )
-  await callStore(page, 'messenger-channels', 'setChannel', CAROL, true)
+  await addChannel(page, CAROL)
   await callStore(page, 'messenger', 'openChannel', CAROL)
 
   const posts = page.getByTestId('channel-post')
@@ -345,7 +361,7 @@ test('вертикальный ролик в канале — обложка ц�
   await signIn(page, LONG_FEED)
   await useMockPeerTube(page, { portrait: true })
   await page.route('https://i.ytimg.com/**', (route) => route.abort())
-  await callStore(page, 'messenger-channels', 'setChannel', CAROL, true)
+  await addChannel(page, CAROL)
   await callStore(page, 'messenger', 'openChannel', CAROL)
 
   // Раньше рамка 16:9 с object-fit: cover — от вертикальной обложки
@@ -429,7 +445,7 @@ test.describe('на телефоне', () => {
     // Сервер чатов не отвечает: первый синк большого аккаунта идёт минуты.
     await page.route('**/_matrix/**', () => {})
     await signIn(page)
-    await callStore(page, 'messenger-channels', 'setChannel', ALICE, true)
+    await addChannel(page, ALICE)
     await page.getByRole('navigation').getByRole('button', { name: 'Чаты', exact: true }).click()
 
     const loading = page.getByTestId('chats-loading')

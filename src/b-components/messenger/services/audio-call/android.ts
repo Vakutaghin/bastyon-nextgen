@@ -22,6 +22,7 @@ interface NativeAudioCall {
   ): Promise<PluginListenerHandle>
   startActive(): Promise<void>
   stopActive(): Promise<void>
+  incomingPermission(): Promise<{ enabled: boolean }>
   setRinging(options: { expiresAt: number }): Promise<void>
 }
 

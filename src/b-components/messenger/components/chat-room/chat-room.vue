@@ -67,12 +67,25 @@
     </template>
 
     <template v-else>
+      <!-- Шапка окна и полноэкранная шапка получают одни и те же действия.
+           Их состояние живет вместе с перепиской и сбрасывается при смене чата. -->
+      <Teleport defer v-if="activeRoomId" :to="toolsTarget || 'body'" :disabled="!toolsTarget">
+        <ChatRoomTools
+          :key="activeRoomId"
+          :room-id="activeRoomId"
+          :direct="isDirectChat"
+          :can-search="!!messages?.length"
+          :search-open="searchOpen"
+          @toggle-search="toggleSearch"
+        />
+      </Teleport>
       <SC_SearchRow
-        v-if="messages?.length || directBlockRoom"
-        :class="{ searching: !!searchQuery.trim() || searchActive || pickingSender }"
+        v-if="messages?.length"
+        v-show="searchOpen"
+        role="search"
+        @keydown.esc.stop.prevent="closeSearch"
       >
-        <!-- Узко — кнопки уходят второй строкой, полю остаётся место. -->
-        <SC_SearchField v-if="messages?.length">
+        <SC_SearchField>
           <SC_SearchIcon><SearchOutlined /></SC_SearchIcon>
           <!-- Ищем сообщения одного участника группы: «От: Боб ×». -->
           <SC_SenderChip
@@ -148,24 +161,18 @@
           >
             <UserOutlined />
           </SC_SearchNav>
-          <AudioCallControl v-if="directBlockRoom" :room-id="directBlockRoom" />
-          <ChatExport v-if="activeRoomId" :key="activeRoomId" :room-id="activeRoomId" />
-          <DateJumpButton
-            v-if="messages?.length"
-            :min="dateMin"
-            :max="dateMax"
-            @pick="jumpToDate"
-          />
-          <ChatBlockControl
-            v-if="directBlockRoom"
-            :key="directBlockRoom"
-            :room-id="directBlockRoom"
-            :remove-dialog="store.deleteDialog"
-          />
+          <DateJumpButton :min="dateMin" :max="dateMax" @pick="jumpToDate" />
+          <SC_SearchNav
+            type="button"
+            :title="t('messenger.listSearch.close')"
+            :aria-label="t('messenger.listSearch.close')"
+            @click="closeSearch"
+          >
+            <CloseOutlined />
+          </SC_SearchNav>
         </SC_SearchTools>
       </SC_SearchRow>
 
-      <AudioCallHistory v-if="directBlockRoom" :room-id="directBlockRoom" />
       <SenderPicker
         v-if="pickingSender"
         ref="senderPickerRef"
@@ -371,7 +378,7 @@
            клавиатура телефона не пряталась. С клавиатуры — запись с замком. -->
       <SC_VoiceButton
         v-if="!inviteMode && !inputValue.trim() && !isLocked"
-        :disabled="!!audioCalls.call"
+        :disabled="!!audioCalls.call || micActivity.dictation || micActivity.mesh"
         :class="{ recording: isRecording }"
         :aria-label="
           isRecording ? t('messenger.recordingInProgress') : t('messenger.recordVoiceMessage')
@@ -415,10 +422,9 @@
 </template>
 
 <script setup lang="ts">
-import AudioCallControl from '../audio-call/audio-call-control.vue'
-import AudioCallHistory from '../audio-call/audio-call-history.vue'
+import ChatRoomTools from './chat-room-tools.vue'
+import { useMicrophoneActivityStore } from '@/stores/microphone-activity-store'
 import { useAudioCallStore } from '../../store/audio-call-store'
-import ChatExport from '../chat-room/chat-export.vue'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
@@ -434,7 +440,6 @@ import {
   UpOutlined,
   UserOutlined,
 } from '@/components/icons'
-import ChatBlockControl from './chat-block-control.vue'
 import { isMeshDialogId } from '@/mesh/ids'
 import { debugLog } from '@/helpers/common/debug-log'
 import { formatLongDate } from '@/helpers/common/date-formatter'
@@ -544,6 +549,7 @@ const DRAG_STYLE = {
 const props = withDefaults(
   defineProps<{
     messages: Message[]
+    toolsTarget?: string
     /** Режим приглашения: карточка + «Начать чат». Только при открытии из профиля/поста. */
     inviteMode?: boolean
     /** Загрузка сообщений диалога (показываем прелоадер вместо списка). */
@@ -568,10 +574,9 @@ const { t, locale } = useI18n()
 const activeRoomId = computed<string | null>(() => uiStore.activeChatId)
 const isGroupChat = computed<boolean>(() => !!store.activeDialog?.group)
 const audioCalls = useAudioCallStore()
-const directBlockRoom = computed(() =>
-  activeRoomId.value && !isGroupChat.value && !isMeshDialogId(activeRoomId.value)
-    ? activeRoomId.value
-    : null
+const micActivity = useMicrophoneActivityStore()
+const isDirectChat = computed(
+  () => !!activeRoomId.value && !isGroupChat.value && !isMeshDialogId(activeRoomId.value)
 )
 const privacy = useMessengerPrivacyStore()
 // Приглашение, ещё не принятое: из списка или, если списка ещё нет, из комнаты.
@@ -653,6 +658,19 @@ const senderName = ref('')
 const searchPlaceholder = computed<string>(() =>
   pickingSender.value ? t('messenger.search.senderPlaceholder') : t('messenger.searchPlaceholder')
 )
+
+const searchOpen = ref(false)
+function closeSearch(): void {
+  searchOpen.value = false
+  stopPickingSender()
+  clearSearch()
+}
+function toggleSearch(): void {
+  if (searchOpen.value) return closeSearch()
+  searchOpen.value = true
+  focusSearch()
+}
+useCloseOnBack(searchOpen, closeSearch)
 
 function focusSearch(): void {
   void nextTick(() => searchInputRef.value?.$el?.focus())
@@ -845,8 +863,7 @@ const selection = useMessageSelection()
 
 // Сброс поиска, переходов, ответа и выделения при смене диалога.
 watch(activeRoomId, () => {
-  clearSearch()
-  stopPickingSender()
+  closeSearch()
   jump.reset()
   replyingTo.value = null
   selection.clear()
@@ -860,7 +877,10 @@ watch(
     if (!jump || jump.chatId !== chatId || loading || props.inviteMode) return
     uiStore.searchJump = null
     await nextTick()
-    if (activeRoomId.value === jump.chatId) roomSearch.openAt(jump.query, jump.message)
+    if (activeRoomId.value === jump.chatId) {
+      searchOpen.value = true
+      roomSearch.openAt(jump.query, jump.message)
+    }
   },
   { immediate: true, flush: 'post' }
 )
@@ -1031,12 +1051,12 @@ const {
 watch(
   isRecording,
   (value) => {
-    audioCalls.recording = value
+    micActivity.message = value
   },
   { flush: 'sync' }
 )
 onBeforeUnmount(() => {
-  audioCalls.recording = false
+  micActivity.message = false
 })
 useRecordingBroadcast(activeRoomId, isCapturing, () => privacy.prefs.recording)
 

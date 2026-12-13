@@ -102,6 +102,8 @@ The list is kept on this device, separately for each account: the latest 300 not
 
 ## System notifications
 
+The switch saves your account preference. If notifications are enabled but blocked on this device, a note appears next to the switch. Check the site notification permission in your browser. On Android, open the app settings and choose Notifications. Also check the incoming calls category. The status updates when you return to the app.
+
 If you turn on **“Browser notifications”**, the app asks the system for permission to show notifications. Then, while its window is minimised or covered by another window, the system itself tells you about new events. Clicking such a notification brings up the app window, and if it is about a single event, also takes you to it. This does not work everywhere: the built-in browser of some systems does not support such notifications, and then the switch changes nothing.
 
 ## The hourglass is not a notification

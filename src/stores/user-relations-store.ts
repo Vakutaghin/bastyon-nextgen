@@ -114,40 +114,45 @@ const channelsByStore = new WeakMap<object, RelationChannels>()
 const initByStore = new WeakMap<object, Promise<void>>()
 
 /**
- * Список подписок не пришёл — повтор через 3 с, дальше вдвое, до минуты. Без
+ * Список подписок или блокировок не пришёл — повтор через 3 с, дальше вдвое, до минуты. Без
  * него один сбой сети оставлял кнопки «Подписаться» у подписанных до
  * перезапуска.
  */
-const SUBSCRIPTIONS_RETRY_MS = 3_000
-const SUBSCRIPTIONS_RETRY_MAX_MS = 60_000
-const subscriptionsRetryByStore = new WeakMap<
-  object,
-  { timer: ReturnType<typeof setTimeout> | null; delay: number }
->()
+const RELATIONS_RETRY_MS = 3_000
+const RELATIONS_RETRY_MAX_MS = 60_000
+const retryMap = () =>
+  new WeakMap<object, { timer: ReturnType<typeof setTimeout> | null; delay: number }>()
 
-function stopSubscriptionsRetry(store: object): void {
-  const retry = subscriptionsRetryByStore.get(store)
+const subscriptionsRetry = retryMap()
+const blocksRetry = retryMap()
+
+function stopRetry(store: object, retries: ReturnType<typeof retryMap>): void {
+  const retry = retries.get(store)
   if (retry?.timer) clearTimeout(retry.timer)
-  subscriptionsRetryByStore.delete(store)
+  retries.delete(store)
 }
 
-function scheduleSubscriptionsRetry(
-  store: RelationsState & { subscriptionsLoaded: boolean },
+function scheduleRetry(
+  store: RelationsState & {
+    subscriptionsLoaded: boolean
+    blocksLoaded: boolean
+    isLoading: boolean
+  },
+  retries: ReturnType<typeof retryMap>,
   address: string
 ): void {
-  const retry = subscriptionsRetryByStore.get(store) ?? { timer: null, delay: 0 }
+  const retry = retries.get(store) ?? { timer: null, delay: 0 }
   if (retry.timer) return
-  retry.delay = Math.min(
-    retry.delay ? retry.delay * 2 : SUBSCRIPTIONS_RETRY_MS,
-    SUBSCRIPTIONS_RETRY_MAX_MS
-  )
+  retry.delay = Math.min(retry.delay ? retry.delay * 2 : RELATIONS_RETRY_MS, RELATIONS_RETRY_MAX_MS)
   retry.timer = setTimeout(() => {
     retry.timer = null
     // Вышли или сменили аккаунт — повторять уже нечего.
-    if (store.subscriptionsLoaded || useAuthStore().getUserAddress !== address) return
-    void store.refreshSubscriptions()
+    if (useAuthStore().getUserAddress !== address) return
+    if (retries === blocksRetry) {
+      if (!store.blocksLoaded && !store.isLoading) void store.refresh()
+    } else if (!store.subscriptionsLoaded) void store.refreshSubscriptions()
   }, retry.delay)
-  subscriptionsRetryByStore.set(store, retry)
+  retries.set(store, retry)
 }
 
 function createChannels(store: RelationsState): RelationChannels {
@@ -330,10 +335,13 @@ export const useUserRelationsStore = defineStore('userRelations', {
         if (useAuthStore().getUserAddress !== address) return
         this.blocked = new Set(chain)
         this.blocksLoaded = true
+        stopRetry(this, blocksRetry)
         // Поверх цепочки — блокировки, ждущие блока.
         channelsOf(this).blocks.reconcile((a) => chain.has(a))
       } catch (e) {
         console.warn('[userRelations] refresh failed', e)
+        if (!this.blocksLoaded && useAuthStore().getUserAddress === address)
+          scheduleRetry(this, blocksRetry, address)
       } finally {
         this.isLoading = false
       }
@@ -364,14 +372,14 @@ export const useUserRelationsStore = defineStore('userRelations', {
         this.subscribed = new Set(subscribed)
         this.subscribedPrivate = new Set(subscribedPrivate)
         this.subscriptionsLoaded = true
-        stopSubscriptionsRetry(this)
+        stopRetry(this, subscriptionsRetry)
         // Поверх цепочки — подписки, ждущие блока.
         channelsOf(this).subscriptions.reconcile((a) =>
           subscribed.has(a) ? (subscribedPrivate.has(a) ? 'private' : 'public') : 'none'
         )
       } catch (e) {
         console.warn('[userRelations] refreshSubscriptions failed', e)
-        if (!this.subscriptionsLoaded) scheduleSubscriptionsRetry(this, address)
+        if (!this.subscriptionsLoaded) scheduleRetry(this, subscriptionsRetry, address)
       }
     },
 
@@ -441,7 +449,8 @@ export const useUserRelationsStore = defineStore('userRelations', {
         channelsByStore.delete(this)
       }
       initByStore.delete(this)
-      stopSubscriptionsRetry(this)
+      stopRetry(this, subscriptionsRetry)
+      stopRetry(this, blocksRetry)
       this.blocksLoaded = false
       this.blocked = new Set()
       this.pending = new Set()

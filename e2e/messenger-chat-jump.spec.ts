@@ -146,6 +146,7 @@ test('календарь ведёт к первому сообщению выб�
   const pad = (n: number) => String(n).padStart(2, '0')
   const value = `${day.getFullYear()}-${pad(day.getMonth() + 1)}-${pad(day.getDate())}`
 
+  await page.getByTestId('chat-search-toggle').click()
   const picker = page.getByTestId('chat-date-jump')
   await expect(picker).toHaveAttribute('aria-label', 'Перейти к дате')
   await picker.fill(value)

@@ -22,6 +22,11 @@ export const SC_NotificationsRow = styled.div`
 `
 
 export const SC_NotificationsRowLabel = styled.span`
+  small {
+    display: block;
+    margin-top: 4px;
+    color: var(--ui-text-muted);
+  }
   flex: 1;
   min-width: 0;
 `

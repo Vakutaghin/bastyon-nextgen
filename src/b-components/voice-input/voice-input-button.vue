@@ -8,7 +8,7 @@
       :class="{ active: recording, speaking }"
       :aria-label="tooltip"
       :aria-pressed="recording"
-      :disabled="disabled"
+      :disabled="disabled || micBusy"
       @mousedown.prevent
       @click="toggle"
     >
@@ -30,6 +30,7 @@ import { useI18n } from 'vue-i18n'
 import Tooltip from '@/components/tooltip'
 
 import { DictationIcon, LoadingOutlined } from '@/components/icons'
+import { useMicrophoneActivityStore } from '@/stores/microphone-activity-store'
 import { useVoiceDictation } from '@/composables/use-voice-dictation'
 import { SC_Bar, SC_Bars, SC_DictationButton } from './styled'
 
@@ -45,6 +46,8 @@ const props = defineProps<{
 }>()
 
 const { t } = useI18n()
+const mic = useMicrophoneActivityStore()
+const micBusy = computed(() => (mic.call || mic.mesh || mic.message) && !active.value)
 
 const {
   usable,
@@ -82,6 +85,7 @@ const busy = computed(() => installing.value || phase.value === 'starting')
 const recording = computed(() => active.value && phase.value !== 'finishing')
 
 const tooltip = computed<string>(() => {
+  if (micBusy.value) return t('messenger.calls.micBusy')
   if (installing.value) return t('voiceInput.downloading', { percent: installPercent.value })
   switch (phase.value) {
     case 'starting':
