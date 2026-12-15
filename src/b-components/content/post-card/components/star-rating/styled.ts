@@ -145,7 +145,7 @@ export const SC_StarWrapper = styled.div`
 
   .star-bg {
     font-size: 22px;
-    color: var(--ui-text-dimmed);
+    color: var(--color-warning-track);
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -165,7 +165,7 @@ export const SC_StarWrapper = styled.div`
       /* Пустая звезда — приглушённый контур, как у InputRating в Nuxt UI:
          залитая полупрозрачным жёлтым она читалась как «оценено». */
       fill: none;
-      color: var(--ui-text-dimmed);
+      color: var(--color-warning-track);
       stroke: currentcolor;
     }
   }

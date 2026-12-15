@@ -29,7 +29,7 @@ const h = vi.hoisted(() => ({
 
 vi.mock('@/helpers/ipfs/ipfs-download', () => ({ probeContent: h.probe }))
 vi.mock('@/stores/ipfs-store', () => ({ useIpfsStore: () => h.store }))
-vi.mock('@/components/modal', () => ({ default: h.modal }))
+vi.mock('@/services/dialogs', () => ({ dialogs: h.modal }))
 vi.mock('@/i18n', () => ({ t: (key: string) => key }))
 vi.mock('./ipfs-browser-open', () => ({ openIpfsInBrowser: h.openInBrowser }))
 vi.mock('@/helpers/common/open-external', () => ({ openExternal: h.openExternal }))
@@ -190,8 +190,8 @@ describe('openIpfsViewer: своей ноды нет', () => {
     await openIpfsViewer(target, null, 7)
     await openIpfsViewer(target, secret)
 
-    expect(h.openInBrowser).toHaveBeenNthCalledWith(1, target, null, 7)
-    expect(h.openInBrowser).toHaveBeenNthCalledWith(2, target, secret, null)
+    expect(h.openInBrowser).toHaveBeenNthCalledWith(1, target, null, 7, h.modal)
+    expect(h.openInBrowser).toHaveBeenNthCalledWith(2, target, secret, null, h.modal)
     expect(h.probe).not.toHaveBeenCalled()
     expect(h.store.viewerStatus).not.toHaveBeenCalled()
   })
@@ -202,7 +202,7 @@ describe('openIpfsViewer: браузер и телефон', () => {
     h.store.available = false
     const secret = { key: 'a2V5', name: 'a.txt' }
     void openIpfsViewer(target, secret)
-    expect(h.openInBrowser).toHaveBeenCalledWith(target, secret, null)
+    expect(h.openInBrowser).toHaveBeenCalledWith(target, secret, null, h.modal)
     expect(h.store.showDesktopOnly).not.toHaveBeenCalled()
     expect(h.store.resolveGateway).not.toHaveBeenCalled()
   })

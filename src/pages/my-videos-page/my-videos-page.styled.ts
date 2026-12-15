@@ -47,6 +47,7 @@ export const SC_Summary = styled.div`
 
 export const SC_HeaderActions = styled.div`
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
 `

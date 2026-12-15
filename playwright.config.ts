@@ -1,5 +1,8 @@
 import { defineConfig, devices } from '@playwright/test'
 
+const pwa = process.env.E2E_DESIGN_PWA === '1'
+const baseURL = pwa ? 'http://localhost:4198' : 'http://localhost:1980'
+
 export default defineConfig({
   testDir: 'e2e',
   fullyParallel: true,
@@ -9,7 +12,13 @@ export default defineConfig({
   reporter: 'html',
 
   use: {
-    baseURL: 'http://localhost:1980',
+    baseURL,
+    // Сценарии прежнего интерфейса явно выбирают Classic один раз, до запуска.
+    // Переход из шапки и перезагрузка используют уже реальный выбор пользователя.
+    storageState: {
+      cookies: [],
+      origins: [{ origin: baseURL, localStorage: [{ name: 'bastyon_design', value: 'classic' }] }],
+    },
     trace: 'on-first-retry',
     // Тексты в e2e — русские; без этого браузер отдаёт en-US, и getByText
     // не находит ни одной подписи (N35).
@@ -40,8 +49,8 @@ export default defineConfig({
   ],
 
   webServer: {
-    command: 'npm run dev',
-    url: 'http://localhost:1980',
+    command: pwa ? 'pnpm preview --port 4198 --strictPort' : 'npm run dev',
+    url: baseURL,
     reuseExistingServer: !process.env.CI,
   },
 })

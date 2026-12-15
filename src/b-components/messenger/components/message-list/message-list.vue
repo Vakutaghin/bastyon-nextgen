@@ -110,24 +110,27 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref, shallowRef, watch } from 'vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { formatMessageTime } from '@/helpers/common/date-formatter'
 import { ArrowDownOutlined } from '@/components/icons'
-import type { Message } from '../../types'
-import { chatUserName } from '../../helpers'
-import { historyRows, type ChatHistory, type HistoryRow } from '../../lib/chat-history'
-import { useRowWindow } from './use-row-window'
-import { useSearchHighlight } from './use-search-highlight'
-import type { MessageSelection } from './use-message-selection'
-import { useSelectGestures, type MenuAt } from './use-select-gestures'
-import { useSwipeReply } from './use-swipe-reply'
-import { canReplyTo } from '../../lib/message-selection'
-import { useMessengerStore } from '../../store'
+import type { Message } from '@/features/messenger/types'
+import { chatUserName } from '@/features/messenger/helpers'
+import {
+  historyRows,
+  type ChatHistory,
+  type HistoryRow,
+} from '@/features/messenger/lib/chat-history'
+import { useRowWindow } from '@/features/messenger/room/use-row-window'
+import { useSearchHighlight } from '@/features/messenger/room/use-search-highlight'
+import type { MessageSelection } from '@/features/messenger/room/use-message-selection'
+import { useSelectGestures } from '@/features/messenger/room/use-select-gestures'
+import { useSwipeReply } from '@/features/messenger/room/use-swipe-reply'
+import { canReplyTo } from '@/features/messenger/lib/message-selection'
+import { useMessengerStore } from '@/features/messenger/store'
+import { useListMenu } from './use-list-menu'
 import MessageItem from '../message-item/message-item.vue'
 import MessageMenu from '../message-menu/message-menu.vue'
-import type { MessageMenuRequest } from '../message-menu/types'
-import { shareableLink } from '../message-item/helpers'
 import ChatHistoryNote from '../chat-history-note/chat-history-note.vue'
 import { SC_DeletedMark } from '../chat-history-note/styled'
 import {
@@ -203,20 +206,8 @@ const {
   toBottom,
 } = useRowWindow(rows, rowKey, () => props.messages[props.messages.length - 1]?.chatId ?? '')
 
-/** Граница стёртого сервером стоит после всех сообщений: на сервере их нет совсем. */
-const ARCHIVE_TAIL = 'archive-tail'
-
-/**
- * Перед каким сообщением граница сохранённого: выше — только на устройстве,
- * ниже — с сервера. Сервер стирает с начала, так что граница одна.
- */
-const archiveBoundary = computed<string | null>(() => {
-  const list = props.messages
-  for (let i = 1; i < list.length; i++) {
-    if (list[i - 1]!.localOnly && !list[i]!.localOnly) return list[i]!.id
-  }
-  return list.length && list[list.length - 1]!.localOnly ? ARCHIVE_TAIL : null
-})
+import { archiveBoundaryOf, ARCHIVE_TAIL } from '@/features/messenger/lib/archive-merge'
+const archiveBoundary = computed(() => archiveBoundaryOf(props.messages))
 
 function deletedText(row: Extract<HistoryRow, { kind: 'deleted' }>): string {
   if (row.by === store.currentUser.id) {
@@ -243,81 +234,11 @@ const selectableIds = computed<string[]>(() =>
   props.messages.filter((m) => !m.deleted).map((m) => m.id)
 )
 
-// --- Меню сообщения ---
-
-/** Открытое меню: чьё и у чего. `seq` — новое открытие монтирует его заново. */
-const menu = shallowRef<{ id: string; seq: number; request: MessageMenuRequest } | null>(null)
-let menuSeq = 0
-
-/** Сообщение меню — из ленты: реакции и правка видны сразу; удалили — меню закрыто. */
-const menuMessage = computed<Message | null>(() => {
-  const id = menu.value?.id
-  const found = id ? props.messages.find((m) => m.id === id) : undefined
-  return found && !found.deleted ? found : null
-})
-
-// Сообщение удалили или открыли другой чат — меню закрыто.
-watch(menuMessage, (message) => {
-  if (!message) menu.value = null
-})
-
-function openMenu(message: Message, request: MessageMenuRequest): void {
-  menu.value = { id: message.id, seq: ++menuSeq, request }
-}
-
-function closeMenu(): void {
-  menu.value = null
-}
-
-/** «⋯»: то же меню у кнопки; второе нажатие закрывает. */
-function onItemMenu(message: Message, request: MessageMenuRequest): void {
-  const open = menu.value
-  if (open && open.id === message.id && open.request.anchor === request.anchor) {
-    closeMenu()
-    return
-  }
-  openMenu(message, request)
-}
-
-/** Ссылка под указателем — её и копировать. */
-function linkAt(target: Element | null): string | null {
-  const href = target?.closest('a[href]')?.getAttribute('href')
-  return href ? shareableLink(href) : null
-}
-
-/** Выделенный мышью кусок текста этого сообщения. */
-function selectedTextIn(row: HTMLElement | null): string {
-  const sel = typeof window.getSelection === 'function' ? window.getSelection() : null
-  if (!row || !sel || sel.isCollapsed || !sel.anchorNode) return ''
-  return row.contains(sel.anchorNode) ? sel.toString() : ''
-}
-
-/** Правая кнопка мыши — меню у курсора; долгое нажатие — у пузыря сообщения. */
-function onRowMenu(id: string, at: MenuAt): void {
-  const message = props.messages.find((m) => m.id === id)
-  if (!message || message.deleted) return
-  const row = messageEl(id)
-  const link = linkAt(at.target)
-  if (at.touch) {
-    const bubble = row?.querySelector<HTMLElement>('[data-menu-anchor]') ?? row
-    if (!bubble) return
-    const mine = message.senderId === 'me' || message.senderId === store.currentUser.id
-    openMenu(message, {
-      anchor: bubble,
-      placement: mine ? 'bottomRight' : 'bottomLeft',
-      touch: true,
-      link,
-    })
-    return
-  }
-  openMenu(message, {
-    anchor: { x: at.x, y: at.y },
-    container: getListEl(),
-    link,
-    selectedText: selectedTextIn(row),
-  })
-}
-
+const { menu, menuMessage, onItemMenu, onRowMenu, closeMenu } = useListMenu(
+  props,
+  getListEl,
+  messageEl
+)
 const { pressing, dragging, onPointerDown, onClickCapture, onContextMenu, onDragStart } =
   useSelectGestures({
     list: getListEl,

@@ -56,7 +56,16 @@ export function toPayment(raw: unknown): SubscriptionPayment | null {
   const txid = typeof r.hash === 'string' ? r.hash : ''
   const amount = Number(r.amount)
   const time = Number(r.time)
-  if (!from || !to || !txid || !(amount > 0) || !(time > 0)) return null
+  if (
+    !from ||
+    !to ||
+    !txid ||
+    !Number.isSafeInteger(amount) ||
+    amount <= 0 ||
+    !Number.isSafeInteger(time) ||
+    time <= 0
+  )
+    return null
   return { from, to, txid, height: Number(r.height) || 0, amount: Math.round(amount), time }
 }
 
@@ -86,6 +95,8 @@ export async function fetchSubscriptionPayments(query: {
     const payment = toPayment(raw)
     // Нода отдаёт строку на каждый вход отправителя: одна транзакция — один платёж.
     if (!payment || seen.has(payment.txid)) continue
+    if ((query.from && payment.from !== query.from) || (query.to && payment.to !== query.to))
+      continue
     seen.add(payment.txid)
     payments.push(payment)
   }

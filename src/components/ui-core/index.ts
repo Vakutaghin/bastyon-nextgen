@@ -14,16 +14,21 @@ export {
   type Layer,
   type LayerKind,
   type LayerOptions,
-} from './layer-stack'
-export { useLayer } from './use-layer'
-export { tabbables, trapFocus, useFocusTrap, type FocusTrapOptions } from './focus-trap'
-export { SCROLL_LOCK_CLASS, lockScroll, useScrollLock } from './scroll-lock'
+} from '@/services/layer-stack'
+export { useLayer } from '@/services/layers/use-layer'
+export {
+  tabbables,
+  trapFocus,
+  useFocusTrap,
+  type FocusTrapOptions,
+} from '@/services/layers/focus-trap'
+export { SCROLL_LOCK_CLASS, lockScroll, useScrollLock } from '@/services/layers/scroll-lock'
 export {
   anchorFloating,
   toFloatingPlacement,
   useFloating,
   type FloatingOptions,
   type UiPlacement,
-} from './floating'
-export { LAYER_ROOT_ID, layerRoot } from './layer-root'
+} from '@/services/layers/floating'
+export { LAYER_ROOT_ID, layerRoot } from '@/services/layers/layer-root'
 export { default as UiPortal } from './ui-portal.vue'

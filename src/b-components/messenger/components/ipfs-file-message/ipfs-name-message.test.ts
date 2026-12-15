@@ -17,7 +17,7 @@ vi.mock('vue-i18n', async (original) => ({
 }))
 vi.mock('@/blockchain', () => ({ useAuthStore: () => ({ address: 'PAlice' }) }))
 vi.mock('@/composables/use-ipfs-links', () => ({ openIpfsViewer: h.openViewer }))
-vi.mock('@/b-components/app-toast', () => ({ appToast: h.toast }))
+vi.mock('@/services/toast/app-toast', () => ({ appToast: h.toast }))
 vi.mock('@/stores/ipns-follow-store', () => ({ useIpnsFollowStore: () => h.follow }))
 vi.mock('@/stores/ipns-names-store', () => ({
   BlockedByTorError: class BlockedByTorError extends Error {},

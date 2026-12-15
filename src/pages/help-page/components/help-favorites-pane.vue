@@ -25,13 +25,12 @@
 </template>
 
 <script setup lang="ts">
+import { useHelpFavorites } from '@/features/help/use-help-favorites'
 // «Избранное»: статьи, отмеченные звёздочкой, — на этом устройстве.
-import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { CloseOutlined, StarOutlined } from '@/components/icons'
-import { topicPath } from '@/b-components/help/help-view'
-import { useHelpStore } from '@/stores/help-store'
-import { useHelpPageContext } from '../use-help-page'
+import { topicPath } from '@/features/help/help-view'
+import { useHelpPageContext } from '@/features/help/use-help-page'
 import {
   SC_Empty,
   SC_FavoriteRow,
@@ -45,21 +44,5 @@ import {
 
 const { t } = useI18n()
 const page = useHelpPageContext()
-const help = useHelpStore()
-
-const current = computed(() => page.topic.value?.id ?? null)
-const canAddCurrent = computed(() => !!current.value && !help.isFavorite(current.value))
-
-/** Статьи, которых в справке больше нет, не показываем. */
-const items = computed(() => help.favorites.filter((id) => page.library.value?.topics.has(id)))
-
-function titleOf(id: string): string {
-  return page.library.value?.topics.get(id)?.title ?? id
-}
-
-function open(event: MouseEvent, id: string): void {
-  if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
-  event.preventDefault()
-  page.openTopic(id)
-}
+const { current, canAddCurrent, items, titleOf, open, help } = useHelpFavorites()
 </script>

@@ -284,6 +284,13 @@ export default {
     en: 'English',
   },
   header: {
+    switchDesign: 'Zu {design} wechseln',
+    designReload:
+      'Diese Seite wird neu geladen. Deine Auswahl wird auf diesem Gerät gespeichert. Du kannst in der Kopfzeile zurückwechseln.',
+    designConfirm: 'Wechseln',
+    designBusy:
+      'Speichere zuerst deine Änderungen und beende laufende Anrufe, Übertragungen oder Aktionen.',
+    designError: 'Die Designauswahl konnte nicht gespeichert werden.',
     menu: 'Menü',
     back: 'Zurück',
     forward: 'Vorwärts',
@@ -937,6 +944,11 @@ export default {
     },
   },
   monetization: {
+    payouts: 'Auszahlungen an Autoren',
+    loaded: 'Summe der geladenen Auszahlungen ({count})',
+    marker:
+      'Eingehende Zahlungen mit der Kennzeichnung a:monetization. Öffne eine Transaktion, um den Absender zu prüfen.',
+    noPayouts: 'Noch keine Auszahlungen.',
     title: 'Monetarisierung für Autoren',
     lead: 'Bastyon zahlt Autoren PKOIN für die Aktivität der Leser: Bewertungen und Kommentare unter ihren Beiträgen. Das Geld für die Auszahlungen kommt von Werbetreibenden.',
     moreInHelp: 'Mehr in der Hilfe',
@@ -1084,7 +1096,12 @@ export default {
     feeReceiverPays: 'Empfänger zahlt',
     feeSenderPays: 'Absender zahlt',
     sending: 'Wird gesendet...',
-    calcAndSend: 'Gebühr berechnen und senden',
+    review: 'Überweisung prüfen',
+    netAmount: 'Empfänger erhält',
+    debit: 'Gesamtbelastung',
+    minReceive: 'Der Empfänger muss mindestens {amount} PKOIN erhalten',
+    inputsChanged: 'Verfügbare Münzen haben sich geändert. Gebühr erneut berechnen.',
+    historyChecked: 'Ich habe den Verlauf geprüft und möchte erneut zahlen',
     receiveTo: 'Empfangen auf',
     showReceiveAddress: 'Empfangsadresse anzeigen',
     receiveAddressLabel: 'Adresse zum Empfangen von PKOIN',
@@ -2031,6 +2048,9 @@ export default {
     },
   },
   explorerPage: {
+    simple: 'Einfach',
+    detailed: 'Detailliert',
+    openBlock: 'Block öffnen',
     breadcrumbRoot: 'Blockchain-Explorer',
     tabsLabel: 'Bereiche des Explorers',
     tabOverview: 'Übersicht',
@@ -2800,11 +2820,18 @@ export default {
     add: 'Hinzufügen',
     cancel: 'Abbrechen',
     delete: 'Löschen',
-    enterTag: 'Gib einen Tag ein (Buchstaben, Ziffern, _):',
+    editCategory: 'Kategorie bearbeiten',
+    saveCategory: 'Speichern',
+    categoryName: 'Kategoriename',
+    categoryExists: 'Dieser Kategoriename ist bereits vergeben',
+    excludeCategory: 'Aus dem Feed ausschließen',
+    restoreCategory: 'Ausschluss aufheben',
+    addTags: 'Tags hinzufügen',
+    enterTag: 'Tags mit Leerzeichen oder Kommas trennen',
+    categoryTags: 'Tags aus Kategorie',
     tagPlaceholder: 'Zum Beispiel: crypto_news',
     deleteCategoryTitle: 'Kategorie löschen?',
     deleteCategoryConfirm: 'Möchtest du diese Kategorie wirklich löschen?',
-    tagExistsSelected: 'Diesen Tag gibt es bereits, er wurde ausgewählt',
     trendingTags: 'Angesagte Tags',
     resetTags: 'Tags zurücksetzen',
     lastComments: 'Neueste Kommentare',
@@ -2995,6 +3022,7 @@ export default {
       'Ausgeblendet: Link auf eine fremde Website von einem Konto mit niedriger Reputation',
   },
   limits: {
+    remaining: 'Verbleibend / gesamt',
     title: 'Meine Limits',
     loading: 'Limits werden geladen...',
     loadError: 'Die Limits konnten nicht geladen werden',
@@ -3013,12 +3041,10 @@ export default {
     itemArticle: 'Anzahl der Artikel',
     ctaHeading: 'Limit erreicht',
     ctaBuy: 'Limits erhöhen',
-    ctaMessageBalance:
-      'Du hast dein Limit für diese Aktion erreicht. Kaufe PKOIN, um deine Limits zu erhöhen.',
-    ctaMessageReputation:
-      'Du hast dein Limit für diese Aktion erreicht. Steigere deine Reputation, um deine Limits zu erhöhen.',
-    ctaMessageBoth:
-      'Du hast dein Limit für diese Aktion erreicht. Kaufe PKOIN und steigere deine Reputation, um deine Limits zu erhöhen.',
+    statusPro: 'Pro',
+    itemStream: 'Livestreams',
+    upgradeOptions:
+      'Im Hauptnetz genügt eine Reputation von 100 oder ein Guthaben von 50 PKOIN für ein vollwertiges Konto.',
   },
   torMedia: {
     embedBlocked:
@@ -4854,7 +4880,8 @@ export default {
       },
       externallink: {
         name: 'Externe Links',
-        description: 'Links im Systembrowser öffnen.',
+        description:
+          'Darf diese App Links zu beliebigen Websites im Systembrowser öffnen? Ihre Entscheidung wird in den Berechtigungseinstellungen gespeichert.',
       },
       zaddress: {
         name: 'Separate Wallet-Adresse',

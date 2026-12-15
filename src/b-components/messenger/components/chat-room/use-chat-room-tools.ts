@@ -7,7 +7,7 @@ import {
   SafetyOutlined,
   StopOutlined,
 } from '@/components/icons'
-import { useAudioCallStore } from '../../store/audio-call-store'
+import { useAudioCallStore } from '@/features/messenger/store/audio-call-store'
 import type ChatBlockControl from './chat-block-control.vue'
 import type ChatExport from './chat-export.vue'
 import type AudioCallControl from '../audio-call/audio-call-control.vue'

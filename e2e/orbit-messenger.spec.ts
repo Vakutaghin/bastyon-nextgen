@@ -1,0 +1,288 @@
+import { test, expect } from '@playwright/test'
+import { ME } from './support/mock-album'
+import { patchStore } from './support/orbit-store'
+
+test.use({ locale: 'ru-RU' })
+import { direct, now, dialogs, win, list, chip, rows, start } from './support/orbit-messenger'
+test('Виджет и полный экран сохраняют фильтры. Приглашение без автоматического вступления', async ({
+  page,
+}) => {
+  await start(page)
+  await expect(rows(page).first()).toContainText('Мастерская')
+  await expect(chip(page, 'invites')).toContainText('1')
+  await chip(page, 'groups').click()
+  await expect(rows(page)).toHaveCount(1)
+  await expect(chip(page, 'direct')).toContainText('2')
+  await chip(page, 'direct').click()
+  await expect(rows(page)).toHaveCount(dialogs.length)
+  await chip(page, 'invites').click()
+  await expect(rows(page)).toHaveCount(1)
+  await win(page).getByRole('button', { name: 'Полноэкранный режим' }).click()
+  await expect(win(page)).toHaveAttribute('role', 'dialog')
+  await expect(chip(page, 'invites')).toHaveAttribute('aria-pressed', 'true')
+  await rows(page).first().getByRole('button').first().click()
+  await expect(page.getByTestId('invite-accept')).toBeEnabled()
+  await win(page).getByRole('button', { name: 'Свернуть' }).click()
+  await expect(list(page)).not.toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(list(page)).toBeVisible()
+  await expect(chip(page, 'invites')).toContainText('1')
+  await page.keyboard.press('Escape')
+  await expect(win(page)).toHaveCount(0)
+  await expect(page.getByTestId('chat-launcher')).toHaveText('2')
+})
+test('Поиск по чатам, людям и сообщениям. При смене аккаунта окно закрывается', async ({
+  page,
+}) => {
+  await start(page, 390)
+  const search = page.getByTestId('chat-search-input')
+  await search.fill('пил')
+  await expect(page.getByTestId('chat-search-results')).toContainText('Пилот')
+  await search.fill('фото')
+  await expect(page.getByTestId('chat-search-message').locator('mark')).toHaveText('фото')
+  await patchStore(page, 'messenger-chat', {
+    messages: { '!night:test': [dialogs.find((d) => d.id === '!night:test')!.lastMessage] },
+  })
+  await search.fill('следующ')
+  await search.press('Enter')
+  await expect(win(page)).toContainText('Ночное небо')
+  await expect(page.locator('[data-highlight=true]')).toContainText('Когда следующий выезд?')
+  await page.keyboard.press('Escape')
+  await expect(search).toHaveValue('следующ')
+  await search.fill('tester')
+  await expect(page.getByTestId('chat-search-person')).toHaveCount(1)
+  await expect(page.getByTestId('chat-search-person')).toContainText(ME.name)
+  await patchStore(page, 'auth', { address: ME.address, userProfile: ME, accountEpoch: 2 })
+  await expect(win(page)).toHaveCount(0)
+  await expect(search).toHaveCount(0)
+})
+test('Приглашение отозвано или потеряна связь. Повтор и удаление только по явному выбору', async ({
+  page,
+}) => {
+  await start(page, 320)
+  await page.evaluate(() => {
+    const app = document.querySelector('#app') as unknown as {
+      __vue_app__: {
+        config: { globalProperties: { $pinia: { _s: Map<string, Record<string, unknown>> } } }
+      }
+    }
+    const stores = app.__vue_app__.config.globalProperties.$pinia._s
+    const messenger = stores.get('messenger')!
+    let tries = 0
+    messenger.acceptInvite = async () => {
+      throw { httpStatus: ++tries === 1 ? 503 : 403 }
+    }
+    messenger.declineInvite = async (id: string) => {
+      const ui = stores.get('messenger-ui')!
+      ui.dialogs = (ui.dialogs as { id: string }[]).filter((d) => d.id !== id)
+    }
+  })
+  await chip(page, 'invites').click()
+  await rows(page).first().getByRole('button').first().click()
+  const card = page.getByTestId('chat-invite')
+  await card.getByTestId('invite-accept').click()
+  await expect(card.getByRole('alert')).toContainText('Проверьте связь')
+  await card.getByTestId('invite-accept').click()
+  await expect(card.getByTestId('invite-accept')).toHaveCount(0)
+  await card.getByRole('button', { name: 'Убрать из списка' }).click()
+  await expect(list(page)).toContainText('Нет ожидающих приглашений')
+  expect(await win(page).evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
+})
+test('Скрытые чаты и каналы. Возврат в список после переключения вида', async ({ page }) => {
+  await start(page, 820)
+  const key = ME.address
+  // Профиль автора канала появился до запуска клиента Matrix.
+  // Отложенная перезагрузка не должна затереть уже видимые беседы.
+  await page.clock.install()
+  await patchStore(page, 'messenger-profile-cache', { userProfiles: { [key]: ME } })
+  await page.clock.fastForward(1000)
+  await expect(rows(page)).toHaveCount(dialogs.length)
+  await patchStore(page, 'messenger-channels', {
+    doc: { v: 1, items: { [key]: { on: true, t: now, seen: now - 5000 } } },
+    summaries: {
+      [key]: {
+        name: 'Дневник',
+        recent: [now],
+        checkedAt: now,
+        last: { kind: 'text', text: 'Майский выпуск', time: now },
+      },
+    },
+  })
+  await chip(page, 'channels').click()
+  await expect(rows(page)).toHaveCount(1)
+  await expect(rows(page)).toContainText('Майский выпуск')
+  await chip(page, 'all').click()
+  const pilot = rows(page).filter({ hasText: 'Пилот' })
+  await pilot.getByRole('button', { name: 'Действия с чатом' }).click()
+  await expect(page.getByRole('menuitem', { name: 'Блокировка собеседника' })).toBeVisible()
+  await page.getByRole('menuitem', { name: 'Убрать в скрытые' }).click()
+  await expect(pilot).toHaveCount(0)
+  await win(page)
+    .getByRole('button', { name: /Скрыт фильтром/ })
+    .click()
+  await page.getByRole('menuitemradio', { name: 'Только скрытые' }).click()
+  await expect(rows(page)).toHaveCount(1)
+  await pilot.getByRole('button', { name: 'Действия с чатом' }).click()
+  await page.getByRole('menuitem', { name: 'Вернуть из скрытых' }).click()
+  await expect(pilot).toHaveCount(0)
+  await win(page).getByRole('button', { name: 'Показать все чаты' }).click()
+  await expect(pilot).toHaveCount(1)
+})
+test('Загрузка, пустой результат, переподключение и возврат списка', async ({ page }) => {
+  await start(page, 1024, true)
+  await expect(page.getByTestId('chats-loading')).toBeVisible()
+  await patchStore(page, 'messenger-ui', { dialogsLoadedOnce: true, syncState: 'SYNCING' })
+  await expect(list(page)).toContainText('Чатов пока нет')
+  await patchStore(page, 'messenger-ui', { syncState: 'RECONNECTING', dialogs })
+  await expect(win(page)).toContainText('переподключаюсь')
+  await expect(rows(page)).toHaveCount(dialogs.length)
+  await patchStore(page, 'messenger-ui', { syncState: 'SYNCING' })
+  await expect(win(page)).not.toContainText('переподключаюсь')
+})
+
+test('Блокировка в чатах и отмена сохраняют диалог и другие блокировки', async ({ page }) => {
+  // Vite добавляет версию к URL. Берем именно тот экземпляр, которым пользуется окно.
+  const moduleRequest = page.waitForRequest(
+    (r) => new URL(r.url()).pathname === '/src/features/messenger/services/matrix-service.ts'
+  )
+  await start(page)
+  const moduleUrl = (await moduleRequest).url()
+  // Полная подмена Matrix в браузере. Участник с другого сервера не может
+  // подставить свой идентификатор для публичной блокировки в блокчейне.
+  await page.evaluate(async (path) => {
+    const { matrixService } = await import(path)
+    let ignored = ['@other:test']
+    const client = {
+      getUserId: () => '@owner:local',
+      getRoom: (id: string) =>
+        id === '!pilot:test'
+          ? {
+              getJoinedMembers: () => [{ userId: '@owner:local' }, { userId: '@pilot:test' }],
+            }
+          : null,
+      getIgnoredUsers: () => ignored,
+      setIgnoredUsers: async (users: string[]) => {
+        ignored = users
+      },
+    }
+    matrixService.getClient = () => client
+  }, moduleUrl)
+  const pilot = rows(page).filter({ hasText: 'Пилот' })
+  for (const undo of [false, true]) {
+    await pilot.getByRole('button', { name: 'Действия с чатом' }).click()
+    await page.getByRole('menuitem', { name: 'Блокировка собеседника' }).click()
+    const dialog = page.getByRole('dialog', { name: 'Блокировка собеседника' })
+    await expect(dialog.getByRole('radio')).toHaveCount(1)
+    if (!undo) await expect(dialog.getByRole('checkbox')).not.toBeChecked()
+    await dialog.getByRole('button', { name: undo ? /Разблокировать/ : /Заблокировать/ }).click()
+    await expect(dialog).toHaveCount(0)
+    await expect(pilot).toBeVisible()
+    const ignored = await page.evaluate(async (path) => {
+      return (await import(path)).matrixService.getClient().getIgnoredUsers()
+    }, moduleUrl)
+    expect(ignored).toEqual(undo ? ['@other:test'] : ['@other:test', '@pilot:test'])
+  }
+})
+
+test('Смена приглашения во время ответа не переносит ошибку на новую комнату', async ({ page }) => {
+  await start(page)
+  await page.evaluate(() => {
+    const app = document.querySelector('#app') as unknown as {
+      __vue_app__: {
+        config: { globalProperties: { $pinia: { _s: Map<string, Record<string, unknown>> } } }
+      }
+    }
+    const stores = app.__vue_app__.config.globalProperties.$pinia._s
+    const messenger = stores.get('messenger')!
+    const ui = stores.get('messenger-ui')!
+    messenger.acceptInvite = async (id: string) => {
+      const items = ui.dialogs as { id: string }[]
+      if (id === '!invite:test') {
+        ui.dialogs = items.map((d) => (d.id === id ? { ...d, id: '!replacement:test' } : d))
+        throw { httpStatus: 403 }
+      }
+      ui.dialogs = items.map((d) => (d.id === id ? { ...d, invite: undefined, unreadCount: 0 } : d))
+    }
+  })
+  await chip(page, 'invites').click()
+  for (let n = 0; n < 2; n++) {
+    await expect(rows(page)).toHaveCount(1)
+    await rows(page).first().getByRole('button').first().click()
+    await page.getByTestId('invite-accept').click()
+    await expect(page.getByTestId('chat-invite')).toHaveCount(0)
+  }
+  await expect(list(page)).toContainText('Нет ожидающих приглашений')
+  await chip(page, 'all').click()
+  await expect(rows(page).filter({ hasText: 'Студия Север' })).toHaveCount(1)
+  await expect(
+    rows(page).filter({ hasText: 'Студия Север' }).getByTestId('chat-unread')
+  ).toHaveCount(0)
+})
+
+test('Список помнит прокрутку после поиска и закрытия виджета', async ({ page }) => {
+  await start(page)
+  const items = Array.from({ length: 35 }, (_, i) =>
+    direct('dialog' + i, 'Собеседник ' + i, 'Встреча', i + 100)
+  )
+  await patchStore(page, 'messenger-ui', { dialogs: items })
+  await expect(rows(page)).toHaveCount(items.length)
+  const scroll = () => list(page).evaluate((el) => el.scrollTop)
+  await list(page).evaluate((el) => {
+    el.scrollTop = 550
+  })
+  await expect.poll(scroll).toBe(550)
+  const input = page.getByTestId('chat-search-input')
+  await input.fill('собеседник 23')
+  await expect(page.getByTestId('chat-search-results')).toContainText('Собеседник 23')
+  await input.press('Escape')
+  await expect.poll(scroll).toBe(550)
+  await win(page).getByRole('button', { name: 'Закрыть', exact: true }).click()
+  await page.getByTestId('chat-launcher').click()
+  await expect.poll(scroll).toBe(550)
+})
+
+test('Длительный сбой показывает детали и повтор без потери кеша', async ({ page }) => {
+  await start(page, 390)
+  await page.clock.install()
+  await page.evaluate(() => {
+    const app = document.querySelector('#app') as unknown as {
+      __vue_app__: {
+        config: { globalProperties: { $pinia: { _s: Map<string, Record<string, unknown>> } } }
+      }
+    }
+    const stores = app.__vue_app__.config.globalProperties.$pinia._s
+    const messenger = stores.get('messenger')!
+    const ui = stores.get('messenger-ui')!
+    ui.syncErrorDetail = 'HTTP 502'
+    ui.syncError = 'Сервер недоступен'
+    messenger.retrySync = () => {
+      ui.syncError = null
+    }
+  })
+  const banner = page.getByTestId('sync-error')
+  await expect(banner).toHaveCount(0)
+  await page.clock.fastForward(13000)
+  await expect(banner).toContainText('HTTP 502')
+  await expect(rows(page)).toHaveCount(dialogs.length)
+  await banner.getByRole('button', { name: 'Повторить' }).click()
+  await expect(banner).toHaveCount(0)
+  await expect(rows(page)).toHaveCount(dialogs.length)
+})
+
+test('F1 и подсказка в приглашении сохраняют состояние чата', async ({ page }) => {
+  await start(page)
+  const help = page.getByRole('dialog', { name: 'Справка', exact: true })
+  await page.keyboard.press('F1')
+  await expect(help.getByRole('heading', { name: 'Чаты', exact: true })).toBeVisible({
+    timeout: 20000,
+  })
+  await page.keyboard.press('Escape')
+  await chip(page, 'invites').click()
+  await win(page).getByRole('button', { name: 'Полноэкранный режим' }).click()
+  await rows(page).first().getByRole('button').first().click()
+  await page.getByTestId('chat-invite').locator('[data-help-link]').click()
+  await expect(help.locator('[data-help-key="invites"]')).toBeInViewport()
+  await page.keyboard.press('Escape')
+  await expect(page.getByTestId('invite-accept')).toBeEnabled()
+  await expect(win(page)).toHaveAttribute('role', 'dialog')
+})

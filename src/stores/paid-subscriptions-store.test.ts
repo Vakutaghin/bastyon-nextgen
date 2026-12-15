@@ -171,3 +171,48 @@ describe('savePrice', () => {
     expect(store.priceOf('PMe')).toBe(25)
   })
 })
+
+it('после смены аккаунта квитанция остается отправителю, автоматической подписки нет', async () => {
+  const store = usePaidSubscriptionsStore()
+  await Promise.all([store.ensurePrice('PAuthor'), store.ensureMyPayments()])
+  const status = store.statusFor('PAuthor')!
+  if (status.kind !== 'inactive') throw new Error(status.kind)
+  mocks.subscribed.clear()
+  mocks.pay.mockImplementationOnce(async () => {
+    mocks.auth.getUserAddress = 'POther'
+    store.reset()
+    return 'new-payment'
+  })
+  await store.pay('PAuthor', status.offers[0]!)
+  expect(mocks.subscribe).not.toHaveBeenCalled()
+  expect(store.allMyPayments).toEqual([])
+  setActivePinia(createPinia())
+  expect(usePaidSubscriptionsStore().allMyPayments).toEqual([])
+  mocks.auth.getUserAddress = 'PMe'
+  setActivePinia(createPinia())
+  expect(usePaidSubscriptionsStore().allMyPayments).toMatchObject([
+    { from: 'PMe', txid: 'new-payment' },
+  ])
+})
+
+it('не сохраняет цену дважды до подтверждения сети', async () => {
+  const store = usePaidSubscriptionsStore()
+  mocks.save.mockResolvedValue({ txid: 'tx-price' })
+  const initial = store.savePrice(5)
+  await expect(store.savePrice(6)).rejects.toThrow('pending')
+  await initial
+  await expect(store.savePrice(-1)).rejects.toThrow('pending')
+  expect(mocks.save).toHaveBeenCalledTimes(1)
+})
+
+it('сброс не позволяет запоздалому ответу перезаписать цену', async () => {
+  let finish!: (value: unknown) => void
+  mocks.fetchSettings.mockReturnValueOnce(new Promise((resolve) => (finish = resolve)))
+  const store = usePaidSubscriptionsStore()
+  const request = store.ensurePrice('PAuthor')
+  store.reset()
+  store.rememberSettings('PAuthor', { paidsubscription: 2 })
+  finish({ paidsubscription: 9 })
+  await request
+  expect(store.priceOf('PAuthor')).toBe(2)
+})

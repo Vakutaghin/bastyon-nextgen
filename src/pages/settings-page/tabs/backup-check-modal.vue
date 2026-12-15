@@ -47,50 +47,12 @@
 </template>
 
 <script setup lang="ts">
-import { watch } from 'vue'
-import { useI18n } from 'vue-i18n'
 import Modal from '@/components/modal'
 import Input from '@/components/input'
-import { useBackupVerification } from '../use-backup-verification'
 import { SC_SecurityForm, SC_SecurityDesc, SC_SecurityFieldError } from './security-section.styled'
-
 const props = defineProps<{ open: boolean }>()
 const emit = defineEmits<{ (e: 'verified'): void; (e: 'cancel'): void }>()
-
-const { t } = useI18n()
-const {
-  kind,
-  positions,
-  answers,
-  loading,
-  error,
-  canSubmit,
-  keyTailChars,
-  start,
-  submit,
-  dispose,
-} = useBackupVerification()
-
-watch(
-  () => props.open,
-  async (open) => {
-    if (!open) {
-      dispose()
-      return
-    }
-    // Секрета нет / не читается — ошибка остаётся в модалке (кнопка «Проверить»
-    // заблокирована: полей для ввода нет), закрыть можно «Отменой».
-    await start()
-  },
-  { immediate: true }
-)
-
-function onSubmit(): void {
-  if (!canSubmit.value || loading.value) return
-  if (submit()) emit('verified')
-}
-
-function onCancel(): void {
-  emit('cancel')
-}
+import { useBackupCheckModal } from '@/features/settings/use-backup-check-modal'
+const { t, kind, positions, answers, loading, error, canSubmit, keyTailChars, onSubmit, onCancel } =
+  useBackupCheckModal(props, emit)
 </script>

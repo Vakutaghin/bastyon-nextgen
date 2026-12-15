@@ -34,7 +34,7 @@
         :aria-expanded="menuOpen ? 'true' : 'false'"
       >
         <Avatar
-          :src="userAvatar"
+          :src="userAvatar ?? undefined"
           :alt="userInitial"
           :fallback-text="userName"
           :size="32"
@@ -86,7 +86,7 @@
 
   <RegistrationValidationModal
     v-model:open="validationModalOpen"
-    :status="validationStatus"
+    :status="validationStatus ?? undefined"
     @update:open="handleValidationModalUpdate"
   />
 
@@ -138,7 +138,7 @@ import { useModalStore } from '@/stores/modal-store'
 import { useViewport } from '@/composables/use-viewport'
 import { formatPkoin } from '@/helpers/common/pkoin-formatter'
 import { resolveAvatarUrl } from '@/helpers/common/avatar-resolver'
-import { useRegistrationFlow } from './use-registration-flow'
+import { useRegistrationFlow } from '@/features/auth/use-registration-flow'
 import { useAccountMenu } from './use-account-menu'
 import { useAppLockStore } from '@/stores/app-lock-store'
 import { useHeaderLayout } from '@/b-components/header/header-layout/layout-items'

@@ -3,17 +3,9 @@
  * `Message`, что у Matrix, с пометкой сети.
  */
 
-import type {
-  ChatTransport,
-  Dialog,
-  Message,
-  MessageReaction,
-} from '@/b-components/messenger/types'
+import type { ChatTransport, Dialog, Message, MessageReaction } from '@/features/messenger/types'
 import type { MeshAttachment, MeshDialogRecord, MeshMessageRecord } from '@/db/types'
-import {
-  registerLocalMedia,
-  releaseLocalMedia,
-} from '@/b-components/messenger/services/local-media'
+import { registerLocalMedia, releaseLocalMedia } from '@/features/messenger/services/local-media'
 import { parseMeshDialogId } from '../ids'
 import { canPlayOggOpus } from '../voice'
 

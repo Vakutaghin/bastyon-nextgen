@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 
 import { __linkPreviewInternals } from './use-link-preview'
-import { matrixService } from '../../services/matrix-service'
+import { matrixService } from '@/features/messenger/services/matrix-service'
 
 const { cache, inflight, fetchPreview } = __linkPreviewInternals
 

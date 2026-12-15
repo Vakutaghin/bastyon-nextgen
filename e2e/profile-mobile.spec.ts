@@ -126,7 +126,12 @@ test('чужой профиль: счётчики и начало «О себе�
   // Шторка — снизу во всю ширину, профиль над ней виден. Замер — после
   // анимации открытия.
   const content = page.locator(`.profile-info-modal ${UI.modalContent}`)
-  await expect.poll(async () => Math.round((await content.boundingBox())!.x)).toBe(0)
+  await expect
+    .poll(async () => {
+      const rect = await content.boundingBox()
+      return rect && [Math.round(rect.x), Math.round(rect.width)]
+    })
+    .toEqual([0, VIEWPORT.width])
   const box = (await content.boundingBox())!
   expect(Math.round(box.width)).toBe(VIEWPORT.width)
   expect(Math.abs(box.y + box.height - VIEWPORT.height)).toBeLessThanOrEqual(1)
@@ -174,4 +179,62 @@ test('свой профиль: «Редактировать профиль» н�
   await about.fill('я'.repeat(593))
   await expect(budget).toContainText('Свободно 1 байт')
   await expect(save).toBeEnabled()
+})
+
+test('Ссылка на чат открывает диалог с автором один раз, без отправки приглашения', async ({
+  page,
+}) => {
+  await signedIn(page)
+  await page.evaluate(() => {
+    const app = document.querySelector('#app') as unknown as {
+      __vue_app__: {
+        config: {
+          globalProperties: {
+            $pinia: {
+              _s: Map<string, { openInviteWithAddress: (address: string) => Promise<void> }>
+            }
+          }
+        }
+      }
+    }
+    const store = app.__vue_app__.config.globalProperties.$pinia._s.get('messenger')!
+    const calls: string[] = []
+    store.openInviteWithAddress = async (address: string) => {
+      calls.push(address)
+    }
+    Object.assign(window, { openedChats: calls })
+  })
+  await go(page, '/' + ALICE + '?chat=1')
+  await expect(page).toHaveURL(new RegExp('/' + ALICE + '$'))
+  await expect
+    .poll(() => page.evaluate(() => (window as unknown as { openedChats: string[] }).openedChats))
+    .toEqual([ALICE])
+})
+
+test('Classic сохраняет описание после возврата из чужого профиля до подтверждения в блоке', async ({
+  page,
+}) => {
+  await page.addInitScript(() => localStorage.setItem('bastyon_locale', 'ru'))
+  await page.route(/\/actions\/profile-update-action\.ts(\?.*)?$/, (route) =>
+    route.fulfill({
+      contentType: 'text/javascript',
+      body: 'export async function updateUserProfileInfo(){return "f".repeat(64)}',
+    })
+  )
+  await signedIn(page)
+  await go(page, '/' + ME)
+  const header = page.getByTestId('profile-mobile-header')
+  await header.getByTestId('profile-edit').click()
+  const editor = page.getByRole('dialog', { name: 'Редактировать профиль' })
+  await editor.getByLabel('О себе', { exact: true }).fill('Ботанические заметки')
+  await editor.getByRole('button', { name: 'Сохранить' }).click()
+  await expect(editor).toBeHidden()
+  await expect(header.getByTestId('profile-about')).toContainText('Ботанические заметки')
+  await go(page, '/' + ALICE)
+  await expect(header).toContainText('alice_ng')
+  await go(page, '/' + ME)
+  await expect(header.getByTestId('profile-about')).toContainText('Ботанические заметки')
+  await header.getByTestId('profile-edit').click()
+  await expect(editor.getByLabel('О себе', { exact: true })).toHaveValue('Ботанические заметки')
+  await expect(editor.getByRole('button', { name: 'Сохранить' })).toBeDisabled()
 })

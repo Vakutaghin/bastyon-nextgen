@@ -1,0 +1,37 @@
+import type { Component } from 'vue'
+
+// Имена совпадают с router.name. Служебная витрина и редиректы сюда не входят.
+export type PageId =
+  | 'home'
+  | 'settings'
+  | 'limits'
+  | 'monetization'
+  | 'wallets'
+  | 'my-videos'
+  | 'paid-subscriptions'
+  | 'my-files'
+  | 'mesh'
+  | 'explorer'
+  | 'explorer-block'
+  | 'explorer-tx'
+  | 'explorer-address'
+  | 'explorer-network'
+  | 'explorer-stats'
+  | 'explorer-wallets'
+  | 'search'
+  | 'top-accounts'
+  | 'miniapps'
+  | 'mini-app'
+  | 'video'
+  | 'audio'
+  | 'collection'
+  | 'my-collections'
+  | 'library'
+  | 'post'
+  | 'compose'
+  | 'help'
+  | 'embed-post'
+  | 'profile'
+
+export type PageLoader = () => Promise<{ default: Component }>
+export type DesignPages = Record<PageId, PageLoader>

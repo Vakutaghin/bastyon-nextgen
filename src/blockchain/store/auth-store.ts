@@ -690,7 +690,7 @@ export const useAuthStore = defineStore('auth', {
         const removingCurrent = this.address === address
         if (!removingCurrent || keys.accountsList?.accounts?.length) {
           try {
-            const { useMessengerStore } = await import('@/b-components/messenger/store')
+            const { useMessengerStore } = await import('@/features/messenger/store')
             const messenger = useMessengerStore()
             if (removingCurrent) messenger.logout()
             messenger
@@ -759,7 +759,7 @@ export const useAuthStore = defineStore('auth', {
       { purge = !relogin }: { purge?: boolean } = {}
     ): Promise<void> {
       try {
-        const { useMessengerStore } = await import('@/b-components/messenger/store')
+        const { useMessengerStore } = await import('@/features/messenger/store')
         const messengerStore = useMessengerStore()
         // Выход (без relogin) — стираем с диска sync-state и расшифрованные DM
         // (V15/Р6); при смене аккаунта кэши per-user остаются.

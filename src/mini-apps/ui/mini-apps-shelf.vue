@@ -54,15 +54,12 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { useServicesShelf } from '@/features/feed/use-services-shelf'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { AppstoreOutlined, CloseOutlined, RightOutlined } from '@/components/icons'
 import { useAppsStore } from '@/mini-apps/store/apps-store'
-import { useServicesShelfStore } from '@/mini-apps/store/shelf-store'
-import { loadPopularApps } from '@/mini-apps/catalog/popular-apps'
 import type { RemoteAppEntry } from '@/mini-apps/registry/remote-registry'
-import { useTorStore } from '@/stores/tor-store'
 import {
   SC_Shelf,
   SC_ShelfHead,
@@ -86,58 +83,7 @@ import {
 const router = useRouter()
 const { t } = useI18n()
 const appsStore = useAppsStore()
-const shelfStore = useServicesShelfStore()
-const torStore = useTorStore()
-
-/** `null` — ещё грузится (показываем заготовки той же высоты, лента не прыгает). */
-const apps = ref<RemoteAppEntry[] | null>(null)
-const failed = ref(false)
-const brokenIcons = reactive(new Set<string>())
-
-// Под Tor на компьютере мини-приложения не открываются, а иконки грузились бы
-// напрямую с чужих сайтов, мимо Tor, — полки нет вовсе. На Android окно ходит
-// через Tor, и полка остаётся.
-const visible = computed(
-  () =>
-    shelfStore.hidden === false &&
-    !torStore.mediaBypassesTor &&
-    !failed.value &&
-    (apps.value === null || apps.value.length > 0)
-)
-
-async function ensureLoaded(): Promise<void> {
-  if (apps.value !== null || failed.value) return
-  try {
-    apps.value = await loadPopularApps()
-  } catch {
-    // Каталог недоступен — полка просто не показывается.
-    failed.value = true
-  }
-}
-
-onMounted(() => {
-  void shelfStore.load()
-})
-
-// Грузим, только когда полку покажут: её могут вернуть со страницы «Сервисы»
-// или выключить Tor, пока лента открыта.
-watch(
-  () => shelfStore.hidden === false && !torStore.mediaBypassesTor,
-  (show) => {
-    if (show) void ensureLoaded()
-  },
-  { immediate: true }
-)
-
-function initials(name: string): string {
-  return name
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((w) => w[0]?.toUpperCase() ?? '')
-    .join('')
-}
-
+const { apps, visible, brokenIcons, initials, hide } = useServicesShelf()
 function open(entry: RemoteAppEntry): void {
   const app = appsStore.installFromRemoteEntry(entry)
   if (!app) return
@@ -146,9 +92,5 @@ function open(entry: RemoteAppEntry): void {
 
 function openCatalog(): void {
   void router.push('/miniapps')
-}
-
-function hide(): void {
-  void shelfStore.setHidden(true)
 }
 </script>

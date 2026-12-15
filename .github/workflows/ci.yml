@@ -43,6 +43,9 @@ jobs:
       - name: Unit tests
         run: pnpm test
 
+      - name: Orbit preview isolation
+        run: pnpm check:orbit
+
       - name: Build
         run: pnpm build
 

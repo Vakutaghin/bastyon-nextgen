@@ -40,7 +40,7 @@ import { useI18n } from 'vue-i18n'
 import Modal from '@/components/modal'
 import Checkbox from '@/components/checkbox'
 import Radio, { RadioGroup } from '@/components/radio'
-import { useChatBlockDialog } from './use-chat-block-dialog'
+import { useChatBlockDialog } from '@/features/messenger/list/use-chat-block-dialog'
 import { SC_BlockOptions } from './styled'
 
 const props = defineProps<{ roomId: string; removeDialog: (roomId: string) => void }>()

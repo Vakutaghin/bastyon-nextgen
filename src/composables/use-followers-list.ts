@@ -124,6 +124,7 @@ export function useFollowersList(
   const {
     data: rawList,
     isLoading: isLoadingAddresses,
+    refetch: retry,
     error,
   } = useQuery<RawRelation[]>({
     queryKey: computed(() => ['relation-list', listType.value, address.value]),
@@ -232,5 +233,5 @@ export function useFollowersList(
 
   const isLoading = computed(() => isLoadingAddresses.value || isLoadingProfiles.value)
 
-  return { rows, totalCount, matchCount, hasMore, isLoading, namesLoading, error }
+  return { rows, totalCount, matchCount, hasMore, isLoading, namesLoading, error, retry }
 }

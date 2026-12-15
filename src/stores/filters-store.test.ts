@@ -184,9 +184,51 @@ describe('filters store', () => {
     expect(lastSaved().customCategories).toHaveLength(1)
   })
 
+  it('редактирование сохраняет исключение и id, старое имя можно использовать снова', async () => {
+    const store = useFiltersStore()
+    expect(store.saveCustomCategory('  Мой выбор ', ['#Чай', 'чай', 'кофе'])).toBe(true)
+    const id = store.customCategories[0]!.id
+    expect(store.customCategories[0]).toMatchObject({ name: 'Мой выбор', tags: ['чай', 'кофе'] })
+    expect(store.saveCustomCategory('мой ВЫБОР', ['дубль'])).toBe(false)
+    expect(store.saveCustomCategory('  ', ['тег'])).toBe(false)
+    expect(store.saveCustomCategory('Пусто', ['##'])).toBe(false)
+    store.toggleCategoryExclusion(id)
+    expect(store.selectedCategories).toEqual([])
+    expect(store.saveCustomCategory('Напитки', ['вода', 'чай'], id)).toBe(true)
+    store.addCustomCategory('Мой выбор', ['другой'])
+    expect(store.customCategories[0]!.id).not.toBe(id)
+    expect(store.customCategories[1]).toMatchObject({ id, name: 'Напитки', tags: ['вода', 'чай'] })
+    mocks.load.mockResolvedValue(lastSaved())
+    setActivePinia(createPinia())
+    const restored = useFiltersStore()
+    await restored.init()
+    expect(restored.excludedCategories).toEqual([id])
+    restored.toggleCategorySelection(id)
+    expect(restored.excludedCategories).toEqual([])
+    restored.toggleCategoryExclusion(id)
+    restored.removeCustomCategory(id)
+    expect(lastSaved().mutedCategoryIds).toEqual([])
+  })
+
+  it('отдельный тег из группы не выбирает всю группу, временное исключение не сохраняется', () => {
+    const store = useFiltersStore()
+    store.addCustomCategory('Аромат', ['чай', 'кофе'])
+    store.clearCategorySelection()
+    store.addTemporaryCategory('чай')
+    expect(store.selectedCategories).toEqual(['temp_чай'])
+    store.toggleCategoryExclusion('temp_чай')
+    expect(lastSaved().mutedCategoryIds).toEqual([])
+    store.toggleCategoryExclusion('c3')
+    store.clearCategorySelection()
+    expect(store.excludedCategories).toEqual([])
+    store.addTags(['Кофе', 'кофе'])
+    store.addTags(['чай', 'кофе'])
+    expect(store.selectedTags).toEqual(['кофе', 'чай'])
+  })
+
   it('тег из поста: есть подходящая категория — выбирается она, иначе временная', () => {
     const store = useFiltersStore()
-    const existing = store.allCategories.find((c) => c.tags.length > 0)!
+    const existing = store.allCategories.find((c) => c.tags.length === 1)!
     store.addTemporaryCategory(existing.tags[0]!.toUpperCase())
     expect(store.temporaryCategories).toEqual([])
     expect(store.selectedCategories).toEqual([existing.id])

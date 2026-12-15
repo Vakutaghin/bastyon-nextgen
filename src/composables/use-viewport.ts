@@ -97,12 +97,21 @@ export function useViewport(): ViewportState {
     applyShell()
   }
 
+  // В WebKit размеры screen могут обновиться позже innerWidth без второго
+  // resize. После серии событий один раз сверяем раскладку с новым экраном.
+  let pending: number | undefined
+  const onResize = () => {
+    update()
+    window.clearTimeout(pending)
+    pending = window.setTimeout(update, 100)
+  }
+
   if (hasWindow) {
     touch?.addEventListener?.('change', (event) => {
       touchPrimary.value = event.matches
     })
-    window.addEventListener('resize', update, { passive: true })
-    window.addEventListener('orientationchange', update, { passive: true })
+    window.addEventListener('resize', onResize, { passive: true })
+    window.addEventListener('orientationchange', onResize, { passive: true })
   }
   applyShell()
 

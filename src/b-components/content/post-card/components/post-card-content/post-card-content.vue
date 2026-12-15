@@ -48,11 +48,7 @@ import { useModalStore } from '@/stores/modal-store'
 import { formatBastyonLinks } from '@/helpers/common/text-formatter'
 import { truncateTextKeepingLinks } from '@/helpers/common/truncate-text'
 import { editorjsToHtml } from '@/helpers/content/editorjs-parser'
-import {
-  nextTimecode,
-  timecodeMatchToSeconds,
-  type Chapter,
-} from '@/helpers/content/timecode-parser'
+import { splitChapterText, type Chapter } from '@/helpers/content/timecode-parser'
 import { SC_PostContent, SC_PostPreview, SC_PreviewBlock, SC_ReadMoreButton } from './styled'
 
 export interface PostContentPost {
@@ -239,31 +235,8 @@ function handleContentClick(event: MouseEvent): void {
 function transformTextNode(textNode: Text, knownSeconds: Set<number>): void {
   const text = textNode.nodeValue || ''
 
-  type Part = { type: 'text'; value: string } | { type: 'tc'; value: string; seconds: number }
-  const parts: Part[] = []
-  let lastIndex = 0
-  let match: RegExpExecArray | null
-  let foundAny = false
-
-  let searchFrom = 0
-  while ((match = nextTimecode(text, searchFrom)) !== null) {
-    searchFrom = match.index + match[0].length
-    const seconds = timecodeMatchToSeconds(match)
-    if (seconds === null || !knownSeconds.has(seconds)) continue
-
-    if (match.index > lastIndex) {
-      parts.push({ type: 'text', value: text.slice(lastIndex, match.index) })
-    }
-    parts.push({ type: 'tc', value: match[0], seconds })
-    lastIndex = match.index + match[0].length
-    foundAny = true
-  }
-
-  if (!foundAny) return
-
-  if (lastIndex < text.length) {
-    parts.push({ type: 'text', value: text.slice(lastIndex) })
-  }
+  const parts = splitChapterText(text, knownSeconds)
+  if (!parts) return
 
   const frag = document.createDocumentFragment()
   for (const part of parts) {

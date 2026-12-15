@@ -31,12 +31,12 @@
 // вы уже оценили.
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { compressedNumber } from '@/b-components/content/post-card/components/post-card-comments/helpers'
+import { compressedNumber } from '@/features/posts/comments/helpers'
 import type {
   useCommentVoting,
   VotableComment,
-} from '@/b-components/content/post-card/components/post-card-comments/composables/use-comment-voting'
-import { SC_VoteButton, SC_Votes } from './styled'
+} from '@/features/posts/comments/composables/use-comment-voting'
+import { SC_VoteButton, SC_Votes } from './notification-item.styled'
 
 const props = defineProps<{
   comment: VotableComment | undefined

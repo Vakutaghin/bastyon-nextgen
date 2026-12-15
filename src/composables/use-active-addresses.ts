@@ -25,7 +25,7 @@ import type { Transaction } from '@/types/rpc-responses/get-transactions'
 import {
   aggregateActiveAddresses,
   type ActiveAddress,
-} from '@/pages/block-explorer-page/components/top-addresses/aggregate-active-addresses'
+} from '@/helpers/explorer/aggregate-active-addresses'
 
 export interface ActiveAddressesData {
   /** Топ-список адресов (отсортирован по убыванию активности). */
@@ -53,7 +53,7 @@ const STALE_MS = 5 * 60_000
 async function runWithConcurrency<T, R>(
   items: T[],
   concurrency: number,
-  task: (item: T) => Promise<R>,
+  task: (item: T) => Promise<R>
 ): Promise<R[]> {
   const out: R[] = new Array(items.length)
   let cursor = 0
@@ -77,11 +77,14 @@ export function useActiveAddresses(options: UseActiveAddressesOptions = {}) {
   return useQuery<ActiveAddressesData>({
     queryKey: ['explorer', 'active-addresses', blockDepth, txLimit] as const,
     queryFn: async () => {
-      const lastBlocksResp = (await getByPRC({
-        method: rpcEndpoints.getLastBlocks,
-        parameters: [blockDepth, -1, false],
-        options: { auth: false },
-      }, getExplorerRpcConfig())) as GetLastBlocksResponse
+      const lastBlocksResp = (await getByPRC(
+        {
+          method: rpcEndpoints.getLastBlocks,
+          parameters: [blockDepth, -1, false],
+          options: { auth: false },
+        },
+        getExplorerRpcConfig()
+      )) as GetLastBlocksResponse
       const blocks = lastBlocksResp?.data ?? []
       if (blocks.length === 0) {
         return { addresses: [], blocksScanned: 0, txCount: 0 }
@@ -93,17 +96,20 @@ export function useActiveAddresses(options: UseActiveAddressesOptions = {}) {
         concurrency,
         async (hash): Promise<Transaction[]> => {
           try {
-            const resp = (await getByPRC({
-              method: rpcEndpoints.getBlockTransactions,
-              parameters: [hash, 0, txLimit],
-              options: { auth: false },
-            }, getExplorerRpcConfig())) as GetBlockTransactionsResponse
+            const resp = (await getByPRC(
+              {
+                method: rpcEndpoints.getBlockTransactions,
+                parameters: [hash, 0, txLimit],
+                options: { auth: false },
+              },
+              getExplorerRpcConfig()
+            )) as GetBlockTransactionsResponse
             return resp?.data ?? []
           } catch {
             // Один упавший блок не должен валить весь отчёт.
             return []
           }
-        },
+        }
       )
 
       const allTxs = txsPerBlock.flat()

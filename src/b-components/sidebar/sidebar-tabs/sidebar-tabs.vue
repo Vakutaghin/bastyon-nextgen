@@ -55,6 +55,7 @@ import {
   HelpBookIcon,
   TrophyOutlined,
 } from '@/components/icons'
+import { isSectionPath, sidebarDestination } from '@/features/navigation/destinations'
 import { useFiltersStore } from '@/stores/filters-store'
 import { useAuthStore } from '@/blockchain'
 import { requireAuth } from '@/composables/use-auth-gate'
@@ -86,11 +87,6 @@ const tabsData = computed(() =>
 const SECTION_STARTS = new Set<SidebarItemId>(['miniApps'])
 
 const REPORT_BUG_TAB_ID = 13
-
-/** Раздел и его вкладки: `/video`, `/video/playlists`. */
-function isSectionPath(path: string, base: string): boolean {
-  return path === base || path.startsWith(`${base}/`)
-}
 
 // Вкладка подсвечена, только пока открыт её раздел. Мобильное меню видно на
 // любой странице, и на кошельке в нём горела «Лента»; на десктопе — на поиске.
@@ -213,62 +209,13 @@ function selectTab(tabId: string | number): void {
   filtersStore.selectTab(tabId)
   emit('tab-changed', tabId)
 
-  // Мини-приложения — отдельный route, не feed-фильтр.
-  if (tabId === 8) {
-    if (route.path !== '/miniapps') void router.push('/miniapps')
+  const target = tab && sidebarDestination(tab.key)
+  if (!target) return
+  if (target.path === '/' && route.path === '/') {
+    updateUrlParam(target.query?.feedMode ?? null)
     return
   }
-
-  // Блок-эксплорер — тоже отдельный route, как и miniapps.
-  if (tabId === 9) {
-    if (route.path !== '/explorer' && !route.path.startsWith('/explorer/')) {
-      void router.push('/explorer')
-    }
-    return
-  }
-
-  // Справка — отдельный раздел, как эксплорер.
-  if (tabId === 10) {
-    if (route.path !== '/help' && !route.path.startsWith('/help/')) void router.push('/help')
-    return
-  }
-
-  // Топ аккаунтов — тоже отдельная страница.
-  if (tabId === 11) {
-    if (route.path !== '/top') void router.push('/top')
-    return
-  }
-
-  // Свои коллекции и плейлисты — страница, а не режим ленты.
-  if (tabId === 12) {
-    if (route.path !== '/collections') void router.push('/collections')
-    return
-  }
-
-  // «Видео» и «Аудио» — разделы со своими вкладками, плейлистами и плеером, а
-  // не режимы ленты. Ссылки `?feedMode=video|audio` ведут туда же (router).
-  if (tabId === 3 || tabId === 4) {
-    const path = tabId === 3 ? '/video' : '/audio'
-    if (!isSectionPath(route.path, path)) void router.push(path)
-    return
-  }
-
-  const TAB_URL_MAPPING: Record<number, string> = {
-    2: 'subscriptions',
-    5: 'article',
-    6: 'favorites',
-    7: 'discussed',
-  }
-  const mode = TAB_URL_MAPPING[tabId as number] ?? null
-
-  // Режим ленты с любой другой страницы — сразу на ленту в этом режиме, одним
-  // переходом. Раньше на главную возвращали только с мини-приложений,
-  // эксплорера и справки, а с поиска «Видео» оставляло на
-  // /search?feedMode=video. Из мобильного меню режим выбирают с любой страницы.
-  if (route.path !== '/') {
-    void router.push(mode ? { path: '/', query: { feedMode: mode } } : '/')
-    return
-  }
-  updateUrlParam(mode)
+  // Повторное нажатие в разделе не закрывает статью справки или плейлист.
+  if (!isSectionPath(route.path, target.path)) void router.push(target)
 }
 </script>

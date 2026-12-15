@@ -9,7 +9,7 @@ import { createRouter, createWebHistory, type Router } from 'vue-router'
 
 const mocks = vi.hoisted(() => ({ desktop: true }))
 
-vi.mock('@/b-components/video-uploader/utils/environment', () => ({
+vi.mock('@/helpers/common/runtime-environment', () => ({
   isTauri: () => mocks.desktop,
 }))
 

@@ -20,7 +20,7 @@ const BASE = process.env.E2E_SYNAPSE_URL
 test.skip(!BASE, 'нужен локальный Synapse, см. шапку matrix-receipts.live.spec.ts')
 test.use({ baseURL: BASE })
 
-const MATRIX_SERVICE = '/src/b-components/messenger/services/matrix-service.ts'
+const MATRIX_SERVICE = '/src/features/messenger/services/matrix-service.ts'
 
 /** Группа от имени пользователя страницы — как её создаёт прежний клиент. */
 async function createLegacyGroup(

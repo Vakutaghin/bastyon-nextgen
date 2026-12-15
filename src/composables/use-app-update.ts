@@ -28,7 +28,7 @@ import {
   parseLatestRelease,
   type LatestRelease,
 } from '@/helpers/updates/github-release'
-import { isCapacitor, isTauri } from '@/b-components/video-uploader/utils/environment'
+import { isCapacitor, isTauri } from '@/helpers/common/runtime-environment'
 import type { InstallProgress } from '@/helpers/updates/install-update'
 import {
   installAndroidUpdate,

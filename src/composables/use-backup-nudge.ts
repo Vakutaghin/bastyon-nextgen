@@ -6,7 +6,7 @@
 import { watch, onBeforeUnmount } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores'
-import { appToast } from '@/b-components/app-toast'
+import { appToast } from '@/services/toast/app-toast'
 import { t } from '@/i18n'
 import { shouldNudgeBackup, markBackupNudged } from '@/helpers/backup/backup-verification'
 

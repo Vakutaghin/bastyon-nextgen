@@ -7,7 +7,7 @@
  * и только потом запоминаем у себя — иначе тумблер показывал бы то, чего нет.
  */
 
-import { isTauri } from '@/b-components/video-uploader/utils/environment'
+import { isTauri } from '@/helpers/common/runtime-environment'
 import { logger } from '@/services/logger'
 
 const log = logger.scope('[autostart]')

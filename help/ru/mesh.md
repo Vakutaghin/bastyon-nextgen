@@ -4,6 +4,8 @@ platforms: [desktop, mobile]
 code:
   - src/mesh
   - src/pages/mesh-page
+  - src/features/mesh
+  - src/designs/orbit/mesh
   - src/b-components/messenger/components/mesh-chat-room
   - src-tauri/src/mesh
   - src-tauri/crates/bastyon-mesh

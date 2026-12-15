@@ -1,0 +1,233 @@
+@import '../../styles/safe-area.css';
+
+:root[data-design='orbit'] {
+  --orbit-header-height: 72px;
+  --orbit-glow: #cbdcff;
+  --orbit-glass: #e9effdcf;
+  --ui-bg: #e9effd;
+  --ui-bg-panel: #fff;
+  --ui-bg-control: #edf3ff;
+  --ui-border: #dfe7fa;
+  --ui-text: #0a1841;
+  --ui-text-muted: #536587;
+  --ui-primary: #113ee1;
+  --ui-success: var(--ui-series-3);
+  --ui-warning: var(--ui-series-4);
+  --ui-error: var(--orbit-error);
+  --ui-info: var(--ui-series-6);
+  --ui-violet: var(--ui-series-7);
+  --ui-pink: var(--ui-series-5);
+  --ui-border-accented: var(--orbit-switch);
+  --ui-text-highlighted: var(--ui-text);
+  --ui-bg-elevated: var(--ui-bg-control);
+  --ui-shadow-sm: var(--orbit-shadow);
+  --ui-shadow-lg: var(--orbit-floating-shadow);
+  --ui-radius-xs: 5px;
+  --ui-radius-sm: 9px;
+  --color-success-bg-tint: var(--ui-bg-control);
+  --ui-text-dimmed: var(--ui-text-muted);
+  --ui-series-1: #3568ef;
+  --ui-series-2: #dc6734;
+  --ui-series-3: #059078;
+  --ui-series-4: #c08500;
+  --ui-series-5: #ca4272;
+  --ui-series-6: #0888c9;
+  --ui-series-7: #7754d9;
+  --orbit-brand: #0026de;
+  --orbit-cta: linear-gradient(110deg, #0026de, #366aff);
+  --orbit-ring: #113ee15c;
+  --orbit-soft: #dae6ff;
+  --orbit-sky: #057da8;
+  --orbit-sky-bg: #e5f2f6;
+  --orbit-violet: #6446da;
+  --orbit-violet-bg: #f1edff;
+  --orbit-switch: #687ca0;
+  --orbit-white: #fff;
+  --orbit-video: #030814;
+  --orbit-shade: #030814d9;
+  --orbit-track: #ffffff52;
+  --orbit-progress: #478aff;
+  --ui-radius-lg: 26px;
+  --ui-radius-md: 13px;
+  --ui-radius-full: 999px;
+  --orbit-ink: #354058;
+  --orbit-error: #b42141;
+  --orbit-danger: #b42141;
+  --orbit-shadow: 0 8px 32px #152d6a0d;
+  --orbit-floating-shadow: 0 14px 48px #0a184127;
+  --orbit-scrim: #08123366;
+  --orbit-target: 44px;
+  --orbit-font-sm: 0.875rem;
+  --orbit-font-title: 1.375rem;
+  --orbit-space: clamp(16px, 2.6vw, 24px);
+  color-scheme: light;
+}
+
+:root[data-design='orbit'][data-shell='compact'] {
+  --orbit-header-height: 58px;
+}
+
+:root[data-design='orbit'][data-shell='rail'] {
+  --orbit-header-height: 50px;
+}
+
+:root[data-design='orbit'][data-theme='dark'] {
+  --orbit-glow: #122756;
+  --orbit-glass: #080e20d9;
+  --ui-bg: #080e20;
+  --ui-bg-panel: #111c34;
+  --ui-bg-control: #192844;
+  --ui-border: #233252;
+  --ui-text: #f3f6ff;
+  --ui-text-muted: #9cabcc;
+  --ui-primary: #87b0ff;
+  --ui-series-1: #6296ff;
+  --ui-series-2: #ff935a;
+  --ui-series-3: #40d5b4;
+  --ui-series-4: #fac15b;
+  --ui-series-5: #ff80b0;
+  --ui-series-6: #63d9f9;
+  --ui-series-7: #ac93ff;
+  --orbit-brand: #78a4ff;
+  --orbit-cta: #2857f0;
+  --orbit-ring: #87b0ff5c;
+  --orbit-soft: #1d3264;
+  --orbit-sky: #63d9f9;
+  --orbit-sky-bg: #19334a;
+  --orbit-violet: #b9abff;
+  --orbit-violet-bg: #2a2951;
+  --orbit-switch: #7384a5;
+  --orbit-ink: #d0dcf6;
+  --orbit-error: #ff9bac;
+  --orbit-shadow: none;
+  --orbit-floating-shadow: 0 14px 48px #03081480;
+  --orbit-scrim: #02051699;
+  color-scheme: dark;
+}
+
+@keyframes orbit-revolve {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes orbit-breathe {
+  0%,
+  100% {
+    transform: scale(0.92);
+  }
+  50% {
+    transform: scale(1.08);
+  }
+}
+
+:root[data-design='orbit'] body {
+  margin: 0;
+  background: var(--ui-bg);
+  color: var(--ui-text);
+  font:
+    16px/1.4 'Geist Variable',
+    sans-serif;
+}
+
+:root[data-design='orbit'].ui-scroll-locked {
+  overflow: hidden;
+  padding-inline-end: var(--ui-scroll-lock-gap);
+}
+
+:root[data-design='orbit'] *,
+:root[data-design='orbit'] *::before,
+:root[data-design='orbit'] *::after {
+  box-sizing: border-box;
+}
+
+:where([data-design='orbit']) :focus-visible {
+  outline: 3px solid var(--ui-primary);
+  outline-offset: 2px;
+}
+
+:where([data-design='orbit']) :where(button, input, select, textarea) {
+  font: inherit;
+  color: inherit;
+}
+
+@keyframes orbit-shimmer {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: -100% 0;
+  }
+}
+
+:root[data-design='orbit'][data-contrast='more'] {
+  --ui-border: var(--ui-text);
+  --ui-text-muted: var(--ui-text);
+  --orbit-switch: var(--ui-text);
+  --orbit-cta: #0025b3;
+  --orbit-ring: var(--ui-primary);
+}
+
+:root[data-design='orbit'].no-animations *,
+:root[data-design='orbit'].no-animations *::after,
+:root[data-design='orbit'].no-animations *::before {
+  animation: none !important;
+  transition: none !important;
+  scroll-behavior: auto !important;
+}
+
+@media (prefers-contrast: more) {
+  :root[data-design='orbit'][data-theme] {
+    --ui-border: var(--ui-text);
+    --ui-text-muted: var(--ui-text);
+    --orbit-switch: var(--ui-text);
+    --orbit-cta: #0025b3;
+    --orbit-ring: var(--ui-primary);
+  }
+}
+
+@media (forced-colors: active) {
+  :root[data-design='orbit'] :is(button, input, [role='dialog'], [role='menu'], [role='tooltip']) {
+    outline: 1px solid CanvasText;
+    outline-offset: -1px;
+  }
+  :root[data-design='orbit'] input[role='switch']::before {
+    forced-color-adjust: none;
+    background: CanvasText;
+  }
+  :root[data-design='orbit'] input[role='switch']:checked::before {
+    background: Highlight;
+  }
+  :root[data-design='orbit'] :is(button[aria-pressed='true'], button[aria-expanded='true']) {
+    border: 2px solid Highlight;
+  }
+  :root[data-design='orbit'] :focus-visible {
+    outline: 3px solid Highlight;
+    outline-offset: 2px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root[data-design='orbit'] *,
+  :root[data-design='orbit'] *::after,
+  :root[data-design='orbit'] *::before {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* При переходе с длинной страницы на короткую оставляем место под скроллбар.
+   Блокировка модального окна компенсирует его через --ui-scroll-lock-gap. */
+:root[data-design='orbit']:not(.ui-scroll-locked) {
+  overflow-y: scroll;
+}
+
+:root[data-design='orbit'] .visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

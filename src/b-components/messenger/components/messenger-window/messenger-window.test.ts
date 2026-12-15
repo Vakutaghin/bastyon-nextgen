@@ -13,7 +13,7 @@ import {
   WIDGET_HEIGHT_RESERVE,
   WIDGET_KEY_STEP,
   WIDGET_MIN_SIZE,
-} from './use-widget-size'
+} from '@/features/messenger/list/use-widget-size'
 
 const KEY = 'bastyon_messenger_widget_size'
 let mounted: VueWrapper | null = null

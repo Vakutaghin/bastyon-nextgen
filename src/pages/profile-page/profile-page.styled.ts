@@ -1,3 +1,4 @@
+import { COLORS } from '@/styles/theme-colors'
 import styled from 'vue3-styled-components'
 import { BREAKPOINTS } from '@/styles/design-tokens'
 
@@ -22,11 +23,11 @@ export const SC_ProfileMainContent = styled.main`
   padding: 20px var(--content-padding-x) 20px 0;
   border-radius: var(--ui-radius-lg);
 
-  @media (max-width: ${BREAKPOINTS.TABLET}) {
+  @media (max-width: ${() => BREAKPOINTS.TABLET}) {
     padding: 12px 8px 16px;
   }
 
-  @media (max-width: ${BREAKPOINTS.MOBILE}) {
+  @media (max-width: ${() => BREAKPOINTS.MOBILE}) {
     /* Посты ленты перекрывают поля страницы и встают во всю ширину: 6px свои
        и 6px у SC_ProfileContentWrapper. */
     --page-gutter: 12px;
@@ -41,7 +42,7 @@ export const SC_ProfileCreatePost = styled.div`
   justify-content: flex-end;
   margin-bottom: 16px;
 
-  @media (max-width: ${BREAKPOINTS.MOBILE}) {
+  @media (max-width: ${() => BREAKPOINTS.MOBILE}) {
     margin-bottom: 10px;
   }
 `
@@ -60,19 +61,23 @@ export const SC_ProfileContentWrapper = styled.div`
   gap: var(--content-gap);
   max-width: var(--content-max-width);
 
-  @media (max-width: ${BREAKPOINTS.TABLET}) {
+  @media (max-width: ${() => BREAKPOINTS.TABLET}) {
     flex-direction: column;
     padding: 8px;
     gap: 8px;
   }
 
-  @media (max-width: ${BREAKPOINTS.MOBILE}) {
+  @media (max-width: ${() => BREAKPOINTS.MOBILE}) {
     padding: 6px;
     gap: 6px;
   }
 `
 
 export const SC_LoadingProfile = styled.div`
+  .loading-icon {
+    font-size: 40px;
+    color: ${() => COLORS.PRIMARY};
+  }
   text-align: center;
   padding: 40px;
   font-size: 18px;

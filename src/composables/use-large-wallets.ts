@@ -17,7 +17,7 @@ import { rpcEndpoints } from '@/helpers/api/rpc-endpoints'
 import { getExplorerRpcConfig } from './use-explorer-preferred-node'
 import { useActiveAddresses } from './use-active-addresses'
 import { useCoinInfo } from './use-block-explorer-queries'
-import { extractCoinstakeInfo } from '@/pages/block-explorer-page/components/shared/extract-coinstake'
+import { extractCoinstakeInfo } from '@/helpers/explorer/extract-coinstake'
 import {
   ACTIVE_CANDIDATES,
   STAKER_BLOCKS,
@@ -31,7 +31,7 @@ import {
   writeBalanceCache,
   writeStakerCache,
   type CachedBalance,
-} from '@/pages/block-explorer-page/components/large-wallets/large-wallets'
+} from '@/helpers/explorer/large-wallets'
 import type { GetLastBlocksResponse } from '@/types/rpc-responses/get-last-blocks'
 import type { GetBlockTransactionsResponse } from '@/types/rpc-responses/get-transactions'
 import type { GetAddressInfoResponse } from '@/types/rpc-responses/get-address-info'

@@ -9,7 +9,7 @@ import { i18n } from '@/i18n'
 import { useChainInfoStore } from '@/stores/chain-info-store'
 
 const store = vi.hoisted(() => ({ isFullScreen: true, currentUser: { id: '@me:host' } }))
-vi.mock('../../store', () => ({ useMessengerStore: () => store }))
+vi.mock('@/features/messenger/store', () => ({ useMessengerStore: () => store }))
 
 import TransactionMessage from './transaction-message.vue'
 

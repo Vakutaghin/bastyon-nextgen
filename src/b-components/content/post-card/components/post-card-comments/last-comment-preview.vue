@@ -139,7 +139,7 @@ import { ClockCircleOutlined, StopOutlined } from '@/components/icons'
 
 import { resolveImageUrl } from '@/helpers/common/url-transformer'
 import { userAvatar, userName, userNameIfKnown } from '@/services/user-names'
-import type { PostForComments } from './types'
+import type { PostForComments } from '@/features/posts/comments/types'
 import PostCardImages from '@/b-components/content/post-card/components/post-card-images/post-card-images.vue'
 import CommentAvatar from './comment-avatar.vue'
 import BoundReplyPanel from './bound-reply-panel.vue'
@@ -147,7 +147,7 @@ import CommentText from './comment-text.vue'
 import {
   getCommentAvatarUrl,
   formatCommentMessageHtml as formatCommentMessageHtmlRaw,
-} from './helpers'
+} from '@/features/posts/comments/helpers'
 import {
   SC_CommentWithReplies,
   SC_CommentRow,
@@ -168,6 +168,7 @@ import {
   SC_RevealBtn,
 } from './styled'
 import { useCommentTree } from './comment-tree-context'
+import { asLastComment } from '@/features/posts/comments/last-comment'
 import type { GetComment } from '@/types/rpc-responses/get-comments'
 
 const props = defineProps<{ post: PostForComments }>()
@@ -223,21 +224,7 @@ const lastCommentDateFull = computed<string>(() =>
 )
 const lastCommentId = computed<string | null>(() => props.post.lastComment?.id ?? null)
 
-/** Превью в форме комментария обсуждения — для общих правил скрытия. */
-const lastCommentAsComment = computed<GetComment | null>(() => {
-  const lc = props.post.lastComment
-  if (!lc?.id) return null
-  return {
-    id: lc.id,
-    address: lc.address,
-    msg: JSON.stringify({ message: lc.message }),
-    scoreUp: lc.scoreUp,
-    scoreDown: lc.scoreDown,
-    deleted: false,
-    blck_cnt_cmt: lc.blockedByPostAuthor ? 1 : undefined,
-    userprofile: { reputation: lc.authorReputation },
-  } as GetComment
-})
+const lastCommentAsComment = computed(() => asLastComment(props.post.lastComment))
 const lastCommentHidden = computed<boolean>(
   () => !!lastCommentAsComment.value && shouldHideContent(lastCommentAsComment.value)
 )

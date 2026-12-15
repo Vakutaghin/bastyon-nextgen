@@ -17,7 +17,7 @@ vi.mock('@/i18n', () => ({ t: (key: string) => key }))
 vi.mock('@/stores/ipfs-store', () => ({ useIpfsStore: () => h.store }))
 vi.mock('@/blockchain', () => ({ useAuthStore: () => ({ address: 'PAlice' }) }))
 vi.mock('@/composables/use-ipfs-links', () => ({ openIpfsViewer: h.openViewer }))
-vi.mock('@/b-components/app-toast', () => ({ appToast: h.toast }))
+vi.mock('@/services/toast/app-toast', () => ({ appToast: h.toast }))
 vi.mock('@/components/modal', () => ({ default: { confirm: h.confirm } }))
 
 import IpfsFileMessage from './ipfs-file-message.vue'

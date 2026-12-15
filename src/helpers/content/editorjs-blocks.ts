@@ -64,3 +64,26 @@ export function normalizeTableRows(content: unknown): string[][] {
     .filter((row): row is unknown[] => Array.isArray(row))
     .map((row) => row.map((cell) => (typeof cell === 'string' ? cell : itemToText(cell))))
 }
+
+export interface ArticleImageData {
+  url?: string
+  src?: string
+  file?: { url?: string }
+}
+
+/** Адрес картинки блока: у разных редакторов он в разных полях. */
+export function articleImageUrl(data: ArticleImageData | undefined): string {
+  const url = data?.url || data?.file?.url || data?.src
+  return typeof url === 'string' ? url : ''
+}
+
+/** Старый редактор иногда сохранял массив без оболочки {blocks}. */
+export function isBlockArray(value: unknown): value is unknown[] {
+  return (
+    Array.isArray(value) &&
+    value.some(
+      (block) =>
+        block && typeof block === 'object' && typeof block.type === 'string' && 'data' in block
+    )
+  )
+}

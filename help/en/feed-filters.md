@@ -6,20 +6,26 @@ keywords: [categories, tags, filter, sorting, best, popular, custom category, fe
 
 How to tune the feed to your taste: pick categories, add your own tags and show the best of the week.
 
-The filters are in the left panel under the feed sections. They work in the **“Feed”**, **“Subscriptions”**, **“Video”**, **“Audio”**, **“Articles”** and **“Discussed”** sections.
+The categories and tags in the left panel apply to **Feed**, **Subscriptions**, **Articles** and **Discussed**.
+
+[Video](video-section.md) and [Audio](audio-section.md) have their own sorting options and categories. The Home tab uses the primary feed language. If you select several languages, the app uses the interface language when it is among them. Otherwise it uses the first language in the list. The Subscriptions tab shows posts in all languages.
 
 ## Categories
 
 A category is a set of tags on one topic: "Cars/Racing", "Science/Technology", "Travel/Architecture" and others, 20 ready-made ones in total — the same as in the old Bastyon. Their tags follow the feed language: in English "Sport" picks posts tagged `sports`, in Russian — posts tagged `спорт`. Click a category to keep only posts with its tags in the feed; click it again to deselect it. You can pick several categories — the feed shows posts from any of them. **“Reset filter”** deselects them all.
 
-**Your own category.** The **“Add category”** button (the plus in the heading) asks for a tag: letters, digits and `_`, without the hash sign; spaces turn into `_` by themselves. A category with this tag appears in the list with a ⭐ icon, and you can remove it with the cross.
+**Your own category.** Click the plus next to "Categories", enter a name and add one or more tags separated by spaces or commas. For example, name a category "Outdoors" and enter `forest, park, lake`. Posts matching any of these tags appear in your feed. Use the pencil to edit the name or tags. The cross removes the category after confirmation.
+
+**Exclusions.** Click the minus next to a category to hide posts matching any of its tags, even when another tag matches your selection. The category name appears crossed out. Click the icon again to undo. "Reset filter" clears selections and exclusions.
+
+Choose "Tags from category" in the post editor or Media Studio to add all its tags. Only the tags are published. Custom category names stay on your device. A post displays a category when it contains the full set of tags.
 
 ## Tags
 
-- **“Trending tags”** — the most popular tags in the feed language. Click a tag to filter the feed by it. **“Reset tags”** deselects them.
-- **A tag in a post** also filters the feed: it appears at the top of the category list with a ⚡ icon and disappears after the app restarts.
+- Choose a trending tag or click the plus next to "Trending tags" to enter your own. Click a tag again to remove it, or use "Reset tags" to clear the selection.
+- Clicking an individual tag in a post filters by that tag. Temporary filters disappear when the app restarts.
 
-Selected categories and tags add up: the feed shows posts that have at least one of the selected tags.
+A post can match any tag in your selected categories or individual tags.
 
 ## Best first
 
@@ -39,7 +45,7 @@ In languages with few posts (Korean, Italian, Serbian) the node cannot gather a 
 
 The **“Author reputation”** field under **“Feed language”** hides posts by authors whose reputation is below the chosen one: “From 0” removes those with a negative reputation, “From 10” newcomers too, then “From 100”, “From 1,000”, “From 10,000”. **“Custom…”** opens a field for any whole number. **“Any”** shows everyone. An author's reputation is shown in their profile; people who post regularly usually have thousands.
 
-The threshold works in **“Feed”**, **“Video”**, **“Audio”**, **“Articles”** and **“Discussed”** and on promoted posts. **“Subscriptions”** and **“Favorites”** show everyone: you chose those people and posts yourself. Your own posts are never hidden.
+The reputation threshold applies to **Feed**, **Articles**, **Discussed** and promoted posts. Subscriptions, Favorites, Video and Audio show posts regardless of author reputation. Your own posts are always visible.
 
 The node does not know such a threshold (the network has its own, the same for everyone), so the app filters the posts. When almost a whole feed page is hidden, it fetches the next pages by itself; when everything is hidden for a few hundred posts in a row, the feed stops and offers **“Keep looking”**.
 

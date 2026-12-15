@@ -47,12 +47,11 @@
 // Статья справки: хлебные крошки по оглавлению, заголовок, где работает,
 // текст и «Предыдущая / Следующая» по порядку оглавления — как листание
 // книги в CHM. В боковой панели (compact) — только заголовок и текст.
-import { computed } from 'vue'
-import { useI18n } from 'vue-i18n'
+import { useHelpArticle } from '@/features/help/use-help-article'
 import { MonitorIcon } from '@/components/icons'
-import type { HelpLibrary, HelpLinkTarget, HelpTopic } from '@/helpers/help/help-types'
+import type { HelpLibrary, HelpTopic } from '@/helpers/help/help-types'
 import HelpBlocks from './help-blocks.vue'
-import { helpHref, topicPath, useHelpView } from './help-view'
+import { helpHref, topicPath } from '@/features/help/help-view'
 import {
   SC_Article,
   SC_Body,
@@ -73,35 +72,5 @@ const props = defineProps<{
   compact?: boolean
 }>()
 
-const { t } = useI18n()
-const view = useHelpView()
-
-const crumbs = computed(() => props.library.trail.get(props.topic.id) ?? [])
-const position = computed(() => props.library.order.indexOf(props.topic.id))
-const prev = computed(() => (position.value > 0 ? props.library.order[position.value - 1] : null))
-const next = computed(() =>
-  position.value >= 0 ? (props.library.order[position.value + 1] ?? null) : null
-)
-
-const platforms = computed(() =>
-  props.topic.platforms.length
-    ? t('help.article.platforms', {
-        list: props.topic.platforms.map((p) => t(`help.platform.${p}`)).join(', '),
-      })
-    : ''
-)
-
-function titleOf(id: string): string {
-  return props.library.topics.get(id)?.title ?? id
-}
-
-function target(id: string): HelpLinkTarget {
-  return { kind: 'topic', topic: id, anchor: null }
-}
-
-function go(event: MouseEvent, to: HelpLinkTarget): void {
-  if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
-  event.preventDefault()
-  view.navigate(to)
-}
+const { t, crumbs, prev, next, platforms, titleOf, target, go } = useHelpArticle(props)
 </script>

@@ -31,7 +31,7 @@
 // сверху под шапкой в каркасе телефона.
 import { shallowRef } from 'vue'
 import Button from '@/components/button'
-import { appToast } from '@/b-components/app-toast'
+import { appToast } from '@/services/toast/app-toast'
 import DevUiSection from '../dev-ui-section.vue'
 import { SC_DevUiRow, SC_DevUiRowLabel } from '../dev-ui-page.styled'
 

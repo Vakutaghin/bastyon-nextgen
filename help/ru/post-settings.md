@@ -3,7 +3,7 @@ keywords: [видимость, для подписчиков, для зарег�
 code:
   - src/b-components/content/post-composer/composer-settings.vue
   - src/helpers/content/post-visibility.ts
-  - src/b-components/content/post-composer/post-sender.ts
+  - src/features/posts/post-sender.ts
 ---
 
 # Видимость, язык и время публикации

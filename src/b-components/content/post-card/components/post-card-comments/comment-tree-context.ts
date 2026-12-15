@@ -9,14 +9,14 @@
 import { inject, provide, type InjectionKey, type Ref } from 'vue'
 
 import type { GetComment } from '@/types/rpc-responses/get-comments'
-import type { MentionUser } from './types'
-import type { CommentMenuAction } from './types'
-import type { useCommentsLoader } from './composables/use-comments-loader'
-import type { useCommentsReplies } from './composables/use-comments-replies'
-import type { useCommentsScoring } from './composables/use-comments-scoring'
-import type { useCommentForm } from './composables/use-comment-form'
-import type { useCommentEditDelete } from './composables/use-comment-edit-delete'
-import type { useCommentVisibility } from './composables/use-comment-visibility'
+import type { MentionUser } from '@/features/posts/comments/types'
+import type { CommentMenuAction } from '@/features/posts/comments/types'
+import type { useCommentsLoader } from '@/features/posts/comments/composables/use-comments-loader'
+import type { useCommentsReplies } from '@/features/posts/comments/composables/use-comments-replies'
+import type { useCommentsScoring } from '@/features/posts/comments/composables/use-comments-scoring'
+import type { useCommentForm } from '@/features/posts/comments/composables/use-comment-form'
+import type { useCommentEditDelete } from '@/features/posts/comments/composables/use-comment-edit-delete'
+import type { useCommentVisibility } from '@/features/posts/comments/composables/use-comment-visibility'
 
 /**
  * Display-хелперы родителя. Часть из них завязана на реактивные/стор-зависимости

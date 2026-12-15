@@ -94,32 +94,14 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { userErrorText } from '@/helpers/common/user-error'
-import Button from '@/components/button'
-import { appToast } from '@/b-components/app-toast'
-import HelpLink from '@/b-components/help/help-link.vue'
-import { useBoostStore } from '@/stores/boost-store'
-import { useEffectsStore } from '@/stores/effects-store'
-import { useAuthStore } from '@/blockchain/store/auth-store'
-import { DEFAULT_TX_FEE, fromSatoshis } from '@/blockchain/constants/transactions'
-import {
-  getUnspents,
-  filterAvailableUnspents,
-} from '@/blockchain/core/transactions/unspents-manager'
-import Modal, { SC_ModalBody, SC_ModalActions } from '@/components/modal'
-import {
-  BOOST_MIN_PKOIN,
-  BOOST_TOP_POSTS,
-  boostAmountFor,
-  boostProbability,
-  boostShares,
-  type BoostStanding,
-} from '@/helpers/content/boost'
+import { PRESETS, useBoost } from '@/features/posts/use-boost'
 import { formatPkoinAmount } from '@/helpers/common/pkoin-formatter'
-import { fetchBoostFeed } from '@/services/boost-feed'
-import { bcp47, LOCALE_NAMES, SUPPORTED_LOCALES, type Locale } from '@/i18n'
+import { BOOST_MIN_PKOIN, BOOST_TOP_POSTS } from '@/helpers/content/boost'
+import Button from '@/components/button'
+import HelpLink from '@/b-components/help/help-link.vue'
+import { useEffectsStore } from '@/stores/effects-store'
+import Modal, { SC_ModalBody, SC_ModalActions } from '@/components/modal'
 // Поля суммы — общие с окном чаевых: оба окна про деньги и выглядят одинаково.
 import {
   SC_PresetRow,
@@ -138,148 +120,30 @@ import {
   SC_ForecastAction,
 } from './styled'
 
-/** Быстрые суммы, PKOIN: от минимума старого клиента. */
-const PRESETS = [BOOST_MIN_PKOIN, 5, 10, 25]
-
-const { t, locale } = useI18n()
-const boostStore = useBoostStore()
+const { t } = useI18n()
 const effectsStore = useEffectsStore()
-const authStore = useAuthStore()
-
-const amount = ref('')
-const sending = ref(false)
-const balance = ref<number | null>(null)
-/** Бусты ленты языка поста; `null` — ещё не пришли или не удалось. */
-const standings = ref<BoostStanding[] | null>(null)
-const standingsLoading = ref(false)
-
-const postId = computed<string>(() => boostStore.target?.postId ?? '')
-const preview = computed<string>(() => boostStore.target?.preview ?? '')
-const language = computed<string>(() => boostStore.target?.language ?? '')
-/** Название языка поста: прогноз считаем только для языков лент приложения. */
-const languageName = computed<string>(() =>
-  (SUPPORTED_LOCALES as readonly string[]).includes(language.value)
-    ? LOCALE_NAMES[language.value as Locale]
-    : ''
-)
-const minLabel = formatPkoinAmount(BOOST_MIN_PKOIN)
-
-const numericAmount = computed<number>(() => Number(amount.value))
-
-/** Монет не хватает на сумму вместе с комиссией сети. */
-const insufficient = computed<boolean>(
-  () =>
-    balance.value !== null &&
-    numericAmount.value >= BOOST_MIN_PKOIN &&
-    numericAmount.value + DEFAULT_TX_FEE > balance.value
-)
-
-const validationError = computed<string | null>(() => {
-  if (!amount.value) return null
-  const n = numericAmount.value
-  if (!Number.isFinite(n) || n <= 0) return t('boost.errAmount')
-  if (n < BOOST_MIN_PKOIN) return t('boost.errMin', { min: minLabel })
-  if (insufficient.value) return t('boost.errInsufficient')
-  return null
+const {
+  boostStore,
+  amount,
+  sending,
+  balance,
+  standingsLoading,
+  preview,
+  languageName,
+  minLabel,
+  numericAmount,
+  insufficient,
+  validationError,
+  canSend,
+  currentBoost,
+  forecast,
+  fullAmount,
+  formatPercent,
+  handleCancel,
+  onSend,
+} = useBoost(() => {
+  playSound('coin')
+  if (typeof window !== 'undefined')
+    effectsStore.triggerCoins(window.innerWidth / 2, window.innerHeight / 3)
 })
-
-const canSend = computed<boolean>(
-  () =>
-    !sending.value &&
-    !!postId.value &&
-    numericAmount.value >= BOOST_MIN_PKOIN &&
-    !validationError.value
-)
-
-/** Сколько у поста уже набрано бустов за сутки, PKOIN. */
-const currentBoost = computed<number>(() =>
-  standings.value ? fromSatoshis(boostShares(standings.value, postId.value).own) : 0
-)
-
-/** Вероятность с учётом введённой суммы; `null` — посчитать нельзя. */
-const forecast = computed<number | null>(() => {
-  if (!languageName.value || !standings.value) return null
-  const add = validationError.value ? 0 : numericAmount.value || 0
-  return boostProbability(standings.value, postId.value, add)
-})
-
-/** Сколько нужно для 100 %, но не меньше минимума; 0 — уже 100 %. */
-const fullAmount = computed<number>(() => {
-  if (!standings.value) return 0
-  const needed = boostAmountFor(standings.value, postId.value, 1)
-  return needed > 0 ? Math.max(needed, BOOST_MIN_PKOIN) : 0
-})
-
-function formatPercent(value: number): string {
-  return new Intl.NumberFormat(bcp47(String(locale.value)), {
-    style: 'percent',
-    maximumFractionDigits: 1,
-  }).format(value)
-}
-
-async function loadBalance(): Promise<void> {
-  balance.value = null
-  const address = authStore.getUserAddress
-  if (!address) return
-  try {
-    let unspents = await getUnspents(address, 1, 9999999)
-    unspents = filterAvailableUnspents(unspents, false)
-    balance.value = unspents.reduce((sum, u) => sum + (u.amount || 0), 0)
-  } catch (e) {
-    console.warn('[Boost] balance load failed', e)
-  }
-}
-
-async function loadStandings(): Promise<void> {
-  standings.value = null
-  if (!languageName.value) return
-  standingsLoading.value = true
-  const forPost = postId.value
-  try {
-    const boosts = await fetchBoostFeed(language.value)
-    // Окно уже открыли для другого поста — этот ответ не нужен.
-    if (forPost !== postId.value) return
-    standings.value = boosts
-      .filter((b): b is { txid: string; boost: number } => !!b.txid && Number.isFinite(b.boost))
-      .map((b) => ({ txid: b.txid, boost: b.boost }))
-  } catch (e) {
-    console.warn('[Boost] boost feed load failed', e)
-  } finally {
-    if (forPost === postId.value) standingsLoading.value = false
-  }
-}
-
-watch(
-  () => boostStore.isOpen,
-  (isOpen) => {
-    if (!isOpen) return
-    amount.value = ''
-    void loadBalance()
-    void loadStandings()
-  }
-)
-
-function handleCancel(): void {
-  if (sending.value) return
-  boostStore.close()
-}
-
-async function onSend(): Promise<void> {
-  if (!canSend.value) return
-  sending.value = true
-  try {
-    const { boostPost } = await import('@/blockchain/core/actions/boost-action')
-    await boostPost(postId.value, numericAmount.value, preview.value || undefined)
-    appToast.success({ message: t('boost.sentToast') })
-    playSound('coin')
-    boostStore.close()
-    if (typeof window !== 'undefined') {
-      effectsStore.triggerCoins(window.innerWidth / 2, window.innerHeight / 3)
-    }
-  } catch (e) {
-    appToast.error({ message: userErrorText(e, t('boost.errFailed')) })
-  } finally {
-    sending.value = false
-  }
-}
 </script>

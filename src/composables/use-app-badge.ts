@@ -6,7 +6,7 @@
  */
 import { computed, watch } from 'vue'
 
-import { useMessengerStore } from '@/b-components/messenger/store/messenger-store'
+import { useMessengerStore } from '@/features/messenger/store/messenger-store'
 import { setDocumentTitleUnread } from '@/composables/use-document-title'
 import { APP_NAME } from '@/config/app-name'
 import { i18n, t, tn } from '@/i18n'

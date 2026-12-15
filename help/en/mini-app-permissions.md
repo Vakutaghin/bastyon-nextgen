@@ -20,7 +20,7 @@ The answer is remembered: next time the app does not ask but gets the same decis
 - **“Payments”** — opening a payment window. You still confirm every payment separately, see [Payments in mini apps](mini-app-payments.md).
 - **“Chat”** — creating rooms and writing chat messages on your behalf.
 - **“Geolocation”** — the device’s coordinates. Valid while the app is open; next time it asks again.
-- **“External links”** — opening links in the system browser.
+- **"External links"**. When the app provides a link, the prompt shows the site address without the path or query. Your choice applies to all websites this app opens in the system browser. You can change it in permission settings.
 - **“Separate wallet address”** — one of your additional addresses, see [Balances and addresses](wallet-addresses.md). The app can link your activity to that address.
 - **“Notifications”** — sending notifications to the device.
 - **“Messages”** and **“Camera”** are granted without asking, as in the previous Bastyon app. Access to the device camera itself is still asked by the system.

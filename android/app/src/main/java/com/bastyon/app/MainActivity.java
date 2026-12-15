@@ -66,6 +66,13 @@ public class MainActivity extends BridgeActivity {
             getBridge().setWebViewClient(new OfflineWebViewClient(getBridge()));
             getBridge().addWebViewListener(new WebViewListener() {
                 @Override
+                public void onPageLoaded(WebView view) {
+                    // После смены дизайна у документа новый корень, даже если
+                    // размеры окна остались прежними.
+                    ViewCompat.requestApplyInsets(getWindow().getDecorView());
+                }
+
+                @Override
                 public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
                     recreate();
                     return true;
@@ -105,10 +112,11 @@ public class MainActivity extends BridgeActivity {
             WebView wv = getBridge() != null ? getBridge().getWebView() : null;
             if (wv != null) {
                 String js = String.format(
+                    "if (document.documentElement) {" +
                     "document.documentElement.style.setProperty('--android-inset-top', '%dpx');" +
                     "document.documentElement.style.setProperty('--android-inset-bottom', '%dpx');" +
                     "document.documentElement.style.setProperty('--android-inset-left', '%dpx');" +
-                    "document.documentElement.style.setProperty('--android-inset-right', '%dpx');",
+                    "document.documentElement.style.setProperty('--android-inset-right', '%dpx');}",
                     topPx, bottomPx, leftPx, rightPx
                 );
                 wv.evaluateJavascript(js, null);
@@ -167,7 +175,7 @@ public class MainActivity extends BridgeActivity {
             wv.getWidth(), wv.getHeight(), visible.width(), visible.height(),
             decor.getWidth(), decor.getHeight()
         );
-        wv.evaluateJavascript("document.documentElement.dataset.nativeView='" + size + "'", null);
+        wv.evaluateJavascript("if (document.documentElement) document.documentElement.dataset.nativeView='" + size + "'", null);
     }
 
     @Override

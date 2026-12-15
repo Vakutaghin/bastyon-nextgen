@@ -280,6 +280,12 @@ export default {
     en: 'English',
   },
   header: {
+    switchDesign: 'Switch to {design}',
+    designReload:
+      'This page will reload. Your choice will be saved on this device. You can switch back in the header.',
+    designConfirm: 'Switch',
+    designBusy: 'Save your changes and finish any calls, transfers or pending operations first.',
+    designError: 'Could not save your design preference.',
     menu: 'Menu',
     back: 'Back',
     forward: 'Forward',
@@ -922,6 +928,10 @@ export default {
     },
   },
   monetization: {
+    payouts: 'Creator payouts',
+    loaded: 'Total for loaded payouts ({count})',
+    marker: 'Incoming transfers marked a:monetization. Open a transaction to check the sender.',
+    noPayouts: 'No payouts yet.',
     title: 'Monetization for authors',
     lead: 'Bastyon pays authors PKOIN for reader activity: ratings and comments under their posts. The money for payouts comes from advertisers.',
     moreInHelp: 'Learn more in Help',
@@ -1067,7 +1077,12 @@ export default {
     feeReceiverPays: 'Recipient pays',
     feeSenderPays: 'Sender pays',
     sending: 'Sending...',
-    calcAndSend: 'Calculate fee and send',
+    review: 'Review transfer',
+    netAmount: 'Recipient gets',
+    debit: 'Total debit',
+    minReceive: 'The recipient must get at least {amount} PKOIN',
+    inputsChanged: 'Available coins changed. Calculate the fee again.',
+    historyChecked: 'I checked the history and want to send a new payment',
     receiveTo: 'Receive to',
     showReceiveAddress: 'Show receive address',
     receiveAddressLabel: 'Address to receive PKOIN',
@@ -1999,6 +2014,9 @@ export default {
     },
   },
   explorerPage: {
+    simple: 'Simple',
+    detailed: 'Detailed',
+    openBlock: 'Open block',
     breadcrumbRoot: 'Blockchain explorer',
     tabsLabel: 'Explorer sections',
     tabOverview: 'Overview',
@@ -2760,11 +2778,18 @@ export default {
     add: 'Add',
     cancel: 'Cancel',
     delete: 'Delete',
-    enterTag: 'Enter a tag (letters, digits, _):',
+    editCategory: 'Edit category',
+    saveCategory: 'Save',
+    categoryName: 'Category name',
+    categoryExists: 'This category name is taken',
+    excludeCategory: 'Exclude from feed',
+    restoreCategory: 'Remove exclusion',
+    addTags: 'Add tags',
+    enterTag: 'Tags separated by spaces or commas',
+    categoryTags: 'Tags from category',
     tagPlaceholder: 'For example: crypto_news',
     deleteCategoryTitle: 'Delete category?',
     deleteCategoryConfirm: 'Are you sure you want to delete this category?',
-    tagExistsSelected: 'This tag already exists, it has been selected',
     trendingTags: 'Trending tags',
     resetTags: 'Reset tags',
     lastComments: 'Latest comments',
@@ -2953,6 +2978,7 @@ export default {
     hiddenExternalLink: 'Hidden: a link to an outside site from a low-reputation account',
   },
   limits: {
+    remaining: 'Remaining / total',
     title: 'My limits',
     loading: 'Loading limits...',
     loadError: 'Failed to load limits',
@@ -2971,12 +2997,10 @@ export default {
     itemArticle: 'Number of articles',
     ctaHeading: 'Limit reached',
     ctaBuy: 'Increase limits',
-    ctaMessageBalance:
-      'You have reached your limit for this action. Buy PKOIN to increase your limits.',
-    ctaMessageReputation:
-      'You have reached your limit for this action. Raise your reputation to increase your limits.',
-    ctaMessageBoth:
-      'You have reached your limit for this action. Buy PKOIN and raise your reputation to increase your limits.',
+    statusPro: 'Pro',
+    itemStream: 'Live streams',
+    upgradeOptions:
+      'On the main network, a reputation of 100 or a balance of 50 PKOIN qualifies you for a full account.',
   },
   torMedia: {
     embedBlocked: 'Embeds are disabled while Tor is on: they would load directly, with your IP.',
@@ -4741,7 +4765,11 @@ export default {
         name: 'Geolocation',
         description: 'Access to the current device coordinates.',
       },
-      externallink: { name: 'External links', description: 'Opening links in the system browser.' },
+      externallink: {
+        name: 'External links',
+        description:
+          'Allow this app to open links to any website in the system browser? Your choice will be saved in permission settings.',
+      },
       zaddress: {
         name: 'Separate wallet address',
         description:

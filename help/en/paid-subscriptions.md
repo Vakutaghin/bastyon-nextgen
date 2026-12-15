@@ -75,6 +75,8 @@ The **“Paid subscription”** button with the price under the name is on the a
 3. Tick “I confirm sending…” — without it the “Pay” button doesn’t press, so a stray click sends no money. Changing the term clears the tick, since another term has another amount.
 4. Press “Pay”. If you don’t follow the author yet, the app follows them along with the payment.
 
+In Orbit, after pressing "Pay", check the author address, term, fee and total. You can cancel before confirming. If the node fails to respond after submission, look up the transaction ID in your wallet history before paying again.
+
 The posts open at once, without waiting for the network to confirm. A payment can’t be refunded: it is a regular transfer.
 
 Your subscriptions are on the **“My subscriptions”** tab: the date they are paid until, the last payment, and the **“Extend”** and **“Subscribe again”** buttons.

@@ -1,3 +1,4 @@
+import { COLORS } from '@/styles/theme-colors'
 import styled from 'vue3-styled-components'
 
 export const SC_LastCommentsRoot = styled.div`
@@ -93,6 +94,10 @@ export const SC_LastCommentMessage = styled.span`
 `
 
 export const SC_LastCommentsLoading = styled.div`
+  .loading-icon {
+    font-size: 24px;
+    color: ${() => COLORS.PRIMARY};
+  }
   display: flex;
   align-items: center;
   justify-content: center;

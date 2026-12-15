@@ -11,7 +11,7 @@
  */
 
 import type { Directive } from 'vue'
-import { anchorFloating, type FloatingOptions } from './floating'
+import { anchorFloating, type FloatingOptions } from '@/services/layers/floating'
 
 export interface AnchoredOptions extends Omit<FloatingOptions, 'strategy'> {
   /** От чего считать место; по умолчанию — родитель панели. */

@@ -1,0 +1,79 @@
+<template>
+  <SC_NetCardBody>
+    <SC_NetCardLead>{{ t('explorerNetwork.breakdown.lead') }}</SC_NetCardLead>
+
+    <SC_SubTitle>
+      {{ t('explorerNetwork.breakdown.kinds') }}
+      <InfoTooltip :text="t('explorerNetwork.tips.kind')" />
+    </SC_SubTitle>
+    <SC_ShareList>
+      <SC_ShareRow v-for="item in kinds" :key="item.key">
+        <SC_ShareName>{{ t(`explorerNetwork.kind.${item.key}`) }}</SC_ShareName>
+        <SC_ShareCount
+          >{{ formatExplorerNumber(item.count) }} · {{ percent(item.share) }}</SC_ShareCount
+        >
+        <SC_ShareBar :share="item.share" :color="item.color" />
+      </SC_ShareRow>
+    </SC_ShareList>
+
+    <SC_SubTitle>
+      {{ t('explorerNetwork.breakdown.sync') }}
+      <InfoTooltip :text="t('explorerNetwork.tips.sync')" />
+    </SC_SubTitle>
+    <SC_ShareList>
+      <SC_ShareRow v-for="item in sync" :key="item.key">
+        <SC_ShareName>{{ t(`explorerNetwork.sync.${item.key}`) }}</SC_ShareName>
+        <SC_ShareCount
+          >{{ formatExplorerNumber(item.count) }} · {{ percent(item.share) }}</SC_ShareCount
+        >
+        <SC_ShareBar :share="item.share" :color="item.color" />
+      </SC_ShareRow>
+    </SC_ShareList>
+
+    <SC_SubTitle>
+      {{ t('explorerNetwork.breakdown.versions') }}
+      <InfoTooltip :text="t('explorerNetwork.tips.version')" />
+    </SC_SubTitle>
+    <SC_ShareList>
+      <SC_ShareRow v-for="(v, i) in versions.versions" :key="v.key">
+        <SC_ShareName>
+          {{ v.key }}
+          <small v-if="i === 0">{{ t('explorerNetwork.breakdown.latest') }}</small>
+        </SC_ShareName>
+        <SC_ShareCount>{{ formatExplorerNumber(v.count) }} · {{ percent(v.share) }}</SC_ShareCount>
+        <SC_ShareBar
+          :share="v.share"
+          :color="i === 0 ? 'var(--ui-success)' : 'var(--ui-warning)'"
+        />
+      </SC_ShareRow>
+      <SC_ShareRow v-if="versions.unknown">
+        <SC_ShareName>{{ t('explorerNetwork.legendUnknown') }}</SC_ShareName>
+        <SC_ShareCount>{{ formatExplorerNumber(versions.unknown) }}</SC_ShareCount>
+      </SC_ShareRow>
+    </SC_ShareList>
+  </SC_NetCardBody>
+</template>
+
+<script setup lang="ts">
+import type { CountShare, NodeRow } from '@/services/network-map/network-stats'
+import InfoTooltip from './info-tooltip.vue'
+import { formatExplorerNumber } from '@/features/explorer/format-explorer'
+import {
+  SC_NetCardBody,
+  SC_NetCardLead,
+  SC_SubTitle,
+  SC_ShareList,
+  SC_ShareRow,
+  SC_ShareName,
+  SC_ShareCount,
+  SC_ShareBar,
+} from './network-page.styled'
+import { useBreakdown } from '@/features/explorer/network/use-breakdown'
+const p = defineProps<{
+  rows: NodeRow[]
+  versions: { versions: CountShare<string>[]; unknown: number }
+  percent: (share: number) => string
+}>()
+
+const { t, kinds, sync } = useBreakdown(p)
+</script>

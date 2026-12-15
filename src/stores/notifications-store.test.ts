@@ -165,6 +165,25 @@ describe('notifications-store: курсор, снимки, бейдж (V38, V39,
     expect(mocks.fetchMissedInfo).toHaveBeenCalledWith('PA', 140)
   })
 
+  it('первый фоновый опрос не помечает новые события прочитанными и убирает дубли', async () => {
+    mocks.fetchMissedInfo.mockResolvedValueOnce([
+      { block: 101, contentsLang: {} },
+      event('n1'),
+      event('n1'),
+    ])
+    const store = useNotificationsStore()
+    await store.init()
+    expect(store.unreadCount).toBe(1)
+    expect(mocks.saveLastBlock).toHaveBeenCalledWith('PA', 100)
+    mocks.loadFetchBlock.mockResolvedValue(101)
+    mocks.getAllByAddress.mockResolvedValue([
+      { id: 'n1', nblock: 101, type: 'comment', time: 1, title: 't' },
+    ])
+    await store.init({ forceRefresh: true })
+    expect(store.readBlock).toBe(100)
+    expect(store.unreadCount).toBe(1)
+  })
+
   it('снимки события переживают пересбор списка из IDB (V39)', async () => {
     mocks.fetchMissedInfo.mockResolvedValueOnce([
       { block: 101, contentsLang: {} },
@@ -360,6 +379,19 @@ describe('notifications-store: комментарии — переход и «В
     expect(mocks.rpcCall).toHaveBeenCalledTimes(1)
     store.markAnswered('r3')
     expect(store.answeredIds.has('r3')).toBe(true)
+  })
+
+  it('поздняя проверка ответа не меняет данные нового аккаунта', async () => {
+    const store = useNotificationsStore()
+    mocks.rpcCall.mockResolvedValueOnce([{ address: 'PA', answerid: 'root' }])
+    const wait = store.checkAnswered([
+      { id: 'root', type: 'comment', parentId: '', shareId: 'p', time: 1, title: '', seen: false },
+    ])
+    store.reset()
+    mocks.auth.getUserAddress = 'PB'
+    await wait
+    expect(store.answeredIds.size).toBe(0)
+    expect(store.answerChecks.size).toBe(0)
   })
 
   it('«Убрать все» с фильтром скрывает только показанные', async () => {

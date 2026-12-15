@@ -15,7 +15,7 @@ const mocks = vi.hoisted(() => ({
   unlisten: vi.fn(),
 }))
 
-vi.mock('@/b-components/video-uploader/utils/environment', () => ({
+vi.mock('@/helpers/common/runtime-environment', () => ({
   isTauri: () => mocks.desktop,
 }))
 vi.mock('@/i18n', () => ({ t: (key: string) => key }))

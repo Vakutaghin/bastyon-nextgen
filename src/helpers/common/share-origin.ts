@@ -191,7 +191,7 @@ export function publicEmbedCode(postId: string): string {
  * Ссылки для отправки в чат Bastyon («Поделиться → Отправить в чат»). Всегда
  * в формате bastyon.com, какой бы ни была сборка: собеседник может сидеть в
  * прежнем клиенте или в forta.chat, а карточку поста все они рисуют только
- * для `bastyon.com/post?s=…` (lib/bastyon-link). Этот клиент открывает все
+ * для `bastyon.com/post?s=…` (helpers/common/bastyon-link). Этот клиент открывает все
  * эти ссылки у себя (deep-link.ts), прежний — на своём сайте.
  */
 export const chatLinks = {

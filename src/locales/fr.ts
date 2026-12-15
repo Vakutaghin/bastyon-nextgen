@@ -286,6 +286,13 @@ export default {
     en: 'English',
   },
   header: {
+    switchDesign: 'Passer à {design}',
+    designReload:
+      'La page sera rechargée et votre choix sera enregistré sur cet appareil. Vous pourrez revenir en arrière depuis la barre supérieure.',
+    designConfirm: 'Changer',
+    designBusy:
+      'Enregistrez vos modifications et terminez les appels, transferts ou opérations en cours.',
+    designError: 'Impossible de sauvegarder le choix du design.',
     menu: 'Menu',
     back: 'Précédent',
     forward: 'Suivant',
@@ -941,6 +948,11 @@ export default {
     },
   },
   monetization: {
+    payouts: 'Versements aux créateurs',
+    loaded: 'Total des versements chargés ({count})',
+    marker:
+      'Virements reçus avec la mention a:monetization. Ouvrez une transaction pour vérifier son origine.',
+    noPayouts: 'Aucun versement pour le moment.',
     title: 'Monétisation pour les auteurs',
     lead: 'Bastyon paie les auteurs en PKOIN pour l’activité des lecteurs : notes et commentaires sous leurs publications. L’argent des paiements vient des annonceurs.',
     moreInHelp: 'En savoir plus dans l’aide',
@@ -1091,7 +1103,12 @@ export default {
     feeReceiverPays: 'Payés par le destinataire',
     feeSenderPays: 'Payés par l’expéditeur',
     sending: 'Envoi...',
-    calcAndSend: 'Calculer les frais et envoyer',
+    review: 'Vérifier le transfert',
+    netAmount: 'Montant reçu',
+    debit: 'Total débité',
+    minReceive: 'Le destinataire doit recevoir au moins {amount} PKOIN',
+    inputsChanged: 'Les fonds disponibles ont changé. Recalculez les frais.',
+    historyChecked: "J'ai vérifié l'historique et je souhaite envoyer un nouveau paiement",
     receiveTo: 'Recevoir sur',
     showReceiveAddress: 'Afficher l’adresse de réception',
     receiveAddressLabel: 'Adresse pour recevoir des PKOIN',
@@ -2038,6 +2055,9 @@ export default {
     },
   },
   explorerPage: {
+    simple: 'Simple',
+    detailed: 'Détaillé',
+    openBlock: 'Ouvrir le bloc',
     breadcrumbRoot: 'Explorateur de blockchain',
     tabsLabel: 'Sections de l’explorateur',
     tabOverview: 'Aperçu',
@@ -2805,11 +2825,18 @@ export default {
     add: 'Ajouter',
     cancel: 'Annuler',
     delete: 'Supprimer',
-    enterTag: 'Saisissez un tag (lettres, chiffres, _) :',
+    editCategory: 'Modifier la catégorie',
+    saveCategory: 'Enregistrer',
+    categoryName: 'Nom de la catégorie',
+    categoryExists: 'Ce nom est déjà utilisé',
+    excludeCategory: 'Exclure du fil',
+    restoreCategory: 'Annuler l’exclusion',
+    addTags: 'Ajouter des tags',
+    enterTag: 'Tags séparés par des espaces ou des virgules',
+    categoryTags: 'Tags de la catégorie',
     tagPlaceholder: 'Par exemple : crypto_news',
     deleteCategoryTitle: 'Supprimer la catégorie ?',
     deleteCategoryConfirm: 'Voulez-vous vraiment supprimer cette catégorie ?',
-    tagExistsSelected: 'Ce tag existe déjà, il a été sélectionné',
     trendingTags: 'Tags tendance',
     resetTags: 'Réinitialiser les tags',
     lastComments: 'Derniers commentaires',
@@ -3001,6 +3028,7 @@ export default {
     hiddenExternalLink: 'Masqué : lien vers un site externe d’un compte à faible réputation',
   },
   limits: {
+    remaining: 'Restant / total',
     title: 'Mes limites',
     loading: 'Chargement des limites...',
     loadError: 'Impossible de charger les limites',
@@ -3019,12 +3047,10 @@ export default {
     itemArticle: 'Nombre d’articles',
     ctaHeading: 'Limite atteinte',
     ctaBuy: 'Augmenter les limites',
-    ctaMessageBalance:
-      'Vous avez atteint votre limite pour cette action. Achetez des PKOIN pour augmenter vos limites.',
-    ctaMessageReputation:
-      'Vous avez atteint votre limite pour cette action. Améliorez votre réputation pour augmenter vos limites.',
-    ctaMessageBoth:
-      'Vous avez atteint votre limite pour cette action. Achetez des PKOIN et améliorez votre réputation pour augmenter vos limites.',
+    statusPro: 'Pro',
+    itemStream: 'Diffusions en direct',
+    upgradeOptions:
+      'Sur le réseau principal, une réputation de 100 ou un solde de 50 PKOIN suffit pour obtenir un compte complet.',
   },
   torMedia: {
     embedBlocked:
@@ -4853,7 +4879,8 @@ export default {
       },
       externallink: {
         name: 'Liens externes',
-        description: 'Ouverture de liens dans le navigateur du système.',
+        description:
+          'Autoriser cette application à ouvrir des liens vers tous les sites dans le navigateur du système ? Votre choix sera enregistré dans les paramètres des autorisations.',
       },
       zaddress: {
         name: 'Adresse de portefeuille distincte',

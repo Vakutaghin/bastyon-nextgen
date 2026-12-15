@@ -85,8 +85,21 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n'
 import { QrcodeOutlined } from '@/components/icons'
-import { useSignInModal } from './sign-in-modal'
-import type { SignInModalProps, SignInModalEmits } from './types'
+import Modal from '@/components/modal/modal.vue'
+import Button from '@/components/button/button.vue'
+import {
+  SC_SignInForm,
+  SC_FormItem,
+  SC_FormLabel,
+  SC_InputWrapper,
+  SC_InputWithToggle,
+  SC_PasswordToggle,
+  SC_ErrorMessage,
+  SC_LinkToRegister,
+  SC_LinkButton,
+} from './styled'
+import { useSignInModal } from '@/features/auth/use-sign-in'
+import type { SignInModalProps, SignInModalEmits } from '@/features/auth/sign-in-types'
 import { SC_ModalActions } from '@/components/modal'
 import { SC_InfoAlert, SC_QrToggleRow } from './styled'
 import QrScanner from '@/b-components/qr-scanner/qr-scanner.vue'
@@ -100,17 +113,6 @@ const p = withDefaults(defineProps<SignInModalProps>(), {
 const emit = defineEmits<SignInModalEmits>()
 
 const {
-  Modal,
-  Button,
-  SC_SignInForm,
-  SC_FormItem,
-  SC_FormLabel,
-  SC_InputWrapper,
-  SC_InputWithToggle,
-  SC_PasswordToggle,
-  SC_ErrorMessage,
-  SC_LinkToRegister,
-  SC_LinkButton,
   privateKey,
   loading,
   error,

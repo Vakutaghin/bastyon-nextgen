@@ -47,8 +47,8 @@
 <script setup lang="ts">
 import { ref, computed, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import type { Message } from '../../types'
-import { useMessengerStore } from '../../store'
+import type { Message } from '@/features/messenger/types'
+import { useMessengerStore } from '@/features/messenger/store'
 import { useTorMedia } from '@/composables/use-tor-media'
 import {
   SC_VideoMessage,

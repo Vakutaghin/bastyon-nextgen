@@ -15,6 +15,7 @@ import androidx.core.app.NotificationCompat;
 import androidx.core.app.ServiceCompat;
 
 import com.bastyon.app.MainActivity;
+import com.bastyon.app.R;
 
 /**
  * Держит приложение живым, пока подключено радио: иначе Android усыпит его в
@@ -50,7 +51,7 @@ public class MeshRadioService extends Service {
         String channelName = intent != null ? intent.getStringExtra(EXTRA_CHANNEL) : null;
         ensureChannel(this, CHANNEL_ID, channelName != null ? channelName : "Mesh", NotificationManager.IMPORTANCE_LOW);
         Notification n = new NotificationCompat.Builder(this, CHANNEL_ID)
-                .setSmallIcon(getApplicationInfo().icon)
+                .setSmallIcon(R.drawable.ic_stat_bastyon)
                 .setContentTitle(title != null ? title : "Bastyon")
                 .setContentText(text)
                 .setOngoing(true)

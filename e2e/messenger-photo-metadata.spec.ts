@@ -32,6 +32,17 @@ async function drawnJpeg(page: Page, width = 300, height = 400): Promise<Buffer>
   return Buffer.from(b64, 'base64')
 }
 
+// Canvas WebKit добавляет перед таблицами JPEG собственные APP1 и APP13.
+// Сравниваем все таблицы и сжатые данные, пропуская только заголовки APP.
+function jpegPayload(bytes: Buffer): Buffer {
+  let offset = 2
+  while (bytes[offset] === 0xff && (bytes[offset + 1]! & 0xf0) === 0xe0) {
+    offset += 2 + bytes.readUInt16BE(offset + 2)
+  }
+  expect(offset).toBeLessThan(bytes.length)
+  return bytes.subarray(offset)
+}
+
 /** EXIF с «GPS!» в Make и поворотом — сразу после SOI. */
 function withExif(jpeg: Buffer, orientation: number): Buffer {
   const data = [
@@ -65,7 +76,7 @@ async function strip(
 ): Promise<Cleaned> {
   return page.evaluate(
     async ([b64, name]) => {
-      const mod = '/src/b-components/messenger/services/media-metadata.ts'
+      const mod = '/src/features/messenger/services/media-metadata.ts'
       const clean = (
         (await import(/* @vite-ignore */ mod)) as Record<string, (b: Blob) => Promise<Blob>>
       )[name]!
@@ -109,7 +120,7 @@ test('фото в чат: без места съёмки, тот же кадр �
   await page.waitForSelector('#app > *', { timeout: 30_000 })
 
   const jpeg = await drawnJpeg(page)
-  const body = jpeg.subarray(2)
+  const body = jpegPayload(jpeg)
 
   // С телефона, повёрнуто на 90° по часовой (Orientation 6).
   const turned = await strip(page, withExif(jpeg, 6))
@@ -117,7 +128,7 @@ test('фото в чат: без места съёмки, тот же кадр �
   expect(turned.type).toBe('image/jpeg')
   expect(turnedBytes.includes(Buffer.from('GPS!'))).toBe(false)
   // Данные картинки — байт в байт: не перекодировано.
-  expect(turnedBytes.subarray(turnedBytes.length - body.length).equals(body)).toBe(true)
+  expect(jpegPayload(turnedBytes).equals(body)).toBe(true)
   // Браузер поворачивает по оставшемуся тегу: 300×400 лёг в 400×300, красный верх — справа.
   expect([turned.w, turned.h]).toEqual([400, 300])
   expect(near(turned.left, [0, 0, 255])).toBe(true)

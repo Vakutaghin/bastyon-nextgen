@@ -35,7 +35,7 @@ export const TOP_HUBS: readonly string[] = [
 export const TOP_SIZE = 300
 
 /** Профили за один запрос: больше нода отвечает ошибкой. */
-const PROFILE_BATCH = 10
+export const PROFILE_BATCH = 10
 
 export interface TopEntry {
   address: string
@@ -88,22 +88,15 @@ async function hubSubscribers(hub: string): Promise<TopEntry[]> {
     .filter((e): e is TopEntry => e !== null)
 }
 
-/** Профили адресов пачками; кого нода не знает (не зарегистрирован), в ответе нет. */
-export async function fetchProfiles(addresses: readonly string[]): Promise<UserProfile[]> {
-  const batches: string[][] = []
-  for (let i = 0; i < addresses.length; i += PROFILE_BATCH) {
-    batches.push(addresses.slice(i, i + PROFILE_BATCH))
-  }
-  const results = await Promise.all(
-    batches.map((batch) =>
-      rpcCall<UserProfile[]>({
-        method: rpcEndpoints.getUserProfile,
-        parameters: [batch, '1'],
-        options: { auth: false },
-      })
-    )
-  )
-  return results.flatMap((list) => (Array.isArray(list) ? list : []))
+/** Профили одной пачки. Незарегистрированных адресов в ответе нет. */
+export async function fetchProfileBatch(addresses: readonly string[]): Promise<UserProfile[]> {
+  const list = await rpcCall<UserProfile[]>({
+    method: rpcEndpoints.getUserProfile,
+    parameters: [addresses, '1'],
+    options: { auth: false },
+  })
+  if (!Array.isArray(list)) throw new Error('top accounts: invalid profiles response')
+  return list
 }
 
 /**
@@ -116,7 +109,7 @@ export async function fetchTopByReputation(): Promise<{
 }> {
   const [settled, hubProfiles] = await Promise.all([
     Promise.allSettled(TOP_HUBS.map(hubSubscribers)),
-    fetchProfiles(TOP_HUBS).catch(() => [] as UserProfile[]),
+    fetchProfileBatch(TOP_HUBS).catch(() => [] as UserProfile[]),
   ])
   const lists = settled
     .filter((r): r is PromiseFulfilledResult<TopEntry[]> => r.status === 'fulfilled')

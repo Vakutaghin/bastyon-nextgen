@@ -3,7 +3,7 @@ import { createPinia, setActivePinia } from 'pinia'
 
 const invoke = vi.hoisted(() => vi.fn())
 vi.mock('@tauri-apps/api/core', () => ({ invoke }))
-vi.mock('@/b-components/video-uploader/utils/environment', () => ({ isTauri: () => true }))
+vi.mock('@/helpers/common/runtime-environment', () => ({ isTauri: () => true }))
 vi.mock('@/i18n', () => ({ t: (k: string) => (k === 'appMsg.bytes.gb' ? 'ГБ' : 'МБ') }))
 
 import { formatLimit, useStorageStore, type StorageUsage } from './storage-store'

@@ -40,12 +40,8 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted } from 'vue'
-import { useI18n } from 'vue-i18n'
 import Tooltip from '@/components/tooltip'
 import { InfoCircleOutlined } from '@/components/icons'
-import { connectionRoute } from '@/helpers/api/direct-nodes/connection-route'
-import { CONNECTION_MODES as MODES, useConnectionMode } from '@/composables/use-connection-mode'
 import {
   SC_ScaleButton,
   SC_ScaleRow,
@@ -60,11 +56,6 @@ import {
   SC_InfoButton,
 } from './connection-mode-section.styled'
 import HelpLink from '@/b-components/help/help-link.vue'
-
-const { t } = useI18n()
-const { state, torOn, status, setConnectionMode } = useConnectionMode()
-
-onMounted(() => {
-  void connectionRoute().catch(() => {})
-})
+import { useConnectionModeSection } from '@/features/settings/use-connection-mode-section'
+const { t, state, torOn, status, setConnectionMode, MODES } = useConnectionModeSection()
 </script>

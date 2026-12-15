@@ -1,5 +1,5 @@
 <template>
-  <SC_EmbedState v-if="isInvalidTxid">{{ t('postPage.notFound') }}</SC_EmbedState>
+  <SC_EmbedState v-if="isDeleted">{{ t('postCard.repostDeleted') }}</SC_EmbedState>
   <SC_EmbedState v-else-if="isLoading">{{ t('postPage.loading') }}</SC_EmbedState>
   <SC_EmbedState v-else-if="isMissing">{{ t('postPage.notFound') }}</SC_EmbedState>
   <SC_EmbedState v-else-if="isError">{{ t('postPage.error') }}</SC_EmbedState>
@@ -59,7 +59,7 @@
 
   <!-- Галерея внутри embed: без неё клик по картинке ничего не делал (N33).
        Глобальных синглтонов во встройке нет — просмотрщик свой. -->
-  <ImageGalleryHost v-if="post?.images?.length" />
+  <ImageGalleryHost v-if="post && !restrictedLabel" />
 </template>
 
 <script setup lang="ts">
@@ -72,7 +72,7 @@ import PostCardContent from '@/b-components/content/post-card/components/post-ca
 import PostCardImages from '@/b-components/content/post-card/components/post-card-images/post-card-images.vue'
 import PostAudioRows from '@/b-components/content/post-card/components/post-audios/post-audio-rows.vue'
 import VideoPlayer from '@/b-components/content/video-player/video-player.vue'
-import { usePostByTxid } from '@/b-components/messenger/components/post-embed/use-post-by-txid'
+import { usePostByTxid } from '@/features/posts/use-post-by-txid'
 import { safeDecode } from '@/helpers/content/safe-decode'
 import { postAudios } from '@/helpers/content/post-audios'
 import { postVisibilityOf } from '@/helpers/content/post-visibility'
@@ -96,10 +96,7 @@ const { t, locale } = useI18n()
 const txid = computed<string>(() =>
   typeof route.params.txid === 'string' ? route.params.txid : ''
 )
-const { post, isLoading, isMissing, isError } = usePostByTxid(txid)
-
-/** Битый txid: запрос даже не стартует, и раньше это был пустой iframe (N33). */
-const isInvalidTxid = computed<boolean>(() => !/^[a-f0-9]{64}$/i.test(txid.value))
+const { post, isDeleted, isLoading, isMissing, isError } = usePostByTxid(txid)
 
 // og:url и ссылки на профиль в embed читают внешние потребители (S20).
 const origin = publicShareOrigin()
@@ -145,7 +142,8 @@ function nextAudio(): void {
 
 /** «Для подписчиков» и т. п. — пост закрыт для гостя; пусто — открыт всем. */
 const restrictedLabel = computed<string>(() => {
-  const visibility = postVisibilityOf(post.value?.settings?.f)
+  const own = postVisibilityOf(post.value?.settings?.f)
+  const visibility = own === 'all' ? postVisibilityOf(post.value?.repostVisibility) : own
   return visibility === 'all' ? '' : t(`postCard.visibility.${visibility}`)
 })
 
@@ -165,9 +163,7 @@ function onEmbedClick(event: MouseEvent): void {
 }
 
 const formattedTime = computed<string>(() => {
-  const ts = Number(post.value?.time)
-  if (!ts) return ''
-  const ms = ts < 1e12 ? ts * 1000 : ts
-  return new Date(ms).toLocaleDateString(bcp47(locale.value))
+  const timestamp = post.value?.timestamp
+  return timestamp ? new Date(timestamp).toLocaleDateString(bcp47(locale.value)) : ''
 })
 </script>

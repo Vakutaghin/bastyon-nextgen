@@ -15,7 +15,7 @@
 // ВООБЩЕ, а флаг перечитываем после каждого await — он мог включиться, пока
 // шли consent/установка (до 10 мин).
 import { onBeforeUnmount, onMounted, watch } from 'vue'
-import Modal from '@/components/modal'
+import { dialogs } from '@/services/dialogs'
 import {
   parseIpfsLink,
   parseIpfsSecret,
@@ -34,7 +34,7 @@ import {
   type IpfsSaveProgress,
   type IpfsViewerStatus,
 } from '@/stores/ipfs-store'
-import { formatFileSize } from '@/b-components/messenger/components/file-message/helpers'
+import { formatFileSize } from '@/helpers/common/format-file-size'
 import { t } from '@/i18n'
 import { useIpfsNodeViewerStore } from '@/stores/ipfs-node-viewer-store'
 import { openIpfsInBrowser } from './ipfs-browser-open'
@@ -93,11 +93,15 @@ export function saveErrorText(message: string | null): string {
  * Окно прогресса сохранения: появляется, когда место выбрано (первый отчёт
  * Rust), и даёт отменить. Закрывается по завершении — дальше итоговое окно.
  */
-function saveProgressWindow(): {
+export type IpfsDialogs = Pick<typeof dialogs, 'info' | 'confirm' | 'success' | 'error'> & {
+  active?: () => boolean
+}
+
+function saveProgressWindow(ui: IpfsDialogs): {
   onProgress: (progress: IpfsSaveProgress) => void
   close: () => void
 } {
-  let modal: ReturnType<typeof Modal.info> | null = null
+  let modal: ReturnType<typeof dialogs.info> | null = null
   const text = (p: IpfsSaveProgress): string => {
     // Шлюз может искать файл в сети минуту — это не зависание.
     if (p.received === 0) return t('header.ipfsSaveWaiting')
@@ -108,11 +112,12 @@ function saveProgressWindow(): {
   }
   return {
     onProgress: (p) => {
+      if (ui.active?.() === false) return
       if (modal) {
         modal.update({ content: text(p) })
         return
       }
-      modal = Modal.info({
+      modal = ui.info({
         title: t('header.ipfsWebDownloadingTitle'),
         content: text(p),
         okText: t('header.ipfsSaveCancel'),
@@ -132,18 +137,20 @@ async function saveFile(
   source: IpfsGatewaySource,
   target: IpfsTarget,
   suggestedName: string,
-  size: number | null
+  size: number | null,
+  ui: IpfsDialogs
 ): Promise<void> {
-  const progress = saveProgressWindow()
+  const progress = saveProgressWindow(ui)
   const result = await store.saveFile(source, target, suggestedName, {
     sizeHint: size,
     onProgress: progress.onProgress,
   })
   progress.close()
+  if (ui.active?.() === false) return
   if (result === 'saved') {
-    Modal.success({ title: t('header.ipfsSaveDoneTitle') })
+    ui.success({ title: t('header.ipfsSaveDoneTitle') })
   } else if (result === 'failed') {
-    Modal.error({
+    ui.error({
       title: t('header.ipfsDownloadFailedTitle'),
       content: saveErrorText(store.message),
     })
@@ -161,19 +168,21 @@ async function openEncrypted(
   target: IpfsTarget,
   secret: IpfsSecret,
   gateway: string,
-  size: number | null
+  size: number | null,
+  ui: IpfsDialogs
 ): Promise<void> {
   const source: IpfsGatewaySource = gateway === IPFS_GATEWAY ? 'public' : 'local'
-  const progress = saveProgressWindow()
+  const progress = saveProgressWindow(ui)
   const result = await store.saveEncrypted(source, target.root, secret.key, secret.name, {
     sizeHint: size,
     onProgress: progress.onProgress,
   })
   progress.close()
+  if (ui.active?.() === false) return
   if (result === 'saved') {
-    Modal.success({ title: t('header.ipfsSaveDoneTitle') })
+    ui.success({ title: t('header.ipfsSaveDoneTitle') })
   } else if (result === 'failed') {
-    Modal.error({
+    ui.error({
       title: t('header.ipfsSaveFailedTitle'),
       content: store.message ? t('common.technicalDetails', { message: store.message }) : '',
     })
@@ -189,14 +198,15 @@ const SLOW_HINT_MS = 8_000
 export async function openIpfsViewer(
   target: IpfsTarget,
   secret: IpfsSecret | null,
-  size: number | null = null
+  size: number | null = null,
+  ui: IpfsDialogs = dialogs
 ): Promise<void> {
   const store = useIpfsStore()
 
   // Веб/мобилка: нативного окна и локальной ноды нет. Вызов синхронный — вкладку
   // для показа браузер откроет, только пока идёт обработка клика.
   if (!store.available) {
-    openIpfsInBrowser(target, secret, size)
+    openIpfsInBrowser(target, secret, size, ui)
     return
   }
 
@@ -210,23 +220,23 @@ export async function openIpfsViewer(
   try {
     // Своя нода (с consent/установкой) или «ноды нет».
     const gateway = await store.resolveGateway()
-    if (torBlocked(store)) return
+    if (ui.active?.() === false || torBlocked(store)) return
 
     // Своей ноды нет (модуль не ставили или отказались) — как в вебе: узел
     // IPFS в окне приложения, приватный файл расшифровывается тут же.
     if (gateway === IPFS_GATEWAY) {
-      openIpfsInBrowser(target, secret, size)
+      openIpfsInBrowser(target, secret, size, ui)
       return
     }
 
     // Приватная (зашифрованная) ссылка: тянем шифртекст, расшифровываем в Rust,
     // сохраняем на диск. Рендер в окне тут неприменим (сырые байты — шифр).
     if (secret?.key) {
-      await openEncrypted(store, target, secret, gateway, size)
+      await openEncrypted(store, target, secret, gateway, size, ui)
       return
     }
 
-    await showFromNode(store, label, target, buildIpfsViewerUrl(target, gateway), size)
+    await showFromNode(store, label, target, buildIpfsViewerUrl(target, gateway), size, ui)
   } catch (err) {
     console.error('[ipfs-viewer] ошибка открытия просмотрщика:', err)
   } finally {
@@ -250,7 +260,8 @@ async function showFromNode(
   label: string,
   target: IpfsTarget,
   url: string,
-  size: number | null
+  size: number | null,
+  ui: IpfsDialogs
 ): Promise<void> {
   const title = `IPFS · ${target.root.slice(0, 12)}…`
   const searching = t('header.ipfsViewerSearching')
@@ -294,7 +305,7 @@ async function showFromNode(
   }
 
   // Последняя проверка непосредственно перед показом без прокси.
-  if (torBlocked(store)) {
+  if (ui.active?.() === false || torBlocked(store)) {
     await store.closeViewer(label)
     return
   }
@@ -306,7 +317,8 @@ async function showFromNode(
       'local',
       target,
       downloadFilename(target, probed.contentDisposition),
-      size
+      size,
+      ui
     )
     return
   }

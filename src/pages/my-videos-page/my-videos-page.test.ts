@@ -34,10 +34,10 @@ vi.mock('@/blockchain/core/transactions/unspents-manager', async (importOriginal
   ...(await importOriginal<typeof import('@/blockchain/core/transactions/unspents-manager')>()),
   prefetchFeeUnspents: vi.fn(),
 }))
-vi.mock('@/b-components/video-uploader/utils/environment', () => ({
+vi.mock('@/helpers/common/runtime-environment', () => ({
   isTauri: () => mocks.desktop,
 }))
-vi.mock('./use-server-videos', () => ({
+vi.mock('@/features/media/studio/use-server-videos', () => ({
   useServerVideos: () => ({
     videos: ref(
       mocks.empty
@@ -106,9 +106,9 @@ vi.mock('./use-server-videos', () => ({
     isPublishing: (video: { uuid: string }) => mocks.publishing.has(video.uuid),
   }),
 }))
-vi.mock('./fetch-video-post', () => ({ fetchVideoPost: mocks.fetchPost }))
+vi.mock('@/features/media/studio/fetch-video-post', () => ({ fetchVideoPost: mocks.fetchPost }))
 vi.mock('@/helpers/common/clipboard', () => ({ copyText: mocks.copy }))
-vi.mock('@/b-components/video-studio/use-open-composer-with-video', () => ({
+vi.mock('@/features/media/studio/use-open-composer-with-video', () => ({
   useOpenComposerWithVideo: () => mocks.openComposer,
 }))
 vi.mock('@/blockchain/store/auth-store', () => ({

@@ -3,10 +3,10 @@
 import { createApp, h, nextTick, ref, watch } from 'vue'
 import { createPinia, setActivePinia } from 'pinia'
 import { i18n } from '../../src/i18n'
-import { useMessengerStore } from '../../src/b-components/messenger/store/messenger-store'
-import { useMessengerUiStore } from '../../src/b-components/messenger/store/messenger-ui-store'
+import { useMessengerStore } from '../../src/features/messenger/store/messenger-store'
+import { useMessengerUiStore } from '../../src/features/messenger/store/messenger-ui-store'
 import { useMicrophoneActivityStore } from '../../src/stores/microphone-activity-store'
-import { useAudioCallStore } from '../../src/b-components/messenger/store/audio-call-store'
+import { useAudioCallStore } from '../../src/features/messenger/store/audio-call-store'
 import { useUserRelationsStore } from '../../src/stores/user-relations-store'
 import { useTorStore } from '../../src/stores/tor-store'
 import AudioCallControl from '../../src/b-components/messenger/components/audio-call/audio-call-control.vue'
@@ -14,12 +14,12 @@ import AudioCallPanel from '../../src/b-components/messenger/components/audio-ca
 import { ClientEvent, CallEvent, type MatrixClient, type MatrixCall } from 'matrix-js-sdk'
 import { CallEventHandlerEvent } from 'matrix-js-sdk/lib/webrtc/callEventHandler'
 import { CallErrorCode } from 'matrix-js-sdk/lib/webrtc/call'
-import { matrixService } from '../../src/b-components/messenger/services/matrix-service'
-import { readAudioCallRoutes } from '../../src/b-components/messenger/services/audio-call/route'
+import { matrixService } from '../../src/features/messenger/services/matrix-service'
+import { readAudioCallRoutes } from '../../src/features/messenger/services/audio-call/route'
 import {
   readCallPermission,
   setCallPermission,
-} from '../../src/b-components/messenger/services/audio-call/access'
+} from '../../src/features/messenger/services/audio-call/access'
 
 export interface TestSession {
   user_id: string

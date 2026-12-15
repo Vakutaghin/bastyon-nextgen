@@ -3,7 +3,7 @@ import { shallowMount } from '@vue/test-utils'
 import Tooltip from '@/components/tooltip'
 import { i18n } from '@/i18n'
 import InfoTooltip from './info-tooltip.vue'
-import { EXPLORER_GLOSSARY } from './explorer-glossary'
+import { EXPLORER_GLOSSARY } from '@/features/explorer/explorer-glossary'
 
 // shallowMount стабит Tooltip. Проверяем вычисленный `title`, который компонент
 // прокидывает в Tooltip: findComponent находит стаб и читает его prop.

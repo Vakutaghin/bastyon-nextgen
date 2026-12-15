@@ -210,7 +210,10 @@ export const useReticulumStore = defineStore('reticulum', () => {
     if (status.value === 'running' || status.value === 'starting') return null
     const auth = useAuthStore()
     const key = accountKeyBytes(auth.keyPair?.privateKey)
-    if (!key) return 'no_account_key'
+    if (!key) {
+      error.value = 'no_account_key'
+      return error.value
+    }
     status.value = 'starting'
     error.value = null
     try {

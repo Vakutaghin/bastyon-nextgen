@@ -52,3 +52,26 @@ describe('withPendingProfileEdit', () => {
     expect(withPendingProfileEdit(OLD).i).toBe('https://img/old.jpg')
   })
 })
+
+describe('Проверка всех отправленных полей профиля', () => {
+  const fresh = { ...OLD, a: 'Новая запись', s: 'example.org', b: '[]', l: 'ru' }
+  it.each([
+    { a: 'было' },
+    { s: '' },
+    { l: 'en' },
+    { b: '[{"currency":"btc","address":"test"}]' },
+    { s: undefined },
+  ])('отставший ответ %o не снимает правку', (stale) => {
+    const { name, i, a, s, l, b } = fresh
+    holdProfileEdit(ME, 'tx1', { name, i, a, s, l, b })
+    expect(withPendingProfileEdit({ ...fresh, ...stale })).toEqual(fresh)
+    expect(withPendingProfileEdit(OLD)).toEqual(fresh)
+    expect(withPendingProfileEdit(fresh)).toBe(fresh)
+    expect(withPendingProfileEdit(OLD)).toBe(OLD)
+  })
+  it('снимок с локальными изменениями не подтверждает транзакцию', () => {
+    holdProfileEdit(ME, 'tx1', { s: '' })
+    withPendingProfileEdit({ ...OLD, s: '' }, 'snapshot')
+    expect(withPendingProfileEdit(fresh).s).toBe('')
+  })
+})

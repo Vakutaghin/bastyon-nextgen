@@ -7,9 +7,6 @@
  *
  * Legacy эквиваленты — [index.js:730-805](../../../../___original-repos/pocketnet.gui/js/lib/apps/index.js#L730-L805).
  *
- * MVP: `openRoom` работает (просто навигация в /messages?room=...), а
- * `getOrCreateRoom` и `send` бросают `chat_*_not_implemented` пока не
- * подключим nextgen Matrix-клиент к миниаппам напрямую.
  */
 
 import { ActionSchemas } from './_schema'
@@ -36,6 +33,7 @@ const send: ActionDefinition<{ roomid: string; content: unknown }, Record<string
 
 const openRoom: ActionDefinition<{ roomid: string }, void> = {
   schema: ActionSchemas['chat.openRoom'],
+  authorization: true,
   permissions: ['chat'],
   rateLimitClass: 'normal',
   handler: async ({ data, host }) => host.chatOpenRoom(data.roomid),

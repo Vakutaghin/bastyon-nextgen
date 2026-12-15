@@ -3,7 +3,7 @@ keywords: [перевод в чате, отправить PKOIN, деньги в
 code:
   - src/b-components/messenger/components/pkoin-transfer-modal
   - src/b-components/messenger/components/transaction-message
-  - src/b-components/messenger/lib/pkoin-transfer.ts
+  - src/features/messenger/lib/pkoin-transfer.ts
 ---
 
 # Перевод PKOIN в чате

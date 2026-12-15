@@ -230,26 +230,22 @@
 <script setup lang="ts">
 import { computed, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useRouter } from 'vue-router'
+import { useMeshActions } from '@/features/messenger/room/use-mesh-actions'
 import Modal from '@/components/modal'
 import { CheckOutlined, MoreOutlined, DeviceCopyIcon } from '@/components/icons'
 import { isKeyboardClick } from '@/helpers/a11y/key-activate'
 import { parseMeshDialogId } from '@/mesh/ids'
 import { useMeshChatStore } from '@/mesh/store/mesh-chat-store'
-import { useMeshRoutesStore } from '@/mesh/store/mesh-routes-store'
-import { useReticulumStore } from '@/mesh/store/reticulum-store'
-import { appToast } from '@/b-components/app-toast'
-import { isMeshTransport, type Message } from '../../types'
-import { deliveryMark } from './delivery-mark'
+import { isMeshTransport, type Message } from '@/features/messenger/types'
+import { deliveryMark } from '@/features/messenger/list/delivery-mark'
 import DeliveryTicks from './delivery-ticks.vue'
-import { useMessengerStore } from '../../store'
-import { ENCRYPTED_MESSAGE_PLACEHOLDER } from '../../store/consts'
-import { chatUserAvatar, chatUserName, getAddressFromMatrixId } from '../../helpers'
+import { useMessengerStore } from '@/features/messenger/store'
+import { chatUserAvatar, chatUserName, getAddressFromMatrixId } from '@/features/messenger/helpers'
 import {
   formatDateTimeFromString as formatTime,
   formatMessageTime,
 } from '@/helpers/common/date-formatter'
-import { QUICK_REACTION_EMOJIS } from '../../store/consts'
+import { QUICK_REACTION_EMOJIS } from '@/features/messenger/store/consts'
 import Avatar from '@/components/avatar/avatar.vue'
 import ProfileLink from '../profile-link/profile-link.vue'
 import AudioMessage from '../audio-message/audio-message.vue'
@@ -259,24 +255,21 @@ import FileMessage from '../file-message/file-message.vue'
 import TransactionMessage from '../transaction-message/transaction-message.vue'
 import IpfsFileMessage from '../ipfs-file-message/ipfs-file-message.vue'
 import IpfsNameMessage from '../ipfs-file-message/ipfs-name-message.vue'
-import { useAppPreferencesStore } from '@/stores/app-preferences-store'
-import { parseSupportReport } from '../../lib/support-report'
+import { parseSupportReport } from '@/features/messenger/lib/support-report'
 import SupportReportBox from '../support-report/support-report-box.vue'
-import { supportReportPreview } from '../../lib/support-report-preview'
 import PostEmbed from '../post-embed/post-embed.vue'
 import EntityEmbed from '../entity-embed/entity-embed.vue'
 import MentionLink from '../mention-link/mention-link.vue'
-import { plainMentions } from '../../lib/mentions'
-import { messageText } from '../../lib/message-copy'
+import { messageText } from '@/features/messenger/lib/message-copy'
 import LinkPreviewList from '@/components/link-preview-list/link-preview-list.vue'
 import LinkPreview from '../link-preview/link-preview.vue'
-import { formatMessageSegments, messageLinkPreview } from './helpers'
+import { useMessageContent } from '@/features/messenger/room/use-message-content'
 import { useReactionPicker } from './use-reaction-picker'
 import {
   canReplyTo,
   isMeshReplyable as meshReplyable,
   isServerMessage,
-} from '../../lib/message-selection'
+} from '@/features/messenger/lib/message-selection'
 import type { MessageMenuRequest } from '../message-menu/types'
 import {
   SC_MessageItem,
@@ -351,7 +344,6 @@ const emit = defineEmits<{
 }>()
 
 const store = useMessengerStore()
-const router = useRouter()
 const { t } = useI18n()
 
 const timeShort = computed(() => formatMessageTime(props.message.timestamp))
@@ -393,9 +385,6 @@ const isMesh = computed<boolean>(() => isMeshTransport(props.message.transport))
 const meshKind = computed(() =>
   isMesh.value ? (parseMeshDialogId(props.message.chatId)?.kind ?? null) : null
 )
-/** Meshtastic передаёт ответы и реакции по радио — если у сообщения есть id пакета. */
-const isMeshReplyable = computed<boolean>(() => meshReplyable(props.message))
-
 /** «…», «✓», «✓✓» у времени своего сообщения (delivery-mark.ts). */
 const mark = computed(() =>
   deliveryMark(
@@ -443,90 +432,17 @@ function ensureSenderProfile(): void {
 
 watch(senderAddress, ensureSenderProfile, { immediate: true })
 
-const messageSegments = computed(() => formatMessageSegments(props.message.text || ''))
+const { messageSegments, previewItems, repliedPreview, undecryptable } = useMessageContent(props)
 
 /** Сведения о приложении для поддержки (lib/support-report). */
 const supportReport = computed(() =>
   (props.message.type ?? 'text') === 'text' ? parseSupportReport(props.message.text || '') : null
 )
 
-/**
- * Адрес LXMF (`lxmf@<32 hex>`, как в ссылках NomadNet) в чужом сообщении:
- * написать по нему через Reticulum — когда узел есть в этой сборке.
- */
-const reticulum = useReticulumStore()
-
-/**
- * Запись связки с Reticulum в сообщении (зашифрованный JSON, use-mesh-share):
- * по ней приложение запоминает mesh-маршрут к собеседнику.
- */
-const meshBinding = computed<boolean>(() => {
-  const raw = props.message.rawContent as Record<string, unknown> | undefined
-  return !!raw && typeof raw.bastyonMesh === 'object' && raw.bastyonMesh !== null
-})
-
-/** Сообщение ушло или пришло через mesh-сеть, а показано в чате Bastyon: «Через …». */
-const viaMesh = computed<string | null>(() => {
-  const transport = props.message.transport
-  if (!isMeshTransport(transport) || props.message.chatId === store.activeChatId) return null
-  return t('mesh.route.via', { net: t(`mesh.networks.${transport}`) })
-})
-
-/** Собеседник поделился адресом, а мы своим — ещё нет. */
-const canShareBack = computed<boolean>(() => {
-  if (!meshBinding.value || isMine.value || !reticulum.available) return false
-  const contact = getAddressFromMatrixId(props.message.senderId)
-  return !!contact && !useMeshRoutesStore().hasShared(contact)
-})
-
-async function shareBack(): Promise<void> {
-  if (reticulum.status !== 'running' || !reticulum.address) {
-    appToast.info({ message: t('mesh.share.startNode') })
-    void router.push({ path: '/mesh', query: { net: 'reticulum' } })
-    return
-  }
-  const result = await store.shareMeshBinding(props.message.chatId)
-  if (result === 'failed') appToast.error({ message: t('mesh.share.failed') })
-}
-
-const lxmfAddress = computed<string | null>(() => {
-  if (isMine.value || !reticulum.available || (props.message.type ?? 'text') !== 'text') {
-    return null
-  }
-  // Со связкой маршрут уже в этом чате — отдельный чат LXMF не нужен.
-  if (meshBinding.value) return null
-  const match = /\blxmf@([0-9a-f]{32})\b/i.exec(props.message.text || '')
-  return match ? match[1]!.toLowerCase() : null
-})
-
-async function writeViaReticulum(): Promise<void> {
-  const address = lxmfAddress.value
-  if (!address) return
-  if (reticulum.status !== 'running' || !reticulum.address) {
-    appToast.info({ message: t('mesh.share.startNode') })
-    void router.push({ path: '/mesh', query: { net: 'reticulum' } })
-    return
-  }
-  const name = isMesh.value ? reticulum.peerName(address) : displayName.value
-  const id = await useMeshChatStore().ensureLxmfDialog(reticulum.address, address, name)
-  await store.openChat(id)
-}
-
-const prefs = useAppPreferencesStore()
-const previewItems = computed(() => {
-  if (!prefs.linkPreviews) return []
-  const urls = new Set(
-    messageSegments.value.flatMap((seg) => (seg.kind === 'link' ? [seg.url] : []))
-  )
-  const allowExternal = !props.message.encrypted && !isMesh.value
-  return [...urls]
-    .map((url) => ({ url, preview: messageLinkPreview(url, allowExternal) }))
-    .filter((item, index) => index === 0 || item.preview)
-})
-
+const { meshBinding, viaMesh, canShareBack, shareBack, lxmfAddress, writeViaReticulum } =
+  useMeshActions(props, isMine, isMesh, displayName)
 const canReact = computed<boolean>(() => {
-  if (isMeshReplyable.value) return !isMine.value
-  return isServerMessage(props.message) && !isMine.value
+  return !isMine.value && (meshReplyable(props.message) || isServerMessage(props.message))
 })
 
 // Плавающий пикер реакций вынесен в use-reaction-picker (состояние, позиционирование,
@@ -569,45 +485,6 @@ function onActionsClick(e: MouseEvent): void {
     keyboard: isKeyboardClick(e),
   })
 }
-
-/** Превью цитируемого сообщения (на которое отвечает текущее). Резолвится по
- *  загруженным сообщениям диалога; если оригинал не в списке — общий плейсхолдер. */
-const undecryptable = computed<boolean>(() => props.message.text === ENCRYPTED_MESSAGE_PLACEHOLDER)
-
-/** `deleted` — исходное удалено: переходить не к чему. */
-const repliedPreview = computed<{ name: string; text: string; deleted?: boolean } | null>(() => {
-  const rid = props.message.replyTo?.id
-  if (!rid) return null
-  const chatId = props.message.chatId
-  if (isMesh.value && chatId) {
-    // Mesh-переписка лежит в своём сторе, не среди сообщений Matrix.
-    const rec = useMeshChatStore().messages[chatId]?.find((m) => m.id === rid)
-    if (!rec) return { name: '', text: t('messenger.reply') }
-    const name = rec.mine
-      ? store.currentUser.name || t('messenger.you')
-      : rec.senderName || t('mesh.chat.unknownSender')
-    return { name, text: rec.text.slice(0, 80) }
-  }
-  const list = chatId ? store.messages[chatId] : null
-  const ref = list?.find((m) => m.id === rid)
-  if (!ref) return { name: '', text: t('messenger.reply') }
-  const isRefMine = ref.senderId === 'me' || ref.senderId === store.currentUser.id
-  // Имя в цитате — по кэшу профилей, а не то, что запомнилось при разборе
-  // сообщения: тогда профиль мог быть ещё не загружен, и там лежал Matrix-id.
-  const name = isRefMine
-    ? store.currentUser.name || t('messenger.you')
-    : chatUserName(ref.senderId, store.userProfiles, ref.senderName)
-  if (ref.deleted) return { name, text: t('messenger.history.deletedPreview'), deleted: true }
-  if (ref.text === ENCRYPTED_MESSAGE_PLACEHOLDER) {
-    return { name, text: t('messenger.history.undecryptable') }
-  }
-  const text =
-    ref.type && ref.type !== 'text'
-      ? `[${ref.type}]`
-      : (supportReportPreview(ref.text || '') ??
-        plainMentions(ref.text || '', (address) => store.userProfiles[address]?.name).slice(0, 80))
-  return { name, text }
-})
 
 /** Цитата — ссылка на исходное: лента умеет переходить, и оно не удалено. */
 const quoteOpens = computed<boolean>(

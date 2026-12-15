@@ -341,3 +341,43 @@ export function deletePlaylist(doc: MediaLibraryDoc, id: string, now: number): M
     lists: { ...doc.lists, [id]: { kind: list.kind, name: '', t: now, deleted: true, items: {} } },
   }
 }
+
+/** Одна правка личного списка. Сохраняем отметки удаления для синхронизации с другими устройствами. */
+export function updatePlaylist(
+  doc: MediaLibraryDoc,
+  id: string,
+  name: string,
+  ids: readonly string[],
+  now: number
+): MediaLibraryDoc | null {
+  const list = doc.lists[id]
+  const wanted = new Set(ids)
+  if (
+    !isPlaylistId(id) ||
+    !list ||
+    list.deleted ||
+    !name.trim() ||
+    ids.length > LIBRARY_LIST_MAX ||
+    wanted.size !== ids.length ||
+    ids.some((key) => !TXID.test(key))
+  )
+    return null
+  const items = { ...list.items }
+  for (const [key, item] of Object.entries(items)) {
+    if (item.on && !wanted.has(key))
+      items[key] = { ...item, on: false, t: Math.max(now, item.t + 1) }
+  }
+  const old = listItemIds(doc, id)
+  if (old.join() !== ids.join())
+    ids.forEach((key, o) => {
+      const prev = items[key]
+      if (!prev?.on || prev.o !== o)
+        items[key] = { on: true, o, t: Math.max(now, (prev?.t ?? 0) + 1) }
+    })
+  const next = { ...list, items }
+  if (name.trim() !== list.name) {
+    next.name = name.trim().slice(0, 100)
+    next.t = Math.max(now, list.t + 1)
+  }
+  return { v: 1, lists: { ...doc.lists, [id]: next } }
+}

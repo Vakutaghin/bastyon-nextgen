@@ -19,7 +19,7 @@
  *   bastyon://<ник или адрес>                   — профиль
  */
 
-import { parseBasytonLink } from '@/b-components/messenger/lib/bastyon-link'
+import { parseBasytonLink } from './bastyon-link'
 
 /** Хосты, ссылки на которые считаем своими. */
 const APP_HOSTS = new Set([

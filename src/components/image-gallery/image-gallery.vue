@@ -5,7 +5,7 @@
       :imgs="images"
       :index="index"
       @hide="handleHide"
-      @index-change="onIndexChange"
+      @on-index-change="onIndexChange"
     />
     <MediaDownloadButton v-if="visible && currentImageUrl" :src="currentImageUrl" />
   </SC_LightboxRoot>
@@ -20,7 +20,7 @@ import { SC_LightboxRoot } from './image-gallery.styled'
 const props = withDefaults(
   defineProps<{
     visible?: boolean
-    images: unknown[]
+    images: (string | { src: string; title?: string; alt?: string })[]
     initialIndex?: number
   }>(),
   { visible: false, initialIndex: 0 }
@@ -41,12 +41,7 @@ function onIndexChange(_oldIndex: number, newIndex: number): void {
 /** URL текущего изображения (элемент images — строка или объект `{ src }`). */
 const currentImageUrl = computed<string>(() => {
   const item = props.images[currentIndex.value]
-  if (typeof item === 'string') return item
-  if (item && typeof item === 'object') {
-    const src = (item as Record<string, unknown>).src
-    if (typeof src === 'string') return src
-  }
-  return ''
+  return typeof item === 'string' ? item : (item?.src ?? '')
 })
 
 let touchStartHandler: ((e: TouchEvent) => void) | null = null

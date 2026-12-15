@@ -74,7 +74,7 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n'
 import { CopyOutlined } from '@/components/icons'
-import { usePrivateKeyReveal } from '../use-private-key-reveal'
+import { usePrivateKeyReveal } from '@/features/settings/use-private-key-reveal'
 import SecuritySection from './security-section.vue'
 import AppLockSection from './app-lock-section.vue'
 import {

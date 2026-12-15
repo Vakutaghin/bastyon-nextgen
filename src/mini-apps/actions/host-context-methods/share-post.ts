@@ -8,9 +8,9 @@
  * кнопка «Поделиться в Bastyon» в Barteron ничего не делала.
  */
 
-import type { ComposerSharePrefill } from '@/b-components/content/post-composer/composer-source'
-import { MAX_IMAGES, MAX_TAGS } from '@/b-components/content/post-composer/consts'
-import { normalizeTag } from '@/b-components/content/post-composer/post-tags'
+import type { ComposerSharePrefill } from '@/features/posts/composer-source'
+import { MAX_IMAGES, MAX_TAGS } from '@/features/posts/composer-constants'
+import { normalizeTag } from '@/features/posts/post-tags'
 
 /** Длинный текст приложения режем: пост — не место для целой страницы. */
 const MAX_TEXT = 2000

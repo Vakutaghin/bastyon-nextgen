@@ -7,7 +7,7 @@ import type {
   ComposerSource,
   ComposerSharePrefill,
   ComposerVideoPrefill,
-} from '@/b-components/content/post-composer/composer-source'
+} from '@/features/posts/composer-source'
 import type { UnlockPhase } from '@/blockchain/storage/vault/vault-unlock'
 
 /** Куда в окне поста перейти сразу: комментарий (с веткой) и, может быть, ответ на него. */
@@ -54,6 +54,7 @@ export const useModalStore = defineStore('modal', {
     postComposerModal: {
       isOpen: false,
       mode: 'create' as ComposerMode,
+      repostText: '',
       source: null as ComposerSource | null,
       /** Новый пост с уже загруженным видео (из «Моих видео»). */
       video: null as ComposerVideoPrefill | null,
@@ -93,12 +94,14 @@ export const useModalStore = defineStore('modal', {
     openPostComposerModal(
       options: {
         mode?: ComposerMode
+        repostText?: string
         source?: ComposerSource | null
         video?: ComposerVideoPrefill | null
         share?: ComposerSharePrefill | null
       } = {}
     ): void {
       this.postComposerModal.mode = options.mode ?? 'create'
+      this.postComposerModal.repostText = options.repostText ?? ''
       this.postComposerModal.source = options.source ?? null
       this.postComposerModal.video = options.video ?? null
       this.postComposerModal.share = options.share ?? null
@@ -109,6 +112,7 @@ export const useModalStore = defineStore('modal', {
      * Закрывает модалку композера поста
      */
     closePostComposerModal(): void {
+      this.postComposerModal.repostText = ''
       this.postComposerModal.isOpen = false
     },
 

@@ -32,7 +32,7 @@
 <script setup lang="ts">
 import { EllipsisOutlined, SearchOutlined } from '@/components/icons'
 import Dropdown from '@/components/dropdown'
-import { useMessengerStore } from '../../store'
+import { useMessengerStore } from '@/features/messenger/store'
 import AudioCallControl from '../audio-call/audio-call-control.vue'
 import AudioCallHistory from '../audio-call/audio-call-history.vue'
 import ChatBlockControl from './chat-block-control.vue'

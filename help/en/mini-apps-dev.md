@@ -17,7 +17,7 @@ The manifest fields and examples are in the developer documentation, see below.
 
 ## Loading it locally
 
-1. Open [Services](bastyon://miniapps) and at the bottom of the page press **“For developers: open your own app”**.
+1. Open [Services](bastyon://miniapps) and press **“For developers: open your own app”**.
 2. **“App address (scope)”** — the address that serves `b_manifest.json`, for example `https://dev.example.com/app`. For a dev server on your own computer, `http://localhost:3000` works too; other sites only over HTTPS.
 3. **“Display name (optional)”** — if you leave it empty, the name from the manifest is used.
 4. Press **“Load”**.

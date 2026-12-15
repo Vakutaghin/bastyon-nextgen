@@ -62,6 +62,8 @@ If the password is forgotten — **“Forgot your passphrase?”** → **“Rest
 
 ## Checking your backup
 
+Verification applies to the selected account. If you close the window or switch accounts, start the check again and look at which words the app asks for.
+
 The **“Recovery backup”** block shows when you last checked your written copy of the phrase. Click **“Verify 12 words”** and enter the three words at the positions the app names. If the account has no phrase because you signed in with a key, the app asks for the last 6 characters of the key.
 
 While there has been no check or it is older than 90 days, the app reminds you once a week: **“Verify your recovery backup”**. Click the reminder to open the right settings tab.

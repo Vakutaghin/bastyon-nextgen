@@ -3,7 +3,7 @@ keywords: [репутация, звёзды, оценки, рейтинг, ав�
 code:
   - src/pages/limits-page
   - src/b-components/content/post-card/components/star-rating
-  - src/b-components/content/post-card/components/post-card-comments/visibility.ts
+  - src/features/posts/comments/visibility.ts
   - src/helpers/profile/profile-badges.ts
 ---
 

@@ -1,10 +1,10 @@
 ---
 keywords: [голосовое сообщение, аудиосообщение, запись голоса, микрофон, волна]
 code:
-  - src/b-components/messenger/components/chat-room/use-voice-recording.ts
+  - src/features/messenger/room/use-voice-recording.ts
   - src/b-components/messenger/components/audio-message
-  - src/b-components/messenger/lib/voice-waveform.ts
-  - src/b-components/messenger/services/voice-cache.ts
+  - src/features/messenger/lib/voice-waveform.ts
+  - src/features/messenger/services/voice-cache.ts
 ---
 
 # Голосовые сообщения

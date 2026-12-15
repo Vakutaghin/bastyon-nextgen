@@ -269,7 +269,7 @@ for (const screen of [DESKTOP, PHONE, LANDSCAPE]) {
       async ({ group, members, me }) => {
         // Участники группы: без сервера чатов их отдаёт подменный клиент.
         const { matrixService } = (await import(
-          /* @vite-ignore */ '/src/b-components/messenger/services/matrix-service.ts'
+          /* @vite-ignore */ '/src/features/messenger/services/matrix-service.ts'
         )) as { matrixService: { getClient: () => object | null } }
         const join = (userId: string) => ({ userId, membership: 'join' })
         const room = {

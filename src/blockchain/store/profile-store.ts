@@ -165,11 +165,11 @@ export const useProfileStore = defineStore('profile', {
         const shown = withPendingProfileEdit(userState)
         const avatarUrl = shown.i
         this.userProfile = { ...shown, i: avatarUrl } as UserProfile & UserStateData
-        if (avatarUrl) this.userAvatarUrl = avatarUrl
+        this.userAvatarUrl = avatarUrl || null
 
         this.isFetchingUserState = false
-        return userState
-      } catch (error) {
+        return shown
+      } catch {
         this.isFetchingUserState = false
         return null
       }
@@ -215,6 +215,7 @@ export const useProfileStore = defineStore('profile', {
         if (userProfile) {
           userProfile = withPendingProfileEdit(userProfile)
           this.userProfile = userProfile
+          this.userAvatarUrl = userProfile.i || null
           return userProfile
         }
 

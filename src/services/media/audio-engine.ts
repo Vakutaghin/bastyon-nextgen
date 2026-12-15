@@ -11,12 +11,9 @@ import Hls from 'hls.js'
 
 import { getVideoSourcesFromUrl } from '@/helpers/api/peertube-url'
 import { knownLocalCopy } from '@/services/offline-video/offline-lookup'
-import { HLS_LOAD_POLICY } from '@/b-components/content/video-player/services/hls-error-recovery'
-import { videoPlayerManager } from '@/b-components/content/video-player/video-player-manager'
-import {
-  backgroundMediaController,
-  type MediaSessionPayload,
-} from '@/b-components/content/video-player/composables/background-media-controller'
+import { HLS_LOAD_POLICY } from './hls-error-recovery'
+import { videoPlayerManager } from './video-player-manager'
+import { backgroundMediaController, type MediaSessionPayload } from './background-media-controller'
 import { logger } from '@/services/logger'
 import { playbackRate } from '@/services/media/playback-rate'
 import { t } from '@/i18n'
@@ -43,6 +40,7 @@ export interface AudioEngineState {
 }
 
 export interface AudioEngineHooks {
+  onStop?: () => void
   onEnded: () => void
   onNext: () => void
   onPrevious: () => void
@@ -87,6 +85,10 @@ function torBlocksAudio(item: QueueItem): boolean {
   }
 }
 let generation = 0
+let sourceEvents: AbortController | null = null
+let stopRateWatch: (() => void) | undefined
+let pendingStart: number | null = null
+let wantsPlay = false
 let unregister: (() => void) | null = null
 let ticker: ReturnType<typeof setInterval> | null = null
 
@@ -117,33 +119,48 @@ function el(): HTMLAudioElement {
     audio.playbackRate = rate
   }
   applyRate(playbackRate.value)
-  watch(playbackRate, applyRate)
+  stopRateWatch = watch(playbackRate, applyRate)
   audio.addEventListener('loadedmetadata', () => applyRate(playbackRate.value))
   audio.addEventListener('play', () => {
+    if (audio !== element || !current || !wantsPlay) {
+      audio.pause()
+      return
+    }
     audioState.playing = true
     videoPlayerManager.pauseAllExcept(PLAYER_ID)
     void backgroundMediaController.claim(PLAYER_ID, sessionHandle, payload())
   })
   audio.addEventListener('pause', () => {
+    if (audio !== element) return
     audioState.playing = false
+    videoPlayerManager.onPaused(PLAYER_ID)
     void backgroundMediaController.update(PLAYER_ID, { isPlaying: false })
   })
-  audio.addEventListener('waiting', () => (audioState.loading = true))
+  audio.addEventListener('waiting', () => {
+    if (current && audio === element && !audioState.error) audioState.loading = true
+  })
   audio.addEventListener('playing', () => (audioState.loading = false))
   audio.addEventListener('canplay', () => (audioState.loading = false))
   audio.addEventListener('durationchange', () => {
-    audioState.duration = Number.isFinite(audio.duration) ? audio.duration : 0
+    if (audio !== element || !current || !Number.isFinite(audio.duration)) return
+    audioState.duration = audio.duration
     void backgroundMediaController.update(PLAYER_ID, { duration: audioState.duration })
   })
-  audio.addEventListener('timeupdate', () => (audioState.position = audio.currentTime))
+  audio.addEventListener('timeupdate', () => {
+    if (audio === element && current && pendingStart === null)
+      audioState.position = audio.currentTime
+  })
   audio.addEventListener('ended', () => {
+    if (audio !== element || !current || pendingStart !== null) return
     audioState.playing = false
+    audioState.position = audio.currentTime
     hooks?.onEnded()
   })
   element = audio
   unregister = videoPlayerManager.register(PLAYER_ID, {
     id: PLAYER_ID,
-    pause: () => audio.pause(),
+    pause,
+    suspendLoad: pause,
     isPlaying: () => !audio.paused,
     element: () => null,
     isStarted: () => !!current,
@@ -167,7 +184,7 @@ const sessionHandle = {
   onPlay: () => void play(),
   onPause: () => pause(),
   onSeekTo: (ms: number) => seek(ms / 1000),
-  onStop: () => stop(),
+  onStop: () => (hooks?.onStop ? hooks.onStop() : stop()),
   onNext: () => hooks?.onNext(),
   onPrevious: () => hooks?.onPrevious(),
 }
@@ -177,21 +194,21 @@ function detachHls(): void {
   hls = null
 }
 
-function attachProgressive(audio: HTMLAudioElement, url: string): void {
-  detachHls()
-  audio.src = url
-  audio.load()
-}
-
 /** Загрузить трек и, если `autoplay`, сразу играть с `startAt` секунд. */
 export async function load(item: QueueItem, startAt = 0, autoplay = true): Promise<void> {
   const audio = el()
   const mine = ++generation
+  sourceEvents?.abort()
+  sourceEvents = new AbortController()
+  const { signal } = sourceEvents
+  wantsPlay = autoplay
+  pendingStart = startAt
   current = item
   currentNative = null
   audio.pause()
   detachHls()
   audio.removeAttribute('src')
+  audio.load()
   Object.assign(audioState, {
     itemId: item.id,
     playing: false,
@@ -221,46 +238,60 @@ export async function load(item: QueueItem, startAt = 0, autoplay = true): Promi
   currentNative = sources.nativeUrl ?? null
 
   const start = (): void => {
-    if (mine !== generation) return
-    if (startAt > 0) audio.currentTime = startAt
-    if (autoplay) void play()
+    if (signal.aborted || pendingStart === null) return
+    if (pendingStart > 0) audio.currentTime = pendingStart
+    pendingStart = null
+    if (wantsPlay) void play()
   }
 
   const progressive = sources.progressiveUrl
   const playlist = sources.hlsPlaylistUrl
+  function fail() {
+    if (signal.aborted) return
+    audioState.loading = false
+    audioState.error = t('media.trackUnavailable')
+  }
+  function direct(url: string, fallback = false) {
+    if (signal.aborted) return
+    pendingStart ??= audioState.position
+    detachHls()
+    audio.addEventListener('loadedmetadata', start, { once: true, signal })
+    audio.addEventListener(
+      'error',
+      () => {
+        if (fallback && progressive) direct(progressive)
+        else fail()
+      },
+      { once: true, signal }
+    )
+    audio.src = url
+    audio.load()
+  }
   if (playlist && Hls.isSupported()) {
     const instance = new Hls({ enableWorker: true, maxBufferLength: 120, ...HLS_LOAD_POLICY })
     hls = instance
-    instance.loadSource(playlist)
-    instance.attachMedia(audio)
     instance.on(Hls.Events.MANIFEST_PARSED, start)
     instance.on(Hls.Events.ERROR, (_e, data) => {
-      if (!data.fatal || mine !== generation) return
+      if (!data.fatal || mine !== generation || instance !== hls) return
       log.warn('hls fatal', data.details)
-      if (progressive) {
-        attachProgressive(audio, progressive)
-        audio.addEventListener('loadedmetadata', start, { once: true })
-      } else {
-        audioState.loading = false
-        audioState.error = t('media.trackUnavailable')
-      }
+      if (progressive) direct(progressive)
+      else fail()
     })
+    instance.loadSource(playlist)
+    instance.attachMedia(audio)
     return
   }
-  const direct =
-    playlist && audio.canPlayType('application/vnd.apple.mpegurl') ? playlist : progressive
-  if (!direct) {
-    audioState.loading = false
-    audioState.error = t('media.trackUnavailable')
-    return
-  }
-  attachProgressive(audio, direct)
-  audio.addEventListener('loadedmetadata', start, { once: true })
+  if (playlist && audio.canPlayType('application/vnd.apple.mpegurl')) direct(playlist, true)
+  else if (progressive) direct(progressive)
+  else fail()
 }
 
 export async function play(): Promise<void> {
+  if (!current || audioState.torBlocked) return
+  if (audioState.error) return load(current, audioState.position)
+  wantsPlay = true
+  if (pendingStart !== null) return
   const audio = el()
-  if (!current) return
   try {
     await audio.play()
   } catch (e) {
@@ -271,6 +302,7 @@ export async function play(): Promise<void> {
 }
 
 export function pause(): void {
+  wantsPlay = false
   element?.pause()
 }
 
@@ -291,18 +323,30 @@ export function acceptTorBypass(): void {
 export function seek(seconds: number): void {
   if (!element) return
   const max = audioState.duration || element.duration || 0
-  element.currentTime = Math.max(0, max > 0 ? Math.min(seconds, max) : seconds)
+  const position = Math.max(0, max > 0 ? Math.min(seconds, max) : seconds)
+  if (pendingStart !== null) {
+    pendingStart = position
+    audioState.position = position
+    return
+  }
+  element.currentTime = position
   audioState.position = element.currentTime
 }
 
 /** Закрыли мини-плеер: тишина и никакого системного плеера. */
 export function stop(): void {
   generation++
+  sourceEvents?.abort()
+  sourceEvents = null
+  pendingStart = null
+  currentNative = null
+  wantsPlay = false
   current = null
   pendingLoad = null
   element?.pause()
   detachHls()
   element?.removeAttribute('src')
+  element?.load()
   Object.assign(audioState, {
     itemId: null,
     playing: false,
@@ -315,9 +359,11 @@ export function stop(): void {
   void backgroundMediaController.release(PLAYER_ID)
 }
 
-/** Для тестов: забыть элемент и подписки. */
+/** Отпустить элемент и подписки при закрытии оболочки. */
 export function disposeAudioEngine(): void {
   stop()
+  stopRateWatch?.()
+  stopRateWatch = undefined
   if (ticker) clearInterval(ticker)
   ticker = null
   unregister?.()

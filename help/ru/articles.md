@@ -2,7 +2,8 @@
 keywords: [статья, длинный текст, редактор статей, лонгрид, заголовки]
 code:
   - src/b-components/content/post-composer/composer-article-editor.vue
-  - src/b-components/content/post-composer/article-blocks.ts
+  - src/features/posts/composer/article-doc.ts
+  - src/features/posts/composer/use-article-images.ts
 ---
 
 # Статьи

@@ -52,6 +52,7 @@
                 {{ copied ? t('walletBuy.copied') : t('walletBuy.copy') }}
               </SC_Button>
             </SC_AddressRow>
+            <SC_Muted v-if="copyFailed" role="alert">{{ t('explorerShared.copyFailed') }}</SC_Muted>
             <SC_Muted>{{ t('walletBuy.addressHint') }}</SC_Muted>
           </SC_AddressMain>
         </SC_AddressBody>
@@ -169,13 +170,11 @@
 // получения, биржи, сделки у продавцов (PKOIN Exchange и объявления
 // #pkoin_commerce) с предупреждением о рисках и полезные ссылки. Площадки —
 // в pkoin-venues.ts. Своих сделок экран не ведёт: только ведёт туда, где они идут.
-import { ref, watch } from 'vue'
+import { useWalletBuy } from '@/features/money/use-wallet-buy'
 import { useI18n } from 'vue-i18n'
-import type { RouteLocationRaw } from 'vue-router'
 import PkoinChart from '../pkoin-chart/pkoin-chart.vue'
-import { useReceiveAddress } from '../wallet-transfer/use-receive-address'
 import HelpLink from '@/b-components/help/help-link.vue'
-import { EXCHANGE_TAG } from '@/b-components/content/post-composer/validate-post'
+import { EXCHANGE_TAG } from '@/features/posts/validate-post'
 import { openExternal } from '@/helpers/common/open-external'
 import {
   BlockOutlined,
@@ -194,15 +193,7 @@ import {
   WalletOutlined,
   WarningOutlined,
 } from '@/components/icons'
-import { COINGECKO_MARKETS_URL, PKOIN_EXCHANGES, PKOIN_EXCHANGE_APP_ID } from './pkoin-venues'
-import {
-  formatAmount,
-  parseAmount,
-  pkoinToUsd,
-  PKOIN_DIGITS,
-  usdToPkoin,
-  USD_DIGITS,
-} from './pkoin-calc'
+import { COINGECKO_MARKETS_URL, PKOIN_EXCHANGES } from '@/features/money/pkoin-venues'
 import {
   SC_Address,
   SC_AddressBody,
@@ -236,55 +227,25 @@ import {
   SC_Venues,
 } from './wallet-buy.styled'
 
+import { useReceiveAddress } from '@/features/money/use-receive-address'
 const { t } = useI18n()
-
-// Адрес и QR — сразу, без кнопки «Показать»: на этой вкладке за ним и приходят.
-const receive = useReceiveAddress()
-receive.showReceiveAddress.value = true
-const { copied, qrDataUrl, copyAddress } = receive
-const address = receive.selectedReceiveAddress
-
-const exchangeAppRoute: RouteLocationRaw = `/app/${PKOIN_EXCHANGE_APP_ID}`
-const commerceRoute: RouteLocationRaw = {
-  path: '/search',
-  query: { q: `#${EXCHANGE_TAG}`, type: 'posts' },
-}
-
-function tabRoute(tab: string): RouteLocationRaw {
-  return { name: 'wallets', query: { tab } }
-}
-
-// Калькулятор: правится одно поле — пересчитывается другое. Сменился курс —
-// пересчитывается то, что не вводили руками.
-const DEFAULT_PKOIN = 100
-const price = ref<number | null>(null)
-const pkoinInput = ref(String(DEFAULT_PKOIN))
-const usdInput = ref('')
-let lastEdited: 'pkoin' | 'usd' = 'pkoin'
-
-function recalc(): void {
-  const p = price.value
-  if (!p) return
-  if (lastEdited === 'pkoin') {
-    const n = parseAmount(pkoinInput.value)
-    usdInput.value = n === null ? '' : formatAmount(pkoinToUsd(n, p), USD_DIGITS)
-  } else {
-    const n = parseAmount(usdInput.value)
-    pkoinInput.value = n === null ? '' : formatAmount(usdToPkoin(n, p), PKOIN_DIGITS)
-  }
-}
-
-function onPkoinInput(e: Event): void {
-  pkoinInput.value = (e.target as HTMLInputElement).value
-  lastEdited = 'pkoin'
-  recalc()
-}
-
-function onUsdInput(e: Event): void {
-  usdInput.value = (e.target as HTMLInputElement).value
-  lastEdited = 'usd'
-  recalc()
-}
-
-watch(price, recalc)
+const {
+  selectedReceiveAddress: address,
+  copied,
+  copyFailed,
+  qrDataUrl,
+  copyAddress,
+  showReceiveAddress,
+} = useReceiveAddress()
+showReceiveAddress.value = true
+const {
+  exchangeAppRoute,
+  commerceRoute,
+  tabRoute,
+  price,
+  pkoinInput,
+  usdInput,
+  onPkoinInput,
+  onUsdInput,
+} = useWalletBuy()
 </script>

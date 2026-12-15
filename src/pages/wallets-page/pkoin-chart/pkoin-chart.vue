@@ -77,16 +77,16 @@
     </SC_PkoinChartRow>
     <SC_PkoinChartError v-if="error">
       {{ error }}
+      <button type="button" :disabled="loading" @click="retry">
+        {{ t('messenger.history.retry') }}
+      </button>
     </SC_PkoinChartError>
   </SC_PkoinChartWrap>
 </template>
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { useI18n } from 'vue-i18n'
 import * as d3 from 'd3'
-import { UserError, userErrorText } from '@/helpers/common/user-error'
-import { appFetch } from '@/helpers/api/request'
 import {
   SC_PkoinChartWrap,
   SC_PkoinChartTitle,
@@ -108,67 +108,28 @@ import {
   SC_PkoinChartStatValue,
 } from './pkoin-chart.styled'
 
-const COINGECKO_API = 'https://api.coingecko.com/api/v3/coins/pocketcoin/market_chart'
-
-const { t } = useI18n()
-
-const PERIOD_OPTIONS = computed(() => [
-  { value: 1, label: t('wallet.period1d') },
-  { value: 7, label: t('wallet.period7d') },
-  { value: 30, label: t('wallet.period30d') },
-  { value: 90, label: t('wallet.period3m') },
-  { value: 180, label: t('wallet.period6m') },
-  { value: 365, label: t('wallet.period12m') },
-])
-
-interface MarketChartResponse {
-  prices: [number, number][]
-  market_caps: [number, number][]
-  total_volumes: [number, number][]
-}
-
-// Текущий курс — наружу: от него считает калькулятор вкладки «Покупка/продажа».
+import { usePkoinMarket, nearestPriceIndex } from '@/features/money/use-pkoin-market'
+const {
+  t,
+  PERIOD_OPTIONS,
+  periodDays,
+  setPeriod,
+  chartDaysLabel,
+  chartDataRef,
+  currentPrice,
+  stats,
+  loading,
+  error,
+  retry,
+} = usePkoinMarket()
+const priceChange = computed(() => stats.value?.period)
+const priceChange24h = computed(() => stats.value?.day)
+const priceHigh30d = computed(() => stats.value?.high)
+const priceLow30d = computed(() => stats.value?.low)
 const emit = defineEmits<{ price: [value: number | null] }>()
-
+watch(currentPrice, (p) => emit('price', p), { immediate: true })
 const containerRef = ref<HTMLElement | null>(null)
-const loading = ref(true)
-const error = ref<string | null>(null)
-const currentPrice = ref<number | null>(null)
-watch(currentPrice, (p) => emit('price', p))
-const priceChange = ref<number | null>(null)
-const priceChange24h = ref<number | null>(null)
-const priceHigh30d = ref<number | null>(null)
-const priceLow30d = ref<number | null>(null)
-const chartDataRef = ref<[number, number][]>([])
-const periodDays = ref<number>(30)
 let resizeObserver: ResizeObserver | null = null
-
-const chartDaysLabel = computed<string>(() => {
-  const p = periodDays.value
-  if (p === 1) return t('wallet.days1')
-  if (p <= 31) return t('wallet.daysN', { count: p })
-  if (p <= 100) return t('wallet.months3')
-  if (p <= 200) return t('wallet.months6')
-  return t('wallet.months12')
-})
-
-function setPeriod(days: number): void {
-  periodDays.value = days
-}
-
-async function fetchFromCoinGecko(days: number): Promise<[number, number][]> {
-  const url = `${COINGECKO_API}?vs_currency=usd&days=${days}`
-  // appFetch уважает Tor (в Tauri) — прямой fetch раскрывал бы реальный IP и факт
-  // «этот IP держит PKOIN-кошелёк» третьей стороне мимо Tor (P1-7).
-  const res = await appFetch(url)
-  if (!res.ok) throw new UserError(t('wallet.errorCoinGeckoLoad'))
-  const data = (await res.json()) as MarketChartResponse
-  if (!Array.isArray(data.prices) || data.prices.length === 0) {
-    throw new UserError(t('wallet.errorNoRateData'))
-  }
-  return data.prices
-}
-
 function renderChart(data: [number, number][]): void {
   const el = containerRef.value
   if (!el || data.length === 0) return
@@ -301,9 +262,11 @@ function renderChart(data: [number, number][]): void {
   container.on('mousemove.crosshair', function (event: MouseEvent) {
     const rect = el.getBoundingClientRect()
     const x = event.clientX - rect.left
-    const y = event.clientY - rect.top
-    const xInner = Math.max(0, Math.min(innerWidth, x - margin.left))
-    const yInner = Math.max(0, Math.min(innerHeight, y - margin.top))
+    const pointerX = Math.max(0, Math.min(innerWidth, x - margin.left))
+    const index = nearestPriceIndex(data, xScale.invert(pointerX).getTime())
+    const { date, value: price } = points[index]!
+    const xInner = xScale(date)
+    const yInner = yScale(price)
     crosshair.style('display', null)
     crosshair
       .select('.crosshair-v')
@@ -318,8 +281,6 @@ function renderChart(data: [number, number][]): void {
       .attr('y1', yInner)
       .attr('y2', yInner)
 
-    const date = xScale.invert(xInner)
-    const price = yScale.invert(yInner)
     crosshairTooltip.select('.crosshair-tooltip-date').text(formatTooltipDate(date))
     crosshairTooltip.select('.crosshair-tooltip-price').text(`$${Number(price).toFixed(4)}`)
 
@@ -334,65 +295,17 @@ function renderChart(data: [number, number][]): void {
   })
 }
 
-async function loadAndRender(): Promise<void> {
-  loading.value = true
-  error.value = null
-  try {
-    const data = await fetchFromCoinGecko(periodDays.value)
-    chartDataRef.value = data
-    if (data.length >= 2) {
-      const prices = data.map(([, p]) => p)
-      const lastPrice = data[data.length - 1]![1]
-      const lastTs = data[data.length - 1]![0]
-      currentPrice.value = lastPrice
-
-      const firstPrice = data[0]![1]
-      if (firstPrice && firstPrice > 0) {
-        priceChange.value = ((lastPrice - firstPrice) / firstPrice) * 100
-      }
-
-      const ts24hAgo = lastTs - 24 * 60 * 60 * 1000
-      const idx24h = data.findIndex(([t]) => t >= ts24hAgo)
-      if (idx24h >= 0 && idx24h < data.length) {
-        const price24h = data[idx24h]![1]
-        if (price24h && price24h > 0) {
-          priceChange24h.value = ((lastPrice - price24h) / price24h) * 100
-        }
-      }
-
-      priceHigh30d.value = Math.max(...prices)
-      priceLow30d.value = Math.min(...prices)
-    }
-    renderChart(data)
-  } catch (e) {
-    error.value = userErrorText(e, t('wallet.errorChartLoad'))
-  } finally {
-    loading.value = false
-  }
-}
-
-function onResize(): void {
+function onResize() {
   const data = chartDataRef.value
-  if (!loading.value && !error.value && containerRef.value && data.length > 0) {
-    renderChart(data)
-  }
+  if (data.length) renderChart(data)
+  else if (containerRef.value)
+    d3.select(containerRef.value).on('.crosshair', null).selectAll('*').remove()
 }
-
+watch(chartDataRef, onResize, { flush: 'post' })
 onMounted(() => {
-  loadAndRender()
+  onResize()
   resizeObserver = new ResizeObserver(onResize)
   if (containerRef.value) resizeObserver.observe(containerRef.value)
 })
-
-onBeforeUnmount(() => {
-  resizeObserver?.disconnect()
-})
-
-watch(containerRef, (el) => {
-  if (resizeObserver && el) resizeObserver.observe(el)
-})
-
-watch(periodDays, () => {
-  loadAndRender()
-})
+onBeforeUnmount(() => resizeObserver?.disconnect())
 </script>

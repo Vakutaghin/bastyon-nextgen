@@ -24,7 +24,7 @@
 // что ещё сжимаются.
 import { useI18n } from 'vue-i18n'
 import { CloseOutlined, LoadingOutlined } from '@/components/icons'
-import type { CommentImage } from './composables/use-comment-images'
+import type { CommentImage } from '@/features/posts/comments/composables/use-comment-images'
 import { SC_ReplyImages, SC_ReplyImageThumb, SC_ReplyImageRemove } from './styled'
 
 defineProps<{

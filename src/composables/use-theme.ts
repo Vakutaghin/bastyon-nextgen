@@ -17,7 +17,7 @@
  * Выбор сохраняется в `localStorage` под ключом `bastyon_theme`. При первом
  * заходе используется `auto`.
  *
- * Стили живут в CSS variables (`src/style.css` :root и :root[data-theme="dark"]),
+ * Стили живут в CSS variables (`src/designs/classic/styles/index.css` :root и :root[data-theme="dark"]),
  * палитра styled-components — в `src/styles/theme-colors.ts` (var(--color-X)).
  * Поэтому смена темы — одна правка атрибута без перерисовки SC.
  *

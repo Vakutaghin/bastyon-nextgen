@@ -131,3 +131,26 @@ describe('setPin', () => {
     expect(store.pinOf('PMe')).toBe(A)
   })
 })
+
+it('два окна не могут закреплять одновременно, поздний результат остается у отправителя', async () => {
+  const store = usePinnedPostsStore()
+  let finish!: () => void
+  mocks.save.mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        finish = () => resolve({ txid: 'once' })
+      })
+  )
+  const first = store.setPin(A)
+  await vi.waitFor(() => expect(mocks.save).toHaveBeenCalledTimes(1))
+  await expect(store.setPin(B)).rejects.toThrow()
+  expect(mocks.save).toHaveBeenCalledTimes(1)
+  mocks.auth.getUserAddress = 'PNext'
+  store.reset()
+  finish()
+  await first
+  expect(store.pinOf('PNext')).toBeUndefined()
+  mocks.auth.getUserAddress = 'PMe'
+  store.reset()
+  expect(store.pinOf('PMe')).toBe(A)
+})

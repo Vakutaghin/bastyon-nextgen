@@ -6,7 +6,7 @@ code:
   - src/helpers/common/share-origin.ts
   - src/helpers/common/share-targets.ts
   - src/b-components/messenger/components/share-to-chat
-  - src/b-components/messenger/lib/share-to-chat.ts
+  - src/features/messenger/lib/share-to-chat.ts
   - src/b-components/profile/profile-share
 ---
 

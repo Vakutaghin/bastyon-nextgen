@@ -1,0 +1,426 @@
+/* ═══════════════════════════════════════════════════════════════════════════
+   CSS Custom Properties — единственный источник темы.
+
+   Оформление повторяет Nuxt UI (ui.nuxt.com): палитра, семантические токены,
+   радиусы, тени и анимации оверлеев сняты с их сайта и из пакета @nuxt/ui
+   4.11.2. Сам пакет не ставим: он на Tailwind v4 и Reka UI, переход на него —
+   это переписать шаблоны. Поэтому их дизайн-система перенесена на эти
+   переменные и свои компоненты src/components (styled-компоненты).
+
+   Отступления от Nuxt:
+   - акцент светлой темы синий (blue-600): белый текст на зелёном #00c16a —
+     2.4:1, на синем — 5.3:1. Тёмная тема зелёная, «успех» зелёный в обеих
+     (--ui-success);
+   - шрифт Geist, а не Public Sans: у Public Sans нет кириллицы;
+   - иконки Lucide (src/components/icons), логотипы соцсетей — Simple Icons;
+   - логотип Bastyon — синий знак со светлым вариантом для темной темы.
+
+   Три слоя:
+   1. Палитра `--ui-color-*` — hex, а не oklch, как у Tailwind v4: старые
+      Android WebView не понимают oklch.
+   2. Семантика `--ui-*` (текст, фоны, рамки, акцент, статусы) — единственное,
+      что различается между темами (блок `:root[data-theme='dark']` ниже).
+   3. Старые `--color-*` (на них ссылаются COLORS.* из theme-colors.ts) —
+      перенаправлены на семантику, поэтому сами от темы не зависят.
+
+   Прозрачности — через `rgb(var(--ui-*-rgb) / альфа)`: без color-mix(),
+   который не везде есть.
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+:root {
+  color-scheme: light;
+
+  /* ── Палитра ─────────────────────────────────────────────────────────────── */
+
+  /* neutral = slate */
+  --ui-color-neutral-50: #f8fafc;
+  --ui-color-neutral-100: #f1f5f9;
+  --ui-color-neutral-200: #e2e8f0;
+  --ui-color-neutral-300: #cad5e2;
+  --ui-color-neutral-400: #90a1b9;
+  --ui-color-neutral-500: #62748e;
+  --ui-color-neutral-600: #45556c;
+  --ui-color-neutral-700: #314158;
+  --ui-color-neutral-800: #1d293d;
+  --ui-color-neutral-900: #0f172b;
+  --ui-color-neutral-950: #020618;
+
+  /* green = зелёный Nuxt: акцент тёмной темы и «успех» в обеих */
+  --ui-color-green-50: #effdf5;
+  --ui-color-green-100: #d9fbe8;
+  --ui-color-green-200: #b3f5d1;
+  --ui-color-green-300: #75edae;
+  --ui-color-green-400: #00dc82;
+  --ui-color-green-500: #00c16a;
+  --ui-color-green-600: #00a155;
+  --ui-color-green-700: #007f45;
+  --ui-color-green-800: #016538;
+  --ui-color-green-900: #0a5331;
+  --ui-color-green-950: #052e16;
+
+  /* blue = синий Tailwind: акцент светлой темы и «инфо» в обеих */
+  --ui-color-blue-50: #eff6ff;
+  --ui-color-blue-100: #dbeafe;
+  --ui-color-blue-200: #bedbff;
+  --ui-color-blue-300: #8ec5ff;
+  --ui-color-blue-400: #51a2ff;
+  --ui-color-blue-500: #2b7fff;
+  --ui-color-blue-600: #155dfc;
+  --ui-color-blue-700: #1447e6;
+  --ui-color-blue-800: #193cb8;
+  --ui-color-blue-900: #1c398e;
+  --ui-color-blue-950: #162456;
+
+  /* Статусы и акценты — только используемые оттенки */
+  --ui-color-warning-300: #ffdf20;
+  --ui-color-warning-400: #fdc700;
+  --ui-color-warning-500: #f0b100;
+  --ui-color-warning-700: #a65f00;
+  --ui-color-error-200: #ffc9c9;
+  --ui-color-error-300: #ffa2a2;
+  --ui-color-error-400: #ff6467;
+  --ui-color-error-500: #fb2c36;
+  --ui-color-error-600: #e7000b;
+  --ui-color-error-700: #c10007;
+  --ui-color-violet-300: #c4b4ff;
+  --ui-color-violet-400: #a684ff;
+  --ui-color-violet-500: #8e51ff;
+  --ui-color-violet-700: #7008e7;
+  --ui-color-pink-400: #fb64b6;
+  --ui-color-pink-500: #f6339a;
+
+  /* ── Семантика: светлая тема ──────────────────────────────────────────────── */
+
+  /* Акцент синий: белый текст на blue-600 — 5.3:1, на зелёном Nuxt было 2.4:1. */
+  --ui-primary: var(--ui-color-blue-600);
+  --ui-primary-rgb: 21 93 252;
+  /* Нажатие и «глубокий» текст на мягкой подложке. */
+  --ui-primary-strong: var(--ui-color-blue-700);
+  --ui-primary-deep: var(--ui-color-blue-800);
+  /* Заливка графиков (статистика «Медиастудии»): контраст с фоном ≥ 3:1. */
+  --ui-chart: var(--ui-color-blue-600);
+
+  /* Серии графиков (эксплорер): категориальная палитра в постоянном порядке,
+     проверена на различимость при дальтонизме (ΔE соседних ≥ 8) на белом.
+     У трёх цветов контраст с фоном ниже 3:1 — у графиков есть таблица. */
+  --ui-series-1: #2a78d6;
+  --ui-series-2: #eb6834;
+  --ui-series-3: #1baf7a;
+  --ui-series-4: #eda100;
+  --ui-series-5: #e87ba4;
+  --ui-series-6: #008300;
+  --ui-series-7: #6250d6;
+  /* Ссылки в тексте: у blue-600 на белом те же 5.3:1, отдельный оттенок не нужен. */
+  --ui-primary-text: var(--ui-color-blue-600);
+  /* Акцент на тёмной подложке в любой теме (плеер поверх видео) — яркий оттенок. */
+  --ui-primary-on-dark: var(--ui-color-blue-400);
+
+  /* «Успех» зелёный в обеих темах, а не акцентом: галочки, приходы, «готово». */
+  --ui-success: var(--ui-color-green-500);
+  --ui-success-rgb: 0 193 106;
+  --ui-success-deep: var(--ui-color-green-700);
+  --ui-info: var(--ui-color-blue-500);
+  --ui-info-rgb: 43 127 255;
+  --ui-warning: var(--ui-color-warning-500);
+  --ui-warning-rgb: 240 177 0;
+  /* Текст предупреждений: у yellow-500 на белом 1.9:1. */
+  --ui-warning-text: var(--ui-color-warning-700);
+  --ui-error: var(--ui-color-error-500);
+  --ui-error-rgb: 251 44 54;
+  --ui-error-strong: var(--ui-color-error-600);
+  --ui-error-deep: var(--ui-color-error-700);
+  --ui-violet: var(--ui-color-violet-500);
+  --ui-violet-rgb: 142 81 255;
+  --ui-violet-deep: var(--ui-color-violet-700);
+  --ui-pink: var(--ui-color-pink-500);
+  --ui-pink-rgb: 246 51 154;
+  --ui-amber-rgb: 254 154 0;
+
+  /* Отметки аккаунтов — у каждой свой цвет: значок у аватара — заливка с
+     контрастной иконкой (-on), отметка в профиле — подложка из -rgb и текст
+     -text. На белом: белая галочка на blue-600 — 5.2:1, тёмная корона на
+     золоте — 10.6:1, белый флажок на violet-700 — 7.3:1. */
+  --ui-mark-verified: var(--ui-color-blue-600);
+  --ui-mark-verified-rgb: 21 93 252;
+  --ui-mark-verified-on: var(--color-white);
+  --ui-mark-verified-text: var(--ui-color-blue-700);
+  --ui-mark-moderator: var(--ui-color-warning-500);
+  --ui-mark-moderator-rgb: 240 177 0;
+  --ui-mark-moderator-on: var(--ui-color-neutral-950);
+  --ui-mark-moderator-text: var(--ui-color-warning-700);
+  --ui-mark-shark: var(--ui-color-violet-700);
+  --ui-mark-shark-rgb: 112 8 231;
+  --ui-mark-shark-on: var(--color-white);
+  --ui-mark-shark-text: var(--ui-color-violet-700);
+  --ui-mark-established: var(--ui-color-green-500);
+  --ui-mark-established-rgb: 0 193 106;
+  --ui-mark-established-text: var(--ui-color-green-700);
+
+  --ui-text-dimmed: var(--ui-color-neutral-400);
+  --ui-text-muted: var(--ui-color-neutral-500);
+  --ui-text-toned: var(--ui-color-neutral-600);
+  --ui-text: var(--ui-color-neutral-700);
+  --ui-text-highlighted: var(--ui-color-neutral-900);
+  --ui-text-inverted: #fff;
+
+  --ui-bg: #fff;
+  --ui-bg-rgb: 255 255 255;
+  --ui-bg-muted: var(--ui-color-neutral-50);
+  --ui-bg-elevated: var(--ui-color-neutral-100);
+  --ui-bg-elevated-rgb: 241 245 249;
+  --ui-bg-accented: var(--ui-color-neutral-200);
+  --ui-bg-inverted: var(--ui-color-neutral-900);
+
+  --ui-border: var(--ui-color-neutral-200);
+  --ui-border-muted: var(--ui-color-neutral-200);
+  --ui-border-accented: var(--ui-color-neutral-300);
+  --ui-border-inverted: var(--ui-color-neutral-900);
+
+  /* Светлота инициалов аватара без фото (components/avatar/color-utils.ts). */
+  --ui-avatar-text-l: 38%;
+
+  /* ── Форма: радиусы, тени, фокус, анимации (одинаковые в обеих темах) ────── */
+
+  --ui-radius-xs: 2px;
+  --ui-radius-sm: 4px;
+  --ui-radius-md: 6px;
+  --ui-radius-lg: 8px;
+  --ui-radius-xl: 12px;
+  --ui-radius-2xl: 16px;
+  --ui-radius-3xl: 24px;
+  /* «Пилюля»: полностью скруглённые концы у чипов и счётчиков. */
+  --ui-radius-full: 9999px;
+
+  /* В тёмной теме тени почти не видны — регионы там отделяют рамки. */
+  --ui-shadow-xs: 0 1px 2px 0 rgb(0 0 0 / 0.05);
+  --ui-shadow-sm: 0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1);
+  --ui-shadow-md: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1);
+  --ui-shadow-lg: 0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1);
+  --ui-shadow-xl: 0 20px 25px -5px rgb(0 0 0 / 0.1), 0 8px 10px -6px rgb(0 0 0 / 0.1);
+  /* Тень шторки (components/drawer) — как у antd Drawer, от края, где она. */
+  --ui-shadow-drawer-right:
+    -6px 0 16px 0 rgb(0 0 0 / 0.08), -3px 0 6px -4px rgb(0 0 0 / 0.12),
+    -9px 0 28px 8px rgb(0 0 0 / 0.05);
+  --ui-shadow-drawer-left:
+    6px 0 16px 0 rgb(0 0 0 / 0.08), 3px 0 6px -4px rgb(0 0 0 / 0.12),
+    9px 0 28px 8px rgb(0 0 0 / 0.05);
+  --ui-shadow-drawer-bottom:
+    0 -6px 16px 0 rgb(0 0 0 / 0.08), 0 -3px 6px -4px rgb(0 0 0 / 0.12),
+    0 -9px 28px 8px rgb(0 0 0 / 0.05);
+
+  /* Ореол фокуса: вокруг элемента, кольцо самого элемента становится primary. */
+  --ui-focus-outline: 3px solid rgb(var(--ui-primary-rgb) / 0.25);
+
+  --ui-ease-out: cubic-bezier(0, 0, 0.2, 1);
+
+  /* ── Старые токены → семантика ───────────────────────────────────────────
+     Синонимы `--ui-*`: на них ссылаются COLORS.* (theme-colors.ts) и
+     styled-файлы. В новом коде пиши `--ui-*`, старые имена убирай, когда
+     правишь файл. */
+
+  --color-primary: var(--ui-primary);
+  /* hover у Nuxt светлее заливки, а не темнее */
+  --color-primary-hover: rgb(var(--ui-primary-rgb) / 0.75);
+  --color-primary-active: var(--ui-primary-strong);
+  --color-primary-dark: var(--ui-primary-deep);
+  --color-primary-light: rgb(var(--ui-primary-rgb) / 0.1);
+  --color-primary-light-15: rgb(var(--ui-primary-rgb) / 0.15);
+  --color-primary-light-20: rgb(var(--ui-primary-rgb) / 0.25);
+  --color-primary-light-30: rgb(var(--ui-primary-rgb) / 0.25);
+  --color-primary-light-50: rgb(var(--ui-primary-rgb) / 0.5);
+  --color-primary-bg-soft: rgb(var(--ui-primary-rgb) / 0.08);
+  --color-primary-bg-12: rgb(var(--ui-primary-rgb) / 0.12);
+
+  --color-text-primary: var(--ui-text);
+  --color-text-secondary: var(--ui-text-muted);
+  --color-text-muted: var(--ui-text-dimmed);
+  --color-text-dark: var(--ui-text-toned);
+  --color-text-hint: var(--ui-text-dimmed);
+  --color-text: var(--ui-text);
+
+  --color-bg-primary: var(--ui-bg);
+  --color-bg-secondary: var(--ui-bg-muted);
+  --color-bg-tertiary: var(--ui-bg-elevated);
+  --color-bg-disabled: var(--ui-bg-elevated);
+  --color-bg-light: var(--ui-bg-muted);
+  --color-bg-hover: var(--ui-bg-elevated);
+  /* Активный пункт у Nuxt — нейтральная подложка, акцент даёт цвет текста. */
+  --color-bg-hover-blue: var(--ui-bg-elevated);
+  --color-bg-input: var(--ui-bg);
+  --color-surface-frosted: rgb(var(--ui-bg-rgb) / 0.75);
+  --color-bg: var(--ui-bg);
+
+  --color-border: var(--ui-border-accented);
+  --color-border-light: var(--ui-border);
+  --color-border-lighter: var(--ui-border);
+  --color-border-default: var(--ui-border-accented);
+  --color-border-dark: var(--ui-border-accented);
+
+  --color-success: var(--ui-success);
+  --color-success-deep: var(--ui-success-deep);
+  --color-success-bg-soft: rgb(var(--ui-success-rgb) / 0.08);
+  --color-success-bg-tint: rgb(var(--ui-success-rgb) / 0.1);
+  --color-success-bg-12: rgb(var(--ui-success-rgb) / 0.12);
+  --color-success-bg-pulse: rgb(var(--ui-success-rgb) / 0.4);
+  --color-danger: var(--ui-error);
+  --color-danger-hover: var(--ui-error-strong);
+  --color-danger-active: var(--ui-error-deep);
+  --color-danger-deep: var(--ui-error-strong);
+  --color-danger-bg-soft: rgb(var(--ui-error-rgb) / 0.08);
+  --color-warning: var(--ui-warning);
+  --color-warning-hex: var(--ui-warning);
+  --color-warning-yellow: var(--ui-warning);
+  --color-warning-bg-soft: rgb(var(--ui-warning-rgb) / 0.12);
+  --color-info: var(--ui-info);
+
+  --color-purple: var(--ui-violet);
+  --color-purple-deep: var(--ui-violet-deep);
+  --color-purple-soft: rgb(var(--ui-violet-rgb) / 0.12);
+  --color-pink: var(--ui-pink);
+  --color-pink-soft: rgb(var(--ui-pink-rgb) / 0.12);
+  --color-green-deep: var(--ui-success-deep);
+  --color-green-soft: rgb(var(--ui-success-rgb) / 0.14);
+  --color-amber-soft: rgb(var(--ui-amber-rgb) / 0.14);
+
+  --color-red-ant: var(--ui-error);
+  --color-red-dark: var(--ui-error-strong);
+  --color-red-bright: var(--ui-error);
+  --color-red-bg: rgb(var(--ui-error-rgb) / 0.1);
+  --color-red-border: rgb(var(--ui-error-rgb) / 0.25);
+
+  --color-warning-bg: rgb(var(--ui-warning-rgb) / 0.1);
+  /* Рамка предупреждения как у алерта Nuxt (subtle): цвет на 25%. */
+  --color-warning-border: rgb(var(--ui-warning-rgb) / 0.25);
+  --color-warning-text: var(--ui-warning-text);
+  --color-warning-track: rgb(var(--ui-warning-rgb) / 0.3);
+  --color-warning-border-light: rgb(var(--ui-warning-rgb) / 0.25);
+  --color-warning-icon: var(--ui-warning);
+  --color-orange-bg: rgb(var(--ui-warning-rgb) / 0.1);
+  --color-orange-border: rgb(var(--ui-warning-rgb) / 0.25);
+  --color-orange-text: var(--ui-warning-text);
+
+  /* Белый и чёрный с прозрачностью — поверх картинок и видео, от темы не зависят. */
+  --color-white: #ffffff;
+  --color-white-20: rgba(255, 255, 255, 0.2);
+  --color-white-60: rgba(255, 255, 255, 0.6);
+  --color-white-75: rgba(255, 255, 255, 0.75);
+  --color-white-85: rgba(255, 255, 255, 0.85);
+  --color-white-95: rgba(255, 255, 255, 0.95);
+  /* Для своих прозрачностей поверх видео: rgb(var(--color-black-rgb) / 50%). */
+  --color-white-rgb: 255 255 255;
+  --color-black-rgb: 0 0 0;
+  /* Видеоплеер — как у YouTube и тоже без темы: красный прогресс (с 2024 года
+     с переходом в розовый) и тёмная подложка меню, подсказок и значков. */
+  --player-red: #ff0033;
+  --player-red-end: #ff2791;
+  --player-panel-rgb: 28 28 28;
+
+  --color-black: #000000;
+  /* Блики и затемнения: в светлой теме — чёрные, в тёмной — белые (см. ниже). */
+  --color-overlay-2: rgba(0, 0, 0, 0.02);
+  --color-overlay-3: rgba(0, 0, 0, 0.03);
+  --color-overlay-4: rgba(0, 0, 0, 0.04);
+  --color-overlay-5: rgba(0, 0, 0, 0.05);
+  --color-overlay-6: rgba(0, 0, 0, 0.06);
+  --color-overlay-8: rgba(0, 0, 0, 0.08);
+  --color-overlay-10: rgba(0, 0, 0, 0.1);
+  --color-overlay-12: rgba(0, 0, 0, 0.12);
+  --color-overlay-15: rgba(0, 0, 0, 0.15);
+  --color-overlay-20: rgba(0, 0, 0, 0.2);
+  --color-overlay-25: rgba(0, 0, 0, 0.25);
+  --color-overlay-30: rgba(0, 0, 0, 0.3);
+  --color-overlay-40: rgba(0, 0, 0, 0.4);
+  --color-overlay-45: rgba(0, 0, 0, 0.45);
+  --color-overlay-50: rgba(0, 0, 0, 0.5);
+  --color-overlay-55: rgba(0, 0, 0, 0.55);
+  --color-overlay-65: rgba(0, 0, 0, 0.65);
+  --color-overlay-70: rgba(0, 0, 0, 0.7);
+  --color-overlay-80: rgba(0, 0, 0, 0.8);
+  --color-overlay-85: rgba(0, 0, 0, 0.85);
+  --color-overlay-88: rgba(0, 0, 0, 0.88);
+
+  /* Тени: карточкам у Nuxt тень не нужна (xs почти невидима), оверлеям — lg. */
+  --shadow-sm: var(--ui-shadow-xs);
+  --shadow-md: var(--ui-shadow-lg);
+  --shadow-lg: var(--ui-shadow-xl);
+
+  --color-link: var(--ui-primary-text);
+  /* Тёмная подложка в обеих темах: блок кода, заглушка видео в чате. */
+  --color-dark-bg: var(--ui-color-neutral-900);
+  --color-slate: var(--ui-text-muted);
+  --color-blue-gray: var(--ui-text-muted);
+
+  /* ── Spacing (desktop baseline; overridden in @media for mobile) ── */
+  --spacing-xs: 4px;
+  --spacing-sm: 8px;
+  --spacing-md: 16px;
+  --spacing-lg: 24px;
+  --spacing-xl: 32px;
+  --spacing-xxl: 48px;
+
+  /* ── Fluid spacing — плавно интерполируется между mobile (480px) и desktop (1200px).
+       Используй вместо --spacing-* там, где нужна гладкая адаптация без media-queries. ── */
+  --fluid-xs: clamp(2px, 0.28vw + 0.67px, 4px);
+  --fluid-sm: clamp(6px, 0.28vw + 4.67px, 8px);
+  --fluid-md: clamp(10px, 0.83vw + 6px, 16px);
+  --fluid-lg: clamp(14px, 1.39vw + 7.33px, 24px);
+  --fluid-xl: clamp(20px, 1.67vw + 12px, 32px);
+  --fluid-xxl: clamp(28px, 2.78vw + 14.67px, 48px);
+
+  /* ── Layout (высоты ключевых элементов каркаса) ── */
+  /* Шапка 64px, как у Nuxt UI (--ui-header-height: 4rem); на узких — 48px:
+     на телефоне каждая строка ленты на счету. */
+  --header-height: 64px;
+  --header-height-total: calc(var(--header-height) + var(--safe-top));
+  /* Нижняя панель разделов есть только в узком окне (data-shell="compact"),
+     у остальных каркасов её высота 0 — от неё отступают кнопки снизу. */
+  --bottom-nav-height: 50px;
+  --bottom-nav-height-total: calc(var(--bottom-nav-height) + var(--safe-bottom));
+  /* Колонка разделов слева у телефона боком (data-shell="rail"); у остальных 0.
+     --shell-inset-left — сколько слева занято каркасом: колонка и вырез экрана. */
+  --rail-width: 0px;
+  --shell-inset-left: calc(var(--rail-width) + var(--safe-left));
+  /* Картинка или ролик в ленте не выше экрана под шапкой, иначе телефон боком
+     показывал их кусками. На компьютере упирается в свои 500 px раньше. */
+  --media-max-height: calc(100vh - var(--header-height-total) - 24px);
+  /* Тело окна (modal.ts): 90 % высоты; у телефона боком — вся высота окна
+     под заголовком (правила rail ниже). */
+  --modal-body-max-height: 90vh;
+  /* Ширина шапки, ленты и страниц: колонкой по центру (как во ВКонтакте) или
+     во весь экран — use-page-width.ts, атрибут data-page-width ниже. */
+  --content-max-width: 100%;
+  --content-gap: 20px;
+  --content-padding-x: 20px;
+
+  /* ── Typography ──
+     Geist вместо Public Sans из Nuxt UI: у Public Sans нет кириллицы. Шрифты
+     лежат в бандле (@fontsource-variable, импорт в main.ts), не на Google Fonts:
+     CSP, Tor и офлайн в десктопе. */
+  --font-family:
+    'Geist Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue',
+    Arial, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji';
+  --font-family-mono:
+    'Geist Mono Variable', ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono',
+    monospace;
+
+  /* Множитель межстрочного интервала: текст с line-height от 1.3 пишется как
+     calc(1.5 * var(--leading-scale)). На телефоне строки чуть плотнее —
+     на экран входит больше текста; на компьютере всё как было. */
+  --leading-scale: 1;
+
+  /* ── Transitions ── */
+  --transition-quick: 0.15s ease; /* TRANSITIONS.QUICK: hover и фокус */
+  --transition-fast: 0.2s ease;
+  --transition-normal: 0.3s ease;
+  --transition-drawer: 0.24s cubic-bezier(0.32, 0.72, 0, 1); /* выезд мобильного меню */
+  --transition-player: 0.25s cubic-bezier(0, 0, 0.2, 1); /* панель плеера, как у YouTube */
+  --transition-player-quick: 0.1s cubic-bezier(0.4, 0, 1, 1); /* ползунки плеера */
+  --transition-tap: 0.1s ease-out; /* отклик на касание: клавиши и точки замка приложения */
+
+  /* ── Breakpoints (для @container-queries и JS-кода через getComputedStyle) ── */
+  --bp-small-mobile: 360px;
+  --bp-mobile: 480px;
+  --bp-tablet: 768px;
+  --bp-desktop: 1200px;
+  --bp-wide: 1600px;
+}

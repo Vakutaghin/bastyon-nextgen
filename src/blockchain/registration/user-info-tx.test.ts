@@ -32,7 +32,7 @@ vi.mock('@/blockchain/constants/transactions', () => ({ DEFAULT_TX_FEE: 1 }))
 vi.mock('@/blockchain/core/keys/key-generator', () => ({
   deriveMessengerKeys: () => [{ public: 'pub' }],
 }))
-vi.mock('@/b-components/header/register-modal/helpers/wait-for-unspents', () => ({
+vi.mock('./wait-for-unspents', () => ({
   waitForUnspents: mocks.waitForUnspents,
 }))
 vi.mock('@/blockchain/api/proxy-with-wallet', () => ({

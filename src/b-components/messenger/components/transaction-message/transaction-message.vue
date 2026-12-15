@@ -23,9 +23,9 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useChainInfoStore } from '@/stores/chain-info-store'
-import type { Message } from '../../types'
-import { useMessengerStore } from '../../store'
-import { formatPkoinAmount, type PkoinTransferInfo } from '../../lib/pkoin-transfer'
+import type { Message } from '@/features/messenger/types'
+import { useMessengerStore } from '@/features/messenger/store'
+import { formatPkoinAmount, type PkoinTransferInfo } from '@/features/messenger/lib/pkoin-transfer'
 import {
   SC_Card,
   SC_Row,

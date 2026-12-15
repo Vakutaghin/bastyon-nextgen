@@ -99,6 +99,7 @@ export const useNotificationSettingsStore = defineStore('notificationSettings', 
         const raw = (await adoptLegacySettingsKey(settingsAPI, NOTIFICATION_FILTERS_KEY, owner)) as
           | Partial<NotificationFiltersState>
           | undefined
+        if (this.owner !== owner || owner !== (await currentOwner())) return
         if (raw && typeof raw === 'object') {
           const keys = Object.keys(DEFAULT_FILTERS) as NotificationFilterKey[]
           keys.forEach((key) => {

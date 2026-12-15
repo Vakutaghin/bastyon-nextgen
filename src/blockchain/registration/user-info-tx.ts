@@ -112,7 +112,7 @@ export async function sendRegistrationUserInfoTx(
 
     if (unspents.length === 0 && waitForFunds) {
       const [{ waitForUnspents }, { getProxyWithWalletCached }] = await Promise.all([
-        import('@/b-components/header/register-modal/helpers/wait-for-unspents'),
+        import('./wait-for-unspents'),
         import('@/blockchain/api/proxy-with-wallet'),
       ])
       const proxyServer = await getProxyWithWalletCached()

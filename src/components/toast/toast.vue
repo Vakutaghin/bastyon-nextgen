@@ -39,7 +39,7 @@ import {
 } from '@/components/icons'
 import { t } from '@/i18n'
 import { useToast } from './toast'
-import type { ToastItem, ToastType } from './types'
+import type { ToastItem, ToastType } from '@/services/toast/types'
 import { SC_Toast } from './styled'
 
 const props = defineProps<{ item: ToastItem }>()

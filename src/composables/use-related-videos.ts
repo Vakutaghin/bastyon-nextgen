@@ -6,7 +6,9 @@
  * движка; reuse существующего профильного фид-RPC.
  */
 
-import { computed, unref, type MaybeRefOrGetter } from 'vue'
+import { computed, toValue, type MaybeRefOrGetter } from 'vue'
+import { usePlayablePosts } from '@/features/media/use-playable-posts'
+import { postId } from '@/services/media/media-post'
 import { useBlockedAuthors } from '@/composables/use-blocked-authors'
 import { useQuery } from '@tanstack/vue-query'
 import { getByPRCWithAuth } from '@/helpers/api/request'
@@ -16,21 +18,17 @@ import type { GetProfileFeedResponse } from '@/types/rpc-responses/get-profile-f
 
 const VIDEO_TYPES = ['video', 'audio']
 
-function resolve<T>(v: MaybeRefOrGetter<T>): T {
-  return typeof v === 'function' ? (v as () => T)() : unref(v)
-}
-
 export function useRelatedVideos(
   authorAddress: MaybeRefOrGetter<string | null | undefined>,
   excludeTxid: MaybeRefOrGetter<string | null | undefined>,
   limit = 6
 ) {
-  const address = computed(() => resolve(authorAddress) || '')
-  const exclude = computed(() => resolve(excludeTxid) || '')
+  const address = computed(() => toValue(authorAddress) || '')
+  const exclude = computed(() => toValue(excludeTxid) || '')
 
   const { data, isLoading, error } = useQuery<GetProfileFeedResponse>({
-    queryKey: computed(() => ['related-videos', address.value]),
-    queryFn: () =>
+    queryKey: computed(() => ['related-videos', address.value, limit]),
+    queryFn: ({ queryKey }) =>
       getByPRCWithAuth({
         method: rpcEndpoints.getProfileFeed,
         // Раскладка getprofilefeed — как в use-profile-feed (14 параметров):
@@ -48,7 +46,7 @@ export function useRelatedVideos(
           [], // _param7
           [], // tagsexcluded
           '', // _param9 (reserved)
-          address.value, // address
+          queryKey[1], // address
           '', // keyword
           '', // orderby
           'desc', // ascdesc
@@ -64,15 +62,18 @@ export function useRelatedVideos(
   // Рекомендации тоже уважают блок-лист (решение Р3 по S21).
   const { filterBlocked } = useBlockedAuthors()
 
+  const allowed = usePlayablePosts()
   const videos = computed<AdaptedPost[]>(() => {
-    const posts = extractPostsFromResponse(data.value)
-    const ex = exclude.value
-    return filterBlocked(
-      posts.filter((p) => {
-        const id = String(p.txid || p.hash || p.id || '')
-        return id !== ex && (p.type === 'video' || p.type === 'audio')
+    const seen = new Set([exclude.value])
+    return allowed(filterBlocked(extractPostsFromResponse(data.value)))
+      .filter((post) => {
+        const id = postId(post)
+        if (!id || seen.has(id) || post.author?.address !== address.value) return false
+        if (post.type !== 'video' && post.type !== 'audio') return false
+        seen.add(id)
+        return true
       })
-    ).slice(0, limit)
+      .slice(0, limit)
   })
 
   return { videos, isLoading, error }

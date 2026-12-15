@@ -17,7 +17,7 @@ const FIXED_SIDE = /^\s*(top|bottom|left|right):\s*(100%|calc\(100% \+[^;]*\));/
  * Реакции в чате до расчёта своего места (use-reaction-picker) ждут за экраном.
  */
 const ALLOWED: Record<string, number> = {
-  'b-components/messenger/components/chat-room/styled.ts': 2,
+  'b-components/messenger/components/chat-room/composer.styled.ts': 2,
   'b-components/messenger/components/message-item/styled.ts': 2,
   'b-components/content/video-player/styled/video-controls-bar.ts': 1,
   'b-components/content/video-player/styled/video-progress.ts': 2,

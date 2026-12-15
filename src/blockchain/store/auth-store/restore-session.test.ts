@@ -60,7 +60,7 @@ vi.mock('../../wallet-addresses', () => ({
 }))
 vi.mock('../../ws', () => ({ wsService: m.ws }))
 vi.mock('./account-scoped', () => ({ resetAccountScopedStores: vi.fn(async () => {}) }))
-vi.mock('@/b-components/messenger/store', () => ({ useMessengerStore: () => m.messenger }))
+vi.mock('@/features/messenger/store', () => ({ useMessengerStore: () => m.messenger }))
 
 // keys-store: настоящая pinia-форма, расшифровка аккаунта — под контролем теста.
 vi.mock('../keys-store', async () => {

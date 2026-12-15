@@ -91,6 +91,19 @@ describe('useViewport', () => {
     expect(vp.canShowRightSidebar.value).toBe(true)
   })
 
+  it('возвращает виджет, если WebKit обновил screen после последнего resize', async () => {
+    setScreen(390, 844)
+    setWindow(390, 844)
+    const { useViewport } = await import('./use-viewport')
+    const vp = useViewport()
+    setWindow(1440, 844)
+    window.dispatchEvent(new Event('resize'))
+    setScreen(1440, 844)
+    await vi.waitFor(() => expect(vp.shell.value).toBe('desktop'))
+    expect(document.documentElement.dataset.shell).toBe('desktop')
+    expect(vp.isMobileOrTablet.value).toBe(false)
+  })
+
   it('ставит data-shell на <html> и меняет его при повороте', async () => {
     setScreen(390, 844, 'portrait-primary')
     setWindow(390, 844)

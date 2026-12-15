@@ -9,7 +9,7 @@
 
 import { onBeforeUnmount, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
-import { isTauri } from '@/b-components/video-uploader/utils/environment'
+import { isTauri } from '@/helpers/common/runtime-environment'
 import { stepHistory, type HistoryStep } from './use-history-nav'
 
 export function isApplePlatform(): boolean {

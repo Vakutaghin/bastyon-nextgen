@@ -21,10 +21,7 @@
 import { useI18n } from 'vue-i18n'
 import { SC_Tabs } from './profile-tabs.styled'
 
-type ProfileTab = 'posts' | 'video' | 'audio' | 'collections'
-
-const TABS: ProfileTab[] = ['posts', 'video', 'audio', 'collections']
-
+import { PROFILE_TABS as TABS, type ProfileTab } from '@/features/profile/use-profile-tabs'
 defineProps<{ active: ProfileTab }>()
 const { t } = useI18n()
 </script>

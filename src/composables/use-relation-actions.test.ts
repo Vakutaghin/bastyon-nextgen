@@ -35,9 +35,8 @@ const mocks = vi.hoisted(() => ({
   },
 }))
 
-vi.mock('@/components/modal', () => ({ default: { confirm: mocks.confirm } }))
-vi.mock('@/components/icons', () => ({ ExclamationCircleOutlined: {} }))
-vi.mock('@/b-components/app-toast', () => ({
+vi.mock('@/services/dialogs', () => ({ dialogs: { confirm: mocks.confirm } }))
+vi.mock('@/services/toast/app-toast', () => ({
   appToast: { success: mocks.toastSuccess, error: mocks.toastError },
 }))
 vi.mock('@/i18n', () => ({ t: (key: string) => key }))

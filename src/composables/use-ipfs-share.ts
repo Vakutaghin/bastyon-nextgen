@@ -2,9 +2,9 @@
 // файла (Rust), публикация по токену, запись в «Мои файлы», ссылка в буфер
 // обмена и окно с ней.
 import { ref, type Ref } from 'vue'
-import Modal from '@/components/modal'
+import { dialogs } from '@/services/dialogs'
 import { t } from '@/i18n'
-import { appToast } from '@/b-components/app-toast'
+import { appToast } from '@/services/toast/app-toast'
 import { useAuthStore } from '@/blockchain'
 import { copyText } from '@/helpers/common/clipboard'
 import { buildShareLink } from '@/helpers/ipfs/ipfs-viewer'
@@ -26,7 +26,7 @@ const DONE_TEXT = {
   },
 } as const
 
-export function useIpfsShare(): {
+export function useIpfsShare(ui: Pick<typeof dialogs, 'success' | 'error'> = dialogs): {
   sharing: Ref<boolean>
   share: (kind: ShareKind) => Promise<IpfsShare[]>
 } {
@@ -41,17 +41,22 @@ export function useIpfsShare(): {
       return []
     }
     const account = auth.address ?? ''
+    const epoch = auth.accountEpoch
+    const current = () => account === (auth.address ?? '') && epoch === auth.accountEpoch
+    if (sharing.value) return []
     sharing.value = true
     ipfs.message = null
     const shared: IpfsShare[] = []
     try {
       for (const picked of await ipfs.pickFiles()) {
+        if (!current() || ipfs.torActive) return []
         const one = await ipfs.publish(account, picked, kind)
         if (!one) break
         shared.push(one)
       }
+      if (!current()) return []
       if (ipfs.message) {
-        Modal.error({
+        ui.error({
           title: t('header.ipfsShareFailedTitle'),
           content: t('common.technicalDetails', { message: ipfs.message }),
         })
@@ -62,7 +67,8 @@ export function useIpfsShare(): {
         const link = buildShareLink(shared[0])
         const text = DONE_TEXT[kind]
         const copied = await copyText(link)
-        Modal.success({
+        if (!current()) return []
+        ui.success({
           title: t(text.title),
           content: t(copied ? text.copied : text.shown, { link }),
         })

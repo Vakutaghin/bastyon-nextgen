@@ -72,7 +72,7 @@ import {
   SCREEN_VIEWS,
   useMessengerScreenStore,
   type ScreenView,
-} from '../../store/messenger-screen-store'
+} from '@/features/messenger/store/messenger-screen-store'
 import { useOpenChatSettings } from './use-open-chat-settings'
 import {
   SC_ScreenCount,

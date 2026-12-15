@@ -57,13 +57,17 @@ vi.mock('@/composables/use-media-library', () => ({
 vi.mock('@/stores/collection-editor-store', () => ({
   useCollectionEditorStore: () => ({ open: mocks.editorOpen }),
 }))
-vi.mock('@/b-components/media/add-to-list-modal/use-edits-left', () => ({
+vi.mock('@/features/posts/card/use-edits-left', () => ({
   useEditsLeft: () => ({ editsLeft: ref({ t1: 3 }), refresh: vi.fn(async () => {}) }),
 }))
 vi.mock('@/helpers/common/clipboard', () => ({ copyText: mocks.copy }))
-vi.mock('@/b-components/app-toast', () => ({ appToast: mocks.toast }))
+vi.mock('@/services/toast/app-toast', () => ({ appToast: mocks.toast }))
 vi.mock('@/stores/offline-videos-store', () => ({
-  useOfflineVideosStore: () => ({ available: true, mine: [{ meta: { kind: 'audio' } }] }),
+  useOfflineVideosStore: () => ({
+    available: true,
+    downloadsPath: '/audio/downloads',
+    mine: [{ meta: { kind: 'audio' } }],
+  }),
 }))
 
 import MyCollectionsPage from './my-collections-page.vue'

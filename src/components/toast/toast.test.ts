@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mount, type VueWrapper } from '@vue/test-utils'
 import { nextTick } from 'vue'
 import { Z_INDEX } from '@/styles/design-tokens'
-import { openLayers, resetLayersForTests } from '@/components/ui-core/layer-stack'
+import { openLayers, resetLayersForTests } from '@/services/layer-stack'
 import { UI } from '@/components/testing/ui-selectors'
 
 vi.mock('@/i18n', () => ({ t: (key: string) => key }))
@@ -17,9 +17,9 @@ import {
   resetToastsForTests,
   showToast,
   toasts,
-} from './toast-store'
+} from '@/services/toast/toast-store'
 import ToastHost from './toast-host.vue'
-import type { ToastInput } from './types'
+import type { ToastInput } from '@/services/toast/types'
 
 const base: ToastInput = {
   type: 'info',

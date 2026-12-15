@@ -22,7 +22,7 @@
           <AppVersionBadge />
         </SC_DrawerBrand>
         <SC_DrawerClose :aria-label="t('sidebar.close')" data-drawer-close @click="close">
-          <CloseOutlined :style="ICON_SIZE_LG" />
+          <CloseOutlined />
         </SC_DrawerClose>
       </SC_DrawerHeader>
 
@@ -62,7 +62,6 @@ import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import Button from '@/components/button/button.vue'
-import { ICON_SIZE_LG } from '@/styles/icon-styles'
 import { closePageOverlay, openPageOverlay } from '@/composables/use-page-overlay'
 import { useAuthStore } from '@/blockchain'
 import { useModalStore } from '@/stores/modal-store'
@@ -135,13 +134,18 @@ watch(
 
 // Категории, теги и язык ленты фильтруют ленту: выбранные на другой странице, они ведут на неё.
 watch(
-  () => [
-    filtersStore.selectedCategories.join('|'),
-    filtersStore.selectedTags.join('|'),
-    filtersStore.topFirst,
-    uiStore.feedLanguages.join('|'),
+  [
+    () => filtersStore.isInitialized,
+    () => filtersStore.selectedCategories.join('|'),
+    () => filtersStore.excludedCategories.join('|'),
+    () => filtersStore.selectedTags.join('|'),
+    () => filtersStore.topFirst,
+    () => uiStore.feedLanguages.join('|'),
   ],
-  () => {
+  ([ready], [wasReady]) => {
+    // Первое открытие меню читает фильтры из IndexedDB. Переход нужен
+    // только при изменении значений самим пользователем.
+    if (ready !== wasReady) return
     if (props.isOpen && route.path !== '/') void router.push('/')
   }
 )

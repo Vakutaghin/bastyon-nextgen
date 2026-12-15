@@ -17,8 +17,8 @@
 import { computed } from 'vue'
 import Avatar from '@/components/avatar/avatar.vue'
 import { TeamOutlined } from '@/components/icons'
-import { useMessengerStore } from '../../store'
-import { chatUserAvatar, chatUserName, getAddressFromMatrixId } from '../../helpers'
+import { useMessengerStore } from '@/features/messenger/store'
+import { chatUserAvatar, chatUserName, getAddressFromMatrixId } from '@/features/messenger/helpers'
 import { SC_GroupAvatar, SC_GroupBadge, SC_Mosaic, SC_Tile } from './styled'
 
 const props = withDefaults(

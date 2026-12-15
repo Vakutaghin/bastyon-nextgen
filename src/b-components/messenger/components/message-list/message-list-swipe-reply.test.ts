@@ -16,17 +16,20 @@ const mocks = vi.hoisted(() => ({
   haptic: vi.fn(),
 }))
 
-vi.mock('../../store', () => ({ useMessengerStore: () => mocks.store }))
+vi.mock('@/features/messenger/store', () => ({ useMessengerStore: () => mocks.store }))
 vi.mock('@/helpers/common/haptics', () => ({ haptic: mocks.haptic }))
 vi.mock('vue-router', async (original) => ({
   ...(await original<typeof import('vue-router')>()),
   useRouter: () => ({ push: vi.fn() }),
 }))
 
-import type { Message } from '../../types'
+import type { Message } from '@/features/messenger/types'
 import MessageList from './message-list.vue'
-import { useMessageSelection, type MessageSelection } from './use-message-selection'
-import { SWIPE_REPLY_DISTANCE } from './use-swipe-reply'
+import {
+  useMessageSelection,
+  type MessageSelection,
+} from '@/features/messenger/room/use-message-selection'
+import { SWIPE_REPLY_DISTANCE } from '@/features/messenger/room/use-swipe-reply'
 
 function msg(n: number, over: Partial<Message> = {}): Message {
   return {

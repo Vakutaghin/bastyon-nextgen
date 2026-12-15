@@ -9,7 +9,7 @@
  */
 
 import { computed, nextTick, ref, useId, watch, type Ref } from 'vue'
-import { useFloatingPanel } from '@/components/ui-core/use-floating-panel'
+import { useFloatingPanel } from '@/services/layers/use-floating-panel'
 import type { SelectEmits, SelectOption, SelectProps, SelectValue } from './types'
 
 /** Сколько ждать следующую букву, чтобы искать по началу слова, а не по одной. */

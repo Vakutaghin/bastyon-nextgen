@@ -33,7 +33,7 @@ const balances = await vi.hoisted(async () => {
 })
 const auth = vi.hoisted(() => ({ isUserAuthenticated: true }))
 
-vi.mock('./use-wallet-balances', () => ({ useWalletBalances: () => balances }))
+vi.mock('@/features/money/use-wallet-balances', () => ({ useWalletBalances: () => balances }))
 vi.mock('@/blockchain', () => ({ useAuthStore: () => auth }))
 
 import WalletBalances from './wallet-balances.vue'
@@ -90,15 +90,15 @@ describe('wallet-balances.vue', () => {
 
   it('перезагружает балансы при смене адреса только для авторизованного', async () => {
     mountTab()
-    balances.loadBalances.mockClear()
+    balances.initBalances.mockClear()
     balances.currentAddress.value = 'POTHER'
     await Promise.resolve()
-    expect(balances.loadBalances).toHaveBeenCalledTimes(1)
+    expect(balances.initBalances).toHaveBeenCalledTimes(1)
 
     auth.isUserAuthenticated = false
     balances.currentAddress.value = 'PAGAIN'
     await Promise.resolve()
-    expect(balances.loadBalances).toHaveBeenCalledTimes(1)
+    expect(balances.initBalances).toHaveBeenCalledTimes(1)
   })
 
   it('состояния загрузки и ошибки заменяют таблицы', async () => {

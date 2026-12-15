@@ -10,7 +10,8 @@ import type { CollectionKind } from '@/services/collections/collection-model'
 export type ListVisibility = 'private' | 'public'
 
 export interface CollectionEditorTarget {
-  mode: 'create' | 'edit'
+  mode: 'create' | 'edit' | 'private'
+  listId?: string
   /** Что внутри; у нового — что выбрано сначала. */
   kind: CollectionKind
   /** Правка: какая коллекция. */

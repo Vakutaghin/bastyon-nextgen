@@ -8,6 +8,12 @@ How to look at the network’s blocks, transactions, addresses and the whole nod
 
 ## Overview
 
+In Orbit, choose **Simple** to see the six latest blocks and up to six transactions from the latest block. Select **Open block** to see the rest. **Detailed** adds the activity chart, network metrics, hashes and technical fields. The app remembers this choice on your device.
+
+In Orbit, open an address from the wallet list to see its balance, transaction history and QR code. Choose **On blockchain** to view the account card. Follow transaction and address links within cards and use **Back** to return to the previous card. Choose **Open in the blockchain explorer** to go to the full page.
+
+On the statistics page, select a heatmap cell to see activity for that hour. Use the arrow keys to move between cells.
+
 Open **“Blockchain explorer”** in the left panel — or [straight from here](bastyon://explorer). The explorer runs on the same nodes as the rest of the app and does not redirect you anywhere. It has four tabs:
 
 - **“Overview”** — blocks and transactions;

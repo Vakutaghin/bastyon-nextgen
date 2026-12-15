@@ -142,7 +142,7 @@ import { useViewport } from '@/composables/use-viewport'
 import { useHelpStore } from '@/stores/help-store'
 import HelpHome from './components/help-home.vue'
 import HelpNavigator from './components/help-navigator.vue'
-import { useHelpPage } from './use-help-page'
+import { useHelpPage } from '@/features/help/use-help-page'
 import {
   SC_HelpPage,
   SC_HelpWork,

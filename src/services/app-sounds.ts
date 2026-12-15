@@ -14,9 +14,9 @@
 
 import { getActivePinia } from 'pinia'
 
-import coinSound from '@/b-components/donate/sounds/donate.mp3'
-import notificationSound from '@/b-components/header/header-notifications/sounds/notification.mp3'
-import messageSound from '@/b-components/messenger/sounds/glass.mp3'
+import coinSound from '@/assets/sounds/donate.mp3'
+import notificationSound from '@/assets/sounds/notification.mp3'
+import messageSound from '@/assets/sounds/glass.mp3'
 
 export type AppSound = 'coin' | 'notification' | 'message'
 

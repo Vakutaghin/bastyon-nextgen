@@ -2,7 +2,7 @@
   <SC_RepostPreview>
     <SC_RepostHead>
       <Avatar
-        :src="source.author?.avatar"
+        :src="source.author?.avatar ?? undefined"
         :alt="authorName"
         :fallback-text="authorName"
         :size="32"
@@ -24,7 +24,7 @@ import { useI18n } from 'vue-i18n'
 import Avatar from '@/components/avatar/avatar.vue'
 import { userMarkOf } from '@/services/user-marks'
 
-import type { ComposerSource } from './composer-source'
+import type { ComposerSource } from '@/features/posts/composer-source'
 import {
   SC_RepostAuthor,
   SC_RepostBody,

@@ -31,14 +31,13 @@ vi.mock('@/stores/pending-ratings-store', () => ({
     markFailed: mocks.markFailed,
   }),
 }))
-vi.mock(
-  '@/b-components/content/post-card/components/star-rating/helpers/star-rating-transaction',
-  () => ({ sendUpvoteTransaction: mocks.sendUpvote })
-)
-vi.mock(
-  '@/b-components/content/post-card/components/star-rating/helpers/star-rating-errors',
-  () => ({ classifyVoteError: mocks.classify, handleVoteError: mocks.handleVoteError })
-)
+vi.mock('@/features/posts/star-rating-transaction', () => ({
+  sendUpvoteTransaction: mocks.sendUpvote,
+}))
+vi.mock('@/features/posts/star-rating-errors', () => ({
+  classifyVoteError: mocks.classify,
+  handleVoteError: mocks.handleVoteError,
+}))
 
 import { HELD_RATINGS_PREFIX } from '@/blockchain/constants/storage'
 import { resetAppForegroundForTests, setAppActiveForTests } from '@/helpers/common/app-foreground'
@@ -95,7 +94,7 @@ describe('held-ratings-store', () => {
     await vi.advanceTimersByTimeAsync(1_500)
     expect(mocks.add).toHaveBeenCalledWith('post1', 4, 10 * 60 * 1000, 'Поездка на море')
     expect(mocks.sendUpvote).toHaveBeenCalledWith('post1', 4, 'PAuthor')
-    expect(mocks.markSubmitted).toHaveBeenCalledWith('post1', 'tx-vote')
+    expect(mocks.markSubmitted).toHaveBeenCalledWith('post1', 'tx-vote', 'PMe')
     expect(store.heldValue('post1')).toBeNull()
     expect(store.sentValue('post1')).toBe(4)
     expect(store.secondsLeft('post1')).toBe(0)
@@ -143,7 +142,7 @@ describe('held-ratings-store', () => {
     store.hold(rating(5))
     await vi.advanceTimersByTimeAsync(RATING_HOLD_MS)
     expect(store.sentValue('post1')).toBeNull()
-    expect(mocks.markFailed).toHaveBeenCalledWith('post1', 'SelfScore')
+    expect(mocks.markFailed).toHaveBeenCalledWith('post1', 'SelfScore', 'PMe')
     expect(mocks.handleVoteError).toHaveBeenCalledWith(reason, expect.any(Function))
     expect(localStorage.getItem(KEY)).toBeNull()
   })

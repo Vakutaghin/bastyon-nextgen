@@ -3,7 +3,7 @@
 // «Опубликовать» у загруженных — тоже (пост пишут в нём); пост, ждущий
 // загрузки, виден в строке; закрыть — законченные уходят.
 
-import type { CompressOutcome } from './compress-for-upload'
+import type { CompressOutcome } from '@/features/media/compress-for-upload'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'

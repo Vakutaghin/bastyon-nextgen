@@ -7,7 +7,7 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { i18n, setI18nLocale } from '@/i18n'
 
-vi.mock('@/b-components/video-uploader/utils/environment', () => ({ isTauri: () => true }))
+vi.mock('@/helpers/common/runtime-environment', () => ({ isTauri: () => true }))
 
 import ModuleInfo from './module-info.vue'
 import { useStorageStore, type ModulesUsage, type StorageUsage } from '@/stores/storage-store'

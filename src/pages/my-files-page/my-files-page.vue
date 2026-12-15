@@ -78,6 +78,10 @@
         </template>
 
         <SC_FilesNote v-if="loading">{{ t('myFiles.loading') }}</SC_FilesNote>
+        <SC_FilesEmpty v-else-if="loadFailed" role="alert">
+          <p>{{ t('myFiles.loadFailed') }}</p>
+          <Button @click="files.load()">{{ t('shelf.retry') }}</Button>
+        </SC_FilesEmpty>
         <SC_FilesEmpty v-else-if="list.length === 0">{{ t('myFiles.empty') }}</SC_FilesEmpty>
         <SC_FilesList v-else>
           <SC_FilesRow v-for="file in list" :key="file.cid">
@@ -152,13 +156,13 @@
 import { useI18n } from 'vue-i18n'
 import Button from '@/components/button'
 import { FileOutlined, LinkIcon, LockOutlined } from '@/components/icons'
-import { formatFileSize } from '@/b-components/messenger/components/file-message/helpers'
+import { formatFileSize } from '@/helpers/common/format-file-size'
 import { formatLongDate } from '@/helpers/common/date-formatter'
 import { buildNameLink, buildShareLink } from '@/helpers/ipfs/ipfs-viewer'
 import { useShareToChat } from '@/composables/use-share-to-chat'
 import type { IpfsShare } from '@/stores/ipfs-store'
 import PermanentLinkDialog from './permanent-link-dialog.vue'
-import { useMyFiles } from './use-my-files'
+import { useMyFiles } from '@/features/ipfs/use-my-files'
 import {
   SC_FilesWork,
   SC_FilesPage,
@@ -185,7 +189,7 @@ import {
 const { t } = useI18n()
 const files = useMyFiles()
 const { canShareToChat, shareToChat } = useShareToChat()
-const { loading, sharing } = files
+const { loading, loadFailed, sharing } = files
 const node = files.node
 const remoteConfigured = files.remoteConfigured
 const list = files.files

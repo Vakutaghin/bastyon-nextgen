@@ -21,7 +21,7 @@ vi.mock('@/blockchain', () => ({ useAuthStore: () => ({ address: 'PAlice' }) }))
 vi.mock('@/components/modal', () => ({
   default: { confirm: h.confirm, error: h.error },
 }))
-vi.mock('@/b-components/app-toast', () => ({ appToast: { loading: () => h.hide } }))
+vi.mock('@/services/toast/app-toast', () => ({ appToast: { loading: () => h.hide } }))
 vi.mock('@/i18n', () => ({ t: (key: string) => key }))
 
 import { useIpfsSend } from './use-ipfs-send'
@@ -36,6 +36,22 @@ beforeEach(() => {
 })
 
 describe('useIpfsSend', () => {
+  it('после смены чата ключ опубликованного файла не уходит в новую комнату', async () => {
+    const send = vi.fn()
+    let active = true
+    h.store.pickFiles.mockResolvedValueOnce([{ token: 't', name: 'a.zip', size: 1 }])
+    h.store.publish.mockImplementationOnce(async () => {
+      active = false
+      return share
+    })
+    const ipfs = useIpfsSend(send, () => active)
+    await ipfs.sendViaIpfs()
+    expect(h.store.publish).toHaveBeenCalledOnce()
+    expect(send).not.toHaveBeenCalled()
+    expect(h.hide).toHaveBeenCalledOnce()
+    expect(ipfs.sending.value).toBe(false)
+  })
+
   it('в чат уходит приватная ссылка с ключом, именем и размером', async () => {
     const send = vi.fn()
     h.store.pickFiles.mockResolvedValue([{ token: 't', name: 'Фото.zip', size: 10 * MB }])

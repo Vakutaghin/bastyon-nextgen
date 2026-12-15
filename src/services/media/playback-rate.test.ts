@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { effectScope, nextTick, ref } from 'vue'
 import { PLAYBACK_RATE_KEY } from '@/blockchain/constants/storage'
 import { playbackRate, reloadPlaybackRateForTests, setPlaybackRate } from './playback-rate'
-import { useVideoPlaybackRate } from '@/b-components/content/video-player/composables/use-video-playback-rate'
+import { useVideoPlaybackRate } from '@/features/media/player/composables/use-video-playback-rate'
 
 describe('playback-rate', () => {
   beforeEach(() => {

@@ -4,24 +4,20 @@
  * миниапп ими не пользуется, не тянем сразу.
  */
 
-import type { Router } from 'vue-router'
 import type { HostContext } from '../host-context'
-
-export interface ChatDeps {
-  router: Router
-}
 
 export type ChatMethods = Pick<
   HostContext,
   'chatOpenRoom' | 'chatGetOrCreateRoom' | 'chatSendMessage'
 >
 
-export function createChatMethods(deps: ChatDeps): ChatMethods {
-  const { router } = deps
-
+export function createChatMethods(): ChatMethods {
   return {
     chatOpenRoom: async (roomid) => {
-      void router.push({ path: '/messages', query: { room: roomid } })
+      const { useMessengerStore } = await import('@/features/messenger/store/messenger-store')
+      const messenger = useMessengerStore()
+      await messenger.openMessenger()
+      await messenger.openChat(roomid)
     },
 
     chatGetOrCreateRoom: async (users, _parameters) => {
@@ -38,9 +34,9 @@ export function createChatMethods(deps: ChatDeps): ChatMethods {
       const address = users[0]
       if (!address) throw new Error('chat_no_users')
 
-      const { matrixService } = await import('@/b-components/messenger/services/matrix-service')
-      const { resolveMatrixHost } = await import('@/b-components/messenger/helpers')
-      const { useMessengerStore } = await import('@/b-components/messenger/store/messenger-store')
+      const { matrixService } = await import('@/features/messenger/services/matrix-service')
+      const { resolveMatrixHost } = await import('@/features/messenger/helpers')
+      const { useMessengerStore } = await import('@/features/messenger/store/messenger-store')
 
       // initMatrix идемпотентен (см. messenger-store.ts) — если клиент уже
       // залогинен, вернётся быстро; иначе — login + sync.
@@ -76,9 +72,9 @@ export function createChatMethods(deps: ChatDeps): ChatMethods {
             : ''
       if (!text) throw new Error('chat_empty_content')
 
-      const { useMessengerStore } = await import('@/b-components/messenger/store/messenger-store')
+      const { useMessengerStore } = await import('@/features/messenger/store/messenger-store')
       const { useMessengerChatStore } =
-        await import('@/b-components/messenger/store/messenger-chat-store')
+        await import('@/features/messenger/store/messenger-chat-store')
 
       await useMessengerStore().initMatrix()
       // P0-2: НЕ шлём сырой m.text. sendTextContent шифрует DM (per-user pcrypto)

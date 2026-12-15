@@ -14,6 +14,7 @@
           </SC_RenameForm>
         </SC_SectionTitle>
         <SC_HeadActions v-if="exists && !renaming && !replacing">
+          <Button @click="edit">{{ t('collections.edit') }}</Button>
           <Button @click="startRename">
             <template #icon><EditOutlined /></template>
             {{ t('library.rename') }}
@@ -46,9 +47,6 @@
 // (окно «Создать» с теми же записями), удалить. Встроенные списки сюда не
 // ведут — это вкладки разделов и лента «Избранное» (редиректы в router).
 
-import { computed, ref, type Component } from 'vue'
-import { useI18n } from 'vue-i18n'
-import { useRoute, useRouter } from 'vue-router'
 import Modal from '@/components/modal'
 import Button from '@/components/button'
 import {
@@ -60,10 +58,6 @@ import {
   VideoPlaylistIcon,
 } from '@/components/icons'
 import LibraryListView from '@/b-components/media/library-list/library-list-view.vue'
-import { useListVisibility } from '@/b-components/media/use-list-visibility'
-import { useMediaLibrary } from '@/composables/use-media-library'
-import { useDocumentTitle } from '@/composables/use-document-title'
-import { isPlaylistId, type LibraryKind } from '@/services/media-library/media-library-doc'
 import {
   SC_Empty,
   SC_SectionHead,
@@ -73,18 +67,24 @@ import {
 } from '../media-section/media-section.styled'
 import { SC_Back, SC_HeadActions, SC_RenameForm, SC_Replacing } from './library-page.styled'
 
+import { computed, type Component } from 'vue'
+import { useI18n } from 'vue-i18n'
+import { usePrivateCollection } from '@/features/media/collections/use-private-collection'
 const { t } = useI18n()
-const route = useRoute()
-const router = useRouter()
-const { library, collections } = useMediaLibrary()
-const { makePublic } = useListVisibility()
-
-const listId = computed(() => (typeof route.params.listId === 'string' ? route.params.listId : ''))
-const list = computed(() => library.doc.lists[listId.value])
-const kind = computed<LibraryKind>(() => list.value?.kind ?? 'video')
-const exists = computed(() => isPlaylistId(listId.value) && !!list.value && !list.value.deleted)
-const replacing = computed(() => collections.replacing(listId.value))
-
+const {
+  listId,
+  kind,
+  exists,
+  replacing,
+  title,
+  renaming,
+  name,
+  startRename,
+  saveName,
+  confirmDelete,
+  makePublic,
+  edit,
+} = usePrivateCollection((options) => Modal.confirm(options))
 const kindIcon = computed<Component>(() =>
   kind.value === 'audio'
     ? AudioPlaylistIcon
@@ -92,33 +92,4 @@ const kindIcon = computed<Component>(() =>
       ? CollectionIcon
       : VideoPlaylistIcon
 )
-
-const title = computed(() => library.nameOf(listId.value) || t('library.untitledPlaylist'))
-useDocumentTitle(() => title.value)
-
-const renaming = ref(false)
-const name = ref('')
-
-function startRename(): void {
-  name.value = library.nameOf(listId.value)
-  renaming.value = true
-}
-
-function saveName(): void {
-  if (library.renamePlaylist(listId.value, name.value)) renaming.value = false
-}
-
-function confirmDelete(): void {
-  Modal.confirm({
-    title: t('shelf.deleteTitle', { name: title.value }),
-    content: t('library.deleteConfirmText'),
-    okText: t('library.delete'),
-    danger: true,
-    cancelText: t('library.cancel'),
-    onOk: () => {
-      library.deletePlaylist(listId.value)
-      void router.replace('/collections')
-    },
-  })
-}
 </script>

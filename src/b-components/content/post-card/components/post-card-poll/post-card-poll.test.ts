@@ -11,15 +11,15 @@ const auth = reactive({ isUserAuthenticated: true, getUserAddress: 'PMe' })
 const node = vi.hoisted(() => ({ comments: [] as unknown[], sent: vi.fn() }))
 
 vi.mock('@/blockchain', () => ({ useAuthStore: () => auth }))
-vi.mock('../post-card-comments/helpers/fetch-comments', () => ({
+vi.mock('@/features/posts/comments/helpers/fetch-comments', () => ({
   fetchComments: async () => node.comments,
 }))
-vi.mock('../post-card-comments/comment-sender', () => ({
+vi.mock('@/features/posts/comments/comment-sender', () => ({
   sendPollVote: (...args: unknown[]) => node.sent(...args),
 }))
 
 import PostCardPoll from './post-card-poll.vue'
-import { buildSortedComments } from '../post-card-comments/helpers/comments-computed'
+import { buildSortedComments } from '@/features/posts/comments/helpers/comments-computed'
 
 const POLL = { title: 'Куда едем?', options: ['Море', 'Горы'] }
 

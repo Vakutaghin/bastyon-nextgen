@@ -9,7 +9,7 @@ import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Tooltip from '@/components/tooltip'
 import { QuestionCircleOutlined } from '@/components/icons'
-import { EXPLORER_GLOSSARY, type GlossaryTerm } from './explorer-glossary'
+import { EXPLORER_GLOSSARY, type GlossaryTerm } from '@/features/explorer/explorer-glossary'
 import { SC_InfoTooltipIcon } from './info-tooltip.styled'
 
 const { t } = useI18n()

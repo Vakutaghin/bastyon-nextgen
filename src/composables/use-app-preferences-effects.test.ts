@@ -11,7 +11,7 @@ const mocks = vi.hoisted(() => ({
   saved: vi.fn(async (_key: string, _value: unknown) => {}),
 }))
 
-vi.mock('@/b-components/video-uploader/utils/environment', () => ({
+vi.mock('@/helpers/common/runtime-environment', () => ({
   isTauri: () => mocks.tauri,
 }))
 vi.mock('@tauri-apps/api/webview', () => ({

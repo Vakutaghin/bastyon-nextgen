@@ -33,21 +33,27 @@ import {
 } from '@/services/collections/collections-api'
 import {
   COLLECTION_EDIT_LIMIT,
-  contentTypesOf,
   validateCollectionDraft,
   type CollectionDraft,
   type CollectionKind,
 } from '@/services/collections/collection-model'
-import { fetchMediaInfo } from '@/services/media/media-info'
-import { mediaCover, mediaTypeOf } from '@/services/media/media-post'
+import {
+  CLASSIFY_SAMPLE,
+  coverOfFirst,
+  viewOfDraft,
+  withAutoCover,
+} from '@/services/collections/collection-preview'
+export {
+  CLASSIFY_SAMPLE,
+  AUTO_COVER_KEY,
+  withAutoCover,
+} from '@/services/collections/collection-preview'
 import { useMediaLibraryStore } from '@/stores/media-library-store'
 import { logger } from '@/services/logger'
 import type { AdaptedPost } from '@/types/adapted-post'
 
 const log = logger.scope('[collections]')
 
-/** Сколько первых элементов смотреть, чтобы понять тип коллекции старого клиента. */
-export const CLASSIFY_SAMPLE = 5
 /** Список профиля свежий столько времени. */
 const FRESH_MS = 60_000
 
@@ -83,6 +89,7 @@ interface PendingEntry {
   failed?: boolean
   /** Новая коллекция — из этого личного списка: удалить его, когда она в блоке. */
   replaces?: string
+  beforePublish?: { name: string; ids: string[] }
 }
 
 /** Изменение, которое нода пока не примет. */
@@ -103,66 +110,6 @@ function storage(): Storage | null {
   } catch {
     return null
   }
-}
-
-/** Вид коллекции из черновика — пока нода её не отдаёт. */
-function viewOfDraft(
-  base: ChainCollection | null,
-  rootTxid: string,
-  address: string,
-  draft: CollectionDraft
-): ChainCollection {
-  return {
-    txid: rootTxid,
-    hash: rootTxid,
-    address,
-    contentTypes: contentTypesOf(draft.kind) ?? null,
-    caption: draft.caption.trim(),
-    description: draft.description.trim(),
-    image: draft.image.trim(),
-    lang: draft.lang,
-    contentIds: [...draft.contentIds],
-    settings: { ...(draft.settings ?? {}), ...(draft.description ? { m: draft.description } : {}) },
-    edited: !!base,
-    ...(base?.height ? { height: base.height } : {}),
-  }
-}
-
-/** Обложка по умолчанию — превью первого доступного элемента. */
-async function coverOfFirst(posts: (AdaptedPost | null)[]): Promise<string | null> {
-  const first = posts.find(
-    (p): p is AdaptedPost => !!p && (!!mediaTypeOf(p) || p.images.length > 0)
-  )
-  if (!first) return null
-  if (!mediaTypeOf(first)) return first.images[0] ?? null
-  const info = await fetchMediaInfo([first.videoUrl!])
-  return mediaCover(first, info.get(first.videoUrl!))
-}
-
-/** Ключ настроек `s`: обложка подставлена сама — превью первого элемента. */
-export const AUTO_COVER_KEY = 'ac'
-
-/**
- * Обложка по умолчанию. Своей нет (или стоит прежняя автоматическая) — берём
- * превью первого элемента и помечаем в настройках, что она автоматическая:
- * сменится первый элемент — сменится и обложка. Свою обложку не трогаем.
- * В транзакцию она идёт ссылкой — старый клиент тоже её покажет.
- */
-export async function withAutoCover(draft: CollectionDraft): Promise<CollectionDraft> {
-  const settings = { ...(draft.settings ?? {}) }
-  const auto =
-    typeof settings[AUTO_COVER_KEY] === 'string' ? (settings[AUTO_COVER_KEY] as string) : ''
-  const image = draft.image.trim()
-  if (image && image !== auto) {
-    delete settings[AUTO_COVER_KEY]
-    return { ...draft, settings }
-  }
-  const head = draft.contentIds.slice(0, CLASSIFY_SAMPLE)
-  const items = head.length ? await fetchCollectionItems(head).catch(() => []) : []
-  const cover = await coverOfFirst(items).catch(() => null)
-  if (cover) settings[AUTO_COVER_KEY] = cover
-  else delete settings[AUTO_COVER_KEY]
-  return { ...draft, image: cover ?? '', settings }
 }
 
 /** Черновик правки из коллекции: всё как есть, элементы — новые. */
@@ -378,8 +325,10 @@ export const useCollectionsStore = defineStore('collections', () => {
     draft: CollectionDraft,
     replaces?: string
   ): Promise<string> {
+    const sender = owner.value
     if (action === 'delete') {
       const txid = await deleteCollection(rootTxid!, draft.caption)
+      if (sender !== owner.value) return txid
       pending.value = [
         ...pending.value,
         { txid, rootTxid: rootTxid!, action, draft, sentAt: Date.now() },
@@ -387,8 +336,15 @@ export const useCollectionsStore = defineStore('collections', () => {
       persist()
       return txid
     }
+    const library = replaces ? useMediaLibraryStore() : null
+    const beforePublish =
+      replaces && library?.owner === sender
+        ? { name: library.nameOf(replaces), ids: library.ids(replaces) }
+        : undefined
     const ready = await withAutoCover(draft)
+    if (sender !== owner.value) throw new Error('Collection owner changed')
     const { txid } = await sendCollection(ready)
+    if (sender !== owner.value) return txid
     pending.value = [
       ...pending.value,
       {
@@ -397,7 +353,7 @@ export const useCollectionsStore = defineStore('collections', () => {
         action,
         draft: ready,
         sentAt: Date.now(),
-        ...(replaces ? { replaces } : {}),
+        ...(replaces ? { replaces, beforePublish } : {}),
       },
     ]
     persist()
@@ -484,16 +440,28 @@ export const useCollectionsStore = defineStore('collections', () => {
     persist()
     if (entry.replaces) {
       const library = useMediaLibraryStore()
-      if (library.owner === owner.value) library.deletePlaylist(entry.replaces)
+      // Пока ждали блок, на другом устройстве могли изменить личный список.
+      const before = entry.beforePublish ?? {
+        name: entry.draft.caption,
+        ids: entry.draft.contentIds,
+      }
+      if (
+        library.owner === owner.value &&
+        library.nameOf(entry.replaces) === before.name &&
+        library.ids(entry.replaces).join() === before.ids.join()
+      )
+        library.deletePlaylist(entry.replaces)
     }
     if (owner.value) void loadAuthor(owner.value, true)
     const waiting = queued.value.find((q) => q.rootTxid === entry.rootTxid)
     if (!waiting || entry.action === 'delete') return
     queued.value = queued.value.filter((q) => q !== waiting)
     persist()
+    const sender = owner.value
     try {
       await sendNow(waiting.rootTxid, waiting.action, waiting.draft)
     } catch (e) {
+      if (sender !== owner.value) return
       log.warn('queued change failed', waiting.rootTxid, e)
       queued.value = [...queued.value, waiting]
       persist()

@@ -3,9 +3,9 @@ keywords: [блокировка, заблокировать, чёрный спи
 code:
   - src/pages/settings-page/tabs/blacklist-tab.vue
   - src/stores/user-relations-store.ts
-  - src/b-components/messenger/components/chat-room/use-block-user.ts
+  - src/features/messenger/list/use-block-user.ts
   - src/composables/use-relation-actions.ts
-  - src/b-components/content/post-card/components/post-card-comments/visibility.ts
+  - src/features/posts/comments/visibility.ts
 ---
 
 # Блокировка

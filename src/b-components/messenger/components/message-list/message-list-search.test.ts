@@ -14,15 +14,15 @@ const mocks = vi.hoisted(() => ({
   store: null as unknown as Record<string, unknown>,
 }))
 
-vi.mock('../../store', () => ({ useMessengerStore: () => mocks.store }))
+vi.mock('@/features/messenger/store', () => ({ useMessengerStore: () => mocks.store }))
 vi.mock('vue-router', async (original) => ({
   ...(await original<typeof import('vue-router')>()),
   useRouter: () => ({ push: vi.fn() }),
 }))
 
-import type { Message } from '../../types'
+import type { Message } from '@/features/messenger/types'
 import MessageList from './message-list.vue'
-import { HIGHLIGHT_ALL, HIGHLIGHT_CURRENT } from './use-search-highlight'
+import { HIGHLIGHT_ALL, HIGHLIGHT_CURRENT } from '@/features/messenger/room/use-search-highlight'
 
 const msg = (n: number, text = `сообщение ${n}`): Message => ({
   id: `$${n}`,

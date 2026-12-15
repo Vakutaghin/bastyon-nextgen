@@ -6,6 +6,8 @@
       <span>{{ t('chat.postLoading') }}</span>
     </SC_Loading>
 
+    <SC_Loading v-else-if="isDeleted">{{ t('postCard.repostDeleted') }}</SC_Loading>
+
     <!-- ➁ Ошибка/нет такого поста — даём fallback-ссылку -->
     <SC_FailedHint
       v-else-if="isError || isMissing || !post"
@@ -75,20 +77,13 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, toRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { LinkIcon } from '@/components/icons'
-import { appToast } from '@/b-components/app-toast'
+import { appToast } from '@/services/toast/app-toast'
 import { copyText } from '@/helpers/common/clipboard'
 import { useModalStore } from '@/stores/modal-store'
-import { resolveImageUrl } from '@/helpers/common/url-transformer'
-import { formatDateTimeFull } from '@/helpers/common/date-formatter'
-import { usePostByTxid } from './use-post-by-txid'
-import { usePostRestriction } from '@/b-components/content/post-card/use-post-restriction'
-import { postVisibilityOf } from '@/helpers/content/post-visibility'
-import { usePaidSubscriptionsStore } from '@/stores/paid-subscriptions-store'
-import { toBasytonHttpsUrl, type BastyonLinkTarget } from '../../lib/bastyon-link'
-import { postPlainText } from '../../lib/channels'
+import type { BastyonLinkTarget } from '@/helpers/common/bastyon-link'
+import { useLinkedPost } from '@/features/messenger/room/use-linked-post'
 import {
   SC_EmbedWrap,
   SC_CopyLink,
@@ -119,71 +114,23 @@ const props = defineProps<{
 const { t } = useI18n()
 const modalStore = useModalStore()
 
-const txidRef = toRef(() => props.target.txid)
-const { post, isLoading, isError, isMissing } = usePostByTxid(txidRef)
-
-const isVideoTarget = computed(() => props.target.isVideo)
-
-// Видимость — как в ленте: пост для подписчиков или платных подписчиков
-// показывает текст и картинку только тем, кому он открыт.
-const restrictionOf = usePostRestriction()
-const restriction = computed(
-  () =>
-    (post.value && restrictionOf(post.value.author?.address, post.value.settings?.f)?.reason) ||
-    null
-)
-const paidSubscriptions = usePaidSubscriptionsStore()
-watch(post, (p) => {
-  const author = p?.author?.address
-  if (!author || postVisibilityOf(p?.settings?.f) !== 'paid') return
-  void paidSubscriptions.ensurePrice(author)
-  void paidSubscriptions.ensureMyPayments()
-})
-
-const shortTxid = computed(() => {
-  const txid = props.target.txid
-  return `${txid.slice(0, 6)}…${txid.slice(-4)}`
-})
-
-const httpsUrl = computed(() => toBasytonHttpsUrl(props.target))
-
-const avatarFailed = ref(false)
-const avatarUrl = computed<string | undefined>(() => {
-  if (!post.value?.author?.avatar) return undefined
-  return resolveImageUrl(post.value.author.avatar) || undefined
-})
-
-const thumbnailUrl = computed<string | undefined>(() => {
-  if (!post.value) return undefined
-  const firstImage = post.value.images?.[0]
-  if (firstImage) return resolveImageUrl(firstImage) || undefined
-  return undefined
-})
-
-const thumbAspect = computed<string>(() => {
-  return isVideoTarget.value ? '16 / 9' : '4 / 3'
-})
-
-const formattedDate = computed<string>(() => {
-  if (!post.value?.timestamp) return ''
-  const ts = Math.floor(new Date(post.value.timestamp).getTime() / 1000)
-  return formatDateTimeFull(ts) || ''
-})
-
-/**
- * Превью текста одной строкой, до ~200 знаков. У статьи текст — блоки
- * Editor.js: раньше в превью попадал их JSON (`{"time":…,"blocks":…`).
- */
-const snippet = computed<string>(() => {
-  if (!post.value) return ''
-  let text = postPlainText(post.value)
-  // Статья часто начинается своим же заголовком — он уже стоит над превью.
-  const title = post.value.title?.trim()
-  if (title && text.startsWith(title)) text = text.slice(title.length).trim()
-  if (text.length <= 200) return text
-  return text.slice(0, 200).trimEnd() + '…'
-})
-
+const {
+  post,
+  isDeleted,
+  isLoading,
+  isError,
+  isMissing,
+  isVideoTarget,
+  restriction,
+  shortTxid,
+  httpsUrl,
+  avatarFailed,
+  avatarUrl,
+  thumbnailUrl,
+  thumbAspect,
+  formattedDate,
+  snippet,
+} = useLinkedPost(props)
 const openPost = () => {
   if (!post.value) return
   modalStore.openPostModal(post.value as Parameters<typeof modalStore.openPostModal>[0])

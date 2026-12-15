@@ -1,12 +1,13 @@
 // Load/save сохраняемой части состояния стора фильтров в IDB settings.
 
 import { settingsAPI } from '@/db/apis/settings-api'
-import type { Category } from '@/b-components/sidebar/sidebar-categories/categories-data'
+import type { Category } from '@/features/feed/categories-data'
 import { FILTERS_SETTINGS_KEY } from './filters-store-consts'
 
 /** Снимок состояния, который персистится. customCategories и selectedTags — массивы. */
 export interface FiltersSnapshot {
   selectedCategories: string[]
+  mutedCategoryIds: string[]
   customCategories: Category[]
   selectedTags: string[]
   topFirst: boolean
@@ -26,6 +27,7 @@ interface PersistedFilters {
   customCategories?: Category[]
   selectedCategories?: string[]
   excludedCategories?: string[]
+  mutedCategoryIds?: string[]
   selectedTags?: string[]
   topFirst?: boolean
   liveFeed?: boolean
@@ -54,6 +56,10 @@ export async function loadFiltersFromSettings(): Promise<Partial<FiltersSnapshot
       // Legacy "excludedCategories": после флипа логики не мигрируем — стартуем пусто.
       snapshot.selectedCategories = []
     }
+    // Отдельное поле, чтобы не активировать прежний инвертированный фильтр.
+    if (Array.isArray(settings.mutedCategoryIds)) {
+      snapshot.mutedCategoryIds = settings.mutedCategoryIds.filter((id) => typeof id === 'string')
+    }
     if (Array.isArray(settings.selectedTags)) {
       snapshot.selectedTags = settings.selectedTags
     }
@@ -78,6 +84,7 @@ export async function loadFiltersFromSettings(): Promise<Partial<FiltersSnapshot
 export async function saveFiltersToSettings(snapshot: FiltersSnapshot): Promise<void> {
   try {
     await settingsAPI.set(FILTERS_SETTINGS_KEY, {
+      mutedCategoryIds: [...snapshot.mutedCategoryIds],
       selectedCategories: JSON.parse(JSON.stringify(snapshot.selectedCategories)),
       customCategories: JSON.parse(JSON.stringify(snapshot.customCategories)),
       selectedTags: JSON.parse(JSON.stringify(snapshot.selectedTags)),

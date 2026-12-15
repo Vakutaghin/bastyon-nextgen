@@ -36,16 +36,23 @@
           >
             <template #prefix><SearchOutlined /></template>
           </Input>
-          <SC_FilterHint v-if="filtering && namesPending" role="status">
+          <SC_FilterHint v-if="namesPending" role="status">
             {{ t('topAccounts.filterLoadingNames') }}
           </SC_FilterHint>
+          <SC_TopStatus v-if="namesFailed" role="alert">
+            {{ t('profile.loadFailed') }}
+            <Button @click="retryNames">{{ t('topAccounts.retry') }}</Button>
+          </SC_TopStatus>
         </SC_TopFilter>
 
-        <SC_TopStatus v-if="filtering && found.length === 0" role="status">
-          {{ namesPending ? t('topAccounts.filterLoadingNames') : t('topAccounts.filterEmpty') }}
+        <SC_TopStatus
+          v-if="filtering && found.length === 0 && !namesPending && !namesFailed"
+          role="status"
+        >
+          {{ t('topAccounts.filterEmpty') }}
         </SC_TopStatus>
 
-        <SC_TopList v-else data-testid="top-accounts">
+        <SC_TopList v-if="shown.length" data-testid="top-accounts">
           <SC_TopItem
             v-for="{ entry, rank } in shown"
             :key="entry.address"
@@ -59,11 +66,15 @@
                   :alt="nameOf(entry.address)"
                   :fallback-text="nameOf(entry.address)"
                   :size="40"
-                  :mark="userMarkOf(entry.address, store.profiles[entry.address])"
+                  :mark="markOf(entry.address)"
                 />
                 <SC_Who>
                   <SC_Name>
-                    <Skeleton v-if="!store.profiles[entry.address]" :width="140" :height="14" />
+                    <Skeleton
+                      v-if="namesLoading && !store.profiles[entry.address]"
+                      :width="140"
+                      :height="14"
+                    />
                     <span v-else class="name-text">{{ nameOf(entry.address) }}</span>
                     <SC_You v-if="entry.address === myAddress">{{ t('topAccounts.you') }}</SC_You>
                   </SC_Name>
@@ -112,7 +123,7 @@
               </SC_FollowButton>
             </SC_FollowCell>
           </SC_TopItem>
-          <SC_Sentinel v-if="shown.length < found.length" ref="sentinelRef" aria-hidden="true" />
+          <SC_Sentinel v-if="shown.length < found.length" :ref="setSentinel" aria-hidden="true" />
         </SC_TopList>
       </template>
     </SC_TopPage>
@@ -120,28 +131,15 @@
 </template>
 
 <script setup lang="ts">
-// Топ аккаунтов по репутации. Список собирается один раз (см.
-// services/top-accounts), а строки показываются по 30 — следующие, когда
-// долистали до конца; профили догружаются только у показанных. Начали искать
-// по списку — догружаются профили всех: искать надо и по именам дальних строк.
-// В строке — подписка, как в списке подписчиков профиля.
-
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Input from '@/components/input'
 import Button from '@/components/button'
 import { CheckOutlined, LoadingOutlined, PlusOutlined, SearchOutlined } from '@/components/icons'
 import Avatar from '@/components/avatar/avatar.vue'
 import Skeleton from '@/components/skeleton/skeleton.vue'
-import { useAuthStore } from '@/blockchain'
-import { useUserRelationsStore } from '@/stores'
-import { useRelationActions } from '@/composables/use-relation-actions'
-import { useTopAccountsStore } from '@/stores/top-accounts-store'
+import { useTopAccounts } from '@/features/top-accounts/use-top-accounts'
 import { TOP_SIZE } from '@/services/top-accounts'
-import { userMarkOf } from '@/services/user-marks'
-import { resolveAvatarUrl } from '@/helpers/common/avatar-resolver'
-import { formatTopCount, formatTopReputation, registrationYear } from './top-format'
-import { filterTop, normalizeTopQuery } from './top-filter'
+import { formatTopReputation } from '@/helpers/common/top-format'
 import {
   SC_FilterHint,
   SC_FollowButton,
@@ -165,122 +163,29 @@ import {
   SC_You,
 } from './top-accounts-page.styled'
 
-/** Сколько строк добавлять за раз. */
-const PAGE = 30
-
 const { t } = useI18n()
-const store = useTopAccountsStore()
-const authStore = useAuthStore()
-const myAddress = computed(() => authStore.getUserAddress ?? '')
-
-const relations = useUserRelationsStore()
-// Подписка сразу, отписка — с вопросом; разблокировка — с вопросом.
-const { toggleFollow, confirmUnblock } = useRelationActions()
-
-const query = ref('')
-const filtering = computed(() => normalizeTopQuery(query.value) !== '')
-const found = computed(() =>
-  filterTop(store.entries, (address) => store.profiles[address]?.name, query.value)
-)
-/** Ищем, а имена всех ещё грузятся: найденное может прибавиться. */
-const namesLoading = ref(false)
-const namesPending = computed(() => filtering.value && namesLoading.value)
-
-const limit = ref(PAGE)
-const shown = computed(() => found.value.slice(0, limit.value))
-
-void store.load()
-
-// Новый запрос — снова с начала списка. Первый поиск по этому топу просит
-// профили всех, один раз: без профиля бывает адрес, который нода не знает, и
-// спрашивать его на каждую букву незачем. «Грузятся» — до ответа.
-let namesAskedFor: readonly unknown[] | null = null
-watch(query, () => {
-  limit.value = PAGE
-  if (!filtering.value || namesAskedFor === store.entries) return
-  namesAskedFor = store.entries
-  namesLoading.value = true
-  void store
-    .ensureProfiles(store.entries.map((e) => e.address))
-    .finally(() => (namesLoading.value = false))
-})
-
-// Показанным строкам — профили.
-watch(
-  () => shown.value.map((r) => r.entry.address).join(','),
-  () => void store.ensureProfiles(shown.value.map((r) => r.entry.address)),
-  { immediate: true }
-)
-
-// --- Подгрузка при прокрутке ---
-const sentinelRef = ref<{ $el?: HTMLElement } | HTMLElement | null>(null)
-let observer: IntersectionObserver | null = null
-
-watch(sentinelRef, (raw) => {
-  observer?.disconnect()
-  const el = raw instanceof HTMLElement ? raw : (raw?.$el ?? null)
-  if (!el) return
-  observer = new IntersectionObserver(
-    (records) => {
-      if (records.some((r) => r.isIntersecting)) limit.value += PAGE
-    },
-    { rootMargin: '600px 0px' }
-  )
-  observer.observe(el)
-})
-
-onBeforeUnmount(() => observer?.disconnect())
-
-// --- Строка ---
-/** Подписаться можно на всех, кроме себя, и только войдя. */
-function canFollow(address: string): boolean {
-  return authStore.isAuthenticated && address !== myAddress.value
-}
-
-/** Транзакция идёт или подписки ещё не пришли с ноды. */
-function followBusy(address: string): boolean {
-  return relations.isSubscribePending(address) || !relations.isSubscriptionKnown(address)
-}
-
-function followLabel(address: string): string {
-  if (!relations.isSubscriptionKnown(address)) return t('relations.loading')
-  return relations.isSubscribed(address)
-    ? t('subscriptions.subscribed')
-    : t('subscriptions.subscribe')
-}
-
-function nameOf(address: string): string {
-  return store.profiles[address]?.name || `${address.slice(0, 8)}…`
-}
-
-function avatarOf(address: string): string | undefined {
-  const profile = store.profiles[address]
-  return profile ? (resolveAvatarUrl(profile) ?? undefined) : undefined
-}
-
-function profilePath(address: string): string {
-  const name = store.profiles[address]?.name
-  return name ? `/${name.toLowerCase()}` : `/${address}`
-}
-
-/** «С 2019 · 1,2 тыс. подписчиков · 56 постов». */
-function metaOf(address: string): string {
-  const profile = store.profiles[address]
-  if (!profile) return ''
-  const parts: string[] = []
-  const year = registrationYear(profile.regdate)
-  if (year) parts.push(t('topAccounts.since', { year }))
-  const subscribers = profile.subscribers_count ?? 0
-  parts.push(
-    t('topAccounts.subscribers', { n: formatTopCount(subscribers) }, pluralCount(subscribers))
-  )
-  const posts = profile.postcnt ?? 0
-  parts.push(t('topAccounts.posts', { n: formatTopCount(posts) }, pluralCount(posts)))
-  return parts.join(' · ')
-}
-
-/** Для «1,2 тыс.» форма слова — как у тысячи: «1,2 тыс. подписчиков», а не «подписчика». */
-function pluralCount(n: number): number {
-  return n >= 1000 ? 1000 : n
-}
+const {
+  store,
+  relations,
+  myAddress,
+  toggleFollow,
+  confirmUnblock,
+  query,
+  filtering,
+  found,
+  shown,
+  namesLoading,
+  namesPending,
+  namesFailed,
+  retryNames,
+  setSentinel,
+  canFollow,
+  followBusy,
+  followLabel,
+  nameOf,
+  markOf,
+  avatarOf,
+  profilePath,
+  metaOf,
+} = useTopAccounts()
 </script>

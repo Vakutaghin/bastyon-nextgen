@@ -35,11 +35,11 @@
               @click="(e) => handleStarClick(n, e)"
             >
               <!-- Пустая контурная звезда (фон) — всегда видна. -->
-              <StarOutlined class="star-bg" :style="ICON_WARNING_TRACK" />
+              <StarOutlined class="star-bg" />
 
               <!-- Полностью заполненная звезда поверх. -->
               <SC_StarFilled v-if="displayRating >= n">
-                <StarFilled class="star-fill" :style="ICON_WARNING" />
+                <StarFilled class="star-fill" />
               </SC_StarFilled>
             </SC_StarWrapper>
           </template>
@@ -103,7 +103,7 @@ import { useI18n } from 'vue-i18n'
 import Popover from '@/components/popover'
 import Button from '@/components/button'
 import { StarOutlined, StarFilled, UserOutlined } from '@/components/icons'
-import { useStarRating } from './use-star-rating'
+import { useStarRating } from '@/features/posts/rating/use-star-rating'
 import {
   SC_AuthPopoverContent,
   SC_HoldButton,
@@ -114,7 +114,6 @@ import {
   SC_RatingRow,
   SC_VotersButton,
 } from './styled'
-import { ICON_WARNING, ICON_WARNING_TRACK } from '@/styles/icon-styles'
 
 const props = withDefaults(
   defineProps<{

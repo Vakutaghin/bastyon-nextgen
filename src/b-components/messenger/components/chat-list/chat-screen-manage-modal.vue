@@ -62,15 +62,14 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
-import { useI18n } from 'vue-i18n'
+import { useHiddenChats } from '@/features/messenger/room/use-hidden-chats'
 import Modal from '@/components/modal'
 import Avatar from '@/components/avatar/avatar.vue'
 import { SettingOutlined } from '@/components/icons'
 import HelpLink from '@/b-components/help/help-link.vue'
-import type { Dialog } from '../../types'
-import { useMessengerStore } from '../../store'
-import { useMessengerScreenStore } from '../../store/messenger-screen-store'
+import type { Dialog } from '@/features/messenger/types'
+import { useMessengerStore } from '@/features/messenger/store'
+
 import { useOpenChatSettings } from './use-open-chat-settings'
 import {
   SC_ManageActions,
@@ -87,39 +86,10 @@ import {
   SC_ManageUnread,
 } from './chat-screen-manage-modal.styled'
 
-const { t } = useI18n()
+const { rows, screen, t } = useHiddenChats()
 const store = useMessengerStore()
-const screen = useMessengerScreenStore()
+
 const openChatSettings = useOpenChatSettings()
-
-interface Row {
-  dialog: Dialog
-  reason: string
-}
-
-function reasonText(dialog: Dialog): string {
-  switch (screen.reasonFor(dialog)) {
-    case 'person':
-      return t('messenger.screen.reasonPerson')
-    case 'reputation':
-      return t('messenger.screen.reasonReputation', { n: screen.prefs.reputation.below })
-    case 'mark':
-      return t('messenger.screen.reasonMark')
-    default:
-      return ''
-  }
-}
-
-/** Сначала чаты с новым, дальше — по свежести. */
-const rows = computed<Row[]>(() =>
-  [...screen.hiddenDialogs]
-    .sort(
-      (a, b) =>
-        Number(b.unreadCount > 0) - Number(a.unreadCount > 0) ||
-        (b.lastMessage?.timestamp ?? 0) - (a.lastMessage?.timestamp ?? 0)
-    )
-    .map((dialog) => ({ dialog, reason: reasonText(dialog) }))
-)
 
 function open(dialog: Dialog): void {
   screen.manageOpen = false

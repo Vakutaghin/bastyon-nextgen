@@ -1,0 +1,255 @@
+// Чат открыт из списка с прошлого запуска раньше, чем Matrix вошёл и
+// синхронизировался: загрузка ждёт комнату, а не показывает пустой чат.
+
+import { describe, expect, it, vi } from 'vitest'
+import {
+  matrix,
+  client,
+  setup,
+  matrixReady,
+  fakeRoom,
+  stuckDecrypt,
+  type Ev,
+} from './loading-fixture'
+import { useMessengerPrivacyStore } from '../messenger-privacy-store'
+import { createPinia, setActivePinia } from 'pinia'
+
+/** Приглашение от Боба; `join` — вступление, которое принесёт синк. */
+function invitedRoom(events: Ev[] = []) {
+  const state = { membership: 'invite' }
+  return {
+    state,
+    room: {
+      ...fakeRoom('!inv:host', events),
+      getMyMembership: () => state.membership,
+      getMember: () => ({
+        events: { member: { getSender: () => '@bob:host', getTs: () => 1000 } },
+      }),
+    },
+  }
+}
+
+/** Настройки → Чаты → «Принимать приглашения сразу». */
+function acceptInvitesOnOpen(): void {
+  setActivePinia(createPinia())
+  useMessengerPrivacyStore().prefs.acceptInvites = true
+}
+
+describe('useMessageLoading: чат открыт до конца входа в Matrix', () => {
+  it('ждёт первого синка и грузит историю комнаты', async () => {
+    const { api, messages, uiStore } = setup()
+    const done = api.loadMessages('!a:host')
+
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(uiStore.isMessagesLoading).toBe(true)
+    expect(messages['!a:host']).toBeUndefined()
+
+    matrixReady(uiStore, [
+      fakeRoom('!a:host', [
+        { id: '$1', ts: 1 },
+        { id: '$2', ts: 2 },
+      ]),
+    ])
+    await vi.advanceTimersByTimeAsync(200)
+    await done
+
+    expect(messages['!a:host']?.map((m) => m.id)).toEqual(['$1', '$2'])
+    expect(uiStore.isMessagesLoading).toBe(false)
+  })
+
+  it('ушли в другой чат — ожидание прекращается и не гасит загрузку нового чата', async () => {
+    const { api, messages, uiStore } = setup()
+    const first = api.loadMessages('!a:host')
+    await vi.advanceTimersByTimeAsync(400)
+
+    const second = api.loadMessages('!b:host')
+    await vi.advanceTimersByTimeAsync(200)
+    await first
+    expect(uiStore.isMessagesLoading).toBe(true)
+    expect(messages['!a:host']).toBeUndefined()
+
+    matrixReady(uiStore, [fakeRoom('!b:host', [{ id: '$b', ts: 1 }])])
+    await vi.advanceTimersByTimeAsync(200)
+    await second
+    expect(messages['!b:host']?.map((m) => m.id)).toEqual(['$b'])
+    expect(uiStore.isMessagesLoading).toBe(false)
+  })
+
+  it('сервер не отвечает на участников и историю — через 15 с видно то, что есть, и что не всё', async () => {
+    const { api, messages, uiStore } = setup()
+    const room = fakeRoom('!slow:host', [{ id: '$1', ts: 1 }])
+    // Сокет умер при смене сети: ответа не будет никогда.
+    room.loadMembersIfNeeded.mockImplementation(() => new Promise(() => {}))
+    client.paginateEventTimeline.mockImplementationOnce(() => new Promise(() => {}))
+    matrixReady(uiStore, [room])
+    const done = api.loadMessages('!slow:host')
+
+    await vi.advanceTimersByTimeAsync(14_999)
+    expect(uiStore.isMessagesLoading).toBe(true)
+    await vi.advanceTimersByTimeAsync(15_001)
+    await done
+    expect(messages['!slow:host']?.map((m) => m.id)).toEqual(['$1'])
+    expect(uiStore.isMessagesLoading).toBe(false)
+    expect(api.history['!slow:host']?.error).toBe('timeout')
+  })
+
+  it('расшифровка ждёт ключи дольше 8 с — на её месте пока заглушка, остальное видно', async () => {
+    const { api, messages, uiStore } = setup()
+    matrixReady(uiStore, [
+      fakeRoom('!keys:host', [
+        { id: '$ok', ts: 1 },
+        { id: '$stuck', ts: 2 },
+      ]),
+    ])
+    stuckDecrypt.add('$stuck')
+    const done = api.loadMessages('!keys:host')
+    await vi.advanceTimersByTimeAsync(8_000)
+    await done
+    expect(messages['!keys:host']?.map((m) => [m.id, (m as { text?: string }).text])).toEqual([
+      ['$ok', 'ok'],
+      ['$stuck', 'заглушка'],
+    ])
+    expect(uiStore.isMessagesLoading).toBe(false)
+    expect(api.history['!keys:host']?.error).toBeUndefined()
+  })
+
+  it('приглашение не принимается само: ленты нет, видно, кто пригласил', async () => {
+    const { api, messages, uiStore } = setup()
+    const invited = {
+      ...fakeRoom('!inv:host', []),
+      getMyMembership: () => 'invite',
+      getMember: () => ({
+        events: { member: { getSender: () => '@bob:host', getTs: () => 1000 } },
+      }),
+    }
+    matrixReady(uiStore, [invited])
+    await api.loadMessages('!inv:host')
+
+    expect(matrix.joinIfInvited).not.toHaveBeenCalled()
+    expect(matrix.acceptInvite).not.toHaveBeenCalled()
+    expect(client.paginateEventTimeline).not.toHaveBeenCalled()
+    expect(messages['!inv:host']).toEqual([])
+    expect(api.history['!inv:host']?.invitedBy).toBe('@bob:host')
+    expect(uiStore.isMessagesLoading).toBe(false)
+  })
+
+  it('«принимать сразу»: открыли приглашение — вступили, лента без окна приглашения', async () => {
+    acceptInvitesOnOpen()
+    const { api, messages, uiStore } = setup()
+    const { state, room } = invitedRoom([{ id: '$hi', ts: 1 }])
+    matrixReady(uiStore, [room])
+    uiStore.dialogs = [{ id: '!inv:host', invite: { by: '@bob:host' } }]
+    matrix.acceptInvite.mockImplementationOnce(async () => {
+      state.membership = 'join'
+      return true
+    })
+    await api.loadMessages('!inv:host')
+
+    expect(matrix.acceptInvite).toHaveBeenCalledWith('!inv:host')
+    expect(messages['!inv:host']?.map((m) => m.id)).toEqual(['$hi'])
+    expect(api.history['!inv:host']?.invitedBy).toBeFalsy()
+    expect(uiStore.dialogs[0]!.invite).toBeUndefined()
+  })
+
+  it('просмотр из приглашений оставляет выбор даже при включённом автопринятии', async () => {
+    acceptInvitesOnOpen()
+    const { api, uiStore } = setup()
+    const { room } = invitedRoom()
+    matrixReady(uiStore, [room])
+    await api.loadMessages('!inv:host', true)
+    expect(matrix.acceptInvite).not.toHaveBeenCalled()
+    expect(api.history['!inv:host']?.invitedBy).toBe('@bob:host')
+  })
+
+  it('«принимать сразу», а вступить нельзя — окно приглашения, как без настройки', async () => {
+    acceptInvitesOnOpen()
+    const { api, messages, uiStore } = setup()
+    const { room } = invitedRoom()
+    matrixReady(uiStore, [room])
+    matrix.acceptInvite.mockRejectedValueOnce(new Error('M_FORBIDDEN'))
+    await api.loadMessages('!inv:host')
+
+    expect(messages['!inv:host']).toEqual([])
+    expect(api.history['!inv:host']?.invitedBy).toBe('@bob:host')
+    expect(uiStore.isMessagesLoading).toBe(false)
+  })
+
+  it('синк прошёл, а комнаты нет — не ждёт', async () => {
+    const { api, messages, uiStore } = setup()
+    matrixReady(uiStore, [])
+    await api.loadMessages('!gone:host')
+    expect(messages['!gone:host']).toBeUndefined()
+    expect(uiStore.isMessagesLoading).toBe(false)
+  })
+
+  it('повторное открытие: устаревшая `~`-копия своего сообщения второй раз не появляется', async () => {
+    // Баг: первое сообщение новому собеседнику — «*** Encrypted Message ***»,
+    // а после закрытия и открытия чата — оно и настоящее событие рядом.
+    const { api, messages, uiStore } = setup()
+    messages['!a:host'] = [
+      { id: '~!a:host:m1.1', timestamp: 2, status: 'sent' },
+      { id: '~!a:host:m2.2', timestamp: 3, status: 'sending' },
+      { id: '~!a:host:m3.3', timestamp: 4, status: 'failed' },
+      { id: '$new', timestamp: 5, status: 'sent' },
+    ] as unknown as { id: string }[]
+    matrixReady(uiStore, [fakeRoom('!a:host', [{ id: '$real', ts: 2 }])])
+    await api.loadMessages('!a:host')
+    expect(messages['!a:host']?.map((m) => m.id)).toEqual([
+      '$real',
+      '~!a:host:m2.2',
+      '~!a:host:m3.3',
+      '$new',
+    ])
+  })
+
+  it('Matrix так и не вошёл — через 30 секунд загрузка снимается', async () => {
+    const { api, uiStore } = setup()
+    const done = api.loadMessages('!a:host')
+    await vi.advanceTimersByTimeAsync(29_000)
+    expect(uiStore.isMessagesLoading).toBe(true)
+    await vi.advanceTimersByTimeAsync(1_400)
+    await done
+    expect(uiStore.isMessagesLoading).toBe(false)
+  })
+})
+
+describe('useMessageLoading: копия переписки на устройстве', () => {
+  it('сервер больше не листает — над его лентой сохранённое, и оно же уходит в копию', async () => {
+    const { api, messages, uiStore, archive } = setup()
+    matrixReady(uiStore, [fakeRoom('!a:host', [{ id: '$2', ts: 20 }])])
+    client.paginateEventTimeline.mockResolvedValueOnce(false as never)
+    archive.mergeInto.mockImplementationOnce(async (_chatId: string, server: unknown[]) => ({
+      messages: [{ id: '$1', timestamp: 10, archived: true, localOnly: true }, ...server],
+      more: true,
+    }))
+
+    await api.loadMessages('!a:host')
+
+    expect(archive.mergeInto).toHaveBeenCalledWith(
+      '!a:host',
+      [expect.objectContaining({ id: '$2' })],
+      { exhausted: true, reachedStart: false }
+    )
+    expect(messages['!a:host']?.map((m) => m.id)).toEqual(['$1', '$2'])
+    expect(archive.save).toHaveBeenCalledWith('!a:host', [expect.objectContaining({ id: '$2' })])
+    // В копии есть ещё раньше: «начало чата» показывать рано.
+    expect(api.history['!a:host']?.archiveMore).toBe(true)
+  })
+})
+
+it('выход во время чтения копии не возвращает сообщения прошлого аккаунта', async () => {
+  const { api, archive, messages, uiStore } = setup()
+  matrixReady(uiStore, [fakeRoom('room', [{ id: '$1', ts: 1 }])])
+  archive.mergeInto.mockImplementationOnce(async (_, server) => {
+    api.reset()
+    delete messages.room
+    return { messages: server, more: false }
+  })
+  const opening = api.loadMessages('room')
+  await vi.runAllTimersAsync()
+  await opening
+  expect(archive.mergeInto).toHaveBeenCalledOnce()
+  expect(archive.save).not.toHaveBeenCalled()
+  expect(messages.room).toBeUndefined()
+  expect(api.history.room).toBeUndefined()
+})

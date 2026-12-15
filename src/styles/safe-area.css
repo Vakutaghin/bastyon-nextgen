@@ -1,0 +1,10 @@
+:root {
+  /* safe-area c fallback: на iOS работает env(); на Android те же значения
+     пробрасываются нативно из MainActivity в --android-inset-*.
+     max() гарантирует, что используется источник, который действительно
+     знает размер системного бара. */
+  --safe-top: max(env(safe-area-inset-top, 0px), var(--android-inset-top, 0px));
+  --safe-bottom: max(env(safe-area-inset-bottom, 0px), var(--android-inset-bottom, 0px));
+  --safe-left: max(env(safe-area-inset-left, 0px), var(--android-inset-left, 0px));
+  --safe-right: max(env(safe-area-inset-right, 0px), var(--android-inset-right, 0px));
+}

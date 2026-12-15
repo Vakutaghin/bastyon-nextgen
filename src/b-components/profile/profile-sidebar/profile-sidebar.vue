@@ -128,7 +128,7 @@
     <SC_LoadingState v-else>
       <Spin>
         <template #indicator>
-          <LoadingOutlined :style="ICON_PRIMARY_24" spin />
+          <LoadingOutlined class="profile-icon" spin />
         </template>
       </Spin>
     </SC_LoadingState>
@@ -169,18 +169,17 @@ import {
 import { resolveImageUrl } from '@/helpers/common/url-transformer'
 import Spin from '@/components/spin/spin.vue'
 import type { UserProfile } from '@/types/rpc-responses/user-get'
-import { useMessengerStore } from '@/b-components/messenger/store'
-import { formatReputation } from './format-about'
-import { useProfileRelationsActions } from './use-profile-relations-actions'
-import { useProfileChannel } from './use-profile-channel'
-import { useRelationLists } from './use-relation-lists'
+import { useMessengerStore } from '@/features/messenger/store'
+import { formatReputation } from '@/features/profile/format-about'
+import { useProfileRelationsActions } from '@/features/profile/use-profile-relations-actions'
+import { useProfileChannel } from '@/features/messenger/room/use-profile-channel'
+import { useRelationLists } from '@/features/profile/use-relation-lists'
 import ProfileDetails from '@/b-components/profile/profile-details/profile-details.vue'
 import EditProfileModal from '@/b-components/profile/edit-profile-modal/edit-profile-modal.vue'
 import FollowersListModal from '@/b-components/profile/followers-list-modal/followers-list-modal.vue'
 import PaidProfileButton from '@/b-components/paid-subscription/paid-profile-button.vue'
 import ProfileBadges from '@/b-components/profile/profile-badges/profile-badges.vue'
 import ProfileShare from '@/b-components/profile/profile-share/profile-share.vue'
-import { ICON_PRIMARY_24 } from '@/styles/icon-styles'
 import { userName } from '@/services/user-names'
 import {
   SC_ProfileSidebar,

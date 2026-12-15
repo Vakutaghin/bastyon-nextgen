@@ -26,6 +26,8 @@ export const SC_TagsHeader = styled.div`
 `
 
 export const SC_TagsControls = styled.div`
+  display: flex;
+  gap: 8px;
   margin-left: auto;
   margin-right: 8px;
 `
@@ -83,6 +85,7 @@ export const SC_TagsLoading = styled.div`
 `
 
 export const SC_TagsList = styled.div`
+  margin-bottom: 6px;
   display: flex;
   flex-flow: row wrap;
   align-items: center;

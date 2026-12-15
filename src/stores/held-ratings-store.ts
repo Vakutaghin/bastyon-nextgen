@@ -14,11 +14,8 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 
-import {
-  classifyVoteError,
-  handleVoteError,
-} from '@/b-components/content/post-card/components/star-rating/helpers/star-rating-errors'
-import { sendUpvoteTransaction } from '@/b-components/content/post-card/components/star-rating/helpers/star-rating-transaction'
+import { classifyVoteError, handleVoteError } from '@/features/posts/star-rating-errors'
+import { sendUpvoteTransaction } from '@/features/posts/star-rating-transaction'
 import { HELD_RATINGS_PREFIX } from '@/blockchain/constants/storage'
 import { useAuthStore } from '@/blockchain/store/auth-store'
 import {
@@ -208,17 +205,22 @@ export const useHeldRatingsStore = defineStore('held-ratings', () => {
     void pending.add(shareId, item.value, PENDING_TTL_MS, item.title)
     try {
       const txid = await sendUpvoteTransaction(shareId, item.value, item.author)
-      void pending.markSubmitted(shareId, txid)
+      void pending.markSubmitted(shareId, txid, item.address)
     } catch (error: unknown) {
       console.error('[held-ratings] vote failed:', error)
-      sent.value.delete(shareId)
-      void pending.markFailed(shareId, error instanceof Error ? error.message : undefined)
+      const current = useAuthStore().getUserAddress === item.address
+      if (current) sent.value.delete(shareId)
+      void pending.markFailed(
+        shareId,
+        error instanceof Error ? error.message : undefined,
+        item.address
+      )
       const reason = classifyVoteError(error)
       if (quiet && reason.isNetworkFailed) {
         store(item)
         return
       }
-      if (!quiet) handleVoteError(reason, () => {})
+      if (!quiet && current) handleVoteError(reason, () => {})
     }
     forget(item)
   }
@@ -232,6 +234,7 @@ export const useHeldRatingsStore = defineStore('held-ratings', () => {
   function init(): void {
     const address = useAuthStore().getUserAddress
     if (!address || initedFor === address) return
+    if (initedFor && initedFor !== address) reset()
     initedFor = address
     watchApp()
     const at = Date.now()

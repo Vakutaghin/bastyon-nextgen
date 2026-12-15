@@ -1,6 +1,11 @@
 import { formatBastyonLinks } from '@/helpers/common/text-formatter'
 import { sanitizeHtml } from '@/helpers/content/sanitize-html'
-import { normalizeListItems, normalizeTableRows } from '@/helpers/content/editorjs-blocks'
+import {
+  articleImageUrl,
+  isBlockArray,
+  normalizeListItems,
+  normalizeTableRows,
+} from '@/helpers/content/editorjs-blocks'
 
 interface EditorJsBlock {
   type: string
@@ -49,14 +54,14 @@ function parseJson(str: string): unknown {
 
     try {
       return JSON.parse(fixed)
-    } catch (e2) {
+    } catch {
       // Попытка 2: Экранирование управляющих символов (переносы строк)
       // Внимание: это может сломать валидные экранированные строки, но стоит попробовать
       fixed = str.replace(/\n/g, '\\n').replace(/\r/g, '\\r').replace(/\t/g, '\\t')
 
       try {
         return JSON.parse(fixed)
-      } catch (e3) {
+      } catch {
         throw e
       }
     }
@@ -79,7 +84,7 @@ function extractTextFromRawJson(str: string): string {
       try {
         const text = JSON.parse(`"${match[1]}"`)
         extracted += text + '\n\n'
-      } catch (e) {
+      } catch {
         extracted += match[1] + '\n\n'
       }
     } else if (match[2]) {
@@ -91,7 +96,7 @@ function extractTextFromRawJson(str: string): string {
         try {
           const text = JSON.parse(`"${itemMatch[1]}"`)
           extracted += '• ' + text + '\n'
-        } catch (e) {
+        } catch {
           extracted += '• ' + itemMatch[1] + '\n'
         }
       }
@@ -112,7 +117,7 @@ export function editorjsToHtml(content: string | object): string {
 
   try {
     data = typeof content === 'string' ? parseJson(content) : content
-  } catch (e) {
+  } catch {
     // Если не удалось распарсить JSON, проверяем, похоже ли это на Editor.js
     const strContent = String(content).trim()
     if (strContent.startsWith('{"blocks":') || strContent.startsWith('{"time":')) {
@@ -127,7 +132,7 @@ export function editorjsToHtml(content: string | object): string {
     return formatPlainText(strContent)
   }
 
-  const blocks = asRecord(data).blocks
+  const blocks = isBlockArray(data) ? data : asRecord(data).blocks
   if (!data || !Array.isArray(blocks)) {
     // Та же проверка для валидного JSON, но без нужной структуры
     const strContent = String(content).trim()
@@ -161,12 +166,13 @@ export function editorjsToHtml(content: string | object): string {
           return '<hr class="ce-delimiter">'
         case 'code':
           return parseCode(block.data)
+        case 'linkTool':
         case 'link':
           return parseLink(block.data)
         case 'table':
           return parseTable(block.data)
         default:
-          return ''
+          return parseParagraph(block.data)
       }
     })
     .join('')
@@ -255,11 +261,9 @@ function parseTable(raw: unknown): string {
 
 function parseImage(raw: unknown): string {
   const data = asRecord(raw)
-  const fileUrl = asRecord(data.file).url
-  // Адрес — только строкой: число в src превратилось бы в относительную ссылку.
-  const url = typeof fileUrl === 'string' ? fileUrl : ''
+  const url = articleImageUrl(data)
   if (!url) return ''
-  const caption = str(data.caption)
+  const caption = str(data.caption) || str(data.captionText)
 
   const classes = ['ce-image']
   if (data.withBorder) classes.push('ce-image--with-border')

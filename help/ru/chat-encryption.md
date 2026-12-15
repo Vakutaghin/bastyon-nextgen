@@ -8,11 +8,11 @@ keywords:
   - без шифрования
   - открытая группа
 code:
-  - src/b-components/messenger/services/pcrypto.ts
-  - src/b-components/messenger/services/key-pinning.ts
-  - src/b-components/messenger/services/group-encryption.ts
-  - src/b-components/messenger/services/encryption-service.ts
-  - src/b-components/messenger/store/messenger-chat-store/encryption-rule.ts
+  - src/features/messenger/services/pcrypto.ts
+  - src/features/messenger/services/key-pinning.ts
+  - src/features/messenger/services/group-encryption.ts
+  - src/features/messenger/services/encryption-service.ts
+  - src/features/messenger/store/messenger-chat-store/encryption-rule.ts
   - src/blockchain/core/keys/key-generator.ts
 ---
 

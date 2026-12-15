@@ -143,7 +143,7 @@ const { _messenger } = vi.hoisted(() => ({
     purgeAccountData: vi.fn().mockResolvedValue(undefined),
   },
 }))
-vi.mock('@/b-components/messenger/store', () => ({
+vi.mock('@/features/messenger/store', () => ({
   useMessengerStore: vi.fn().mockReturnValue(_messenger),
 }))
 

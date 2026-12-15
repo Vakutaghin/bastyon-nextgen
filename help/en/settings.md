@@ -33,6 +33,8 @@ Every settings tab in order: what each one holds and where to read more.
 
 Settings open from the account menu — **“Settings”**. They are available only once you are signed in. The language, theme and other app options are shared by all accounts on the device.
 
+In Orbit, the tabs are on the left on wide screens. On a phone, swipe along the tab bar at the top. Use Back to return to the previous tab. The notifications window takes you directly to event preferences, and download settings link to System.
+
 ## General <!-- #general -->
 
 - **“Language”** and **“Theme”** — see [Language and appearance](appearance.md).

@@ -31,6 +31,20 @@ describe('parseBastyonInput', () => {
       })
     })
 
+    it('разбирает имя с кириллицей и прежнюю ссылку автора', () => {
+      expect(parseBastyonInput('bastyon.com/@Маяк')).toEqual({ kind: 'profile', userName: 'Маяк' })
+      const address = 'P' + 'A'.repeat(33)
+      expect(parseBastyonInput('bastyon://author?address=' + address)).toEqual({
+        kind: 'profile',
+        userName: address,
+      })
+      expect(parseBastyonInput('bastyon.com/search?q=orbit')).toEqual({
+        kind: 'search',
+        query: 'orbit',
+        tagMode: false,
+      })
+    })
+
     it('rejects empty @name', () => {
       expect(parseBastyonInput('https://bastyon.com/@')).toBe(null)
     })
@@ -76,6 +90,29 @@ describe('parseBastyonInput', () => {
     })
   })
 
+  it('открывает пост, видео и ссылку на ответ целиком', () => {
+    const id = 'a'.repeat(64),
+      comment = 'b'.repeat(64),
+      parent = 'c'.repeat(64)
+    for (const url of [
+      'bastyon://post?s=' + id,
+      'https://forta.chat/post?s=' + id,
+      'pocketnet.app/index?v=' + id,
+      'https://bastyon.com/post/' + id,
+    ]) {
+      expect(parseBastyonInput(url)).toEqual({ kind: 'post', path: '/post/' + id })
+    }
+    expect(
+      parseBastyonInput(
+        'https://bastyon.com/post?s=' + id + '&commentid=' + comment + '&parentid=' + parent
+      )
+    ).toEqual({
+      kind: 'post',
+      path: '/post/' + id + '?commentid=' + comment + '&parentid=' + parent,
+    })
+    expect(parseBastyonInput('https://bastyon.com.invalid/post?s=' + id)).toBeNull()
+  })
+
   describe('not a Bastyon URL', () => {
     it('rejects plain word', () => {
       expect(parseBastyonInput('hello')).toBe(null)
@@ -90,7 +127,7 @@ describe('parseBastyonInput', () => {
       expect(parseBastyonInput('https://example.com/@alice')).toBe(null)
     })
 
-    it('rejects post/index paths (no target route yet)', () => {
+    it('rejects malformed post IDs', () => {
       expect(parseBastyonInput('https://bastyon.com/post?s=abc')).toBe(null)
       expect(parseBastyonInput('https://bastyon.com/index?v=abc')).toBe(null)
     })

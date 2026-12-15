@@ -25,7 +25,9 @@ The wallet is there only when you are signed in.
 
 The **“Buy/Sell”** tab shows **“PKOIN Rate (USD)”**: a chart of the price in dollars over the chosen **“Period”**, from a day to a year, the current rate, the change over the period, the maximum and the minimum. The data comes from the CoinGecko website.
 
-You cannot buy or sell PKOIN in the app itself. Where to do it — follow the “How to get PKOIN” link there: it opens the [How to get PKOIN](how-to-buy-pkoin.md) article at the side without leaving the wallet.
+Enter a PKOIN or USD amount to estimate its value. If the chart fails to load, retry the request. The calculator appears when a rate is available. Your address and QR code remain available without a quote.
+
+You complete the trade on the exchange or with the seller. Check their rate and terms before paying. See [How to get PKOIN](how-to-buy-pkoin.md).
 
 ## The wallet is your key
 

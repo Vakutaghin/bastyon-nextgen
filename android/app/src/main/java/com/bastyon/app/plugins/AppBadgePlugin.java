@@ -15,6 +15,7 @@ import android.util.Log;
 import androidx.core.app.NotificationCompat;
 import androidx.core.app.NotificationManagerCompat;
 
+import com.bastyon.app.R;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
@@ -97,7 +98,7 @@ public class AppBadgePlugin extends Plugin {
         ensureChannel(ctx);
 
         Notification notification = new NotificationCompat.Builder(ctx, CHANNEL_ID)
-                .setSmallIcon(ctx.getApplicationInfo().icon)
+                .setSmallIcon(R.drawable.ic_stat_bastyon)
                 .setContentTitle(title)
                 .setContentText(text)
                 .setNumber(count)

@@ -4,6 +4,8 @@ platforms: [desktop]
 code:
   - src-tauri/src/ipfs/installer.rs
   - src/stores/ipfs-store.ts
+  - src/features/ipfs/use-ipfs-module.ts
+  - src/stores/ipfs/bridge.ts
   - src-tauri/src/ipfs/process.rs
   - src-tauri/src/ipfs/config.rs
   - src/b-components/header/header-ipfs

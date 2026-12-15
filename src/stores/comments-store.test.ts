@@ -5,7 +5,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import { notifyTransactionSettled } from '@/blockchain/core/transactions/broadcast-events'
-import { pendingToGetComment } from '@/b-components/content/post-card/components/post-card-comments/helpers/pending-comments'
+import { pendingToGetComment } from '@/features/posts/comments/helpers/pending-comments'
 import { PENDING_COMMENT_TTL_MS, useCommentsStore, type PendingComment } from './comments-store'
 
 const comment = (id: string, over: Partial<PendingComment> = {}): PendingComment => ({

@@ -11,7 +11,7 @@
 
 import { watch } from 'vue'
 
-import { isTauri } from '@/b-components/video-uploader/utils/environment'
+import { isTauri } from '@/helpers/common/runtime-environment'
 import { UI_SCALES, useAppPreferencesStore } from '@/stores/app-preferences-store'
 import { logger } from '@/services/logger'
 

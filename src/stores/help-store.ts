@@ -42,9 +42,10 @@ export const useHelpStore = defineStore('help', {
     panel: [] as string[],
     /**
      * Раздел статьи, открытой из приложения (`chats#screen`): якорь или метка
-     * раздела. Переход по ссылке внутри панели его сбрасывает.
+     * раздела. При возврате восстанавливаем раздел.
      */
     panelAnchor: null as string | null,
+    previousAnchors: [] as (string | null)[],
     /**
      * Статья для F1 вместо `meta.helpTopic` маршрута — когда экран знает
      * точнее: открытая вкладка настроек, мессенджер поверх страницы.
@@ -69,19 +70,24 @@ export const useHelpStore = defineStore('help', {
      */
     openTopic(ref: string): void {
       const hash = ref.indexOf('#')
+      this.previousAnchors = []
       this.panel = [hash < 0 ? ref : ref.slice(0, hash)]
       this.panelAnchor = hash < 0 ? null : ref.slice(hash + 1) || null
     },
 
     /** Переход по ссылке внутри панели: «Назад» вернёт к предыдущей статье. */
-    followInPanel(id: string): void {
-      this.panelAnchor = null
-      if (this.panelTopic !== id) this.panel.push(id)
+    followInPanel(id: string, anchor: string | null = null): void {
+      if (this.panelTopic !== id) {
+        if (this.panelTopic) this.previousAnchors.push(this.panelAnchor)
+        this.panel.push(id)
+      }
+      this.panelAnchor = anchor
     },
 
     backInPanel(): void {
-      this.panelAnchor = null
-      if (this.panel.length > 1) this.panel.pop()
+      if (this.panel.length <= 1) return
+      this.panel.pop()
+      this.panelAnchor = this.previousAnchors.pop() ?? null
     },
 
     /** Экран сообщает, о чём он сейчас; `null` — вернуть статью маршрута. */
@@ -90,6 +96,7 @@ export const useHelpStore = defineStore('help', {
     },
 
     closePanel(): void {
+      this.previousAnchors = []
       this.panel = []
       this.panelAnchor = null
     },

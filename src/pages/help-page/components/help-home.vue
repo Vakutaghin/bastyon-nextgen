@@ -33,11 +33,11 @@
 import { useI18n } from 'vue-i18n'
 import { FileTextOutlined, HelpBookIcon } from '@/components/icons'
 import HelpBlocks from '@/b-components/help/help-blocks.vue'
-import { topicPath } from '@/b-components/help/help-view'
+import { topicPath } from '@/features/help/help-view'
 import { SC_Body } from '@/b-components/help/styled'
 import { plainText } from '@/helpers/help/help-markdown'
 import type { HelpLibrary } from '@/helpers/help/help-types'
-import { useHelpPageContext } from '../use-help-page'
+import { useHelpPageContext } from '@/features/help/use-help-page'
 import { SC_Book, SC_BookLead, SC_Books, SC_BookTitle, SC_HomeTitle } from '../help-page.styled'
 
 const props = defineProps<{ library: HelpLibrary; compact?: boolean }>()

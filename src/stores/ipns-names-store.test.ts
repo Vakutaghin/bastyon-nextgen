@@ -86,6 +86,37 @@ function store() {
 }
 
 describe('постоянные ссылки', () => {
+  it('ответ на поиск имени после смены аккаунта не меняет список другого владельца', async () => {
+    const names = store()
+    await publishedElsewhere(0, '/ipfs/' + CID_A, 1n)
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    vi.mocked(fetch).mockImplementationOnce(async (input) => {
+      await gate
+      return routing(input)
+    })
+    const pending = names.sync()
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalled())
+    names.use('second')
+    release()
+    await pending
+    expect(names.names).toEqual([])
+    expect(localStorage.getItem('BST_IPNS_NAMES_second')).toBeNull()
+  })
+
+  it('не отправляет запись, если владелец сменился за время поиска свободного имени', async () => {
+    const names = store()
+    vi.mocked(fetch).mockImplementationOnce(async (input) => {
+      names.use('second')
+      return routing(input)
+    })
+    await expect(names.create('/ipfs/' + CID_A)).rejects.toThrow('account changed')
+    expect(puts).toEqual([])
+    expect(names.names).toEqual([])
+  })
+
   it('новое имя — номер 0, запись в сети, список на устройстве', async () => {
     const names = store()
     const entry = await names.create(`/ipfs/${CID_A}/a.pdf`)

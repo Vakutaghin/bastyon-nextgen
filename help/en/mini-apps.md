@@ -19,7 +19,7 @@ Mini apps inside Bastyon — music and radio, video, games, learning, PKOIN exch
 ## Where they are
 
 - **“Services”** in the header, next to search, and in the left panel; on a phone, **“Services”** in the bottom bar.
-- The **“Services”** shelf above the feed: the most popular apps in one row; **“All services”** leads to the catalog. If you do not need the shelf, press the cross — **“Hide from the feed”**. You can bring it back at the bottom of the Services page: **“Show services in the feed”**. While [Tor](tor.md) is on, there is no shelf.
+- The **“Services”** shelf above the feed: the most popular apps in one row; **“All services”** leads to the catalog. If you do not need the shelf, press the cross — **“Hide from the feed”**. You can bring it back on the Services page with **“Show services in the feed”**. While [Tor](tor.md) is on, there is no shelf.
 
 The **“Services”** page has the **“Popular”** section — apps developers have published on the Bastyon network, the ones users rate higher first.
 

@@ -9,14 +9,13 @@ export const settingsAPI = {
   /**
    * Сохранить настройку
    */
-  async set(key: string, value: unknown): Promise<string> {
-    const setting: AppSettings = {
-      key,
-      value,
-      ...setTimestamps({} as AppSettings, true),
-    }
+  async set(key: string, value: unknown, mode?: 'required'): Promise<string> {
+    const setting = setTimestamps<AppSettings>({ key, value }, true)
     // Настройки переживут отсутствие базы: вызов не должен бросать (S61).
-    return await withDb(key, () => db.settings.put(setting))
+    const saved = await withDb(null, () => db.settings.put(setting))
+    // Черновик должен пережить смену дизайна. Для него пропуск записи критичен.
+    if (saved === null && mode === 'required') throw new Error('Settings write failed')
+    return saved ?? key
   },
 
   /**
@@ -27,8 +26,12 @@ export const settingsAPI = {
   },
 
   /** Удалить настройку целиком (не оставляя записи с `undefined`). */
-  async remove(key: string): Promise<void> {
-    await withDb(undefined, () => db.settings.delete(key))
+  async remove(key: string, mode?: 'required'): Promise<void> {
+    const removed = await withDb(false, async () => {
+      await db.settings.delete(key)
+      return true
+    })
+    if (!removed && mode === 'required') throw new Error('Settings removal failed')
   },
 
   /** Удалить все настройки, чей ключ начинается с `prefix`. */

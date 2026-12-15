@@ -12,7 +12,7 @@ import { i18n, setI18nLocale } from '@/i18n'
 vi.mock('@/helpers/common/download-media', () => ({ downloadMedia: vi.fn() }))
 
 import ImageMessage from './image-message.vue'
-import type { Message } from '../../types'
+import type { Message } from '@/features/messenger/types'
 
 const message = {
   id: 'm1',

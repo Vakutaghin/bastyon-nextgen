@@ -42,3 +42,23 @@ test('адрес и публичный ключ в поиске показыва
   await account.click()
   await expect(page).toHaveURL(new RegExp(ADDRESS))
 })
+
+test('Orbit - поиск по адресу и публичному ключу открывает тот же профиль', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('bastyon_locale', 'ru'))
+  await useMockNode(page, DATA)
+  const entry = '/src/designs/orbit/feed.html#/'
+  await page.goto(entry)
+  await expect(page.locator('main h1')).toBeVisible()
+  await page.keyboard.press('/')
+  const dialog = page.getByRole('dialog', { name: 'Поиск' })
+  const input = dialog.getByRole('searchbox')
+  const account = dialog.getByRole('button', { name: /alice_ng/ })
+  for (const query of [ADDRESS, PUBLIC_KEY]) {
+    await input.fill('')
+    await expect(account).toHaveCount(0)
+    await input.fill(query)
+    await expect(account).toBeVisible()
+  }
+  await account.click()
+  await expect(page).toHaveURL(entry + ADDRESS)
+})

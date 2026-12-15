@@ -9,6 +9,7 @@
  */
 
 import type { ArticleContent } from '@/blockchain/core/actions/post-action'
+import { isBlockArray } from './editorjs-blocks'
 import { safeDecode } from './safe-decode'
 
 interface EditorBlock {
@@ -145,9 +146,10 @@ export function decodeArticleContent(content: ArticleContent): ArticleContent {
 /** Документ Editor.js из тела поста (`m`); null — это не статья или JSON битый. */
 function parseArticle(body: string): ArticleContent | null {
   const trimmed = body.trim()
-  if (!trimmed.startsWith('{')) return null
+  if (!trimmed.startsWith('{') && !trimmed.startsWith('[')) return null
   try {
     const parsed: unknown = JSON.parse(trimmed)
+    if (isBlockArray(parsed)) return { blocks: parsed }
     return parsed && typeof parsed === 'object' && Array.isArray((parsed as ArticleContent).blocks)
       ? (parsed as ArticleContent)
       : null

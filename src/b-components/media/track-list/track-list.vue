@@ -49,23 +49,11 @@
 // Треки строками: обложка, название, автор, длительность. Нажатие запускает
 // очередь из всего списка с этого трека — мини-плеер играет дальше подряд.
 
-import { computed, reactive } from 'vue'
-import { useI18n } from 'vue-i18n'
 import { PauseIcon, PlayIcon, MessageOutlined, MusicIcon } from '@/components/icons'
-import { usePlayback } from '@/composables/use-playback'
-import { postAudios, totalDuration } from '@/helpers/content/post-audios'
-import { audioState, toggle } from '@/services/media/audio-engine'
-import {
-  formatDuration,
-  mediaArtist,
-  mediaCover,
-  mediaTitle,
-  postId,
-  toQueueItems,
-} from '@/services/media/media-post'
-import type { MediaInfo } from '@/services/media/media-info'
-import { queuePostId, type QueueSource } from '@/stores/playback-queue-store'
-import type { AdaptedPost } from '@/types/adapted-post'
+import { useI18n } from 'vue-i18n'
+import { postAudios } from '@/helpers/content/post-audios'
+import { formatDuration, mediaArtist, mediaTitle, postId } from '@/services/media/media-post'
+import { useMediaList, type MediaList } from '@/features/media/use-media-list'
 import MediaItemMenu from '../media-item-menu/media-item-menu.vue'
 import {
   SC_List,
@@ -78,53 +66,7 @@ import {
   SC_TrackTitle,
 } from './track-list.styled'
 
-const props = defineProps<{
-  posts: AdaptedPost[]
-  info: Map<string, MediaInfo>
-  /** Откуда очередь — подпись в мини-плеере. */
-  source?: QueueSource | null
-  /** Номера вместо обложек без картинки (альбом). */
-  numbered?: boolean
-}>()
-
+const props = defineProps<MediaList & { numbered?: boolean }>()
 const { t } = useI18n()
-const { queue, playAll } = usePlayback()
-const failed = reactive(new Set<string>())
-
-/** txid поста, чья запись играет. */
-const currentId = computed(() =>
-  queue.current?.type === 'audio' ? queuePostId(queue.current) : null
-)
-const playing = computed(() => audioState.playing)
-
-/** Длительность; у поста с несколькими записями — всех вместе. */
-function durationOf(post: AdaptedPost): number | null {
-  const audios = postAudios(post)
-  if (audios.length) return totalDuration(audios)
-  return props.info.get(post.videoUrl ?? '')?.duration ?? null
-}
-
-function coverOf(post: AdaptedPost): string | null {
-  return mediaCover(post, props.info.get(post.videoUrl ?? ''))
-}
-
-function playLabel(post: AdaptedPost): string {
-  return postId(post) === currentId.value && playing.value ? t('media.pause') : t('media.play')
-}
-
-function play(index: number): void {
-  const post = props.posts[index]
-  if (!post) return
-  // Уже играет — пауза или продолжение, без перезапуска очереди.
-  if (postId(post) === currentId.value) {
-    toggle()
-    return
-  }
-  const list = props.posts.flatMap((p) => toQueueItems(p, props.info.get(p.videoUrl ?? '')))
-  const start = Math.max(
-    0,
-    list.findIndex((x) => queuePostId(x) === postId(post))
-  )
-  playAll(list, start, props.source ?? null)
-}
+const { currentId, playing, failed, coverOf, playLabel, durationOf, play } = useMediaList(props)
 </script>

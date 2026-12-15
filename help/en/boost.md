@@ -8,9 +8,9 @@ How to lift a post in the feed for PKOIN, what to expect and what it costs.
 
 ## How to promote
 
-1. Under the post, click **“Promote”** — the button with a lightning bolt. You can promote your own post and someone else’s.
+1. Select **"Promote"** below the post or in its "Actions" menu. You can promote your own post and someone else’s.
 2. In the **“Promote the post”** window choose an amount — 2.5, 5, 10 or 25 PKOIN — or type your own. You cannot send less than 2.5 PKOIN. Below the field you see how many coins you have available.
-3. Click **“Promote”**. The message “The post is promoted” appears: the promotion starts once the network confirms the transaction, in about a minute.
+3. Select **"Promote"**. If a confirmation opens, check the post, the promotion amount, the fee and the total debit. Promotion starts when the network confirms the transaction, usually within a minute.
 
 If you are not signed in, the button opens the sign-in window first.
 

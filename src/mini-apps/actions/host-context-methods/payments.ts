@@ -2,7 +2,7 @@
  * HostContext methods: payment-диалог и ext-платежи.
  *
  * `openPaymentDialog` поднимает singleton-модал через
- * [payment-modal-controller.ts](../../ui/payment-modal-controller.ts) и ждёт
+ * [payment-modal-controller.ts](../../dialogs/payment-modal-controller.ts) и ждёт
  * подтверждения или отказа пользователя. Сам модал отрисовывается в src.vue.
  * Отправленный платёж записывается действием приложения (tx/app-actions):
  * ответ — объект действия, как `makeAction` прежнего клиента, а когда перевод
@@ -15,14 +15,14 @@
  */
 
 import type { HostContext } from '../host-context'
-import type { ComposerSharePrefill } from '@/b-components/content/post-composer/composer-source'
+import type { ComposerSharePrefill } from '@/features/posts/composer-source'
 import { t } from '@/i18n'
 import {
   openPaymentModal,
   paymentModalBusy,
   type PaymentDetails,
   type PaymentResult,
-} from '../../ui/payment-modal-controller'
+} from '@/mini-apps/dialogs/payment-modal-controller'
 import { exportAction, recordSentAction } from '../../tx/app-actions'
 import {
   ExtLinkError,

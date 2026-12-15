@@ -20,7 +20,7 @@
         :to="{ name: 'explorer-address', params: { address: userAddress } }"
       >
         <SC_ExplorerLink :href="href" @click="openChainInfo($event, navigate)">
-          <BlockOutlined :style="ICON_SIZE_11" />
+          <BlockOutlined class="profile-icon" />
           {{ t('chainInfo.action') }}
         </SC_ExplorerLink>
       </RouterLink>
@@ -52,12 +52,12 @@ import { useI18n } from 'vue-i18n'
 import { BlockOutlined } from '@/components/icons'
 import { formatLongDate } from '@/helpers/common/date-formatter'
 import { copyText } from '@/helpers/common/clipboard'
-import { appToast } from '@/b-components/app-toast'
+import { appToast } from '@/services/toast/app-toast'
 import { useChainInfoStore } from '@/stores/chain-info-store'
 import type { UserProfile } from '@/types/rpc-responses/user-get'
-import { ICON_SIZE_11 } from '@/styles/icon-styles'
-import { formatAbout } from '../profile-sidebar/format-about'
-import { publicationsCount as countPublications } from '../profile-sidebar/publications-count'
+import { profileSite } from '@/features/profile/metadata'
+import { formatAbout } from '@/features/profile/format-about'
+import { publicationsCount as countPublications } from '@/features/profile/publications-count'
 import {
   SC_UserAbout,
   SC_UserAddress,
@@ -76,25 +76,7 @@ const formattedDate = computed<string>(() => {
   return formatLongDate(props.profile.regdate * 1000)
 })
 
-const userSite = computed<string | null>(() => {
-  // Поле `s` — каноничный источник; `b` (JSON) — legacy-fallback.
-  let url: string | null = props.profile.s || null
-
-  if (!url && props.profile.b) {
-    try {
-      const json = JSON.parse(props.profile.b)
-      url = json.site || json.url || null
-    } catch {
-      // ignore
-    }
-  }
-
-  if (url && !url.match(/^https?:\/\//)) {
-    url = 'https://' + url
-  }
-  return url
-})
-
+const userSite = computed(() => profileSite(props.profile))
 // «О себе» — только поле `a`. `r` — это адрес реферера, и он показывался в
 // описании профиля, а при редактировании ещё и уходил обратно в цепочку (S54).
 const formattedUserAbout = computed<string>(() => formatAbout(props.profile.a || ''))

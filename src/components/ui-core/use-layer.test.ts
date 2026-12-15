@@ -5,9 +5,9 @@ import { defineComponent, h, nextTick, ref } from 'vue'
 import { mount } from '@vue/test-utils'
 import { afterEach, describe, expect, it } from 'vitest'
 import { Z_INDEX } from '@/styles/design-tokens'
-import { openLayers, resetLayersForTests } from './layer-stack'
-import { LAYER_ROOT_ID } from './layer-root'
-import { useLayer } from './use-layer'
+import { openLayers, resetLayersForTests } from '@/services/layer-stack'
+import { LAYER_ROOT_ID } from '@/services/layers/layer-root'
+import { useLayer } from '@/services/layers/use-layer'
 import UiPortal from './ui-portal.vue'
 
 afterEach(() => {

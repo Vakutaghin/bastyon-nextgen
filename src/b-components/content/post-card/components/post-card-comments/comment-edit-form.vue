@@ -59,7 +59,7 @@ import {
   SC_EmojiTriggerBtn,
 } from './styled'
 import CommentEmojiPicker from './comment-emoji-picker.vue'
-import { getCommentLengthHint, isCommentLengthValid } from './helpers'
+import { getCommentLengthHint, isCommentLengthValid } from '@/features/posts/comments/helpers'
 
 const props = defineProps<{
   editDraft: string

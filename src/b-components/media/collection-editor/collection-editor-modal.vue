@@ -207,22 +207,7 @@
 </template>
 
 <script setup lang="ts">
-// Окно «Создать» и правка своей публичной коллекции.
-//
-// Новый список: «Что внутри» (видео, аудио, публикации) и «Кто видит» (только
-// я — личный список в данных аккаунта, все — коллекция в блокчейне). Личный
-// создаётся сразу; публичный уходит в сеть одной транзакцией, поэтому всё
-// собирается здесь, по «Создать». Записи добавляются из «Избранного» и, у
-// плейлиста, из своих роликов или треков.
-//
-// Правки в блокчейне ограничены (5 в месяц на коллекцию): всё меняется здесь и
-// уходит одной транзакцией по «Сохранить». Обложка по умолчанию — превью
-// первого элемента.
-
-import { computed, ref, shallowRef, watch, type Component } from 'vue'
-import { useI18n } from 'vue-i18n'
-import { useRouter } from 'vue-router'
-import { userErrorText } from '@/helpers/common/user-error'
+import type { Component } from 'vue'
 import Button from '@/components/button'
 import {
   AudioPlaylistIcon,
@@ -236,34 +221,7 @@ import {
   VideoPlaylistIcon,
 } from '@/components/icons'
 import Modal, { SC_ModalActions, SC_ModalBody } from '@/components/modal'
-import { appToast } from '@/b-components/app-toast'
 import HelpLink from '@/b-components/help/help-link.vue'
-import { useAuthStore } from '@/blockchain'
-import { useUIStore } from '@/stores/ui-store'
-import { useCollectionEditorStore, type ListVisibility } from '@/stores/collection-editor-store'
-import { AUTO_COVER_KEY, draftOf, type CollectionView } from '@/stores/collections-store'
-import { useMediaLibrary } from '@/composables/use-media-library'
-import { useMediaFeed, type MediaFeedSource } from '@/composables/use-media-feed'
-import { useLibraryList } from '@/composables/use-library-list'
-import { fetchCollectionItems } from '@/services/collections/collections-api'
-import {
-  COLLECTION_CAPTION_MAX,
-  COLLECTION_EDIT_LIMIT,
-  COLLECTION_MAX_ITEMS,
-  COLLECTION_MAX_PAYLOAD_BYTES,
-  collectionPayload,
-  collectionPayloadBytes,
-  validateCollectionDraft,
-  type CollectionDraft,
-  type CollectionKind,
-} from '@/services/collections/collection-model'
-import { FAVORITES, LIBRARY_LIST_MAX } from '@/services/media-library/media-library-doc'
-import { fetchMediaInfo } from '@/services/media/media-info'
-import { mediaCover, mediaTitle, mediaTypeOf, postId } from '@/services/media/media-post'
-import { fileToBase64, resizeImageBase64 } from '@/helpers/common/resize-image'
-import { uploadImage } from '@/services/image-upload-service'
-import type { AdaptedPost } from '@/types/adapted-post'
-import { usePointerReorder } from './use-pointer-reorder'
 import {
   SC_ChoiceBlock,
   SC_Choice,
@@ -285,8 +243,17 @@ import {
   SC_Status,
 } from './collection-editor-modal.styled'
 
-const ALL_KINDS: readonly CollectionKind[] = ['video', 'audio', 'posts']
-const VISIBILITIES: readonly ListVisibility[] = ['private', 'public']
+import { useI18n } from 'vue-i18n'
+import {
+  COLLECTION_CAPTION_MAX,
+  COLLECTION_MAX_PAYLOAD_BYTES,
+  type CollectionKind,
+} from '@/services/collections/collection-model'
+import { mediaTitle, postId } from '@/services/media/media-post'
+import {
+  useCollectionEditor,
+  VISIBILITIES,
+} from '@/features/media/collections/use-collection-editor'
 const KIND_ICONS: Record<CollectionKind, Component> = {
   video: VideoPlaylistIcon,
   audio: AudioPlaylistIcon,
@@ -294,358 +261,46 @@ const KIND_ICONS: Record<CollectionKind, Component> = {
 }
 
 const { t } = useI18n()
-const router = useRouter()
-const store = useCollectionEditorStore()
-const authStore = useAuthStore()
-const uiStore = useUIStore()
-const { library, collections } = useMediaLibrary()
-
-const mode = computed(() => store.target?.mode ?? 'create')
-const chosenKind = ref<CollectionKind>('posts')
-const visibility = ref<ListVisibility>('private')
-const kind = computed<CollectionKind>(() =>
-  mode.value === 'edit' ? (store.target?.kind ?? 'posts') : chosenKind.value
-)
-const kindChoices = computed(() => store.target?.kinds ?? ALL_KINDS)
-/** Публичная: правка своей коллекции или новый список «для всех». */
-const isPublic = computed(() => mode.value === 'edit' || visibility.value === 'public')
-const maxItems = computed(() => (isPublic.value ? COLLECTION_MAX_ITEMS : LIBRARY_LIST_MAX))
-
-const title = computed(() => {
-  if (mode.value === 'edit') return t(`collections.editor.editTitle.${kind.value}`)
-  return store.target?.replaces ? t('lists.makePublicTitle') : t('lists.createTitle')
-})
-
-const loading = ref(false)
-const saving = ref(false)
-const uploading = ref(false)
-const errorText = ref('')
-const caption = ref('')
-const description = ref('')
-/** Своя обложка; пусто — автоматическая. */
-const customImage = ref('')
-const ids = ref<string[]>([])
-const posts = shallowRef<Map<string, AdaptedPost | null>>(new Map())
-const autoCover = ref<string | null>(null)
-let original: CollectionView | null = null
-
-/** Подходит ли запись спискам этого типа: у публикаций — любая. */
-function fits(post: AdaptedPost | null | undefined, k: CollectionKind): boolean {
-  return k === 'posts' || !post || mediaTypeOf(post) === k
-}
-
-function setKind(k: CollectionKind): void {
-  if (k === chosenKind.value) return
-  chosenKind.value = k
-  // Ролики не попадут в аудиоплейлист и наоборот: выбранное другого типа убираем.
-  ids.value = ids.value.filter((id) => fits(posts.value.get(id), k))
-  pickSource.value = defaultSource(k)
-}
-
-// --- Открытие ---
-
-watch(
-  () => store.seq,
-  async () => {
-    const target = store.target
-    if (!target) return
-    errorText.value = ''
-    original = null
-    chosenKind.value = target.kind
-    visibility.value = target.visibility ?? 'private'
-    caption.value = target.caption ?? ''
-    description.value = ''
-    customImage.value = ''
-    ids.value = [...(target.initialIds ?? [])]
-    posts.value = new Map()
-    pickSource.value = defaultSource(target.kind)
-    if (target.mode === 'edit' && target.rootTxid) {
-      loading.value = true
-      try {
-        const result = await collections.loadCollection(target.rootTxid)
-        if (!result) throw new Error('not found')
-        original = result.collection
-        caption.value = original.caption
-        description.value = original.description
-        const auto = original.settings[AUTO_COVER_KEY]
-        customImage.value = original.image && original.image !== auto ? original.image : ''
-        ids.value = [...original.contentIds]
-        const map = new Map<string, AdaptedPost | null>()
-        original.contentIds.forEach((id, i) => map.set(id, result.items[i] ?? null))
-        posts.value = map
-      } catch {
-        errorText.value = t('collections.loadFailed')
-      } finally {
-        loading.value = false
-      }
-    }
-  }
-)
-
-// Названия новых элементов — по мере добавления.
-watch(ids, async (list) => {
-  const missing = list.filter((id) => !posts.value.has(id))
-  if (!missing.length) return
-  const found = await fetchCollectionItems(missing).catch(() => [])
-  const map = new Map(posts.value)
-  missing.forEach((id, i) => map.set(id, found[i] ?? null))
-  posts.value = map
-})
-
-// Обложка по умолчанию — превью первого доступного элемента.
-watch(
-  () => ids.value.find((id) => posts.value.get(id)),
-  async (firstId) => {
-    const first = firstId ? posts.value.get(firstId) : null
-    if (!first) {
-      autoCover.value = null
-      return
-    }
-    if (!mediaTypeOf(first)) {
-      autoCover.value = first.images[0] ?? null
-      return
-    }
-    const info = await fetchMediaInfo([first.videoUrl!])
-    autoCover.value = mediaCover(first, info.get(first.videoUrl!))
-  }
-)
-
-const coverShown = computed(() => customImage.value || autoCover.value)
-
-// --- Откуда добавлять: «Избранное» и свои ролики или треки ---
-
-type PickSource = 'own' | 'favorites'
-
-const me = computed(() => authStore.getUserAddress || '')
-const pickSource = ref<PickSource>('favorites')
-const pickSources = computed<PickSource[]>(() =>
-  kind.value === 'posts' ? ['favorites'] : ['own', 'favorites']
-)
-
-/** У плейлиста сначала свои записи — так собирают свой альбом или сериал. */
-function defaultSource(k: CollectionKind): PickSource {
-  return k === 'posts' ? 'favorites' : 'own'
-}
-
-// Окно одно на приложение, а тип меняется от открытия к открытию: по ленте на тип.
-const ownEnabled = (k: 'video' | 'audio') =>
-  computed(() => store.isOpen && kind.value === k && pickSource.value === 'own' && !!me.value)
-const ownFeeds = {
-  video: useMediaFeed({
-    type: 'video',
-    source: ref<MediaFeedSource>('author'),
-    author: me,
-    enabled: ownEnabled('video'),
-  }),
-  audio: useMediaFeed({
-    type: 'audio',
-    source: ref<MediaFeedSource>('author'),
-    author: me,
-    enabled: ownEnabled('audio'),
-  }),
-}
-const ownFeed = computed(() => ownFeeds[kind.value === 'audio' ? 'audio' : 'video'])
-
-const favorites = useLibraryList(
-  ref(FAVORITES),
+const {
+  store,
+  title,
+  loading,
+  saving,
+  mode,
+  kindChoices,
   kind,
-  computed(() => store.isOpen && pickSource.value === 'favorites')
-)
-
-const pickPosts = computed<AdaptedPost[]>(() =>
-  pickSource.value === 'own'
-    ? ownFeed.value.posts.value.filter((p) => mediaTypeOf(p) === kind.value)
-    : favorites.posts.value
-)
-const pickLoading = computed(() =>
-  pickSource.value === 'own' ? ownFeed.value.loading.value : favorites.loading.value
-)
-const pickHasMore = computed(() =>
-  pickSource.value === 'own' ? ownFeed.value.hasMore.value : favorites.hasMore.value
-)
-const pickEmptyText = computed(() =>
-  pickSource.value === 'own'
-    ? t(`lists.noOwn.${kind.value === 'audio' ? 'audio' : 'video'}`)
-    : t(`library.emptyFavorites.${kind.value}`)
-)
-
-function pickMore(): void {
-  if (pickSource.value === 'own') ownFeed.value.loadMore()
-  else favorites.loadMore()
-}
-
-function togglePick(post: AdaptedPost): void {
-  const id = postId(post)
-  if (ids.value.includes(id)) ids.value = ids.value.filter((x) => x !== id)
-  else if (ids.value.length < maxItems.value) {
-    posts.value = new Map(posts.value).set(id, post)
-    ids.value = [...ids.value, id]
-  }
-}
-
-// --- Порядок ---
-
-const listRef = ref<{ $el?: HTMLElement } | HTMLElement | null>(null)
-const { dragIndex, onPointerDown, onHandleKey } = usePointerReorder(
-  listRef,
-  (from, to) => {
-    const next = [...ids.value]
-    const [moved] = next.splice(from, 1)
-    if (moved) next.splice(to, 0, moved)
-    ids.value = next
-  },
-  () => ids.value.length
-)
-
-function removeAt(index: number): void {
-  ids.value = ids.value.filter((_, i) => i !== index)
-}
-
-function itemTitle(id: string): string {
-  const post = posts.value.get(id)
-  if (post === null) return t('collections.itemRemoved')
-  if (!post) return '…'
-  return mediaTitle(post) || t('media.untitled')
-}
-
-// --- Обложка ---
-
-const fileInput = ref<HTMLInputElement | null>(null)
-
-function pickCover(): void {
-  fileInput.value?.click()
-}
-
-async function onCoverFile(e: Event): Promise<void> {
-  const input = e.target as HTMLInputElement
-  const file = input.files?.[0]
-  input.value = ''
-  if (!file) return
-  uploading.value = true
-  try {
-    const base64 = await resizeImageBase64(await fileToBase64(file), {
-      maxWidth: 1080,
-      maxHeight: 1080,
-    })
-    customImage.value = await uploadImage(base64)
-  } catch {
-    appToast.error({ message: t('collections.editor.coverFailed') })
-  } finally {
-    uploading.value = false
-  }
-}
-
-// --- Сохранение ---
-
-function draft(): CollectionDraft {
-  const base: CollectionDraft = original
-    ? draftOf(original, ids.value)
-    : {
-        kind: kind.value,
-        caption: '',
-        description: '',
-        image: '',
-        lang: uiStore.contentLanguage,
-        contentIds: [...ids.value],
-        settings: {},
-      }
-  const settings = { ...(base.settings ?? {}) }
-  // Своей обложки нет — пусть подставится превью первого элемента (withAutoCover).
-  const image =
-    customImage.value ||
-    (typeof settings[AUTO_COVER_KEY] === 'string' ? (settings[AUTO_COVER_KEY] as string) : '')
-  return {
-    ...base,
-    kind: original?.kind ?? kind.value,
-    caption: caption.value,
-    description: description.value,
-    image,
-    settings,
-  }
-}
-
-const bytes = computed(() => collectionPayloadBytes(collectionPayload(draft())))
-const invalid = computed(() => {
-  if (isPublic.value) return validateCollectionDraft(draft())
-  const name = caption.value.trim()
-  if (!name || [...name].length > COLLECTION_CAPTION_MAX) return 'caption'
-  return ids.value.length > LIBRARY_LIST_MAX ? 'tooMany' : null
-})
-const changed = computed(() => {
-  if (!original) return true
-  const d = draft()
-  return (
-    d.caption.trim() !== original.caption ||
-    d.description.trim() !== original.description ||
-    (customImage.value || '') !==
-      (original.image !== original.settings[AUTO_COVER_KEY] ? original.image : '') ||
-    d.contentIds.join(',') !== original.contentIds.join(',')
-  )
-})
-const canSave = computed(() => !loading.value && !saving.value && !invalid.value && changed.value)
-
-const saveLabel = computed(() => {
-  if (mode.value === 'edit') return t('collections.editor.save')
-  return store.target?.replaces ? t('lists.publish') : t('collections.editor.create')
-})
-
-const noteText = computed(() => {
-  if (mode.value === 'edit') return t('collections.editor.editNote', { max: COLLECTION_EDIT_LIMIT })
-  if (!isPublic.value) return t('lists.privateNote')
-  return store.target?.replaces ? t('lists.makePublicNote') : t('collections.editor.createNote')
-})
-
-watch(invalid, (reason) => {
-  if (reason === 'tooBig') errorText.value = t('collections.invalid.tooBig')
-  else if (reason === 'tooMany')
-    errorText.value = isPublic.value ? t('collections.invalid.tooMany') : t('library.full')
-  else if (errorText.value && !loading.value) errorText.value = ''
-})
-
-async function save(): Promise<void> {
-  if (!canSave.value) return
-  if (!isPublic.value) {
-    savePrivate()
-    return
-  }
-  saving.value = true
-  errorText.value = ''
-  try {
-    const replaces = store.target?.replaces
-    if (original) {
-      const result = await collections.edit(original.txid, draft())
-      appToast.success({
-        message:
-          result === 'queued'
-            ? t('collections.queued', { name: caption.value })
-            : t('collections.saved'),
-      })
-    } else {
-      const txid = await collections.create(draft(), replaces)
-      appToast.success({ message: replaces ? t('lists.madePublic') : t('collections.created') })
-      void router.push(`/collection/${txid}`)
-    }
-    store.close()
-  } catch (e) {
-    errorText.value = userErrorText(e, t('collections.sendFailed'))
-  } finally {
-    saving.value = false
-  }
-}
-
-function savePrivate(): void {
-  const name = caption.value.trim()
-  const id = library.createPlaylist(kind.value, name, ids.value)
-  if (!id) {
-    errorText.value = t('library.tooManyPlaylists')
-    return
-  }
-  appToast.success({ message: t('lists.created', { name }) })
-  store.close()
-  void router.push(`/library/${id}`)
-}
-
-function close(): void {
-  if (!saving.value) store.close()
-}
+  setKind,
+  visibility,
+  isPublic,
+  caption,
+  description,
+  bytes,
+  coverShown,
+  customImage,
+  uploading,
+  pickCover,
+  onCoverFile,
+  ids,
+  maxItems,
+  dragIndex,
+  onPointerDown,
+  onHandleKey,
+  posts,
+  itemTitle,
+  removeAt,
+  pickSources,
+  pickSource,
+  pickPosts,
+  togglePick,
+  pickHasMore,
+  pickLoading,
+  pickMore,
+  pickEmptyText,
+  noteText,
+  errorText,
+  close,
+  saveLabel,
+  save,
+  canSave,
+} = useCollectionEditor()
 </script>

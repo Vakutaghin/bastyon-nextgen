@@ -99,10 +99,10 @@ import ProfileLink from '../profile-link/profile-link.vue'
 import GroupAvatar from '../group-avatar/group-avatar.vue'
 import ChannelAvatar from '../channel-avatar/channel-avatar.vue'
 import { MegaphoneIcon, MessageOutlined, UnlockOutlined } from '@/components/icons'
-import { useMessengerStore } from '../../store'
+import { useMessengerStore } from '@/features/messenger/store'
 import type { ShownPartner } from './use-shown-partner'
 import { usePartnerPresence } from './use-partner-presence'
-import { useMessengerPrivacyStore } from '../../store/messenger-privacy-store'
+import { useMessengerPrivacyStore } from '@/features/messenger/store/messenger-privacy-store'
 import {
   SC_ChannelTitleSub,
   SC_GroupTitleBtn,

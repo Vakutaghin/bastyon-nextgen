@@ -29,7 +29,7 @@ import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Modal from '@/components/modal'
 import { useAuthStore } from '@/blockchain'
-import { appToast } from '@/b-components/app-toast'
+import { appToast } from '@/services/toast/app-toast'
 import { FileOutlined, LockOutlined } from '@/components/icons'
 import { openIpfsViewer } from '@/composables/use-ipfs-links'
 import type { IpfsFileLink } from '@/helpers/ipfs/ipfs-link'
@@ -37,7 +37,7 @@ import { classify, detectViewerOs } from '@/helpers/ipfs/ipfs-content'
 import { previewKind } from '@/helpers/ipfs/ipfs-preview'
 import { typeFromName } from '@/helpers/ipfs/ipfs-sniff'
 import { useIpfsStore } from '@/stores/ipfs-store'
-import { formatFileSize } from '../file-message/helpers'
+import { formatFileSize } from '@/helpers/common/format-file-size'
 import {
   SC_FileMessage,
   SC_FileIcon,

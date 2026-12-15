@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   fetchAccountSettings: vi.fn(),
   getUnspents: vi.fn(),
   selectAndLockUnspents: vi.fn(),
+  unlock: vi.fn(),
   buildTransaction: vi.fn(),
   send: vi.fn(),
 }))
@@ -19,6 +20,7 @@ vi.mock('@/helpers/api/account-settings', () => ({
 }))
 vi.mock('../transactions/unspents-manager', () => ({
   getUnspents: mocks.getUnspents,
+  unlockUTXOs: mocks.unlock,
   filterAvailableUnspents: (list: unknown[]) => list,
   selectAndLockUnspents: mocks.selectAndLockUnspents,
 }))
@@ -108,4 +110,15 @@ describe('accSet', () => {
     )
     expect(mocks.send).not.toHaveBeenCalled()
   })
+})
+
+it('смена аккаунта во время подписи цены отменяет отправку и освобождает входы', async () => {
+  mocks.fetchAccountSettings.mockResolvedValueOnce({ paidsubscription: 4 })
+  mocks.buildTransaction.mockImplementationOnce(async () => {
+    mocks.auth.getUserAddress = 'PAnother'
+    return { hex: 'beef' }
+  })
+  await expect(saveAccountSettings({ paidsubscription: -1 })).rejects.toThrow('errAuthRequired')
+  expect(mocks.unlock).toHaveBeenCalledWith([UTXO])
+  expect(mocks.send).not.toHaveBeenCalled()
 })

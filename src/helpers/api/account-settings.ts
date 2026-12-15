@@ -17,8 +17,13 @@ export interface AccountSettings {
   [key: string]: unknown
 }
 
-/** Ответ ноды → объект настроек; мусор и пустота → `{}`. */
-export function parseAccountSettings(raw: unknown): AccountSettings {
+function decodeSettings(raw: unknown): AccountSettings | null {
+  if (
+    raw &&
+    typeof raw === 'object' &&
+    (('error' in raw && raw.error) || ('result' in raw && raw.result === 'error'))
+  )
+    return null
   let value: unknown =
     raw && typeof raw === 'object' && 'data' in raw ? (raw as { data?: unknown }).data : raw
   if (typeof value === 'string') {
@@ -26,12 +31,17 @@ export function parseAccountSettings(raw: unknown): AccountSettings {
     try {
       value = JSON.parse(value)
     } catch {
-      return {}
+      return null
     }
   }
   return value && typeof value === 'object' && !Array.isArray(value)
     ? (value as AccountSettings)
-    : {}
+    : null
+}
+
+/** Мягкий разбор для отображения. Для записи accSet нужен проверенный ответ ноды. */
+export function parseAccountSettings(raw: unknown): AccountSettings {
+  return decodeSettings(raw) ?? {}
 }
 
 /** Настройки аккаунта по адресу. Ошибку сети бросает — вызывающий решает, что показать. */
@@ -41,7 +51,9 @@ export async function fetchAccountSettings(address: string): Promise<AccountSett
     parameters: [address],
     options: { auth: false },
   })
-  return parseAccountSettings(response)
+  const settings = decodeSettings(response)
+  if (!settings) throw new Error('Invalid getaccountsetting response')
+  return settings
 }
 
 /**

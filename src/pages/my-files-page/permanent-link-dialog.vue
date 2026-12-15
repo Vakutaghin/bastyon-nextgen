@@ -42,13 +42,12 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { usePermanentLink } from '@/features/ipfs/use-permanent-link'
 import { useI18n } from 'vue-i18n'
 import Modal from '@/components/modal'
 import Select from '@/components/select'
 import Input from '@/components/input'
 import Button from '@/components/button'
-import { buildNameLink, buildNameValue } from '@/helpers/ipfs/ipfs-viewer'
 import type { IpfsShare } from '@/stores/ipfs-store'
 import type { OwnName } from '@/stores/ipns-names-store'
 import {
@@ -77,36 +76,5 @@ const emit = defineEmits<{
 }>()
 
 const { t } = useI18n()
-const qr = ref('')
-/** CID выбранной новой версии. */
-const next = ref<string | undefined>()
-
-const link = computed(() => (props.entry ? buildNameLink(props.entry.name) : ''))
-const options = computed(() =>
-  props.files
-    .filter((f) => buildNameValue(f) !== props.entry?.value)
-    .map((f) => ({ value: f.cid, label: f.name }))
-)
-
-watch(
-  link,
-  async (value) => {
-    qr.value = ''
-    next.value = undefined
-    if (!value) return
-    try {
-      const { generateQRCode } = await import('@/blockchain/utils/qr-code')
-      const url = await generateQRCode(value, { width: 240, errorCorrectionLevel: 'M' })
-      if (link.value === value) qr.value = url
-    } catch {
-      // Без QR ссылку всё равно можно скопировать.
-    }
-  },
-  { immediate: true }
-)
-
-function apply(): void {
-  const file = props.files.find((f) => f.cid === next.value)
-  if (file) emit('point', file)
-}
+const { qr, next, link, options, apply } = usePermanentLink(props, (file) => emit('point', file))
 </script>

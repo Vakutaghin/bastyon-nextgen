@@ -87,6 +87,8 @@ export interface CommentMessage {
  * Используется для отображения свежих комментариев и активности.
  */
 export interface GetLastComment {
+  deleted?: boolean
+  blck_cnt_cmt?: number
   /**
    * ID комментария (id)
    * Уникальный идентификатор комментария (хеш транзакции)

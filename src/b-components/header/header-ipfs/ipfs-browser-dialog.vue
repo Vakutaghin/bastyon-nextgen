@@ -47,15 +47,14 @@
 </template>
 
 <script setup lang="ts">
-import { nextTick, ref, watch } from 'vue'
+import { ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Modal from '@/components/modal'
 import Input from '@/components/input'
 import Button from '@/components/button'
 import { CloseOutlined } from '@/components/icons'
 import { openIpfsViewer } from '@/composables/use-ipfs-links'
-import { parseIpfsInput } from '@/helpers/ipfs/ipfs-link'
-import { forgetRecent, ipfsAddress, loadRecent, rememberRecent } from '@/helpers/ipfs/ipfs-recent'
+import { useIpfsBrowser } from '@/features/ipfs/use-ipfs-browser'
 import {
   SC_BrowserBar,
   SC_BrowserBody,
@@ -72,39 +71,13 @@ const props = defineProps<{ open: boolean }>()
 const emit = defineEmits<{ close: [] }>()
 
 const { t } = useI18n()
-const address = ref('')
-const error = ref('')
-const recent = ref<string[]>([])
 const inputRef = ref<{ focus: () => void } | null>(null)
-
-// Открыли — пустая строка с курсором, как новая вкладка: можно сразу вставлять.
-watch(
+const { address, error, recent, forgetRecent, go } = useIpfsBrowser(
   () => props.open,
-  async (open) => {
-    if (!open) return
-    address.value = ''
-    error.value = ''
-    recent.value = loadRecent()
-    await nextTick()
-    inputRef.value?.focus()
-  },
-  { immediate: true }
-)
-
-watch(address, () => {
-  error.value = ''
-})
-
-function go(text: string): void {
-  const link = parseIpfsInput(text)
-  if (!link) {
-    error.value = t('header.ipfsBrowserInvalid')
-    return
+  () => inputRef.value?.focus(),
+  (link) => {
+    emit('close')
+    void openIpfsViewer(link.target, link.secret, link.size)
   }
-  // Приватную ссылку не запоминаем: в ней ключ от файла.
-  if (!link.secret) recent.value = rememberRecent(ipfsAddress(link.target))
-  // Сначала закрыть: открытие может спросить, как открывать IPFS (своё окно).
-  emit('close')
-  void openIpfsViewer(link.target, link.secret, link.size)
-}
+)
 </script>

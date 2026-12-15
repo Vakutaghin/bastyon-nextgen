@@ -13,9 +13,9 @@ import {
   publicShareOrigin,
 } from '@/helpers/common/share-origin'
 import type { HostContext } from '../host-context'
-import type { ComposerSharePrefill } from '@/b-components/content/post-composer/composer-source'
+import type { ComposerSharePrefill } from '@/features/posts/composer-source'
 import { complaintEntity } from '../../core/miniapp-complaint'
-import type { ComplainRequest } from '../../ui/complain-dialog-controller'
+import type { ComplainRequest } from '@/mini-apps/dialogs/complain-dialog-controller'
 import { sharePostPrefill } from './share-post'
 
 export interface ContentDeps {
@@ -41,8 +41,7 @@ export function createContentMethods(deps: ContentDeps): ContentMethods {
 
   return {
     openPost: async (txid) => {
-      // Legacy открывает modal с постом. У нас в nextgen post-modal через ?p=<txid>.
-      void router.push({ path: '/', query: { p: txid } })
+      void router.push({ name: 'post', params: { txid } })
     },
 
     openDonation: async (receiver) => {

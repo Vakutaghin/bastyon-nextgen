@@ -9,12 +9,12 @@ import { setI18nLocale } from '@/i18n'
 
 const mocks = vi.hoisted(() => ({ store: null as unknown as Record<string, unknown> }))
 
-vi.mock('../../store', () => ({ useMessengerStore: () => mocks.store }))
+vi.mock('@/features/messenger/store', () => ({ useMessengerStore: () => mocks.store }))
 
-import { addressToHex } from '../../services/matrix-service/address-codec'
-import type { Dialog } from '../../types'
+import { addressToHex } from '@/features/messenger/services/matrix-service/address-codec'
+import type { Dialog } from '@/features/messenger/types'
 import { useShownPartner } from './use-shown-partner'
-import { useMessengerChannelsStore } from '../../store/messenger-channels-store'
+import { useMessengerChannelsStore } from '@/features/messenger/store/messenger-channels-store'
 
 const ALICE = 'PXXwfNRT7hD6UYeQQMBXSoLsJH4xDdGc4D'
 const BOB = 'PR7srzZt4EfcNb3s27grgmiG8aB9vYNV82'

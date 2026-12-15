@@ -14,7 +14,7 @@ vi.mock('@capacitor/core', () => ({
   Capacitor: { isNativePlatform: () => h.native, getPlatform: () => h.platform },
   registerPlugin: () => ({}),
 }))
-vi.mock('@/b-components/app-toast', () => ({ appToast: { success: h.success } }))
+vi.mock('@/services/toast/app-toast', () => ({ appToast: { success: h.success } }))
 
 import { t } from '@/i18n'
 import { announceSaved, deviceSaved, hasDeviceSave } from './device-save'

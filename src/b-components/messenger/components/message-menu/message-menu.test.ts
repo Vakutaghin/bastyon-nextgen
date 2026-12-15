@@ -9,7 +9,7 @@ import { reactive } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
 
 import { i18n, setI18nLocale } from '@/i18n'
-import { resetLayersForTests } from '@/components/ui-core/layer-stack'
+import { resetLayersForTests } from '@/services/layer-stack'
 
 const mocks = vi.hoisted(() => ({
   store: null as unknown as Record<string, unknown>,
@@ -18,18 +18,21 @@ const mocks = vi.hoisted(() => ({
   toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() },
 }))
 
-vi.mock('../../store', () => ({ useMessengerStore: () => mocks.store }))
+vi.mock('@/features/messenger/store', () => ({ useMessengerStore: () => mocks.store }))
 vi.mock('@/helpers/common/clipboard', () => ({ copyText: mocks.copy }))
 vi.mock('@/helpers/common/download-media', () => ({ downloadMedia: mocks.download }))
-vi.mock('@/b-components/app-toast', () => ({ appToast: mocks.toast }))
+vi.mock('@/services/toast/app-toast', () => ({ appToast: mocks.toast }))
 vi.mock('vue-router', async (original) => ({
   ...(await original<typeof import('vue-router')>()),
   useRouter: () => ({ push: vi.fn() }),
 }))
 
-import type { Message } from '../../types'
+import type { Message } from '@/features/messenger/types'
 import MessageList from '../message-list/message-list.vue'
-import { useMessageSelection, type MessageSelection } from '../message-list/use-message-selection'
+import {
+  useMessageSelection,
+  type MessageSelection,
+} from '@/features/messenger/room/use-message-selection'
 
 const ALICE = '@alice:host'
 

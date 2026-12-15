@@ -43,7 +43,7 @@ vi.mock('@/blockchain', () => ({ useAuthStore: () => h.auth }))
 vi.mock('@/stores/tor-store', () => ({ useTorStore: () => h.tor }))
 vi.mock('@/stores/mesh-module-store', () => ({ useMeshModuleStore: () => h.meshModule }))
 vi.mock('@/composables/use-browser-notifications', () => ({ notifyMessage: vi.fn() }))
-vi.mock('@/b-components/messenger/sounds/glass.mp3', () => ({ default: 'glass.mp3' }))
+vi.mock('@/assets/sounds/glass.mp3', () => ({ default: 'glass.mp3' }))
 vi.mock('../reticulum/rns-api', () => ({
   isRnsAvailable: () => true,
   rnsStart: h.rns.start,
@@ -82,6 +82,16 @@ beforeEach(async () => {
   Object.assign(h.meshModule, { required: false, supported: true, installed: true })
   vi.clearAllMocks()
 })
+
+// onEvent не ждет receiveLxmf. Диалог появляется до записи сообщения,
+// а незавершенная запись может попасть в базу уже после очистки в beforeEach.
+function trackIncoming() {
+  const received = vi.spyOn(useMeshChatStore(), 'receiveLxmf')
+  return async () => {
+    await Promise.all(received.mock.results.map((result) => result.value))
+    received.mockRestore()
+  }
+}
 
 describe('reticulum node', () => {
   it('starts with the identity derived from the account key and the account settings', async () => {
@@ -257,13 +267,15 @@ describe('reticulum node', () => {
       attachments: [],
       custom: { kind: BINDING_KIND, data: JSON.stringify(binding) },
     })
+    const saved = trackIncoming()
     // Чужая запись в сообщении с другого адреса — не маршрут.
     h.rns.onEvent!(message('cc'.repeat(16)))
     expect(useMeshRoutesStore().routeFor(address)).toBeNull()
     h.rns.onEvent!(message(binding.dest))
     expect(useMeshRoutesStore().routeFor(address)).toMatchObject({ via: 'lxmf' })
     // Оба сообщения легли в чаты — до следующего теста.
-    await vi.waitFor(() => expect(useMeshChatStore().dialogs).toHaveLength(2))
+    await saved()
+    expect(useMeshChatStore().dialogs).toHaveLength(2)
   })
 
   it('keeps the settings per account', async () => {
@@ -283,6 +295,7 @@ describe('reticulum chats', () => {
   it('lists announced peers and keeps their messages in LXMF chats', async () => {
     const rns = useReticulumStore()
     await rns.start()
+    const finishIncoming = trackIncoming()
     const emit = h.rns.onEvent!
     emit({
       kind: 'announce',
@@ -346,7 +359,8 @@ describe('reticulum chats', () => {
       method: 'propagated',
     })
     const chat = useMeshChatStore()
-    await vi.waitFor(() => expect(chat.dialogs).toHaveLength(1))
+    await finishIncoming()
+    expect(chat.dialogs).toHaveLength(1)
     const dialog = chat.dialogs[0]!
     expect(dialog).toMatchObject({
       id: `mesh:lx:${SELF}:u:${BOB}`,
@@ -362,6 +376,7 @@ describe('reticulum chats', () => {
   it('keeps LXMF attachments and shows them as pictures and files', async () => {
     const rns = useReticulumStore()
     await rns.start()
+    const finishIncoming = trackIncoming()
     h.rns.onEvent!({
       kind: 'message',
       id: 'm-att',
@@ -377,7 +392,8 @@ describe('reticulum chats', () => {
       ],
     })
     const chat = useMeshChatStore()
-    await vi.waitFor(() => expect(chat.dialogs).toHaveLength(1))
+    await finishIncoming()
+    expect(chat.dialogs).toHaveLength(1)
     const id = chat.dialogs[0]!.id
     expect(chat.dialogs[0]!.lastText).toBe('смотри')
     await chat.openDialog(id)

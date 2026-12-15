@@ -285,6 +285,13 @@ export default {
     en: 'English',
   },
   header: {
+    switchDesign: 'Cambiar a {design}',
+    designReload:
+      'La página se recargará. Tu elección se guardará en este dispositivo. Puedes volver desde la barra superior.',
+    designConfirm: 'Cambiar',
+    designBusy:
+      'Primero guarda los cambios y termina las llamadas, transferencias u operaciones pendientes.',
+    designError: 'No se pudo guardar el diseño elegido.',
     menu: 'Menú',
     back: 'Atrás',
     forward: 'Adelante',
@@ -934,6 +941,11 @@ export default {
     },
   },
   monetization: {
+    payouts: 'Pagos a creadores',
+    loaded: 'Total de pagos cargados ({count})',
+    marker:
+      'Transferencias recibidas con la etiqueta a:monetization. Abre una operación para comprobar el remitente.',
+    noPayouts: 'Aún no hay pagos.',
     title: 'Monetización para autores',
     lead: 'Bastyon paga PKOIN a los autores por la actividad de los lectores: valoraciones y comentarios en sus publicaciones. El dinero de los pagos lo aportan los anunciantes.',
     moreInHelp: 'Más información en la ayuda',
@@ -1082,7 +1094,12 @@ export default {
     feeReceiverPays: 'Paga el destinatario',
     feeSenderPays: 'Paga el remitente',
     sending: 'Enviando...',
-    calcAndSend: 'Calcular comisión y enviar',
+    review: 'Revisar transferencia',
+    netAmount: 'El destinatario recibe',
+    debit: 'Total a debitar',
+    minReceive: 'El destinatario debe recibir al menos {amount} PKOIN',
+    inputsChanged: 'Las monedas disponibles han cambiado. Vuelve a calcular la comisión.',
+    historyChecked: 'He revisado el historial y quiero enviar un nuevo pago',
     receiveTo: 'Recibir en',
     showReceiveAddress: 'Mostrar dirección de recepción',
     receiveAddressLabel: 'Dirección para recibir PKOIN',
@@ -2022,6 +2039,9 @@ export default {
     },
   },
   explorerPage: {
+    simple: 'Simple',
+    detailed: 'Detallado',
+    openBlock: 'Abrir bloque',
     breadcrumbRoot: 'Explorador de blockchain',
     tabsLabel: 'Secciones del explorador',
     tabOverview: 'Resumen',
@@ -2787,11 +2807,18 @@ export default {
     add: 'Añadir',
     cancel: 'Cancelar',
     delete: 'Eliminar',
-    enterTag: 'Introduce una etiqueta (letras, números, _):',
+    editCategory: 'Editar categoría',
+    saveCategory: 'Guardar',
+    categoryName: 'Nombre de categoría',
+    categoryExists: 'Ya existe una categoría con ese nombre',
+    excludeCategory: 'Excluir del feed',
+    restoreCategory: 'Quitar exclusión',
+    addTags: 'Añadir etiquetas',
+    enterTag: 'Etiquetas separadas por espacios o comas',
+    categoryTags: 'Etiquetas de la categoría',
     tagPlaceholder: 'Por ejemplo: crypto_news',
     deleteCategoryTitle: '¿Eliminar la categoría?',
     deleteCategoryConfirm: '¿Seguro que quieres eliminar esta categoría?',
-    tagExistsSelected: 'Esta etiqueta ya existe y se ha seleccionado',
     trendingTags: 'Etiquetas en tendencia',
     resetTags: 'Restablecer etiquetas',
     lastComments: 'Últimos comentarios',
@@ -2981,6 +3008,7 @@ export default {
     hiddenExternalLink: 'Oculto: enlace a un sitio externo de una cuenta con baja reputación',
   },
   limits: {
+    remaining: 'Disponibles / total',
     title: 'Mis límites',
     loading: 'Cargando límites...',
     loadError: 'No se pudieron cargar los límites',
@@ -2999,12 +3027,10 @@ export default {
     itemArticle: 'Número de artículos',
     ctaHeading: 'Límite alcanzado',
     ctaBuy: 'Aumentar los límites',
-    ctaMessageBalance:
-      'Has alcanzado tu límite para esta acción. Compra PKOIN para aumentar tus límites.',
-    ctaMessageReputation:
-      'Has alcanzado tu límite para esta acción. Mejora tu reputación para aumentar tus límites.',
-    ctaMessageBoth:
-      'Has alcanzado tu límite para esta acción. Compra PKOIN y mejora tu reputación para aumentar tus límites.',
+    statusPro: 'Pro',
+    itemStream: 'Transmisiones en directo',
+    upgradeOptions:
+      'En la red principal basta una reputación de 100 o un saldo de 50 PKOIN para tener una cuenta completa.',
   },
   torMedia: {
     embedBlocked:
@@ -4812,7 +4838,8 @@ export default {
       },
       externallink: {
         name: 'Enlaces externos',
-        description: 'Abrir enlaces en el navegador del sistema.',
+        description:
+          '¿Permitir que esta aplicación abra enlaces a cualquier sitio en el navegador del sistema? Tu decisión se guardará en los ajustes de permisos.',
       },
       zaddress: {
         name: 'Dirección de billetera separada',

@@ -15,7 +15,7 @@ vi.mock('vue-router', async (importOriginal) => ({
 vi.mock('@/blockchain/store/auth-store', () => ({
   useAuthStore: () => ({ signOut: vi.fn(async () => {}) }),
 }))
-vi.mock('@/b-components/app-toast', () => ({ appToast: { success: vi.fn(), error: vi.fn() } }))
+vi.mock('@/services/toast/app-toast', () => ({ appToast: { success: vi.fn(), error: vi.fn() } }))
 
 import { i18n, setI18nLocale } from '@/i18n'
 import { memStorage } from '@/blockchain/storage/vault/test-mem-storage'

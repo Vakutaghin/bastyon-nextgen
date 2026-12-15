@@ -10,12 +10,7 @@ vi.mock('@/helpers/diagnostics/main-thread-stalls', () => ({
 }))
 
 import { installPopupClickShield } from './popup-click-shield'
-import {
-  pushLayer,
-  resetLayersForTests,
-  type Layer,
-  type LayerKind,
-} from '@/components/ui-core/layer-stack'
+import { pushLayer, resetLayersForTests, type Layer, type LayerKind } from '@/services/layer-stack'
 
 beforeAll(() => installPopupClickShield())
 

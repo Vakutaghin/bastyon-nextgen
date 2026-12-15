@@ -36,14 +36,14 @@ code:
   - src/b-components/messenger/components/chat-list-item
   - src/b-components/messenger/components/chat-room
   - src/b-components/messenger/components/message-list
-  - src/b-components/messenger/lib/message-search.ts
+  - src/features/messenger/lib/message-search.ts
   - src/b-components/messenger/components/chat-partner-title
   - src/b-components/messenger/components/group-info
   - src/b-components/messenger/components/group-avatar
   - src/b-components/messenger/components/profile-link
-  - src/b-components/messenger/store
-  - src/b-components/messenger/lib/chat-screen.ts
-  - src/b-components/messenger/lib/chat-pins.ts
+  - src/features/messenger/store
+  - src/features/messenger/lib/chat-screen.ts
+  - src/features/messenger/lib/chat-pins.ts
   - src/pages/settings-page/tabs/chats-screen-section.vue
 ---
 

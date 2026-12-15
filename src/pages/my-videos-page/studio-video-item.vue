@@ -80,7 +80,7 @@
 
 <script setup lang="ts">
 import { computed, h } from 'vue'
-import { useI18n } from 'vue-i18n'
+
 import Dropdown from '@/components/dropdown'
 import Menu from '@/components/menu'
 import Button from '@/components/button'
@@ -95,17 +95,12 @@ import {
   PlusOutlined,
   StatsIcon,
 } from '@/components/icons'
-import { formatDuration } from '@/b-components/video-uploader/utils/video-formatter'
-import { formatDateTimeFromString } from '@/helpers/common/date-formatter'
-import { copyText } from '@/helpers/common/clipboard'
-import { appToast } from '@/b-components/app-toast'
-import { useThumbnailFallback } from '@/composables/use-thumbnail-fallback'
-import type { StudioView } from './studio-list'
-import { formatCompact, formatCount, formatStudioDate } from './studio-format'
-import { videoShareLink } from './studio-share'
-import { useShareToChat } from '@/composables/use-share-to-chat'
-import type { ServerVideo } from './use-server-videos'
-import type { DetailsTab } from './video-details/video-details-modal.vue'
+import { formatDuration } from '@/services/video-uploader/utils/video-formatter'
+import { formatCount } from '@/features/media/studio-format'
+import { useStudioItem } from '@/features/media/studio/use-studio-item'
+import type { StudioView } from '@/features/media/studio/studio-list'
+import type { ServerVideo } from '@/features/media/studio/use-server-videos'
+import type { DetailsTab } from '@/features/media/studio/use-studio'
 import {
   SC_Actions,
   SC_Badge,
@@ -142,58 +137,24 @@ const emit = defineEmits<{
   (e: 'remove'): void
 }>()
 
-const { t } = useI18n()
-
-const date = computed(() => formatStudioDate(props.video.time))
-// Превью не загрузилось (сервер выведен, сертификат просрочен) — ищем, как плеер.
-const { src: thumbSrc, onError: onThumbError } = useThumbnailFallback(
-  () => props.video.thumbnailUrl,
-  () => props.video.pointer
-)
-
-const metaLine = computed(() =>
-  [
-    date.value,
-    props.video.views === null
-      ? ''
-      : t(
-          'mediaStudio.viewsCount',
-          { n: formatCompact(props.video.views) },
-          // «1,2 тыс. просмотров», а не «просмотра»: слово — по сокращённому числу.
-          props.video.views >= 1000 ? 1000 : props.video.views
-        ),
-  ]
-    .filter(Boolean)
-    .join(' · ')
-)
-
-/** Постов с роликом несколько — выбрать, какой открыть: дата и заголовок. */
-const postItems = computed(() =>
-  props.video.posts.map((post) => ({
-    key: post.txid,
-    label: [post.time ? formatDateTimeFromString(post.time) : '', post.caption]
-      .filter(Boolean)
-      .join(' · '),
-  }))
-)
-
-/** Ролик ещё обрабатывается — файлов на сервере нет, играть нечего. */
-const playable = computed(() => !props.video.processing)
-const thumbLabel = computed(() =>
-  playable.value
-    ? t(props.video.isAudio ? 'mediaStudio.listenNamed' : 'mediaStudio.watchNamed', {
-        name: props.video.name,
-      })
-    : t('mediaStudio.openDetails', { name: props.video.name })
-)
-
+const {
+  t,
+  date,
+  thumbSrc,
+  onThumbError,
+  metaLine,
+  postItems,
+  playable,
+  thumbLabel,
+  shareLink,
+  canShareToChat,
+  shareToChat,
+  copyLink,
+} = useStudioItem(props)
 function onThumbClick(): void {
   if (playable.value) emit('play')
   else emit('details', 'details')
 }
-
-const shareLink = computed(() => videoShareLink(props.video))
-const { canShareToChat, shareToChat } = useShareToChat()
 
 const menuItems = computed(() => [
   ...(playable.value
@@ -220,21 +181,6 @@ const menuItems = computed(() => [
   { type: 'divider' as const },
   { key: 'remove', label: t('videoStudio.delete'), danger: true, icon: () => h(DeleteOutlined) },
 ])
-
-async function copyLink(): Promise<void> {
-  const link = shareLink.value
-  if (!link) return
-  if (await copyText(link.url)) {
-    appToast.success({
-      message: t(
-        link.kind === 'post' ? 'mediaStudio.postLinkCopied' : 'mediaStudio.videoLinkCopied'
-      ),
-      description: link.url,
-    })
-  } else {
-    appToast.error({ message: t('mediaStudio.copyLinkFailed') })
-  }
-}
 
 function onMenu({ key }: { key: string | number }): void {
   if (key === 'play') emit('play')

@@ -13,7 +13,7 @@ vi.mock('@/services/app-badge', () => ({
   showAppBadge: mocks.show,
   ensureAppBadgePermission: mocks.ensure,
 }))
-vi.mock('@/b-components/messenger/store/messenger-store', () => ({
+vi.mock('@/features/messenger/store/messenger-store', () => ({
   useMessengerStore: () => mocks.messenger,
 }))
 vi.mock('@/stores/notification-settings-store', () => ({

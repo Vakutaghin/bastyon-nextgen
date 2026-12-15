@@ -2,9 +2,9 @@
 keywords: [вложение, отправить фото, отправить файл, отправить видео, размер файла, скачать]
 code:
   - src/b-components/messenger/components/attachment-panel
-  - src/b-components/messenger/services/media-encrypt.ts
-  - src/b-components/messenger/services/media-metadata.ts
-  - src/b-components/messenger/store/messenger-chat-store/use-media-sending.ts
+  - src/features/messenger/services/media-encrypt.ts
+  - src/features/messenger/services/media-metadata.ts
+  - src/features/messenger/store/messenger-chat-store/use-media-sending.ts
 ---
 
 # Фото, видео и файлы в чате

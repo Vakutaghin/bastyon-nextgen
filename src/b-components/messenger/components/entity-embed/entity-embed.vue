@@ -52,14 +52,14 @@ import { useI18n } from 'vue-i18n'
 import { CollectionIcon } from '@/components/icons'
 import Avatar from '@/components/avatar/avatar.vue'
 import { resolveImageUrl } from '@/helpers/common/url-transformer'
-import { formatTopReputation } from '@/pages/top-accounts-page/top-format'
+import { formatTopReputation } from '@/helpers/common/top-format'
 import { userName } from '@/services/user-names'
 import type { ChainCollection } from '@/services/collections/collections-api'
 import { kindOfContentTypes } from '@/services/collections/collection-model'
 import ProfileLink from '../profile-link/profile-link.vue'
-import { loadCollectionCard } from './load-collection'
-import { useMessengerStore } from '../../store'
-import type { EntityLinkTarget } from '../../lib/entity-link'
+import { loadCollectionCard } from '@/features/messenger/room/load-collection'
+import { useMessengerStore } from '@/features/messenger/store'
+import type { EntityLinkTarget } from '@/features/messenger/lib/entity-link'
 import {
   SC_EntityCard,
   SC_EntityCover,

@@ -47,7 +47,7 @@
 import { computed, useSlots } from 'vue'
 import { CloseOutlined } from '@/components/icons'
 import UiPortal from '@/components/ui-core/ui-portal.vue'
-import { useElementRef } from '@/components/ui-core/trigger'
+import { useElementRef } from '@/services/layers/trigger'
 import { t } from '@/i18n'
 import { useDrawer } from './drawer'
 import type { DrawerEmits, DrawerProps } from './types'

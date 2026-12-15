@@ -19,12 +19,14 @@ import { ref, watch, type Ref } from 'vue'
 import { useRouter } from 'vue-router'
 
 import { useAuthStore } from '@/blockchain'
+import { usePlaybackQueueStore } from '@/stores/playback-queue-store'
 import { useModalStore } from '@/stores/modal-store'
 
 export function useAccountSwitchReset(): Ref<number> {
   const authStore = useAuthStore()
   const modalStore = useModalStore()
   const router = useRouter()
+  const queue = usePlaybackQueueStore()
   const pageKey = ref(0)
 
   const current = (): string | null =>
@@ -43,6 +45,8 @@ export function useAccountSwitchReset(): Ref<number> {
       shown = current()
       if (!before || before === shown) return
 
+      // Очередь может появиться до загрузки модуля мини-плеера и его наблюдателя.
+      if (queue.active) queue.clear()
       if (modalStore.postModal.isOpen) modalStore.closePostModal({ restoreScroll: false })
       if (modalStore.postComposerModal.isOpen) modalStore.closePostComposerModal()
       if (modalStore.imageGallery.isOpen) modalStore.closeImageGallery()

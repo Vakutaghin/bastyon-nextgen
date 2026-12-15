@@ -8,7 +8,7 @@
         :info="info.get(post.videoUrl ?? '')"
         :current="postId(post) === currentId"
         :playable="playable"
-        @play="play(post)"
+        @play="startList(post)"
       />
       <template v-if="loading && !posts.length">
         <SC_Skeleton v-for="i in 8" :key="`s${i}`" aria-hidden="true">
@@ -35,41 +35,22 @@
 // очередь из всей сетки (плейлист, «Сохранённые»), иначе открывает окно поста
 // с роликом.
 
-import { computed } from 'vue'
 import Skeleton from '@/components/skeleton/skeleton.vue'
-import { usePlayback } from '@/composables/use-playback'
-import { postId, toQueueItem } from '@/services/media/media-post'
-import type { MediaInfo } from '@/services/media/media-info'
-import type { QueueItem, QueueSource } from '@/stores/playback-queue-store'
-import type { AdaptedPost } from '@/types/adapted-post'
+import { useMediaList, type MediaList } from '@/features/media/use-media-list'
+import { postId } from '@/services/media/media-post'
 import VideoCard from '../video-card/video-card.vue'
 import MediaFeedStatus from '../media-feed-status/media-feed-status.vue'
 import { SC_Grid, SC_Skeleton } from './video-grid.styled'
 
-const props = defineProps<{
-  posts: AdaptedPost[]
-  info: Map<string, MediaInfo>
-  loading: boolean
-  error: boolean
-  hasMore: boolean
-  emptyText?: string
-  playable?: boolean
-  source?: QueueSource | null
-}>()
-
+const props = defineProps<
+  MediaList & {
+    loading: boolean
+    error: boolean
+    hasMore: boolean
+    emptyText?: string
+    playable?: boolean
+  }
+>()
 const emit = defineEmits<{ more: []; retry: [] }>()
-const { queue, playAll } = usePlayback()
-
-const currentId = computed(() => (queue.current?.type === 'video' ? queue.current.id : null))
-
-function play(post: AdaptedPost): void {
-  const list = props.posts
-    .map((p) => toQueueItem(p, props.info.get(p.videoUrl ?? '')))
-    .filter((x): x is QueueItem => !!x)
-  const start = Math.max(
-    0,
-    list.findIndex((x) => x.id === postId(post))
-  )
-  playAll(list, start, props.source ?? null)
-}
+const { currentId, startList } = useMediaList(props)
 </script>

@@ -62,7 +62,9 @@ export async function resetAccountScopedStores(address?: string | null): Promise
   // История поиска и фильтры уведомлений — per-account (N25/Р5): память чистим,
   // следующий ensureLoaded/load поднимет данные нового владельца.
   useSearchStore().reset()
-  useNotificationSettingsStore().$reset()
+  // Наблюдатель адреса мог уже получить фильтры нового владельца.
+  const settings = useNotificationSettingsStore()
+  if (!address || settings.owner !== address) settings.$reset()
   // Платежи за подписки и своя цена — данные аккаунта.
   usePaidSubscriptionsStore().reset()
   // Своё закрепление поста, ещё не подтверждённое сетью, — тоже.

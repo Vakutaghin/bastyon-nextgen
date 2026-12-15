@@ -44,10 +44,16 @@
 
     <SC_EnrichingHint v-if="isEnriching && list.length > 0" />
 
+    <SC_LoaderWrap v-if="notificationsStore.failed" role="alert">
+      {{ t('chat.loadFailed') }}
+      <SC_ClearAllButton type="button" @click="notificationsStore.init()">{{
+        t('postCard.retry')
+      }}</SC_ClearAllButton>
+    </SC_LoaderWrap>
     <SC_LoaderWrap v-if="isLoading && list.length === 0">
       {{ t('header.loading') }}
     </SC_LoaderWrap>
-    <SC_EmptyMessage v-else-if="list.length === 0">
+    <SC_EmptyMessage v-else-if="list.length === 0 && !notificationsStore.failed">
       {{
         filter === 'all' || notificationsStore.list.length === 0
           ? t('header.noNewNotifications')
@@ -207,8 +213,13 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, reactive, ref, watch, type Component } from 'vue'
-import { useRouter } from 'vue-router'
+import { type Component } from 'vue'
+import {
+  useNotificationList,
+  CATEGORY_LABELS,
+  HIDE_LABELS,
+} from '@/features/notifications/use-notification-list'
+import { useNotificationDetails } from '@/features/notifications/use-notification-details'
 import { useI18n } from 'vue-i18n'
 import Dropdown from '@/components/dropdown'
 import Menu from '@/components/menu'
@@ -229,35 +240,13 @@ import { useNotificationsStore } from '@/stores'
 import { useChainInfoStore } from '@/stores/chain-info-store'
 import { isTxid } from '@/b-components/chain-info/chain-link'
 import type { NotificationItem } from '@/stores/notifications-store'
-import { isLowRatingValue } from '@/stores/notification-filtering'
 import { isReplyableNotification, notificationTarget } from '@/stores/notification-target'
-import {
-  NOTIFICATION_CATEGORIES,
-  countByCategory,
-  notificationCategory,
-  type NotificationCategory,
-} from '@/stores/notification-categories'
 import UserMark from '@/components/user-mark'
 import Skeleton from '@/components/skeleton'
 import { userMarkOf } from '@/services/user-marks'
-import { userAvatar, userName } from '@/services/user-names'
-import { resolveImageUrl } from '@/helpers/common/url-transformer'
-import { avatarSource, rememberThumb } from '@/services/avatar-thumbs'
-import {
-  trimText,
-  COMMENT_PREVIEW_LIMIT,
-  POST_REF_PREVIEW_LIMIT,
-} from './helpers/notification-formatter'
-import { formatTimeCompact } from '@/helpers/common/date-formatter'
 import { ICON_BY_TYPE, notificationTypeLabelKey } from './helpers/notification-type-map'
-import { openNotification } from './open-notification'
+import { useNotificationActions } from '@/features/notifications/use-notification-actions'
 import NotificationVotes from './notification-votes.vue'
-import { useAuthStore } from '@/blockchain'
-import type { UserState } from '@/types/rpc-responses/user-state'
-import {
-  useCommentVoting,
-  type VotableComment,
-} from '@/b-components/content/post-card/components/post-card-comments/composables/use-comment-voting'
 import {
   SC_NotificationsMenu,
   SC_NotificationsHeader,
@@ -266,11 +255,19 @@ import {
   SC_ClearAllButton,
   SC_CloseButton,
   SC_NotificationsList,
+  SC_EmptyMessage,
+  SC_LoaderWrap,
+  SC_EnrichingHint,
+  SC_FilterRow,
+  SC_FilterChip,
+  SC_FilterCount,
+  SC_ShowMoreButton,
+} from './styled'
+import {
   SC_NotificationItem,
   SC_NotificationItemBody,
   SC_NotificationItemActions,
   SC_NotificationItemTrigger,
-  SC_NotificationItemTime,
   SC_NotificationHead,
   SC_NotificationTypePill,
   SC_NotificationActor,
@@ -278,7 +275,10 @@ import {
   SC_NotificationAvatarLetter,
   SC_NotificationActorText,
   SC_NotificationActorName,
+  SC_ActorAvatarButton,
+  SC_ActorNameButton,
   SC_NotificationAction,
+  SC_NotificationItemTime,
   SC_NotificationPreview,
   SC_RatingValue,
   SC_CommentPreview,
@@ -286,19 +286,10 @@ import {
   SC_PostRef,
   SC_PostRefLabel,
   SC_PostRefText,
-  SC_EmptyMessage,
-  SC_LoaderWrap,
-  SC_EnrichingHint,
-  SC_FilterRow,
-  SC_FilterChip,
-  SC_FilterCount,
-  SC_ActorAvatarButton,
-  SC_ActorNameButton,
   SC_ReplyRow,
   SC_ReplyButton,
   SC_AnsweredMark,
-  SC_ShowMoreButton,
-} from './styled'
+} from './notification-item.styled'
 
 // ICON_BY_TYPE возвращает строковые имена; в script setup нужны сами компоненты.
 const ICON_COMPONENTS: Record<string, Component> = {
@@ -326,152 +317,44 @@ const props = withDefaults(
 const emit = defineEmits<{ close: [] }>()
 
 const notificationsStore = useNotificationsStore()
-const router = useRouter()
 
-const expandedIds = ref(new Set<string>())
-
-/** Сколько показывать за раз; «Показать ещё» — следующие столько же. */
-const PAGE_SIZE = 20
-
-/** Подписи разделов в ряду фильтров. */
-const CATEGORY_LABELS: Record<NotificationCategory, string> = {
-  comments: 'header.filterComments',
-  ratings: 'header.filterRatings',
-  subscribers: 'header.filterSubscribers',
-  coins: 'header.filterCoins',
-  posts: 'header.filterPosts',
-}
-
-/** Кнопка в шапке скрывает то, что сейчас в списке, — и подписана этим разделом. */
-const HIDE_LABELS: Record<'all' | NotificationCategory, string> = {
-  all: 'header.hideAll',
-  comments: 'header.hideComments',
-  ratings: 'header.hideRatings',
-  subscribers: 'header.hideSubscribers',
-  coins: 'header.hideCoins',
-  posts: 'header.hidePosts',
-}
-
-/** «Все» или один раздел: комментарии, оценки, подписчики, PKOIN, посты. */
-const filter = ref<'all' | NotificationCategory>('all')
-const limit = ref(PAGE_SIZE)
-
-const source = computed(() =>
-  filter.value === 'all'
-    ? notificationsStore.list
-    : notificationsStore.list.filter((item) => notificationCategory(item) === filter.value)
-)
-const list = computed(() => source.value.slice(0, limit.value))
-const countsByCategory = computed(() => countByCategory(notificationsStore.list))
-const unreadByCategory = computed(() => countByCategory(notificationsStore.unreadList))
-/** Разделы, где есть уведомления; выбранный — даже если его очистили. */
-const shownCategories = computed(() =>
-  NOTIFICATION_CATEGORIES.filter(
-    (category) => countsByCategory.value[category] > 0 || filter.value === category
-  )
-)
-const isLoading = computed(() => notificationsStore.loading)
-const isEnriching = computed(() => notificationsStore.enriching)
-
-function setFilter(next: 'all' | NotificationCategory): void {
-  filter.value = next
-  limit.value = PAGE_SIZE
-}
-
-function showMore(): void {
-  limit.value += PAGE_SIZE
-}
-
-// Закрыли список — в следующий раз он снова с начала.
-watch(
+const {
+  filter,
+  source,
+  list,
+  unreadByCategory,
+  shownCategories,
+  isLoading,
+  isEnriching,
+  setFilter,
+  showMore,
+  onClearAll,
+} = useNotificationList(() => props.visible)
+const {
+  formatTime,
+  isSeen,
+  getDisplayName,
+  getInitial,
+  loadedAvatars,
+  brokenAvatars,
+  avatarOf,
+  avatarSrcOf,
+  onAvatarLoad,
+  getActionLine,
+  getCommentText,
+  isCommentLong,
+  getCommentDisplay,
+  isExpanded,
+  toggleExpand,
+  getPostCaption,
+  hasPreview,
+  getRatingDisplay,
+  actorAddress,
+} = useNotificationDetails()
+const { openingId, openItem, openActor, voting, votableComment, vote } = useNotificationActions(
   () => props.visible,
-  (open) => {
-    if (!open) limit.value = PAGE_SIZE
-  }
+  () => emit('close')
 )
-
-// Имена, тексты и посты догружаются, пока список открыт: и при открытии, и
-// когда уведомления пришли уже при открытом (первая загрузка, новое событие).
-// Раньше только при открытии, и пришедшие позже оставались с адресами.
-// Потом — ответили ли вы на показанные комментарии: для этого нужна их ветка.
-// Сразу при появлении: список рисуется, когда его впервые открыли, и
-// уведомления, пришедшие до этого, иначе оставались с адресами.
-watch(
-  () => (props.visible ? list.value.map((i) => i.id).join(',') : ''),
-  (ids) => {
-    if (!ids) return
-    const shown = list.value
-    void notificationsStore.enrichVisible(shown).then(() => notificationsStore.checkAnswered(shown))
-  },
-  { immediate: true }
-)
-// Оценки комментариев: при открытии списка — заново, дальше — раз в минуту и
-// для показанных позже. Счётчики меняют другие люди, и вчерашние обманывали бы.
-const SCORES_REFRESH_MS = 60_000
-let scoresTimer: ReturnType<typeof setInterval> | null = null
-
-function stopScores(): void {
-  if (scoresTimer) clearInterval(scoresTimer)
-  scoresTimer = null
-}
-
-watch(
-  () => props.visible,
-  (open) => {
-    stopScores()
-    if (!open) return
-    void notificationsStore.loadCommentScores(list.value, true)
-    scoresTimer = setInterval(
-      () => void notificationsStore.loadCommentScores(list.value, true),
-      SCORES_REFRESH_MS
-    )
-  },
-  { immediate: true }
-)
-watch(
-  () => (props.visible ? list.value.map((i) => i.id).join(',') : ''),
-  (ids) => {
-    if (ids) void notificationsStore.loadCommentScores(list.value)
-  }
-)
-onBeforeUnmount(stopScores)
-
-const authStore = useAuthStore()
-const voting = useCommentVoting({
-  isUserAuthenticated: computed<boolean>(() => authStore.isUserAuthenticated),
-  currentUserStateData: computed<UserState | null>(
-    () => (authStore.getUserProfile as UserState | null) ?? null
-  ),
-  currentUserAddress: computed<string>(() => authStore.getUserAddress ?? ''),
-})
-
-/** Комментарий, который можно оценить: нода его отдала, он не удалён и не ваш. */
-function votableComment(item: NotificationItem): VotableComment | undefined {
-  const score = notificationsStore.commentScores[item.id]
-  if (!score || score.deleted || score.address === authStore.getUserAddress) return undefined
-  return score
-}
-
-function vote(item: NotificationItem, value: 1 | -1): void {
-  const comment = votableComment(item)
-  if (!comment) return
-  void (value > 0 ? voting.onCommentScoreUp(comment) : voting.onCommentScoreDown(comment))
-}
-
-// Read-pointer (P2-8): «прочитано до» двигается только по явному открытию
-// выпадашки, а не на head сети при каждом фоновом опросе.
-const readBlock = computed(() => notificationsStore.readBlock)
-
-function formatTime(n: NotificationItem): string {
-  return formatTimeCompact(n.time)
-}
-
-/** Прочитано = `nblock` уведомления ниже read-pointer последнего явного просмотра. */
-function isSeen(item: NotificationItem): boolean {
-  return (item.nblock ?? 0) <= readBlock.value
-}
-
-// Бейдж в шапке — непрочитанные (новее read-pointer), а не «все нескрытые» (S53).
 
 function iconComponentFor(item: NotificationItem): Component {
   const name = ICON_BY_TYPE[item.type] ?? 'EditOutlined'
@@ -480,190 +363,6 @@ function iconComponentFor(item: NotificationItem): Component {
 
 function getTypeLabel(item: NotificationItem): string {
   return t(notificationTypeLabelKey(item))
-}
-
-function enrichmentFor(item: NotificationItem) {
-  return notificationsStore.getEnrichment(item)
-}
-
-function getDisplayName(item: NotificationItem): string {
-  // Награду из лотереи присылает сеть, а не человек.
-  if (item.mesType === 'win') return 'Bastyon'
-  const e = enrichmentFor(item)
-  const name = e.from?.name?.trim()
-  if (name) return name
-  // Профиль не догрузился: общий сервис имён спросит лёгкий профиль ещё раз
-  // (с повторами) и подставит ник, когда он придёт, — а пока короткий адрес.
-  const addr = item.from ?? e.from?.address
-  if (addr) return userName(addr, e.from)
-  return t('header.someone')
-}
-
-function getInitial(item: NotificationItem): string {
-  return getDisplayName(item).charAt(0).toUpperCase()
-}
-
-/** Загруженные картинки аватаров — без пульсации; битые — буквой. */
-const loadedAvatars = reactive(new Set<string>())
-const brokenAvatars = reactive(new Set<string>())
-
-function avatarOf(item: NotificationItem): string | null {
-  const from = enrichmentFor(item).from
-  const url =
-    resolveImageUrl(from?.avatar) ?? userAvatar(item.from ?? from?.address ?? null) ?? null
-  return url && !brokenAvatars.has(url) ? url : null
-}
-
-/** Что показать: превью с устройства или картинку; пока превью читается — ничего. */
-function avatarSrcOf(item: NotificationItem): string | undefined {
-  return avatarSource(avatarOf(item), 28).src
-}
-
-function onAvatarLoad(item: NotificationItem, e: Event): void {
-  const url = avatarOf(item)
-  if (!url) return
-  loadedAvatars.add(url)
-  rememberThumb(url, e.target)
-}
-
-function getActionLine(item: NotificationItem): string {
-  switch (item.mesType) {
-    case 'upvoteShare':
-      return isLowRatingValue(item.upvoteVal)
-        ? t('header.actionLowRating')
-        : t('header.actionRated')
-    case 'comment':
-      return t('header.actionCommented')
-    case 'answer':
-      return t('header.actionAnswered')
-    case 'subscribe':
-      return t('header.actionSubscribed')
-    case 'subscribePrivate':
-      return t('header.actionSubscribedPrivate')
-    case 'unsubscribe':
-      return t('header.actionUnsubscribed')
-    case 'upvoteComment':
-      return (item.upvoteVal ?? 0) < 0
-        ? t('header.actionDislikedComment')
-        : t('header.actionLikedComment')
-    case 'repost':
-      return t('header.actionReposted')
-    case 'postfromprivate':
-      return t('header.actionPosted')
-    case 'boost':
-      return t('header.actionBoosted')
-    case 'transaction':
-      return t('header.actionSentCoins')
-    case 'donation':
-      return t('header.actionSentTip')
-    case 'paidSubscription':
-      return t('header.actionPaidSubscription')
-    case 'win':
-      return t('header.actionWin')
-    case 'userInfo':
-      return t('header.actionUpdatedProfile')
-    default:
-      // item.title — i18n-ключ заголовка (см. notifications-mappers).
-      return item.title ? t(item.title) : ''
-  }
-}
-
-function getCommentText(item: NotificationItem): string {
-  return enrichmentFor(item).comment?.message ?? ''
-}
-
-function isCommentLong(item: NotificationItem): boolean {
-  return getCommentText(item).length > COMMENT_PREVIEW_LIMIT
-}
-
-function getCommentDisplay(item: NotificationItem): string {
-  const txt = getCommentText(item)
-  if (!txt) return ''
-  if (expandedIds.value.has(item.id)) return txt
-  if (txt.length <= COMMENT_PREVIEW_LIMIT) return txt
-  return trimText(txt, COMMENT_PREVIEW_LIMIT)
-}
-
-function isExpanded(id: string): boolean {
-  return expandedIds.value.has(id)
-}
-
-function toggleExpand(id: string): void {
-  const next = new Set(expandedIds.value)
-  if (next.has(id)) next.delete(id)
-  else next.add(id)
-  expandedIds.value = next
-}
-
-function getPostCaption(item: NotificationItem): string {
-  const e = enrichmentFor(item)
-  const cap = e.post?.caption?.trim()
-  if (cap) return trimText(cap, POST_REF_PREVIEW_LIMIT)
-  const msg = e.post?.message?.trim()
-  if (msg) return trimText(msg, POST_REF_PREVIEW_LIMIT)
-  return ''
-}
-
-function hasPreview(item: NotificationItem): boolean {
-  if (item.description) return true
-  if (item.type === 'rating' && item.upvoteVal != null) return true
-  if (getCommentText(item)) return true
-  if (getPostCaption(item)) return true
-  return false
-}
-
-function getRatingDisplay(item: NotificationItem): { label: string; positive: boolean } {
-  // Оценка комментария — лайк или дизлайк, а не звёзды.
-  if (item.mesType === 'upvoteComment') {
-    const liked = (item.upvoteVal ?? 0) > 0
-    return { label: liked ? '👍' : '👎', positive: liked }
-  }
-  // upvoteVal — звёзды 1..5. Низкая оценка (<= 2) показывается словами, как в
-  // legacy; раньше «низкой» считалась только отрицательная, которой не бывает.
-  const v = item.upvoteVal ?? 0
-  if (!isLowRatingValue(item.upvoteVal) && v > 0) {
-    const stars = Math.max(1, Math.min(5, Math.round(v)))
-    return { label: '★'.repeat(stars) + '☆'.repeat(5 - stars), positive: true }
-  }
-  const stars = Math.max(1, Math.min(5, Math.round(v)))
-  return {
-    label: `${t('header.lowRating')} · ${'★'.repeat(stars)}${'☆'.repeat(5 - stars)}`,
-    positive: false,
-  }
-}
-
-/** Кто это сделал — адрес для перехода в профиль; у награды сети его нет. */
-function actorAddress(item: NotificationItem): string | undefined {
-  if (item.mesType === 'win') return undefined
-  return item.from ?? item.fromSnapshot?.address
-}
-
-/** Уведомление, которое сейчас открывается: догружается пост или комментарий. */
-const openingId = ref<string | null>(null)
-
-/**
- * Туда, о чём уведомление: к комментарию, посту, в кошелёк. `reply` — сразу
- * с формой ответа на комментарий. Список закрывается, когда нужное
- * догрузилось, — а пока на уведомлении крутилка.
- */
-async function openItem(item: NotificationItem, reply = false): Promise<void> {
-  if (openingId.value) return
-  openingId.value = item.id
-  try {
-    await openNotification(item, { router, reply, onLeave: () => emit('close') })
-  } finally {
-    openingId.value = null
-  }
-}
-
-function openActor(item: NotificationItem): void {
-  const address = actorAddress(item)
-  if (!address) {
-    void openItem(item)
-    return
-  }
-  emit('close')
-  void router.push(`/${address}`)
 }
 
 /**
@@ -695,10 +394,5 @@ function onItemMenuClick({ key }: { key: string | number }): void {
     return
   }
   notificationsStore.hideNotification(id)
-}
-
-/** «Убрать все» — весь список; с выбранным разделом кнопка «Убрать» — только его. */
-function onClearAll(): void {
-  notificationsStore.hideAllNotifications(source.value.map((n) => n.id))
 }
 </script>

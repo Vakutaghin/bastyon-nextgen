@@ -11,7 +11,7 @@ const matrix = vi.hoisted(() => ({
   setAccountData: vi.fn(async (_type: string, _content: Record<string, unknown>) => undefined),
 }))
 
-vi.mock('@/b-components/messenger/services/matrix-service', () => ({
+vi.mock('@/features/messenger/services/matrix-service', () => ({
   matrixService: {
     getClient: () => matrix.client,
     getAccountData: () => matrix.remote,

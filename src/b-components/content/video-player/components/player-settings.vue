@@ -99,14 +99,10 @@
 
 <script setup lang="ts">
 import PlayerTraffic from './player-traffic.vue'
-import type { VideoTraffic } from '../services/video-traffic'
-import { computed, nextTick, watch } from 'vue'
+import type { VideoTraffic } from '@/features/media/player/services/video-traffic'
 import { useI18n } from 'vue-i18n'
-import { bcp47 } from '@/i18n'
-import { useFloating } from '@/components/ui-core/floating'
-import { lastInputWasKeyboard, trackInputModality } from '@/components/ui-core/input-modality'
-import { useElementRef } from '@/components/ui-core/trigger'
-import { useLayer } from '@/components/ui-core/use-layer'
+import { usePlayerMenu } from '@/features/media/player/composables/use-player-menu'
+import type { MenuScreen as Screen } from '@/features/media/player/composables/use-video-quality'
 import UiPortal from '@/components/ui-core/ui-portal.vue'
 import { CheckIcon, ChevronLeftIcon, ChevronRightIcon, SpeedIcon, TuneIcon } from './player-icons'
 import {
@@ -119,8 +115,6 @@ import {
   SC_MenuHeader,
   SC_MenuCheck,
 } from '../styled'
-
-type Screen = 'main' | 'quality' | 'speed' | 'stats'
 
 const props = defineProps<{
   traffic: VideoTraffic
@@ -146,93 +140,6 @@ const emit = defineEmits<{
   (e: 'close'): void
 }>()
 
-const { t, locale } = useI18n()
-
-/** Поля меню, как у YouTube: 12px от края ролика и 13px над рядом кнопок. */
-const MENU_INSET = 12
-const MENU_GAP = 13
-const FOCUS_FRAMES = 10
-
-/** «Обычная» для 1×, остальное — числом, как в меню YouTube. */
-function rateLabel(rate: number): string {
-  if (rate === 1) return t('videoPlayer.normalSpeed')
-  return rate.toLocaleString(bcp47(locale.value))
-}
-
-const { el: panel, setRef: setPanel } = useElementRef()
-trackInputModality()
-
-const gear = (): HTMLElement | null =>
-  props.playerRoot?.()?.querySelector<HTMLElement>('[data-settings-toggle]') ?? null
-
-/** Лист на телефоне закрывает своя подложка, меню — стек слоёв. */
-const asMenu = computed(() => props.open && !props.touch)
-
-// Esc, «Назад» и нажатие мимо: по ролику — без паузы, нажатие гасит маска.
-const { zIndex } = useLayer(asMenu, {
-  kind: 'popover',
-  el: () => panel.value,
-  anchor: gear,
-  onDismiss: (reason) => {
-    emit('close')
-    if (reason === 'escape') gear()?.focus({ preventScroll: true })
-  },
-})
-
-useFloating(
-  () => asMenu.value && !props.fullscreen,
-  () => gear()?.closest<HTMLElement>('[data-player-control]') ?? null,
-  () => panel.value,
-  { placement: 'topRight', offset: MENU_GAP, alignOffset: MENU_INSET }
-)
-
-watch(
-  [panel, zIndex],
-  ([el, z]) => {
-    if (el && z && asMenu.value && !props.fullscreen) el.style.zIndex = String(z)
-  },
-  { flush: 'post' }
-)
-
-const menuButtons = (): HTMLElement[] => [...(panel.value?.querySelectorAll('button') ?? [])]
-
-// С клавиатуры: меню в конце страницы, Tab до него не дойдёт — фокус ставим
-// сами, и при смене экрана (Качество, Скорость) тоже.
-watch(
-  () => [asMenu.value, props.screen] as const,
-  ([isOpen], [wasOpen]) => {
-    if (!isOpen || !lastInputWasKeyboard()) return
-    const inMenu = panel.value?.contains(document.activeElement)
-    if (wasOpen && !inMenu) return
-    void nextTick(() => focusFirst())
-  }
-)
-
-/**
- * Меню скрыто, пока не посчитано его место, и ещё кадр после: фокус не встаёт.
- * Пробуем, пока не встанет.
- */
-function focusFirst(frames = FOCUS_FRAMES): void {
-  const first = menuButtons()[0]
-  first?.focus({ preventScroll: true })
-  if (first && document.activeElement !== first && frames > 0) {
-    requestAnimationFrame(() => focusFirst(frames - 1))
-  }
-}
-
-function onMenuKeydown(event: KeyboardEvent): void {
-  if (props.touch) return
-  if (event.key === 'Tab') {
-    event.preventDefault()
-    emit('close')
-    gear()?.focus({ preventScroll: true })
-    return
-  }
-  const step = event.key === 'ArrowDown' ? 1 : event.key === 'ArrowUp' ? -1 : 0
-  if (!step) return
-  const buttons = menuButtons()
-  const at = buttons.indexOf(document.activeElement as HTMLElement)
-  event.preventDefault()
-  buttons[(at + step + buttons.length) % buttons.length]?.focus({ preventScroll: true })
-}
+const { t } = useI18n()
+const { rateLabel, setPanel, onMenuKeydown } = usePlayerMenu(props, () => emit('close'))
 </script>

@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { mount, type VueWrapper } from '@vue/test-utils'
 import { defineComponent, h, nextTick, ref } from 'vue'
 import { Z_INDEX } from '@/styles/design-tokens'
-import { openLayers, resetLayersForTests } from '@/components/ui-core/layer-stack'
+import { openLayers, resetLayersForTests } from '@/services/layer-stack'
 import { UI } from '@/components/testing/ui-selectors'
 
 vi.mock('@floating-ui/dom', () => ({

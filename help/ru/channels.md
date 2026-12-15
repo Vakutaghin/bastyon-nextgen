@@ -12,9 +12,9 @@ code:
   - src/b-components/messenger/components/channel-list-item
   - src/b-components/messenger/components/channel-avatar
   - src/b-components/messenger/components/chat-list
-  - src/b-components/messenger/lib/channels.ts
-  - src/b-components/messenger/store/messenger-channels-store.ts
-  - src/b-components/profile/profile-sidebar/use-profile-channel.ts
+  - src/features/messenger/lib/channels.ts
+  - src/features/messenger/store/messenger-channels-store.ts
+  - src/features/messenger/room/use-profile-channel.ts
   - src/b-components/profile/profile-mobile-header
 ---
 

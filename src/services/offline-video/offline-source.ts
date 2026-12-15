@@ -21,11 +21,19 @@ export interface OfflinePostLike {
   author?: { address?: string; name?: string; avatar?: string | null }
 }
 
+export function canDownloadPost(post: OfflinePostLike): boolean {
+  return (
+    (post.type === 'video' || post.type === 'audio') &&
+    !!post.videoUrl?.startsWith('peertube://') &&
+    !post.videoUrl.endsWith('/stream')
+  )
+}
+
 /** Что известно о посте — для показа скачанного без сети. */
 export function offlineSourceFromPost(post: OfflinePostLike): OfflineSource | null {
   const url = post.videoUrl
   const kind = post.type === 'video' || post.type === 'audio' ? post.type : null
-  if (!kind || !url?.startsWith('peertube://')) return null
+  if (!kind || !url || !canDownloadPost(post)) return null
   const address = post.author?.address ?? ''
   const avatar = address ? userAvatar(address, post.author?.avatar) : null
   return {

@@ -78,3 +78,17 @@ describe('editorjsToHtml — блоки, которых превью раньш�
     expect(editorjsToHtml(wrap([{ type: 'delimiter', data: {} }]))).toContain('<hr')
   })
 })
+
+it('поддерживает массив блоков со старыми полями изображений и ссылками, не теряет обычный JSON', () => {
+  const body = editorjsToHtml([
+    { type: 'image', data: { src: 'https://example.org/a.jpg', captionText: 'Берег' } },
+    { type: 'image', data: { url: 'https://example.org/b.jpg' } },
+    { type: 'linkTool', data: { link: 'https://example.org/trip' } },
+    { type: 'extra', data: { text: 'Пояснение' } },
+  ])
+  expect(body).toContain('Берег')
+  expect(body).toContain('https://example.org/b.jpg')
+  expect(body).toContain('href="https://example.org/trip"')
+  expect(body).toContain('Пояснение')
+  expect(editorjsToHtml('[1,2]')).toBe('[1,2]')
+})

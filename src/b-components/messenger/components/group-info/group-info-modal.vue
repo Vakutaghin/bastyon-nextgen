@@ -135,8 +135,6 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
-import { useI18n } from 'vue-i18n'
 import Modal from '@/components/modal'
 import Popconfirm from '@/components/popconfirm'
 import Avatar from '@/components/avatar/avatar.vue'
@@ -148,11 +146,9 @@ import {
   StopOutlined,
   UnlockOutlined,
 } from '@/components/icons'
-import { useMessengerStore } from '../../store'
-import { GROUP_ENCRYPTION_MEMBER_LIMIT } from '../../store/consts'
+import { GROUP_ENCRYPTION_MEMBER_LIMIT } from '@/features/messenger/store/consts'
 import GroupAvatar from '../group-avatar/group-avatar.vue'
 import ProfileLink from '../profile-link/profile-link.vue'
-import { useGroupMembers, type GroupMemberView } from './use-group-members'
 import {
   SC_ActionBtn,
   SC_GroupActions,
@@ -179,54 +175,23 @@ import {
 } from './styled'
 import HelpLink from '@/b-components/help/help-link.vue'
 
-/** Поиск по участникам — когда списком уже неудобно. */
-const SEARCH_FROM = 8
+import { useGroupInfo } from '@/features/messenger/room/use-group-info'
 
-const { t } = useI18n()
-const store = useMessengerStore()
-
-const dialog = computed(() => store.dialogs.find((d) => d.id === store.groupInfoChatId) ?? null)
-const roomId = computed(() => (dialog.value?.group ? dialog.value.id : null))
-const { members, loaded, ignoreBusy, toggleIgnored } = useGroupMembers(roomId)
-
-const memberCount = computed(() =>
-  loaded.value ? members.value.length : (dialog.value?.group?.memberCount ?? 0)
-)
-
-const query = ref('')
-watch(roomId, () => {
-  query.value = ''
-})
-
-const shown = computed(() => {
-  const q = query.value.trim().toLowerCase()
-  if (!q) return members.value
-  return members.value.filter(
-    (m) => m.name.toLowerCase().includes(q) || m.address?.toLowerCase().includes(q)
-  )
-})
-
-function memberSub(m: GroupMemberView): string {
-  const parts: string[] = []
-  if (m.role) parts.push(t(`messenger.group.${m.role}`))
-  if (m.membership === 'invite') parts.push(t('messenger.group.invited'))
-  return parts.join(' · ')
-}
-
-function toggleMuted(): void {
-  const d = dialog.value
-  if (d) void store.setDialogMuted(d.id, !d.muted)
-}
-
-function leave(): void {
-  const d = dialog.value
-  if (!d) return
-  store.closeGroupInfo()
-  store.deleteDialog(d.id)
-}
-
-function writeTo(address: string): void {
-  store.closeGroupInfo()
-  void store.openInviteWithAddress(address)
-}
+const {
+  store,
+  t,
+  dialog,
+  members,
+  loaded,
+  ignoreBusy,
+  toggleIgnored,
+  memberCount,
+  query,
+  shown,
+  memberSub,
+  toggleMuted,
+  leave,
+  writeTo,
+  SEARCH_FROM,
+} = useGroupInfo()
 </script>

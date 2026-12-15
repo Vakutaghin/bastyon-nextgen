@@ -75,15 +75,11 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue'
-import { useI18n } from 'vue-i18n'
 import { Skeleton } from '@/components'
-import { useLargeWallets } from '@/composables/use-large-wallets'
-import { userNameIfKnown } from '@/services/user-names'
 import AddressLink from '../shared/address-link.vue'
 import InfoTooltip from '../shared/info-tooltip.vue'
-import { formatExplorerNumber, formatExplorerPkoin } from '../shared/format-explorer'
-import { STAKER_BLOCKS, emissionShare, formatShare, totalBalance } from './large-wallets'
+import { formatExplorerPkoin } from '../shared/format-explorer'
+import { STAKER_BLOCKS, formatShare } from '@/helpers/explorer/large-wallets'
 import {
   SC_WalletsCard,
   SC_WalletsHeader,
@@ -103,50 +99,20 @@ import {
   SC_WalletsShare,
   SC_WalletsPlaceholder,
 } from './large-wallets-card.styled'
-
+import { useWalletRanking } from '@/features/explorer/use-large-wallets'
 defineOptions({ name: 'LargeWalletsCard' })
 
-const { t } = useI18n()
-
-/** Сколько строк видно до «Показать все». */
-const SHORT = 20
-
-const expanded = ref(false)
-
-const { rows, emission, blocksTotal, blocksDone, balancesLeft, loading, failed } = useLargeWallets()
-
-const visibleRows = computed(() => (expanded.value ? rows.value : rows.value.slice(0, SHORT)))
-
-const emissionLabel = computed(() => `${formatExplorerNumber(emission.value)} PKOIN`)
-
-/** Пока идёт проверка — прогресс, потом — сколько нашли и сколько у них вместе. */
-const hint = computed(() => {
-  if (loading.value) {
-    if (!blocksTotal.value) return ''
-    const progress = t('explorerPage.walletsProgress', {
-      done: blocksDone.value,
-      total: blocksTotal.value,
-    })
-    return balancesLeft.value
-      ? `${progress} · ${t('explorerPage.walletsBalancesLeft', { n: balancesLeft.value })}`
-      : progress
-  }
-  const n = rows.value.length
-  if (!n) return ''
-  const sum = totalBalance(rows.value)
-  return t(
-    'explorerPage.walletsSummary',
-    {
-      n,
-      sum: formatExplorerNumber(Math.round(sum)),
-      share: formatShare(emissionShare(sum, emission.value)),
-    },
-    n
-  )
-})
-
-/** Имя аккаунта, если у адреса он есть: подписи догружаются пачками. */
-function nameOf(address: string): string {
-  return userNameIfKnown(address)
-}
+const {
+  SHORT,
+  expanded,
+  rows,
+  blocksTotal,
+  loading,
+  failed,
+  visibleRows,
+  emissionLabel,
+  hint,
+  nameOf,
+  t,
+} = useWalletRanking()
 </script>

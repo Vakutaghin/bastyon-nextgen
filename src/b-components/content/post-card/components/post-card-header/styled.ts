@@ -71,6 +71,7 @@ export const SC_AuthorNameRow = styled.div`
 `
 
 export const SC_ChatBtn = styled.button`
+  font-size: 16px;
   display: inline-flex;
   align-items: center;
   justify-content: center;

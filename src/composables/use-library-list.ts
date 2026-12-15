@@ -117,9 +117,11 @@ export function useLibraryList(
 
   /** Все подходящие посты списка, не только показанные: для «Скачать всё». */
   async function all(): Promise<AdaptedPost[]> {
+    const mine = generation
     const missing = ids.value.filter((id) => !loaded.value.has(id))
     if (missing.length) {
       const items = await fetchCollectionItems(missing)
+      if (mine !== generation) return []
       const next = new Map(loaded.value)
       missing.forEach((id, i) => next.set(id, items[i] ?? null))
       loaded.value = next
@@ -138,6 +140,7 @@ export function useLibraryList(
     wanted.value = PAGE
     scanned.value = 0
     loaded.value = new Map()
+    info.value = new Map()
     again = true
     void ensure()
   })

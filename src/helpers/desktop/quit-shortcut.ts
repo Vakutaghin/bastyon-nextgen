@@ -4,7 +4,7 @@
  * это Cmd+Q из меню приложения, его делает сама система.
  */
 
-import { isTauri } from '@/b-components/video-uploader/utils/environment'
+import { isTauri } from '@/helpers/common/runtime-environment'
 import { logger } from '@/services/logger'
 
 const log = logger.scope('[quit]')

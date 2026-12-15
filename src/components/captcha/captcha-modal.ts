@@ -19,15 +19,10 @@ export interface CaptchaModalEmits {
   (e: 'success', captcha: CaptchaData): void
   (e: 'error', error: string): void
   (e: 'cancel'): void
+  (e: 'redo'): void
 }
 
-// Экспортируем типы для использования в других местах
-export type { CaptchaModalProps, CaptchaModalEmits }
-
-export function useCaptchaModal(
-  p: CaptchaModalProps,
-  emit: CaptchaModalEmits
-) {
+export function useCaptchaModal(p: CaptchaModalProps, emit: CaptchaModalEmits) {
   const isOpen = computed({
     get: () => p.open ?? false,
     set: (value: boolean) => emit('update:open', value),
@@ -74,9 +69,12 @@ export function useCaptchaModal(
   }
 
   // Сбрасываем ошибку при изменении капчи
-  watch(() => p.captcha, () => {
-    error.value = null
-  })
+  watch(
+    () => p.captcha,
+    () => {
+      error.value = null
+    }
+  )
 
   return {
     isOpen,

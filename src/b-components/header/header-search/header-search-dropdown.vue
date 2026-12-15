@@ -159,22 +159,20 @@ import { computed, toRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter, type RouteLocationRaw } from 'vue-router'
 import { MIN_QUERY_LENGTH } from '@/composables/use-search-query'
-import { safeDecode } from '@/composables/use-feed'
 import { FIELD_LIST, vAnchored } from '@/components/ui-core/anchored'
 import UserMark from '@/components/user-mark'
 import { userMarkOf } from '@/services/user-marks'
 import {
   explorerRouteSuggestions,
   type ExplorerEntityKind,
-} from '@/pages/block-explorer-page/components/explorer-search/use-explorer-search'
-import { recordVisit } from '@/pages/block-explorer-page/components/shared/use-search-history'
+} from '@/features/explorer/use-explorer-search'
+import { recordVisit } from '@/features/explorer/use-search-history'
 import { shortenHash } from '@/pages/block-explorer-page/components/shared/format-explorer'
-import { searchUserReputation } from '@/pages/search-page/search-user-reputation'
-import { useSearchResults } from './use-search-results'
-import { searchPostLink } from './search-post-link'
+import { searchUserReputation } from '@/features/search/search-user-reputation'
+import { useSearchResults } from '@/features/search/use-search-results'
 import SearchPostLinkLabel from './search-post-link-label.vue'
-import { useSearchRecent } from './use-search-recent'
-import { useSearchNavigation } from './use-search-navigation'
+import { useSearchRecent } from '@/features/search/use-search-recent'
+import { useSearchNavigation } from '@/features/search/use-search-navigation'
 import {
   SC_Dropdown,
   SC_DropdownSection,
@@ -208,16 +206,7 @@ const queryRef = toRef(props, 'query')
 
 const showResults = computed(() => props.query.length >= MIN_QUERY_LENGTH)
 
-const { users, tags, posts, apps, isLoading, hasAny } = useSearchResults(queryRef)
-
-const postRows = computed(() =>
-  posts.value.map((p) => {
-    const link = searchPostLink(p)
-    const caption = safeDecode(p.c || '').trim()
-    const message = safeDecode(p.m || '').trim()
-    return { p, link, description: !link && caption && caption !== message ? message : '' }
-  })
-)
+const { users, tags, posts, postRows, apps, isLoading, hasAny } = useSearchResults(queryRef)
 
 function reputationOf(user: { reputation?: number }): string {
   const value = searchUserReputation(user)

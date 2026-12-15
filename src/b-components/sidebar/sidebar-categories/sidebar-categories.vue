@@ -4,14 +4,14 @@
       <SC_CategoriesTitle>{{ t('sidebar.categories') }}</SC_CategoriesTitle>
 
       <SC_CategoriesControls>
-        <SC_ControlBtn :title="t('sidebar.addCategory')" @click.stop="openModal">
+        <SC_ControlBtn :title="t('sidebar.addCategory')" @click.stop="openModal()">
           <PlusOutlined />
         </SC_ControlBtn>
 
         <SC_ControlBtn
           v-if="hasSelection"
           :title="t('sidebar.resetFilter')"
-          @click.stop="clearSelection"
+          @click.stop="filtersStore.clearCategorySelection()"
         >
           <StopOutlined />
         </SC_ControlBtn>
@@ -27,59 +27,53 @@
     </SC_CategoriesHeader>
 
     <SC_CategoriesList>
-      <SC_CategoriesItem
+      <SC_CategoryRow
         v-for="category in visibleCategories"
         :key="category.id"
-        v-key-activate
-        :selected="category.selected"
-        role="button"
-        tabindex="0"
-        :aria-pressed="category.selected ? 'true' : 'false'"
-        @click="toggleCategory(category.id)"
+        :excluded="category.excluded"
       >
-        <SC_CategoriesIcon :selected="category.selected">
-          {{ category.icon }}
-        </SC_CategoriesIcon>
-
-        <SC_CategoriesName :selected="category.selected">
-          {{ category.labelKey ? t(category.labelKey) : category.name }}
-        </SC_CategoriesName>
-
-        <!-- Кнопка удаления для кастомных/временных категорий -->
-        <SC_CategoryRemoveBtn
-          v-if="category.isRemovable"
-          v-key-activate
-          role="button"
-          tabindex="0"
-          :aria-label="t('sidebar.delete')"
-          @click="(e) => removeCategory(e, category.id)"
+        <SC_CategoriesItem
+          type="button"
+          :selected="category.selected"
+          :aria-label="category.label"
+          :title="category.label + ' · #' + category.tags.join(' #')"
+          :aria-pressed="category.selected"
+          @click="filtersStore.toggleCategorySelection(category.id)"
         >
-          <CloseOutlined :style="ICON_SIZE_10" />
-        </SC_CategoryRemoveBtn>
-      </SC_CategoriesItem>
+          <SC_CategoriesIcon :selected="category.selected">{{ category.icon }}</SC_CategoriesIcon>
+          <SC_CategoriesName :selected="category.selected">{{ category.label }}</SC_CategoriesName>
+        </SC_CategoriesItem>
+        <SC_ControlBtn
+          v-if="category.custom"
+          type="button"
+          :title="t('sidebar.editCategory')"
+          :aria-label="t('sidebar.editCategory') + ' ' + category.label"
+          @click="openModal(category)"
+        >
+          <EditOutlined />
+        </SC_ControlBtn>
+        <SC_ControlBtn
+          type="button"
+          :title="category.action"
+          :aria-label="category.action + ' ' + category.label"
+          :aria-pressed="category.excluded"
+          @click="filtersStore.toggleCategoryExclusion(category.id)"
+        >
+          <StopOutlined v-if="category.excluded" /><DividerIcon v-else />
+        </SC_ControlBtn>
+        <SC_ControlBtn
+          v-if="category.custom || category.id.startsWith('temp_')"
+          type="button"
+          :title="t('sidebar.delete')"
+          :aria-label="t('sidebar.delete') + ' ' + category.label"
+          @click="removeCategory(category.id)"
+        >
+          <CloseOutlined />
+        </SC_ControlBtn>
+      </SC_CategoryRow>
     </SC_CategoriesList>
 
-    <Modal
-      v-model:open="isModalVisible"
-      :title="t('sidebar.addCategory')"
-      :ok-text="t('sidebar.add')"
-      :cancel-text="t('sidebar.cancel')"
-      :width="400"
-      @ok="addCategory"
-      @cancel="closeModal"
-    >
-      <SC_ModalHint>
-        {{ t('sidebar.enterTag') }}
-      </SC_ModalHint>
-
-      <Input
-        v-model:value="newCategoryName"
-        :placeholder="t('sidebar.tagPlaceholder')"
-        allow-clear
-        @input="handleInput"
-        @press-enter="addCategory"
-      />
-    </Modal>
+    <FilterEditor v-if="isModalVisible" :category="editing" @close="isModalVisible = false" />
 
     <Modal
       v-model:open="isDeleteModalVisible"
@@ -103,23 +97,20 @@
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Modal from '@/components/modal'
-import { appToast } from '@/b-components/app-toast'
-import Input from '@/components/input'
+import FilterEditor from './filter-editor.vue'
+import type { Category } from '@/features/feed/categories-data'
 import {
   CaretUpOutlined,
   CaretDownOutlined,
   StopOutlined,
   PlusOutlined,
+  EditOutlined,
+  DividerIcon,
   CloseOutlined,
   ExclamationCircleOutlined,
 } from '@/components/icons'
 import { useFiltersStore } from '@/stores/filters-store'
-import { useUIStore } from '@/stores/ui-store'
-import { rpcEndpoints } from '@/helpers/api/rpc-endpoints'
-import { useRpcQuery } from '@/composables/use-rpc-query'
-import type { GetTagsResponse } from '@/types/rpc-responses/get-tags'
-import { ICON_SIZE_10, ICON_WARNING_ICON_22 } from '@/styles/icon-styles'
-import { vKeyActivate } from '@/helpers/a11y/key-activate'
+import { ICON_WARNING_ICON_22 } from '@/styles/icon-styles'
 import {
   SC_Categories,
   SC_CategoriesHeader,
@@ -131,76 +122,47 @@ import {
   SC_CategoriesItem,
   SC_CategoriesIcon,
   SC_CategoriesName,
-  SC_CategoryRemoveBtn,
-  SC_ModalHint,
+  SC_CategoryRow,
   SC_DeleteConfirmRow,
 } from './styled'
 
-interface RawTag {
-  tag?: string
-  name?: string
-}
-
 const { t } = useI18n()
 const filtersStore = useFiltersStore()
-const uiStore = useUIStore()
 const isExpanded = ref(false)
 const isModalVisible = ref(false)
-const newCategoryName = ref('')
-
-const { data: tagsResponse } = useRpcQuery<GetTagsResponse>(
-  // Язык ленты вместо жёсткого 'ru' (S62); лимит — в ключе, см. sidebar-tags.
-  () => ['tags', 'cloud', uiStore.contentLanguage, '50'],
-  () => ({
-    method: rpcEndpoints.getTags,
-    parameters: ['', '50', '', uiStore.contentLanguage],
-    options: { auth: false },
-  }),
-  {
-    staleTime: 5 * 60 * 1000,
-    refetchOnWindowFocus: false,
-  }
-)
-
-const categories = computed(() =>
-  filtersStore.allCategories.map((category) => ({
-    ...category,
-    selected: filtersStore.selectedCategories.includes(category.id),
-    // Удалять можно только пользовательские (custom_) и временные (temp_).
-    isRemovable: category.id.startsWith('custom_') || category.id.startsWith('temp_'),
-  }))
-)
+const editing = ref<Category>()
 
 const visibleCategories = computed(() => {
-  const baseLimit =
-    4 + filtersStore.customCategories.length + filtersStore.temporaryCategories.length
-  const effectiveLimit = isExpanded.value ? categories.value.length : Math.min(baseLimit, 10)
-  return categories.value.slice(0, effectiveLimit)
+  const limit = Math.min(
+    4 + filtersStore.customCategories.length + filtersStore.temporaryCategories.length,
+    10
+  )
+  return filtersStore.allCategories
+    .map((category) => {
+      const excluded = filtersStore.excludedCategories.includes(category.id)
+      return {
+        ...category,
+        excluded,
+        label: category.labelKey ? t(category.labelKey) : category.name,
+        selected: filtersStore.selectedCategories.includes(category.id),
+        custom: category.id.startsWith('custom_'),
+        action: t(excluded ? 'sidebar.restoreCategory' : 'sidebar.excludeCategory'),
+      }
+    })
+    .filter((c, i) => isExpanded.value || i < limit || c.selected || c.excluded)
 })
 
-const hasSelection = computed<boolean>(() => filtersStore.selectedCategories.length > 0)
-
-function toggleCategory(categoryId: string): void {
-  filtersStore.toggleCategorySelection(categoryId)
-}
+const hasSelection = computed(
+  () => filtersStore.selectedCategories.length + filtersStore.excludedCategories.length > 0
+)
 
 function toggleExpanded(): void {
   isExpanded.value = !isExpanded.value
 }
 
-function clearSelection(e: Event): void {
-  e.stopPropagation()
-  filtersStore.clearCategorySelection()
-}
-
-function openModal(e: Event): void {
-  e.stopPropagation()
-  newCategoryName.value = ''
+function openModal(category?: Category): void {
+  editing.value = category
   isModalVisible.value = true
-}
-
-function closeModal(): void {
-  isModalVisible.value = false
 }
 
 const isDeleteModalVisible = ref(false)
@@ -218,61 +180,7 @@ function confirmDeleteCategory(): void {
   closeDeleteModal()
 }
 
-/**
- * Автозамена пробелов на `_` и фильтрация символов: разрешены буквы (любой
- * Unicode-алфавит), цифры и `_`.
- */
-function handleInput(e: Event): void {
-  const target = e.target as HTMLInputElement | null
-  if (!target) return
-  let val = target.value
-  val = val.replace(/\s+/g, '_')
-  val = val.replace(/[^\p{L}\p{N}_]/gu, '')
-  newCategoryName.value = val
-}
-
-function addCategory(): void {
-  const tagName = newCategoryName.value
-  if (!tagName) return
-
-  const existingCategory = filtersStore.allCategories.find((c) =>
-    c.tags.includes(tagName.toLowerCase())
-  )
-
-  if (existingCategory) {
-    filtersStore.toggleCategorySelection(existingCategory.id)
-    appToast.info({ message: t('sidebar.tagExistsSelected') })
-    closeModal()
-    return
-  }
-
-  const response = tagsResponse.value as unknown
-  let serverTags: RawTag[] = []
-
-  if (Array.isArray(response)) {
-    serverTags = response as RawTag[]
-  } else if (response && typeof response === 'object') {
-    const r = response as Record<string, unknown>
-    if (Array.isArray(r.data)) serverTags = r.data as RawTag[]
-    else if (Array.isArray(r.result)) serverTags = r.result as RawTag[]
-    else if (Array.isArray(r.tags)) serverTags = r.tags as RawTag[]
-  }
-
-  const isServerTag = serverTags.some(
-    (t) => (t.tag || t.name || String(t)).toLowerCase() === tagName.toLowerCase()
-  )
-
-  if (isServerTag) {
-    appToast.info({ message: t('sidebar.tagExistsSelected') })
-  }
-
-  filtersStore.addCustomCategory(tagName)
-  closeModal()
-}
-
-function removeCategory(e: Event, id: string): void {
-  e.stopPropagation()
-
+function removeCategory(id: string): void {
   // Временные категории (temp_) удаляются молча, кастомные — с подтверждением.
   if (id.startsWith('temp_')) {
     filtersStore.removeCustomCategory(id)

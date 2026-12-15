@@ -46,6 +46,8 @@ A payout arrives at your main wallet as a transfer from Bastyon. In the [transac
 
 According to the team, a payout is for activity on posts from the last two weeks. In 2026 payouts came irregularly: sometimes several in a week, and the longest gap was up to three weeks.
 
+In Orbit, the monetization page lists incoming transfers marked `a:monetization`. The total covers the loaded transactions and counts only your share of each payment. You can load earlier transfers. Anyone can add the marker. Open a payout to check the sender and amount.
+
 ## How to cash out
 
 PKOIN is sold on exchanges or person to person for dollars, rubles and other currencies. Links to exchanges and sellers are in the [wallet](bastyon://wallets?tab=buy), on the **“Buy/Sell”** tab, and how to sell is described in [How to get PKOIN](how-to-buy-pkoin.md#on-an-exchange): the exchanges and sellers work both ways. Questions about cashing out go to [support@bastyon.com](mailto:support@bastyon.com).

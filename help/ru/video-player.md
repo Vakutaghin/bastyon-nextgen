@@ -14,7 +14,7 @@ code:
   - src/helpers/api/peertube-archive.ts
   - src/pages/post-page/related-videos
   - src/plugins/background-media
-  - src/b-components/content/video-player/composables/use-video-views.ts
+  - src/features/media/player/composables/use-video-views.ts
 ---
 
 # Просмотр видео

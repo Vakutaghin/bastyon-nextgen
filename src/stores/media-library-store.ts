@@ -15,7 +15,7 @@ import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 
 import { MEDIA_LIBRARY_PREFIX } from '@/blockchain/constants/storage'
-import { matrixService } from '@/b-components/messenger/services/matrix-service'
+import { matrixService } from '@/features/messenger/services/matrix-service'
 import { favoritesAPI } from '@/db/apis/favorites-api'
 import { logger } from '@/services/logger'
 import {
@@ -39,6 +39,7 @@ import {
   setFavorite as setFavoriteIn,
   setItem,
   SYSTEM_LISTS,
+  updatePlaylist,
   type LibraryKind,
   type MediaLibraryDoc,
 } from '@/services/media-library/media-library-doc'
@@ -242,6 +243,10 @@ export const useMediaLibraryStore = defineStore('media-library', () => {
     return change(next) ? id : null
   }
 
+  function editPlaylist(id: string, name: string, items: readonly string[]): boolean {
+    return change(updatePlaylist(doc.value, id, name, items, Date.now()))
+  }
+
   function renamePlaylist(listId: string, name: string): boolean {
     return change(renamePlaylistIn(doc.value, listId, name, Date.now()))
   }
@@ -270,6 +275,7 @@ export const useMediaLibraryStore = defineStore('media-library', () => {
     setFavorite,
     move,
     createPlaylist,
+    editPlaylist,
     renamePlaylist,
     deletePlaylist,
   }

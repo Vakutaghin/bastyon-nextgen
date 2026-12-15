@@ -19,11 +19,10 @@ import {
   getUnspents,
   filterAvailableUnspents,
   selectAndLockUnspents,
-  unlockUTXOs,
 } from '../transactions/unspents-manager'
 import { broadcastTransaction } from '../transactions/transaction-sender'
-import { NodeRejectError } from '../transactions/node-reject'
-import { DEFAULT_TX_FEE } from '../../constants/transactions'
+import { executePayment, type PaymentReview } from '../transactions/payment-review'
+import { DEFAULT_TX_FEE, toSatoshis, fromSatoshis } from '../../constants/transactions'
 import { BOOST_MIN_PKOIN } from '@/helpers/content/boost'
 import { formatPkoinAmount } from '@/helpers/common/pkoin-formatter'
 import { t } from '@/i18n'
@@ -38,7 +37,8 @@ const TXID_RE = /^[0-9a-f]{64}$/i
 export async function boostPost(
   contentTxid: string,
   amount: number,
-  title?: string
+  title?: string,
+  review?: PaymentReview
 ): Promise<string> {
   const authStore = useAuthStore()
   const keyPair = authStore.getKeyPair
@@ -46,36 +46,46 @@ export async function boostPost(
 
   if (!keyPair || !address) throw new UserError(t('boost.errAuthRequired'))
   if (!TXID_RE.test(contentTxid)) throw new UserError(t('boost.errNoPost'))
-  if (!Number.isFinite(amount) || amount < BOOST_MIN_PKOIN) {
+  if (!Number.isSafeInteger(toSatoshis(amount)) || amount < BOOST_MIN_PKOIN) {
     throw new UserError(t('boost.errMin', { min: formatPkoinAmount(BOOST_MIN_PKOIN) }))
   }
 
-  const total = amount + DEFAULT_TX_FEE
+  const total = fromSatoshis(toSatoshis(amount) + toSatoshis(DEFAULT_TX_FEE))
   let unspents = await getUnspents(address, 1, 9999999)
   unspents = filterAvailableUnspents(unspents, false)
   const selected = selectAndLockUnspents(unspents, total)
   if (!selected.length) throw new UserError(t('boost.errInsufficient'))
 
-  try {
-    const built = await buildTransaction({
-      unspents: selected,
-      fromAddress: address,
-      keyPair,
-      serializedData: contentTxid,
-      operationType: 'contentBoost',
-      // Сдача = входы − буст − комиссия: буст остаётся комиссией транзакции.
-      fee: total,
-    })
-
-    return await broadcastTransaction({
-      hex: built.hex,
-      messageData: { content: contentTxid },
-      operationType: 'contentBoost',
-      pending: { postId: contentTxid, amount, ...(title ? { title } : {}) },
-    })
-  } catch (error) {
-    // Нода отвергла буст — монеты не ушли, пусть следующая попытка их видит.
-    if (error instanceof NodeRejectError) unlockUTXOs(selected)
-    throw error
-  }
+  const { txid } = await executePayment(
+    {
+      kind: 'boost',
+      sender: address,
+      target: contentTxid,
+      message: title,
+      value: toSatoshis(amount),
+      fee: toSatoshis(DEFAULT_TX_FEE),
+    },
+    selected,
+    review ?? {
+      current: () => authStore.getUserAddress === address && authStore.getKeyPair === keyPair,
+    },
+    () =>
+      buildTransaction({
+        unspents: selected,
+        fromAddress: address,
+        keyPair,
+        serializedData: contentTxid,
+        operationType: 'contentBoost',
+        // Сдача = входы − буст − комиссия: буст остаётся комиссией транзакции.
+        fee: total,
+      }),
+    (built) =>
+      broadcastTransaction({
+        hex: built.hex,
+        messageData: { content: contentTxid },
+        operationType: 'contentBoost',
+        pending: { postId: contentTxid, amount, ...(title ? { title } : {}) },
+      })
+  )
+  return txid
 }

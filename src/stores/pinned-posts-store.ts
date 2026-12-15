@@ -71,6 +71,7 @@ export const usePinnedPostsStore = defineStore('pinned-posts', () => {
   const requests = new Map<string, Promise<void>>()
   /** Чьё `pending` загружено: при смене аккаунта читается заново. */
   const owner = ref('')
+  const saving = ref(false)
   const pending = ref<PinPending | null>(null)
 
   function adopt(address: string): void {
@@ -142,16 +143,25 @@ export const usePinnedPostsStore = defineStore('pinned-posts', () => {
   async function setPin(txid: string, postId: string = txid): Promise<string> {
     const address = me.value
     if (!address) throw new UserError(t('paidSubscriptions.errAuthRequired'))
-    adopt(address)
-    const { saveAccountSettings } =
-      await import('@/blockchain/core/actions/account-settings-action')
-    const price = usePaidSubscriptionsStore().pricePending
-    const { txid: sent } = await saveAccountSettings(
-      { pin: txid, ...(price ? { paidsubscription: price.value } : {}) },
-      { kind: 'postPin', ...(postId ? { postId } : {}) }
-    )
-    setPending({ pin: txid, txid: sent, at: nowSeconds() })
-    return sent
+    if (saving.value) throw new UserError(t('postCard.pinFailed'))
+    saving.value = true
+    try {
+      adopt(address)
+      const { saveAccountSettings } =
+        await import('@/blockchain/core/actions/account-settings-action')
+      if (address !== me.value) throw new UserError(t('paidSubscriptions.errAuthRequired'))
+      const price = usePaidSubscriptionsStore().pricePending
+      const { txid: sent } = await saveAccountSettings(
+        { pin: txid, ...(price ? { paidsubscription: price.value } : {}) },
+        { kind: 'postPin', ...(postId ? { postId } : {}) }
+      )
+      const entry = { pin: txid, txid: sent, at: nowSeconds() }
+      if (address === me.value && address === owner.value) setPending(entry)
+      else writePending(address, entry)
+      return sent
+    } finally {
+      saving.value = false
+    }
   }
 
   /** Смена аккаунта: своё неподтверждённое — данные аккаунта. */
@@ -163,5 +173,5 @@ export const usePinnedPostsStore = defineStore('pinned-posts', () => {
     adopt(me.value)
   }
 
-  return { pending, remember, ensure, pinOf, pendingPin, setPin, reset }
+  return { pending, saving, remember, ensure, pinOf, pendingPin, setPin, reset }
 })

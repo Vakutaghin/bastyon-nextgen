@@ -1,3 +1,4 @@
+import { merchantScenarios } from './host-context-merchant'
 // Прод-сборка HostContext (createDefaultHostContext): что хост делает по
 // просьбе мини-приложения — какие сторы читает, куда ведёт роутер, что уходит
 // в сеть без подписи пользователя, что доступно гостю. Замоканы сторы, роутер,
@@ -55,7 +56,7 @@ vi.mock('@/composables/use-theme', () => ({
 }))
 vi.mock('@/blockchain/store/auth-store', () => ({ useAuthStore: () => mocks.auth }))
 vi.mock('@/stores/tor-store', () => ({ useTorStore: () => ({ isReady: mocks.torReady }) }))
-vi.mock('@/b-components/video-uploader/utils/environment', () => ({
+vi.mock('@/helpers/common/runtime-environment', () => ({
   isTauri: () => mocks.tauri,
   isCapacitor: () => mocks.capacitor,
 }))
@@ -88,19 +89,21 @@ vi.mock('@mobile/utils/platform', () => ({ isMobile: () => mocks.mobile }))
 vi.mock('@/stores/share-to-chat-store', () => ({
   useShareToChatStore: () => ({ open: mocks.shareToChatOpen }),
 }))
-vi.mock('../ui/complain-dialog-controller', () => ({
+vi.mock('@/mini-apps/dialogs/complain-dialog-controller', () => ({
   openComplainDialog: mocks.openComplainDialog,
 }))
-vi.mock('../ui/video-dialog-controller', () => ({ openVideoDialog: mocks.openVideoDialog }))
+vi.mock('@/mini-apps/dialogs/video-dialog-controller', () => ({
+  openVideoDialog: mocks.openVideoDialog,
+}))
 vi.mock('@/helpers/common/open-external', () => ({ openExternal: mocks.openExternal }))
 vi.mock('@/i18n', () => ({ t: (key: string) => key }))
-vi.mock('../ui/payment-modal-controller', () => ({
+vi.mock('@/mini-apps/dialogs/payment-modal-controller', () => ({
   openPaymentModal: mocks.openPaymentModal,
   paymentModalBusy: () => false,
 }))
 vi.mock('../tx/ext-callback', () => ({ notifyMerchant: mocks.notifyMerchant }))
 vi.mock('@/helpers/api/fetch-strategies', () => ({ appFetch: mocks.appFetch }))
-vi.mock('@/b-components/app-toast', () => ({ appToast: { warning: mocks.toastWarning } }))
+vi.mock('@/services/toast/app-toast', () => ({ appToast: { warning: mocks.toastWarning } }))
 
 import { createDefaultHostContext, type DefaultHostContextOptions } from './host-context'
 
@@ -232,7 +235,7 @@ describe('createDefaultHostContext: навигация и окна', () => {
       ['/apps/test.app'],
       ['/settings'],
       ['/PUUAaAByj6BEey5CSYxJoGXr1KishVyC3A'],
-      [{ path: '/', query: { p: TX } }],
+      [{ name: 'post', params: { txid: TX } }],
     ])
   })
 
@@ -431,62 +434,7 @@ describe('createDefaultHostContext: сеть и данные', () => {
     })
   })
 
-  describe('оплата по ссылке магазина', () => {
-    /** Хэш ссылки, как его собирает SDK (`PaymentHash.makeURLHash`): JSON → hex. */
-    function extHash(params: Record<string, unknown>): string {
-      const json = JSON.stringify(params)
-      let out = ''
-      for (let i = 0; i < json.length; i++) out += json.charCodeAt(i).toString(16).padStart(2, '0')
-      return '_' + out
-    }
-    const SHOP = 'PUUAaAByj6BEey5CSYxJoGXr1KishVyC3A'
-    const link = { a: 'p', ad: SHOP, v: 2, c: 'https://shop.test/paid', h: '42' }
-
-    it('после перевода магазину сообщают через сетевой слой приложения, с адресом плательщика', async () => {
-      mocks.openPaymentModal.mockResolvedValue({ transaction: TX, completed: true, contacts: {} })
-      mocks.notifyMerchant.mockImplementation(
-        async (
-          _p: unknown,
-          _tx: string,
-          _c: unknown,
-          _a: unknown,
-          io: { fetch: typeof fetch; openExternal: (u: string) => Promise<void> }
-        ) => {
-          await io.fetch('https://shop.test/paid', { method: 'POST' })
-          await io.openExternal('https://shop.test/thanks')
-        }
-      )
-      const { host } = await makeHost()
-
-      await expect(host.openExternalPayment(extHash(link), 'Shop', 'shop.app')).resolves.toBe(
-        'application:ext:opened'
-      )
-      await vi.waitFor(() => expect(mocks.openExternal).toHaveBeenCalled())
-      expect(mocks.notifyMerchant).toHaveBeenCalledWith(
-        expect.objectContaining({ address: SHOP, value: 2 }),
-        TX,
-        {},
-        ME,
-        expect.any(Object)
-      )
-      // appFetch, а не голый fetch: в Tauri запрос магазину идёт через Tor.
-      expect(mocks.appFetch).toHaveBeenCalledWith('https://shop.test/paid', { method: 'POST' })
-      expect(mocks.openExternal).toHaveBeenCalledWith('https://shop.test/thanks')
-      expect(mocks.toastWarning).not.toHaveBeenCalled()
-    })
-
-    it('магазин не ответил — человек видит предупреждение (деньги уже ушли)', async () => {
-      mocks.openPaymentModal.mockResolvedValue({ transaction: TX, completed: true })
-      mocks.notifyMerchant.mockRejectedValue(new Error('merchant_http_500'))
-      vi.spyOn(console, 'warn').mockImplementation(() => {})
-      const { host } = await makeHost()
-
-      await host.openExternalPayment(extHash(link), 'Shop', 'shop.app')
-      await vi.waitFor(() =>
-        expect(mocks.toastWarning).toHaveBeenCalledWith({ message: 'miniapps.extMerchantFailed' })
-      )
-    })
-  })
+  merchantScenarios(mocks, makeHost, ME, TX)
 
   it('окно загрузки видео открывается с именем приложения и сигналом отмены', async () => {
     mocks.openVideoDialog.mockResolvedValue({ link: 'peertube://video.example/u', name: 'clip' })

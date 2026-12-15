@@ -36,14 +36,12 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
-import { useI18n } from 'vue-i18n'
+import { useMessageHit } from '@/features/messenger/list/use-message-hit'
+
 import Avatar from '@/components/avatar/avatar.vue'
-import { formatShortDate } from '@/helpers/common/date-formatter'
-import { isGroupDialog, type Dialog, type Message } from '../../types'
-import { useMessengerStore } from '../../store'
-import { chatUserName } from '../../helpers'
-import { searchableText, snippetParts } from '../../lib/message-search'
+
+import type { Dialog, Message } from '@/features/messenger/types'
+
 import GroupAvatar from '../group-avatar/group-avatar.vue'
 import {
   SC_HitHead,
@@ -55,33 +53,7 @@ import {
   SC_PersonRow,
 } from './styled'
 
-/** Файл, фото, видео и голосовое находятся по имени — значок перед ним. */
-const MEDIA_MARKS: Partial<Record<NonNullable<Message['type']>, string>> = {
-  file: '📎',
-  image: '🖼',
-  video: '🎬',
-  audio: '🎤',
-}
-
 const props = defineProps<{ dialog: Dialog; message: Message; tokens: readonly string[] }>()
-const { t } = useI18n()
-const store = useMessengerStore()
 
-const when = computed<string>(() => formatShortDate(props.message.timestamp))
-
-const isMine = computed<boolean>(
-  () => props.message.senderId === 'me' || props.message.senderId === store.currentUser.id
-)
-
-/** «Вы: » у своего; в группе — имя написавшего. В личном чате чужое — без подписи. */
-const sender = computed<string>(() => {
-  if (isMine.value) return t('chat.youPrefix')
-  if (!isGroupDialog(props.dialog)) return ''
-  const name = chatUserName(props.message.senderId, store.userProfiles, props.message.senderName)
-  return name ? `${name}: ` : ''
-})
-
-const mediaMark = computed<string>(() => MEDIA_MARKS[props.message.type ?? 'text'] ?? '')
-
-const parts = computed(() => snippetParts(searchableText(props.message), props.tokens))
+const { when, sender, mediaMark, parts } = useMessageHit(props)
 </script>

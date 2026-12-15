@@ -57,7 +57,7 @@ vi.mock('@/stores', () => ({
 vi.mock('@tanstack/vue-query', () => ({
   useQueryClient: () => ({ invalidateQueries: vi.fn().mockResolvedValue(undefined) }),
 }))
-vi.mock('@/b-components/app-toast', () => ({
+vi.mock('@/services/toast/app-toast', () => ({
   appToast: { error: mocks.toastError, success: mocks.toastSuccess },
 }))
 vi.mock('@/helpers/api/account-settings', () => ({
@@ -71,13 +71,13 @@ vi.mock('@/services/image-upload-service', () => ({
   uploadImages: mocks.uploadImages,
   uploadImage: vi.fn(),
 }))
-vi.mock('./post-sender', () => ({ sendPost: mocks.sendPost }))
+vi.mock('@/features/posts/post-sender', () => ({ sendPost: mocks.sendPost }))
 // Подсказки тегов и @-имён спрашивают ноду; здесь от них нужно только закрытие.
 vi.mock('@/composables/use-rpc-query', async () => {
   const { ref } = await import('vue')
   return { useRpcQuery: () => ({ data: ref(null) }) }
 })
-vi.mock('./use-composer-mentions', async () => {
+vi.mock('@/features/posts/composer/use-composer-mentions', async () => {
   const { ref } = await import('vue')
   return {
     useComposerMentions: () => ({
@@ -97,7 +97,12 @@ import LinkPreviewCard from '@/b-components/content/link-preview-card/link-previ
 import VoiceInputButton from '@/b-components/voice-input/voice-input-button.vue'
 import ComposerArticleEditor from './composer-article-editor.vue'
 import PostComposer from './post-composer.vue'
-import { type PostDraftFields, writeDraft, writeDraftFields, writeDraftImages } from './post-draft'
+import {
+  type PostDraftFields,
+  writeDraft,
+  writeDraftFields,
+  writeDraftImages,
+} from '@/features/posts/composer/post-draft'
 import { UI } from '@/components/testing/ui-selectors'
 
 const ME = 'PMe'

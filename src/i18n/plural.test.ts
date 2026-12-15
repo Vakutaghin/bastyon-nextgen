@@ -1,7 +1,7 @@
 import { describe, it, expect, afterEach } from 'vitest'
 import { frPluralRule, loadLocaleMessages, ruPluralRule, setI18nLocale, tn } from './index'
-import { getCommentLengthHint } from '@/b-components/content/post-card/components/post-card-comments/helpers'
-import { COMMENT_MAX_LENGTH } from '@/b-components/content/post-card/components/post-card-comments/consts'
+import { getCommentLengthHint } from '@/features/posts/comments/helpers'
+import { COMMENT_MAX_LENGTH } from '@/features/posts/comments/consts'
 
 afterEach(() => setI18nLocale('ru'))
 

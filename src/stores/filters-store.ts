@@ -1,10 +1,8 @@
 import { defineStore } from 'pinia'
-import { filtersData } from '@/b-components/sidebar/filters-data'
-import { tabsData } from '@/b-components/sidebar/sidebar-tabs/tabs-data'
-import {
-  categoriesForLanguage,
-  type Category,
-} from '@/b-components/sidebar/sidebar-categories/categories-data'
+import { filtersData } from '@/features/feed/filters-data'
+import { tabsData } from '@/features/feed/tabs-data'
+import { categoriesForLanguage, type Category } from '@/features/feed/categories-data'
+import { normalizeTag } from '@/features/posts/post-tags'
 import { useUIStore } from './ui-store'
 
 type FeedTab = (typeof tabsData)[number]
@@ -51,6 +49,7 @@ export const useFiltersStore = defineStore('filters', {
       activeTab: initialTabId as number | string,
       tabs: initialTabs,
       selectedCategories: [] as string[],
+      excludedCategories: [] as string[],
       customCategories: [] as Category[], // Кастомные категории (сохраняются в IDB, создаются пользователем вручную)
       temporaryCategories: [] as Category[], // Временные категории (не сохраняются в IDB, создаются при клике на тег в посте, живут до перезагрузки)
       selectedTags: [] as string[],
@@ -139,7 +138,11 @@ export const useFiltersStore = defineStore('filters', {
 
       const snapshot = await loadFiltersFromSettings()
       if (snapshot.customCategories) this.customCategories = snapshot.customCategories
-      if (snapshot.selectedCategories) this.selectedCategories = snapshot.selectedCategories
+      this.excludedCategories = snapshot.mutedCategoryIds ?? []
+      // Временные категории из постов живут только до перезапуска.
+      this.selectedCategories = (snapshot.selectedCategories ?? []).filter(
+        (id) => !id.startsWith('temp_') && !this.excludedCategories.includes(id)
+      )
       if (snapshot.selectedTags) this.selectedTags = snapshot.selectedTags
       if (snapshot.topFirst !== undefined) this.topFirst = snapshot.topFirst
       if (snapshot.liveFeed !== undefined) this.liveFeed = snapshot.liveFeed
@@ -161,7 +164,8 @@ export const useFiltersStore = defineStore('filters', {
     /** Сохранение настроек в IndexedDB. */
     async saveSettings() {
       await saveFiltersToSettings({
-        selectedCategories: this.selectedCategories,
+        selectedCategories: this.selectedCategories.filter((id) => !id.startsWith('temp_')),
+        mutedCategoryIds: this.excludedCategories.filter((id) => !id.startsWith('temp_')),
         customCategories: this.customCategories,
         selectedTags: this.selectedTags,
         topFirst: this.topFirst,
@@ -222,6 +226,7 @@ export const useFiltersStore = defineStore('filters', {
     toggleCategorySelection(categoryId: string): void {
       const index = this.selectedCategories.indexOf(categoryId)
       if (index === -1) {
+        this.excludedCategories = this.excludedCategories.filter((id) => id !== categoryId)
         this.selectedCategories.push(categoryId)
       } else {
         this.selectedCategories.splice(index, 1)
@@ -229,19 +234,38 @@ export const useFiltersStore = defineStore('filters', {
       this.saveSettings()
     },
 
+    toggleCategoryExclusion(categoryId: string) {
+      if (this.excludedCategories.includes(categoryId)) {
+        this.excludedCategories = this.excludedCategories.filter((id) => id !== categoryId)
+      } else {
+        this.selectedCategories = this.selectedCategories.filter((id) => id !== categoryId)
+        this.excludedCategories.push(categoryId)
+      }
+      void this.saveSettings()
+    },
+
     /**
      * Очищает выбор категорий (все выключены)
      */
     clearCategorySelection(): void {
       this.selectedCategories = []
+      this.excludedCategories = []
       this.saveSettings()
     },
 
     /**
      * Переключает выбор тега
      */
-    toggleTag(tagName: string): void {
-      const index = this.selectedTags.indexOf(tagName)
+    addTags(tags: string[]) {
+      this.selectedTags = [
+        ...new Set([...this.selectedTags, ...tags].map((tag) => tag.toLowerCase())),
+      ]
+      void this.saveSettings()
+    },
+
+    toggleTag(raw: string): void {
+      const tagName = raw.toLowerCase()
+      const index = this.selectedTags.findIndex((t) => t.toLowerCase() === tagName)
       if (index === -1) {
         this.selectedTags.push(tagName)
       } else {
@@ -283,30 +307,38 @@ export const useFiltersStore = defineStore('filters', {
       }
     },
 
-    /**
-     * Добавляет кастомную категорию
-     * @param tag Название тега/категории
-     */
-    addCustomCategory(tag: string) {
-      const id = `custom_${tag.toLowerCase()}`
-
-      // Проверяем, существует ли уже такая категория
-      if (!this.customCategories.some((c) => c.id === id)) {
-        const newCategory: Category = {
-          id,
-          name: tag, // оставляем введённое имя как есть (с регистром)
-          icon: CUSTOM_CATEGORY_ICON,
-          tags: [tag.toLowerCase()],
-        }
-        this.customCategories.unshift(newCategory)
-      }
-
-      // Автоматически выбираем добавленную категорию
-      if (!this.selectedCategories.includes(id)) {
+    // Имя можно менять, поэтому id остаётся прежним. После переименования
+    // старое имя свободно, но соответствующий ему id может быть ещё занят.
+    saveCustomCategory(rawName: string, rawTags: string[], editId?: string): boolean {
+      const name = rawName.trim()
+      const tags = [...new Set(rawTags.map(normalizeTag).filter(Boolean))]
+      if (!name || !tags.length) return false
+      const key = name.toLowerCase()
+      if (this.customCategories.some((c) => c.id !== editId && c.name?.toLowerCase() === key))
+        return false
+      if (editId) {
+        const current = this.customCategories.find((c) => c.id === editId)
+        if (!current) return false
+        Object.assign(current, { name, tags })
+      } else {
+        const base = 'custom_' + key
+        let id = base
+        let suffix = 1
+        while (this.customCategories.some((c) => c.id === id)) id = base + '_' + suffix++
+        this.customCategories.unshift({ id, name, icon: CUSTOM_CATEGORY_ICON, tags })
         this.selectedCategories.push(id)
       }
+      void this.saveSettings()
+      return true
+    },
 
-      this.saveSettings()
+    addCustomCategory(name: string, tags: string[] = [name]) {
+      const existing = this.customCategories.find(
+        (c) => c.name?.toLowerCase() === name.trim().toLowerCase()
+      )
+      if (!existing) return this.saveCustomCategory(name, tags)
+      if (!this.selectedCategories.includes(existing.id)) this.toggleCategorySelection(existing.id)
+      return false
     },
 
     /**
@@ -315,7 +347,7 @@ export const useFiltersStore = defineStore('filters', {
     removeCustomCategory(categoryId: string) {
       this.customCategories = this.customCategories.filter((c) => c.id !== categoryId)
       this.temporaryCategories = this.temporaryCategories.filter((c) => c.id !== categoryId)
-      // Также убираем из выбранных, если была выбрана
+      this.excludedCategories = this.excludedCategories.filter((id) => id !== categoryId)
       this.selectedCategories = this.selectedCategories.filter((id) => id !== categoryId)
       this.saveSettings()
     },
@@ -327,17 +359,13 @@ export const useFiltersStore = defineStore('filters', {
     addTemporaryCategory(tag: string) {
       const id = `temp_${tag.toLowerCase()}`
 
-      // Проверяем, есть ли уже такая категория (любого типа)
-      const exists = this.allCategories.some((c) => c.tags.includes(tag.toLowerCase()))
-
-      if (exists) {
-        // Если категория уже есть (статическая или кастомная), просто выбираем её
-        // Находим ID этой категории
-        const existingCat = this.allCategories.find((c) => c.tags.includes(tag.toLowerCase()))
-        if (existingCat && !this.selectedCategories.includes(existingCat.id)) {
-          this.selectedCategories.push(existingCat.id)
-          this.saveSettings()
-        }
+      // Один тег не должен расширять фильтр до всех тегов группы.
+      const existing = this.allCategories.find(
+        (c) => c.tags.length === 1 && c.tags[0] === tag.toLowerCase()
+      )
+      if (existing) {
+        if (!this.selectedCategories.includes(existing.id))
+          this.toggleCategorySelection(existing.id)
         return
       }
 

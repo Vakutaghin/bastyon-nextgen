@@ -4,7 +4,7 @@
 // панели просит её закрыться и возвращает фокус на кнопку.
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { pushLayer, resetLayersForTests } from '@/components/ui-core/layer-stack'
+import { pushLayer, resetLayersForTests } from '@/services/layer-stack'
 import { attachPopupKeys, focusIntoPopup, lastOpenPopup } from './key-activate'
 
 afterEach(() => {

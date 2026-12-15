@@ -61,7 +61,7 @@ import { usePostsStore } from '@/stores/posts-store'
 import Modal from '@/components/modal/modal.vue'
 import { useCloseOnBack } from '@/composables/use-back-button'
 import { ExpandOutlined } from '@/components/icons'
-import { getPostShareId } from '@/b-components/content/post-card/helpers'
+import { getPostShareId } from '@/features/posts/card/helpers'
 import {
   SC_PostModalWrapper,
   SC_PostModalContent,

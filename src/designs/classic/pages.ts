@@ -1,0 +1,36 @@
+import type { DesignPages } from '@/design-manager/contract'
+
+export const pages = {
+  home: () => import('@/pages/home-page/home-page.vue'),
+  settings: () => import('@/pages/settings-page/settings-page.vue'),
+  limits: () => import('@/pages/limits-page/limits-page.vue'),
+  monetization: () => import('@/pages/monetization-page/monetization-page.vue'),
+  wallets: () => import('@/pages/wallets-page/wallets-page.vue'),
+  'my-videos': () => import('@/pages/my-videos-page/my-videos-page.vue'),
+  'paid-subscriptions': () => import('@/pages/paid-subscriptions-page/paid-subscriptions-page.vue'),
+  'my-files': () => import('@/pages/my-files-page/my-files-page.vue'),
+  mesh: () => import('@/pages/mesh-page/mesh-page.vue'),
+  explorer: () => import('@/pages/block-explorer-page/block-explorer-page.vue'),
+  'explorer-block': () => import('@/pages/block-explorer-page/block-page/block-page.vue'),
+  'explorer-tx': () => import('@/pages/block-explorer-page/tx-page/tx-page.vue'),
+  'explorer-address': () => import('@/pages/block-explorer-page/address-page/address-page.vue'),
+  'explorer-network': () => import('@/pages/block-explorer-page/network-page/network-page.vue'),
+  'explorer-stats': () => import('@/pages/block-explorer-page/stats-page/stats-page.vue'),
+  'explorer-wallets': () => import('@/pages/block-explorer-page/wallets-page/wallets-page.vue'),
+  search: () => import('@/pages/search-page/search-page.vue'),
+  'top-accounts': () => import('@/pages/top-accounts-page/top-accounts-page.vue'),
+  miniapps: () => import('@/pages/mini-apps-page/mini-apps-page.vue'),
+  'mini-app': () => import('@/pages/mini-app-page/mini-app-page.vue'),
+  video: () => import('@/pages/video-page/video-page.vue'),
+  audio: () => import('@/pages/audio-page/audio-page.vue'),
+  collection: () => import('@/pages/collection-page/collection-page.vue'),
+  'my-collections': () => import('@/pages/my-collections-page/my-collections-page.vue'),
+  library: () => import('@/pages/library-page/library-page.vue'),
+  post: () => import('@/pages/post-page/post-page.vue'),
+  compose: () => import('@/pages/compose-page/compose-page.vue'),
+  help: () => import('@/pages/help-page/help-page.vue'),
+  'embed-post': () => import('@/pages/embed-post-page/embed-post-page.vue'),
+  profile: () => import('@/pages/profile-page/profile-page.vue'),
+} satisfies DesignPages
+
+export const devUi = () => import('@/pages/dev-ui-page/dev-ui-page.vue')

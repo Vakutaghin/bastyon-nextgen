@@ -133,6 +133,26 @@ describe('поиск', () => {
       expect(fixedBlock.value).toBe(0)
     })
 
+    it('запоздалая высота блока от прошлого запроса не меняет новую выдачу', async () => {
+      let finish!: (n: number) => void
+      mocks.getCurrentBlockHeight
+        .mockReturnValueOnce(
+          new Promise<number>((resolve) => {
+            finish = resolve
+          })
+        )
+        .mockResolvedValueOnce(200)
+      const query = ref('first')
+      const { fixedBlock, resolveBlock } = useSearchPagination(query, ref('posts'))
+      const pending = resolveBlock()
+      query.value = 'second'
+      await nextTick()
+      await resolveBlock()
+      finish(100)
+      await pending
+      expect(fixedBlock.value).toBe(200)
+    })
+
     it('нода не дала высоту — страницы без фиксации (0)', async () => {
       mocks.getCurrentBlockHeight.mockResolvedValue(null)
       const { fixedBlock, resolveBlock } = useSearchPagination(ref('x y'), ref('posts'))

@@ -92,7 +92,7 @@ import {
 } from '@/components/icons'
 import { useShareToChat } from '@/composables/use-share-to-chat'
 import { SC_MenuList, SC_MenuItem, SC_MenuTrigger } from './styled'
-import type { CommentMenuAction } from './types'
+import type { CommentMenuAction } from '@/features/posts/comments/types'
 
 defineProps<{
   /** Можно ли редактировать (свой комментарий, не temp) */

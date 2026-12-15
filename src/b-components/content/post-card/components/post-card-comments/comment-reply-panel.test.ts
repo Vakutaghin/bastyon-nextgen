@@ -11,7 +11,7 @@ vi.mock('vue-i18n', async (importOriginal) => ({
 vi.mock('@/composables/use-auto-grow', () => ({ useAutoGrow: () => {} }))
 
 import CommentReplyPanel from './comment-reply-panel.vue'
-import type { CommentImage } from './composables/use-comment-images'
+import type { CommentImage } from '@/features/posts/comments/composables/use-comment-images'
 
 const IMG: CommentImage = { id: 'i1', src: 'data:image/png;base64,AAA' }
 

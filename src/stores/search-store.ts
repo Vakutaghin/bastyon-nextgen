@@ -52,8 +52,9 @@ export const useSearchStore = defineStore('search', {
     history: [] as SearchHistoryEntry[],
     maxHistoryLength: MAX_HISTORY_LENGTH,
     isHistoryLoaded: false,
+    historyVersion: 0,
     /** Чья история в памяти (адрес или null для анонима). */
-    historyOwner: null as string | null,
+    historyOwner: undefined as string | null | undefined,
   }),
 
   getters: {
@@ -91,12 +92,14 @@ export const useSearchStore = defineStore('search', {
      */
     async ensureLoaded(): Promise<void> {
       if (this.isHistoryLoaded) return
+      const version = this.historyVersion
       this.isHistoryLoaded = true
       try {
         const owner = await currentOwner()
+        if (version !== this.historyVersion) return
         this.historyOwner = owner
         const raw = await adoptLegacySettingsKey(settingsAPI, SEARCH_HISTORY_STORAGE_KEY, owner)
-        if (Array.isArray(raw) && this.history.length === 0) {
+        if (version === this.historyVersion && Array.isArray(raw) && this.history.length === 0) {
           this.history = raw.filter(isValidEntry).slice(0, this.maxHistoryLength)
         }
       } catch (e) {
@@ -106,10 +109,11 @@ export const useSearchStore = defineStore('search', {
 
     /** Смена/выход аккаунта: история в памяти — чужая, забываем (X9). */
     reset(): void {
+      this.historyVersion++
       this.query = ''
       this.history = []
       this.isHistoryLoaded = false
-      this.historyOwner = null
+      this.historyOwner = undefined
     },
 
     /**
@@ -211,7 +215,10 @@ export const useSearchStore = defineStore('search', {
         // IndexedDB structured clone не справляется с Vue reactive Proxy
         // (внутренние Symbol-поля), поэтому сериализуем в plain JSON.
         const plain = JSON.parse(JSON.stringify(this.history)) as SearchHistoryEntry[]
-        const owner = this.isHistoryLoaded ? this.historyOwner : await currentOwner()
+        // До первого ответа auth-store владелец еще неизвестен. Не писать в гостевой ключ.
+        const version = this.historyVersion
+        const owner = this.historyOwner === undefined ? await currentOwner() : this.historyOwner
+        if (version !== this.historyVersion) return
         await settingsAPI.set(accountScopedKey(SEARCH_HISTORY_STORAGE_KEY, owner), plain)
       } catch (e) {
         console.error('Failed to persist search history:', e)

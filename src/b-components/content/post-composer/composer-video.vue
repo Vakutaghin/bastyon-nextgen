@@ -93,10 +93,10 @@ import { useI18n } from 'vue-i18n'
 import Modal from '@/components/modal'
 
 import { PlayCircleOutlined, VideoCameraAddOutlined } from '@/components/icons'
-import { useComposerVideo, type UploadedComposerVideo } from './use-composer-video'
+import { useComposerVideo, type UploadedComposerVideo } from '@/features/posts/use-composer-video'
 import type { KeyPair } from '@/blockchain/types/keys'
-import { VIDEO_ACCEPT } from './consts'
-import { formatDuration } from '@/b-components/video-uploader/utils/video-formatter'
+import { VIDEO_ACCEPT } from '@/features/posts/composer-constants'
+import { formatDuration } from '@/services/video-uploader/utils/video-formatter'
 import VideoCoverPicker from '@/b-components/video-studio/video-cover-picker.vue'
 import {
   SC_CoverDialog,

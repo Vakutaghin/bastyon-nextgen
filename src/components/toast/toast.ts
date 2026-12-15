@@ -1,5 +1,5 @@
-import { closeToast, holdToast, releaseToast } from './toast-store'
-import type { ToastItem } from './types'
+import { closeToast, holdToast, releaseToast } from '@/services/toast/toast-store'
+import type { ToastItem } from '@/services/toast/types'
 
 /** Обработчики одного тоста: таймер стоит, пока на тосте курсор или фокус. */
 export function useToast(item: () => ToastItem) {

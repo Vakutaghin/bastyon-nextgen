@@ -17,7 +17,7 @@ export const SC_NewPostsPill = styled.button`
   font-weight: 500;
   cursor: pointer;
   box-shadow: var(--ui-shadow-lg);
-  transition: background ${TRANSITIONS.FAST};
+  transition: background ${() => TRANSITIONS.FAST};
 
   /* color/background заданы и в :hover, чтобы перебить глобальное правило
      button:hover в style.css (оно делает фон прозрачным, а текст акцентным). */
@@ -255,7 +255,7 @@ export const SC_FeedRefreshWrap = styled.div`
 
   /* На телефоне — только иконка, иначе «Создать пост» упирался в край экрана
      (подсказка остаётся в title кнопки). */
-  @media (max-width: ${BREAKPOINTS.MOBILE}) {
+  @media (max-width: ${() => BREAKPOINTS.MOBILE}) {
     .feed-refresh-label {
       display: none;
     }

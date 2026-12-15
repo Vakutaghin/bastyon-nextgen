@@ -27,6 +27,7 @@ import androidx.core.app.NotificationCompat;
 import androidx.core.app.NotificationManagerCompat;
 import androidx.core.content.ContextCompat;
 
+import com.bastyon.app.R;
 import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.PermissionState;
@@ -229,7 +230,7 @@ public class MeshRadioPlugin extends Plugin {
         MeshRadioService.ensureChannel(ctx, MeshRadioService.MESSAGES_CHANNEL_ID,
                 call.getString("channel", "Mesh"), NotificationManager.IMPORTANCE_HIGH);
         NotificationCompat.Builder b = new NotificationCompat.Builder(ctx, MeshRadioService.MESSAGES_CHANNEL_ID)
-                .setSmallIcon(ctx.getApplicationInfo().icon)
+                .setSmallIcon(R.drawable.ic_stat_bastyon)
                 .setContentTitle(call.getString("title", "Bastyon"))
                 .setContentText(call.getString("body", ""))
                 .setStyle(new NotificationCompat.BigTextStyle().bigText(call.getString("body", "")))

@@ -65,8 +65,8 @@
  * фокус не в поле ввода.
  */
 import { useShareToChatStore } from '@/stores/share-to-chat-store'
-import { isAttachment } from '../../lib/chat-export'
-import { prepareChatShare } from '../../lib/share-messages'
+import { isAttachment } from '@/features/messenger/lib/chat-export'
+import { prepareChatShare } from '@/features/messenger/lib/share-messages'
 import { computed, ref, onBeforeUnmount, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Modal from '@/components/modal'
@@ -77,16 +77,16 @@ import {
   DeleteOutlined,
   RollbackOutlined,
 } from '@/components/icons'
-import { appToast } from '@/b-components/app-toast'
+import { appToast } from '@/services/toast/app-toast'
 import { copyText } from '@/helpers/common/clipboard'
 import { formatDateTimeNumeric } from '@/helpers/common/date-formatter'
 import { useCloseOnBack } from '@/composables/use-back-button'
-import { isMeshTransport, type Message } from '../../types'
-import { useMessengerStore } from '../../store'
-import { chatUserName } from '../../helpers'
-import { canDeleteAll, canReplyTo, selectionText } from '../../lib/message-selection'
-import { messageCopyBody } from '../../lib/message-copy'
-import type { MessageSelection } from '../message-list/use-message-selection'
+import { isMeshTransport, type Message } from '@/features/messenger/types'
+import { useMessengerStore } from '@/features/messenger/store'
+import { chatUserName } from '@/features/messenger/helpers'
+import { canDeleteAll, canReplyTo, selectionText } from '@/features/messenger/lib/message-selection'
+import { messageCopyBody } from '@/features/messenger/lib/message-copy'
+import type { MessageSelection } from '@/features/messenger/room/use-message-selection'
 import { SC_SelectionBar, SC_SelectionButton, SC_SelectionCount } from './styled'
 
 const props = defineProps<{

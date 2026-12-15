@@ -32,8 +32,8 @@ code:
   - src/components/emoji-panel
   - src/b-components/messenger/components/message-selection-bar
   - src/b-components/messenger/components/chat-list-item
-  - src/b-components/messenger/store/messenger-chat-store/read-receipts.ts
-  - src/b-components/messenger/store/messenger-chat-store/outbox.ts
+  - src/features/messenger/store/messenger-chat-store/read-receipts.ts
+  - src/features/messenger/store/messenger-chat-store/outbox.ts
 ---
 
 # Сообщения

@@ -191,3 +191,34 @@ export function findActiveChapterIndex(chapters: Chapter[], currentTime: number)
   }
   return idx
 }
+
+/** Вызывается только для текста вне ссылок. Переходы разрешены на границах глав. */
+export function splitChapterText(text: string, knownSeconds: ReadonlySet<number>) {
+  type Part = { type: 'text'; value: string } | { type: 'tc'; value: string; seconds: number }
+  const parts: Part[] = []
+  let lastIndex = 0
+  let match: RegExpExecArray | null
+  let foundAny = false
+
+  let searchFrom = 0
+  while ((match = nextTimecode(text, searchFrom)) !== null) {
+    searchFrom = match.index + match[0].length
+    const seconds = timecodeMatchToSeconds(match)
+    if (seconds === null || !knownSeconds.has(seconds)) continue
+
+    if (match.index > lastIndex) {
+      parts.push({ type: 'text', value: text.slice(lastIndex, match.index) })
+    }
+    parts.push({ type: 'tc', value: match[0], seconds })
+    lastIndex = match.index + match[0].length
+    foundAny = true
+  }
+
+  if (!foundAny) return null
+
+  if (lastIndex < text.length) {
+    parts.push({ type: 'text', value: text.slice(lastIndex) })
+  }
+
+  return parts
+}

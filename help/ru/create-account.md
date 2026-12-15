@@ -4,7 +4,7 @@ code:
   - src/b-components/header/register-modal
   - src/b-components/header/registration-validation-modal
   - src/b-components/header/welcome-modal
-  - src/b-components/header/header-user/use-registration-flow.ts
+  - src/features/auth/use-registration-flow.ts
   - src/components/captcha
   - src/blockchain/api/free-balance-api.ts
 ---

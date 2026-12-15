@@ -22,6 +22,11 @@ export const SC_LoadMoreTrigger = styled.div`
 `
 
 export const SC_LoadingSpinner = styled.div`
+  .profile-icon {
+    font-size: 24px;
+    color: var(--color-primary);
+  }
+
   color: var(--color-text-secondary);
 `
 
@@ -40,6 +45,11 @@ export const SC_ErrorMessage = styled.div`
 `
 
 export const SC_InitialLoading = styled.div`
+  .profile-icon {
+    font-size: 50px;
+    color: var(--color-primary);
+  }
+
   padding: 40px;
   text-align: center;
 `

@@ -8,7 +8,7 @@ import { i18n, setI18nLocale } from '@/i18n'
 
 const mocks = vi.hoisted(() => ({ installed: true, invoke: vi.fn() }))
 
-vi.mock('@/b-components/video-uploader/utils/environment', () => ({ isTauri: () => true }))
+vi.mock('@/helpers/common/runtime-environment', () => ({ isTauri: () => true }))
 vi.mock('@tauri-apps/api/core', () => ({ invoke: mocks.invoke }))
 vi.mock('@tauri-apps/api/event', () => ({ listen: async () => () => {} }))
 

@@ -17,7 +17,7 @@ const h = vi.hoisted(() => ({
 
 vi.mock('@capacitor/core', () => ({ Capacitor: { getPlatform: () => h.platform } }))
 vi.mock('@tauri-apps/plugin-dialog', () => ({ open: vi.fn(async () => h.picked) }))
-vi.mock('@/b-components/app-toast', () => ({ appToast: h.toast }))
+vi.mock('@/services/toast/app-toast', () => ({ appToast: h.toast }))
 vi.mock('@/stores/offline-videos-store', () => ({ useOfflineVideosStore: () => h.store }))
 // «?» справки берёт свой стор — в этом тесте он не нужен.
 vi.mock('@/b-components/help/help-link.vue', () => ({ default: { render: () => null } }))

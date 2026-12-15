@@ -29,10 +29,11 @@
 <script setup lang="ts">
 import { ref, computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import type { Message } from '../../types'
-import { useMessengerStore } from '../../store'
+import type { Message } from '@/features/messenger/types'
+import { useMessengerStore } from '@/features/messenger/store'
 import { downloadMedia } from '@/helpers/common/download-media'
-import { iconForMime, formatFileSize } from './helpers'
+import { iconForMime } from './helpers'
+import { formatFileSize } from '@/helpers/common/format-file-size'
 import {
   SC_FileMessage,
   SC_FileIcon,

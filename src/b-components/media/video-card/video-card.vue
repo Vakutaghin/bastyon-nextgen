@@ -39,19 +39,10 @@
 // длительность, название, автор, просмотры и дата. Нажатие открывает окно
 // поста, где ролик сразу играет, — или, если задан `@play`, запускает очередь.
 
-import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { PlayCircleOutlined } from '@/components/icons'
 import Avatar from '@/components/avatar/avatar.vue'
-import { formatCompact, formatStudioDate } from '@/pages/my-videos-page/studio-format'
-import {
-  formatDuration,
-  mediaArtist,
-  mediaCover,
-  mediaTitle,
-  postId,
-} from '@/services/media/media-post'
-import { useThumbnailFallback } from '@/composables/use-thumbnail-fallback'
+import { useVideoTile } from '@/features/media/use-video-tile'
 import { useModalStore } from '@/stores/modal-store'
 import type { MediaInfo } from '@/services/media/media-info'
 import type { AdaptedPost } from '@/types/adapted-post'
@@ -84,34 +75,19 @@ const emit = defineEmits<{ play: [] }>()
 const { t } = useI18n()
 const modalStore = useModalStore()
 
-const to = computed(() => `/post/${postId(props.post)}`)
-const title = computed(() => mediaTitle(props.post))
-const artist = computed(() => mediaArtist(props.post))
-const cover = computed(() => mediaCover(props.post, props.info))
-// Превью не загрузилось — ищем ролик, как плеер, потом заглушка.
-const { src: thumbSrc, onError: onThumbError } = useThumbnailFallback(
-  () => cover.value,
-  () => props.post.videoUrl
-)
-/** Обложка вертикального ролика — целиком, с полосами, а не полоса из середины. */
-const portrait = ref(false)
-function onThumbLoad(e: Event): void {
-  const img = e.target as HTMLImageElement
-  portrait.value = img.naturalHeight > img.naturalWidth
-}
-const duration = computed(() => formatDuration(props.info?.duration))
-const avatar = computed(() => props.post.author?.avatar || undefined)
-const authorPath = computed(() => `/${props.post.author?.name || props.post.author?.address || ''}`)
-
-const meta = computed(() => {
-  const parts: string[] = []
-  const views = props.info?.views
-  if (typeof views === 'number') parts.push(t('media.views', { n: formatCompact(views) }, views))
-  const ms = Date.parse(props.post.timestamp)
-  if (Number.isFinite(ms)) parts.push(formatStudioDate(ms))
-  return parts.join(' · ')
-})
-
+const {
+  to,
+  title,
+  artist,
+  thumbSrc,
+  onThumbError,
+  portrait,
+  onThumbLoad,
+  duration,
+  avatar,
+  authorPath,
+  meta,
+} = useVideoTile(props)
 /**
  * Модификаторы — как у ссылки (новая вкладка); обычный клик — очередь, если её
  * ждут, иначе окно поста: ролик играет сразу, под ним текст и комментарии.

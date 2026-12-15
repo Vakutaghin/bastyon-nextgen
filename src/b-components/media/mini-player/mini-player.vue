@@ -20,12 +20,7 @@
 
     <SC_Body>
       <SC_Cover type="button" :aria-label="t('media.openPost')" @click="openPost">
-        <img
-          v-if="current.cover && !coverFailed"
-          :src="current.cover"
-          alt=""
-          @error="coverFailed = true"
-        />
+        <img v-if="cover && !coverFailed" :src="cover" alt="" @error="coverFailed = true" />
         <MusicIcon v-else />
       </SC_Cover>
 
@@ -155,9 +150,8 @@
 // Мини-плеер: трек из очереди играет, пока человек ходит по приложению.
 // Логика — в use-mini-player, звук — в services/media/audio-engine.
 
-import { computed, ref, watch } from 'vue'
+import { computed, onScopeDispose, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useRouter } from 'vue-router'
 import {
   AudioPlaylistIcon,
   CloseOutlined,
@@ -176,11 +170,9 @@ import Dropdown from '@/components/dropdown'
 import Menu from '@/components/menu'
 import Button from '@/components/button'
 import { formatDuration } from '@/services/media/media-post'
-import { queuePostId } from '@/stores/playback-queue-store'
-import { acceptTorBypass } from '@/services/media/audio-engine'
 import { playlistMenuItems } from './playlist-menu'
 import { useViewport } from '@/composables/use-viewport'
-import { useMiniPlayer } from './use-mini-player'
+import { useMiniPlayer } from '@/features/media/use-mini-player'
 import {
   SC_Artist,
   SC_Body,
@@ -201,8 +193,27 @@ import {
 } from './mini-player.styled'
 
 const { t } = useI18n()
-const router = useRouter()
-const { queue, current, visible, state, toggle, seek, next, back, jump, close } = useMiniPlayer()
+const {
+  queue,
+  current,
+  visible,
+  state,
+  toggle,
+  next,
+  back,
+  jump,
+  close,
+  openPost,
+  openSource,
+  listOpen,
+  cover,
+  coverFailed,
+  duration,
+  progressPercent,
+  repeatLabel,
+  onSeek,
+  acceptTorBypass,
+} = useMiniPlayer()
 
 /** Меню «⋯»: открыть плейлист, откуда очередь, и закрыть плеер. */
 const moreItems = computed(() =>
@@ -218,33 +229,7 @@ function onMore({ key }: { key: string | number }): void {
   else if (key === 'close') close()
 }
 
-/** Название очереди ведёт на сам плейлист (коллекцию, список, раздел). */
-function openSource(): void {
-  const path = queue.source?.path
-  if (path) void router.push(path)
-}
-
 const { isMobileOrTablet } = useViewport()
-const listOpen = ref(false)
-const coverFailed = ref(false)
-watch(
-  () => current.value?.id,
-  () => (coverFailed.value = false)
-)
-
-const duration = computed(() => state.duration || current.value?.duration || 0)
-const progressPercent = computed(() =>
-  duration.value ? Math.round(Math.min(100, (state.position / duration.value) * 100)) : 0
-)
-
-const repeatLabel = computed(() =>
-  queue.repeat === 'one'
-    ? t('media.repeatOne')
-    : queue.repeat === 'all'
-      ? t('media.repeatAll')
-      : t('media.repeatOff')
-)
-
 // Место под плеер внизу: последние строки страницы не прячутся за ним.
 watch(
   visible,
@@ -255,12 +240,5 @@ watch(
   { immediate: true }
 )
 
-function onSeek(e: Event): void {
-  seek(Number((e.target as HTMLInputElement).value))
-}
-
-function openPost(): void {
-  if (!current.value) return
-  void router.push({ name: 'post', params: { txid: queuePostId(current.value) } })
-}
+onScopeDispose(() => document.documentElement.classList.remove('has-mini-player'))
 </script>

@@ -67,6 +67,18 @@ function hasTransparency(ctx: CanvasRenderingContext2D, width: number, height: n
   return false
 }
 
+// WebKit при экспорте добавляет свои EXIF и IPTC. Только у созданного
+// браузером JPEG смотрим заголовок, чтобы не декодировать каждый кадр
+// повторно в остальных браузерах. Исходный файл всегда проверяется целиком.
+function canvasJpeg(canvas: HTMLCanvasElement, quality: number): string {
+  const url = canvas.toDataURL('image/jpeg', quality)
+  const header = dataUrlBytes(url, 256)
+  const metadata = header?.some(
+    (marker, i) => (marker === 0xe1 || marker === 0xed) && header[i - 1] === 0xff
+  )
+  return metadata ? (stripImageMetadata(url)?.dataUrl ?? url) : url
+}
+
 /**
  * Кадр с холста. Прозрачная картинка — PNG: в JPEG прозрачные места
  * становились чёрными. PNG тяжелее предела — JPEG, но на белом фоне.
@@ -77,7 +89,7 @@ export function encodeCanvas(
   transparent: boolean,
   quality: number = IMAGE_QUALITY
 ): string {
-  if (!transparent) return canvas.toDataURL('image/jpeg', quality)
+  if (!transparent) return canvasJpeg(canvas, quality)
   const png = canvas.toDataURL('image/png')
   if (dataUrlByteLength(png) <= MAX_PNG_BYTES) return png
   // Белый фон под уже нарисованной картинкой — на весь холст: поворот и
@@ -87,7 +99,7 @@ export function encodeCanvas(
   ctx.globalCompositeOperation = 'destination-over'
   ctx.fillStyle = '#ffffff'
   ctx.fillRect(0, 0, canvas.width, canvas.height)
-  return canvas.toDataURL('image/jpeg', quality)
+  return canvasJpeg(canvas, quality)
 }
 
 /**

@@ -55,7 +55,7 @@ import TorImage from '@/components/tor-image'
 import type { LinkPreview } from '@/services/link-preview-service'
 import { useAppPreferencesStore } from '@/stores/app-preferences-store'
 import { useModalStore } from '@/stores/modal-store'
-import { useLinkPreviewCard } from './use-link-preview-card'
+import { useLinkPreviewCard } from '@/features/posts/card/use-link-preview-card'
 import {
   SC_Body,
   SC_Card,

@@ -1,7 +1,7 @@
 import styled from 'vue3-styled-components'
 
 // SC_PostModalWrapper оборачивает окно, которое телепортится в #ui-layers:
-// оформление окна поста на телефоне — в src/style.css (.ui-modal.post-modal).
+// оформление окна поста на телефоне — в src/designs/classic/styles/index.css (.ui-modal.post-modal).
 export const SC_PostModalWrapper = styled.div`
   display: contents;
 `

@@ -125,14 +125,14 @@ import { useI18n } from 'vue-i18n'
 
 import Modal from '@/components/modal'
 import { CloseOutlined, DragHandleIcon, PlusOutlined, SoundOutlined } from '@/components/icons'
-import { usePointerReorder } from '@/b-components/media/collection-editor/use-pointer-reorder'
+import { usePointerReorder } from '@/composables/use-pointer-reorder'
 import VideoCoverPicker from '@/b-components/video-studio/video-cover-picker.vue'
-import type { CoverSource, VideoCover } from '@/b-components/video-studio/video-cover'
-import { formatFileSize } from '@/b-components/video-uploader/utils/video-formatter'
+import type { CoverSource, VideoCover } from '@/features/media/video-cover'
+import { formatFileSize } from '@/services/video-uploader/utils/video-formatter'
 import { MAX_AUDIO_TITLE } from '@/helpers/content/post-audios'
 import { formatDuration } from '@/services/media/media-post'
-import { AUDIO_ACCEPT } from './audio-file'
-import type { ComposerAudio } from './use-composer-audios'
+import { AUDIO_ACCEPT } from '@/features/posts/composer/audio-file'
+import type { ComposerAudio } from '@/features/posts/composer/use-composer-audios'
 import {
   SC_Action,
   SC_Add,

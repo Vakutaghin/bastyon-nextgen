@@ -15,13 +15,16 @@ const mocks = vi.hoisted(() => ({
   confirm: vi.fn(),
 }))
 
-vi.mock('../../store', () => ({ useMessengerStore: () => mocks.store }))
+vi.mock('@/features/messenger/store', () => ({ useMessengerStore: () => mocks.store }))
 vi.mock('@/helpers/common/clipboard', () => ({ copyText: mocks.copy }))
-vi.mock('@/b-components/app-toast', () => ({ appToast: mocks.toast }))
+vi.mock('@/services/toast/app-toast', () => ({ appToast: mocks.toast }))
 vi.mock('@/components/modal', () => ({ default: { confirm: mocks.confirm } }))
 
-import type { Message } from '../../types'
-import { useMessageSelection, type MessageSelection } from '../message-list/use-message-selection'
+import type { Message } from '@/features/messenger/types'
+import {
+  useMessageSelection,
+  type MessageSelection,
+} from '@/features/messenger/room/use-message-selection'
 import MessageSelectionBar from './message-selection-bar.vue'
 
 const AT = new Date(2026, 10, 9, 14, 30).getTime()

@@ -53,7 +53,7 @@ import {
   SC_ResizeEdge,
 } from './styled'
 import { CloseOutlined } from '@/components/icons'
-import { useWidgetSize, type ResizeAxes } from './use-widget-size'
+import { useWidgetSize, type ResizeAxes } from '@/features/messenger/list/use-widget-size'
 
 const WIDTH: ResizeAxes = { width: true, height: false }
 const HEIGHT: ResizeAxes = { width: false, height: true }

@@ -17,8 +17,8 @@ const h = vi.hoisted(() => ({
 
 vi.mock('vue-router', () => ({ useRouter: () => ({ push: vi.fn() }) }))
 vi.mock('@/stores/offline-videos-store', () => ({ useOfflineVideosStore: () => h.store }))
-vi.mock('./use-offline-download', async (orig) => ({
-  ...(await orig<typeof import('./use-offline-download')>()),
+vi.mock('@/features/media/use-offline-download', async (orig) => ({
+  ...(await orig<typeof import('@/features/media/use-offline-download')>()),
   useOfflineDownload: () => ({
     busy: ref(false),
     batchProgress: ref(null),
@@ -26,8 +26,10 @@ vi.mock('./use-offline-download', async (orig) => ({
     downloadAll: h.downloadAll,
   }),
 }))
-vi.mock('./use-save-offline-file', () => ({ useSaveOfflineFile: () => ({ save: vi.fn() }) }))
-vi.mock('./offline-status', () => ({
+vi.mock('@/features/media/offline/use-save-offline-file', () => ({
+  useSaveOfflineFile: () => ({ save: vi.fn() }),
+}))
+vi.mock('@/features/media/offline/offline-status', () => ({
   offlineFraction: () => 0.5,
   offlinePercent: () => '50%',
   offlineStatusText: () => '',

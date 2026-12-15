@@ -4,7 +4,7 @@ code:
   - src/b-components/header/header-report-bug
   - src/b-components/sidebar/sidebar-tabs/sidebar-tabs.vue
   - src/b-components/messenger/components/support-report
-  - src/b-components/messenger/lib/support-report-data.ts
+  - src/features/messenger/lib/support-report-data.ts
   - src/pages/settings-page/tabs/whats-new-tab.vue
 ---
 

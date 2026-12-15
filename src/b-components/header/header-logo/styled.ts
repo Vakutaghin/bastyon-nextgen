@@ -33,7 +33,8 @@ export const SC_LogoLink = styled.button`
   cursor: pointer;
 
   @media (max-width: ${() => BREAKPOINTS.DESKTOP}) {
-    width: 31px;
+    /* Первые 32 px логотипа занимает знак. В SVG он прижат к левому краю и в WebKit. */
+    width: 32px;
     overflow: hidden;
   }
 

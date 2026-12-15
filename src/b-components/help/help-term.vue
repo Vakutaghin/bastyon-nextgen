@@ -19,7 +19,7 @@ import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Popover from '@/components/popover'
 import HelpBlocks from './help-blocks.vue'
-import { helpHref, useHelpView } from './help-view'
+import { helpHref, useHelpView } from '@/features/help/help-view'
 import { SC_Term, SC_TermCard, SC_TermMore, SC_TermTitle } from './styled'
 
 const props = defineProps<{ anchor: string }>()

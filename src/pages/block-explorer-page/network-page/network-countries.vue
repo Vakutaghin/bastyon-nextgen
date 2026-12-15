@@ -46,12 +46,9 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue'
-import { useI18n } from 'vue-i18n'
 import type { CountShare } from '@/services/network-map/network-stats'
 import { formatExplorerNumber } from '../components/shared/format-explorer'
 import NetworkWorldMap from './network-world-map/network-world-map.vue'
-import { useCountryNames } from './use-country-names'
 import {
   SC_NetCountries,
   SC_ShareList,
@@ -61,7 +58,7 @@ import {
   SC_ShareBar,
   SC_ShareMore,
 } from './network-page.styled'
-
+import { useCountries } from '@/features/explorer/network/use-countries'
 const p = defineProps<{
   countries: { known: CountShare<string>[]; unknown: number }
   selected: string | null
@@ -70,17 +67,5 @@ const p = defineProps<{
 
 const emit = defineEmits<{ select: [code: string | null] }>()
 
-const { t } = useI18n()
-const { countryLabel } = useCountryNames()
-
-const LIMIT = 10
-const expanded = ref(false)
-const shown = computed(() =>
-  expanded.value ? p.countries.known : p.countries.known.slice(0, LIMIT)
-)
-const maxShare = computed(() => p.countries.known[0]?.share || 1)
-
-function toggle(code: string): void {
-  emit('select', p.selected === code ? null : code)
-}
+const { t, countryLabel, LIMIT, expanded, shown, maxShare, toggle } = useCountries(p, emit)
 </script>

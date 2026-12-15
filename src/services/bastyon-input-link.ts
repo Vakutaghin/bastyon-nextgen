@@ -8,7 +8,7 @@
  * на обычный поиск.
  *
  * Этот модуль НЕ для распознавания ссылок внутри текста сообщений —
- * для этого есть `b-components/messenger/lib/bastyon-link.ts`, который
+ * для этого есть `helpers/common/bastyon-link.ts`, который
  * специализирован на постах/комментах.
  *
  * Что распознаём (ровно то, для чего в новом приложении есть маршрут):
@@ -18,21 +18,20 @@
  *   bastyon.com/?ss=query   → поиск /search?q=query
  *   bastyon.com/?sst=tags   → поиск /search?q=#tag1+#tag2&type=posts
  *
- * Что НЕ распознаём (нет таргета):
- *
- *   bastyon.com/post?s=…    — пока нет страницы поста; пользователь
- *                              получит обычную поисковую выдачу.
- *   bastyon.com/index?v=…   — то же для видео.
+ *   bastyon.com/post?s=...  -> пост с возможным переходом к комментарию
+ *   bastyon.com/index?v=... -> видеопост
  *
  * Допустимые префиксы: `bastyon://`, `https?://(bastyon.com|pocketnet.app|forta.chat)/`,
  * а также короткие формы без схемы — `bastyon.com/...`, `pocketnet.app/...`.
  */
 
+import { resolveDeepLink } from '@/helpers/common/deep-link'
 const BASTYON_HOSTS = ['bastyon.com', 'pocketnet.app', 'forta.chat']
 /** Pocketnet-адрес: base58, начинается с P, 33-34 символа. Грубая регэкспа. */
 const POCKETNET_ADDRESS_RE = /^P[a-km-zA-HJ-NP-Z1-9]{25,40}$/
 
 export type ParsedBastyonInput =
+  | { kind: 'post'; path: string }
   | { kind: 'profile'; userName: string }
   | { kind: 'search'; query: string; tagMode: boolean }
 
@@ -57,7 +56,7 @@ export function parseBastyonInput(value: string): ParsedBastyonInput | null {
   if (!BASTYON_HOSTS.includes(url.hostname)) return null
 
   // 1) Query-параметры ss / sst — старые формы поиска.
-  const ss = url.searchParams.get('ss')
+  const ss = url.searchParams.get('ss') || (url.pathname === '/search' && url.searchParams.get('q'))
   const sst = url.searchParams.get('sst')
   if (ss && ss.trim()) {
     return { kind: 'search', query: ss.trim(), tagMode: false }
@@ -72,21 +71,33 @@ export function parseBastyonInput(value: string): ParsedBastyonInput | null {
     return { kind: 'search', query: tags, tagMode: true }
   }
 
-  // 2) Путь /@name или /<address>.
+  // Прямые ссылки ведут только на проверенные маршруты поста или профиля.
   const path = url.pathname.replace(/^\/+|\/+$/g, '')
   if (!path) return null
 
-  // Игнорируем известные неподходящие префиксы (`post`, `index`, etc.).
-  // У них нет целевого маршрута в новом приложении.
+  // Для старых ссылок Forta формат маршрута и параметров поста совпадает.
+  if (url.hostname === 'forta.chat') url.hostname = 'bastyon.com'
+  const post = resolveDeepLink(url.href)
+  if (post?.startsWith('/post/')) return { kind: 'post', path: post }
+
   const firstSegment = path.split('/')[0] ?? ''
   if (firstSegment === 'post' || firstSegment === 'index') return null
 
   if (firstSegment.startsWith('@')) {
-    const name = firstSegment.slice(1).trim()
+    let name: string
+    try {
+      name = decodeURIComponent(firstSegment.slice(1)).trim()
+    } catch {
+      return null
+    }
     if (name) return { kind: 'profile', userName: name }
     return null
   }
 
+  if (['author', 'profile', 'user'].includes(firstSegment)) {
+    const address = url.searchParams.get('address')
+    if (address && POCKETNET_ADDRESS_RE.test(address)) return { kind: 'profile', userName: address }
+  }
   if (POCKETNET_ADDRESS_RE.test(firstSegment)) {
     return { kind: 'profile', userName: firstSegment }
   }

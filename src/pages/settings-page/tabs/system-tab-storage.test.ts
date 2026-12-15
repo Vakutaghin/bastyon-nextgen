@@ -15,7 +15,7 @@ const mocks = vi.hoisted(() => ({
   clearAllDecrypted: vi.fn(async () => {}),
 }))
 
-vi.mock('@/b-components/video-uploader/utils/environment', () => ({ isTauri: () => true }))
+vi.mock('@/helpers/common/runtime-environment', () => ({ isTauri: () => true }))
 vi.mock('@tauri-apps/api/core', () => ({ invoke: mocks.invoke }))
 vi.mock('@/composables/use-autostart', () => ({
   isAutostartEnabled: async () => false,

@@ -44,10 +44,9 @@
  * Рисуется один раздел: их почти две тысячи, все сразу — лишняя тяжесть для
  * телефона. На Windows флагов нет: её шрифт рисует вместо них две буквы.
  */
-import { computed, nextTick, ref, useId } from 'vue'
+import { useId } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { EMOJI_CATEGORIES, type EmojiCategoryId } from '@/helpers/common/emoji-list'
-import { readRecentEmojis, rememberEmoji } from './recent-emojis'
+import { useEmojiPicker } from '@/composables/use-emoji-picker'
 import {
   SC_EmojiCell,
   SC_EmojiGrid,
@@ -57,60 +56,10 @@ import {
   SC_EmojiTabs,
 } from './styled'
 
-type TabId = 'recent' | EmojiCategoryId
-
 const emit = defineEmits<{ select: [emoji: string] }>()
 
 const { t } = useI18n()
 const uid = useId()
 
-const ICONS: Record<TabId, string> = {
-  recent: '🕘',
-  smileys: '😀',
-  people: '👋',
-  animals: '🐻',
-  food: '🍔',
-  travel: '🚗',
-  activities: '⚽',
-  objects: '💡',
-  symbols: '❤️',
-  flags: '🏁',
-}
-
-const noFlags = typeof navigator !== 'undefined' && /Windows/i.test(navigator.userAgent)
-
-/**
- * Недавние — как были при открытии: выбранное сразу не переставляет ряд под
- * курсором, его видно в следующий раз.
- */
-const recent = readRecentEmojis()
-
-const categories = EMOJI_CATEGORIES.filter((c) => !(noFlags && c.id === 'flags'))
-
-const tabs = computed<{ id: TabId; icon: string }[]>(() => [
-  ...(recent.length ? [{ id: 'recent' as const, icon: ICONS.recent }] : []),
-  ...categories.map((c) => ({ id: c.id, icon: ICONS[c.id] })),
-])
-
-const active = ref<TabId>(recent.length ? 'recent' : 'smileys')
-
-const shown = computed<readonly string[]>(() =>
-  active.value === 'recent' ? recent : (categories.find((c) => c.id === active.value)?.emojis ?? [])
-)
-
-const gridRef = ref<HTMLElement | { $el?: HTMLElement } | null>(null)
-
-function choose(id: TabId): void {
-  active.value = id
-  void nextTick(() => {
-    const v = gridRef.value
-    const el = v instanceof HTMLElement ? v : (v?.$el ?? null)
-    if (el) el.scrollTop = 0
-  })
-}
-
-function pick(emoji: string): void {
-  rememberEmoji(emoji)
-  emit('select', emoji)
-}
+const { tabs, active, shown, choose, pick } = useEmojiPicker((value) => emit('select', value))
 </script>

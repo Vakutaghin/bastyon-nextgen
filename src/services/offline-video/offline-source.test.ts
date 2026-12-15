@@ -42,6 +42,16 @@ describe('offlineSourcesFromPost', () => {
     ])
   })
 
+  it('прямой эфир не попадает в очередь', () => {
+    expect(
+      offlineSourcesFromPost({
+        ...post,
+        type: 'video',
+        videoUrl: 'peertube://pt.example/live/stream',
+      })
+    ).toEqual([])
+  })
+
   it('не ролик — нечего', () => {
     expect(offlineSourcesFromPost({ ...post, type: 'share' })).toEqual([])
   })

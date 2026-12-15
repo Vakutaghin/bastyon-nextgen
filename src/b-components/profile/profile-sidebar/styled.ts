@@ -362,6 +362,11 @@ export const SC_StatValue = styled.span`
 `
 
 export const SC_LoadingState = styled.div`
+  .profile-icon {
+    font-size: 24px;
+    color: var(--color-primary);
+  }
+
   text-align: center;
   padding: 20px;
   color: var(--ui-text-dimmed);

@@ -68,14 +68,9 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { userErrorText } from '@/helpers/common/user-error'
 import Button from '@/components/button'
-import { appToast } from '@/b-components/app-toast'
-import { useReportStore, useUserRelationsStore } from '@/stores'
-import { useAuthStore } from '@/blockchain'
-import { useRelationActions } from '@/composables/use-relation-actions'
+import { useReport, REASON_GIDS, CSAM_GID } from '@/features/posts/use-report'
 import Modal, { SC_ModalBody, SC_ModalActions } from '@/components/modal'
 import {
   SC_ReportBody,
@@ -87,90 +82,18 @@ import {
 } from './report-modal.styled'
 import HelpLink from '@/b-components/help/help-link.vue'
 
-// Причины для контента (пост/коммент) = gid'ы [1,2,3,4,6] из legacy (без #5
-// «копирайт», который только для жалоб на пользователя). См. mdls.js complain.
-const REASON_GIDS = [1, 2, 3, 4, 6] as const
-// gid 2 — «Детская эксплуатация» (CSAM): подсвечиваем как самую серьёзную.
-const CSAM_GID = 2
-
 const { t } = useI18n()
-const reportStore = useReportStore()
-
-const selected = ref<number | null>(null)
-const sending = ref(false)
-const error = ref<string | null>(null)
-/**
- * Есть ли у аккаунта право жаловаться (бейдж «shark»): undefined — ещё
- * проверяем, null — не узнали (решит сеть при отправке).
- */
-const canFlag = ref<boolean | null | undefined>(undefined)
-
-const authStore = useAuthStore()
-const relations = useUserRelationsStore()
-const { confirmBlock } = useRelationActions()
-const canBlockAuthor = computed<boolean>(
-  () => !!reportStore.authorAddress && !relations.isBlocked(reportStore.authorAddress)
-)
-
-const title = computed<string>(() =>
-  reportStore.type === 'comment' ? t('report.titleComment') : t('report.titlePost')
-)
-
-const canSend = computed<boolean>(
-  () => !sending.value && selected.value !== null && canFlag.value !== undefined
-)
-
-// Сбрасываем выбор при каждом открытии.
-watch(
-  () => reportStore.isOpen,
-  (isOpen) => {
-    if (isOpen) {
-      selected.value = null
-      error.value = null
-      sending.value = false
-      void checkFlagRight()
-    }
-  }
-)
-
-let check = 0
-async function checkFlagRight(): Promise<void> {
-  const mine = ++check
-  canFlag.value = undefined
-  const { accountCanFlag } = await import('@/blockchain/core/actions/complain-action')
-  const result = await accountCanFlag(authStore.getUserAddress ?? '')
-  if (mine === check) canFlag.value = result
-}
-
-/** Не «акуле» вместо жалобы — блокировка автора: его посты и комментарии пропадут. */
-function onBlockAuthor(): void {
-  const address = reportStore.authorAddress
-  reportStore.close()
-  confirmBlock(address)
-}
-
-function handleCancel(): void {
-  if (sending.value) return
-  reportStore.close()
-}
-
-async function onSubmit(): Promise<void> {
-  if (!canSend.value || selected.value === null) return
-  sending.value = true
-  error.value = null
-  try {
-    const { sendComplaint } = await import('@/blockchain/core/actions/complain-action')
-    await sendComplaint({
-      contentHash: reportStore.contentHash,
-      authorAddress: reportStore.authorAddress,
-      reason: selected.value,
-    })
-    appToast.success({ message: t('report.sentToast') })
-    reportStore.close()
-  } catch (e) {
-    error.value = userErrorText(e, t('report.failed'))
-  } finally {
-    sending.value = false
-  }
-}
+const {
+  title,
+  selected,
+  sending,
+  error,
+  canFlag,
+  canBlockAuthor,
+  canSend,
+  onBlockAuthor,
+  handleCancel,
+  onSubmit,
+  reportStore,
+} = useReport()
 </script>

@@ -31,7 +31,7 @@ test('журнал синка: ответ доходит до SDK целиком
   await page.waitForSelector('#app > *', { timeout: 60_000 })
 
   const result = await page.evaluate(async (sync) => {
-    const mod = '/src/b-components/messenger/services/matrix-service/sync-journal.ts'
+    const mod = '/src/features/messenger/services/matrix-service/sync-journal.ts'
     const { createSyncJournal } = (await import(/* @vite-ignore */ mod)) as {
       createSyncJournal: (deps: { storage: null }) => {
         wrapFetch: (f: typeof fetch) => (input: string, init?: RequestInit) => Promise<Response>

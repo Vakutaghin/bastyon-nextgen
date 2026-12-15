@@ -10,7 +10,7 @@ import TxPage from './tx-page.vue'
 // Мокаем доменный composable — проверяем шаблон + проводку пропсов в
 // tx-summary-card / tx-io-table, не трогая сеть.
 const mockState = vi.hoisted(() => ({ data: null as unknown as Record<string, unknown> }))
-vi.mock('./use-tx-data', () => ({ useTxData: () => mockState.data }))
+vi.mock('@/features/explorer/use-tx-data', () => ({ useTxData: () => mockState.data }))
 
 globalThis.ResizeObserver =
   globalThis.ResizeObserver ||

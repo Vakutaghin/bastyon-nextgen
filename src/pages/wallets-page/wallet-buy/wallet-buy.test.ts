@@ -41,7 +41,7 @@ vi.mock('../pkoin-chart/pkoin-chart.vue', async () => {
 })
 
 import WalletBuy from './wallet-buy.vue'
-import { PKOIN_EXCHANGES } from './pkoin-venues'
+import { PKOIN_EXCHANGES } from '@/features/money/pkoin-venues'
 
 const Page = { template: '<div />' }
 let router: Router

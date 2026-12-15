@@ -27,6 +27,9 @@ import { usePaidSubscriptionsStore } from '@/stores/paid-subscriptions-store'
 describe('resetAccountScopedStores', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
+    // Этот набор проверяет сброс и повторный запуск, запросы проверяет notifications-store.
+    vi.spyOn(useNotificationsStore(), 'init').mockResolvedValue()
+    vi.spyOn(useUserRelationsStore(), 'init').mockResolvedValue()
   })
 
   it('сбрасывает relations, pending-посты/комментарии/оценки, уведомления и posts-store', async () => {
@@ -76,7 +79,7 @@ describe('resetAccountScopedStores', () => {
 
   it('при входе в аккаунт сразу грузит его блок-лист и подписки', async () => {
     const relations = useUserRelationsStore()
-    const init = vi.spyOn(relations, 'init').mockResolvedValue()
+    const init = relations.init
 
     await resetAccountScopedStores()
     expect(init).not.toHaveBeenCalled()
@@ -87,7 +90,7 @@ describe('resetAccountScopedStores', () => {
 
   it('уведомления: чужие сбрасываются и грузятся заново, свои уже загруженные остаются', async () => {
     const notifications = useNotificationsStore()
-    const init = vi.spyOn(notifications, 'init').mockResolvedValue()
+    const init = notifications.init
 
     // Сменили аккаунт: в сторе уведомления прежнего.
     notifications.inited = true

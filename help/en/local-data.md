@@ -38,6 +38,8 @@ Everything published is stored on the network. On the device the app keeps only 
 - **Web cache** — pictures, videos and pages the app has already downloaded.
 - The [voice input](voice-input.md) models, and in the desktop app also the [Tor](tor.md) and [IPFS](ipfs-module.md) programs, the [video compression module](video-compression.md), the [mesh networks module](mesh.md) and your [files in IPFS](my-files.md). Which of them are downloaded and how much space they take is shown on the **“Modules”** tab in the settings; you can download or remove them there too.
 
+In Orbit, open download settings and select System to check how much space your downloads use. Removing all downloads from System affects every account on this device. To remove only your own downloads, use the Downloads tab in Video or Audio.
+
 ## The cache and its limit
 
 In the desktop app: **“Settings”** → the **“System”** tab → the **“Local data”** section.

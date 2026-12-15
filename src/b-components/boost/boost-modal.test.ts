@@ -26,7 +26,7 @@ vi.mock('@/blockchain/core/transactions/unspents-manager', () => ({
 }))
 vi.mock('@/services/boost-feed', () => ({ fetchBoostFeed: mocks.fetchBoostFeed }))
 vi.mock('@/blockchain/core/actions/boost-action', () => ({ boostPost: mocks.boostPost }))
-vi.mock('@/b-components/app-toast', () => ({
+vi.mock('@/services/toast/app-toast', () => ({
   appToast: { success: mocks.toastSuccess, error: mocks.toastError },
 }))
 vi.mock('@/stores/effects-store', () => ({

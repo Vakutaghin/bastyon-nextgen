@@ -94,7 +94,7 @@
       :disabled="!hasContent || replySubmitting || !lengthValid || replyImagesProcessing > 0"
       @click.stop.prevent="emit('send')"
     >
-      <LoadingOutlined v-if="replySubmitting" :style="ICON_SIZE_SM" spin />
+      <LoadingOutlined v-if="replySubmitting" class="comment-spinner" spin />
       <SendOutlined v-else />
     </SC_ReplySendBtn>
   </template>
@@ -106,7 +106,6 @@ import { useI18n } from 'vue-i18n'
 import Popover from '@/components/popover'
 import { LoadingOutlined, CloseOutlined, SendOutlined, SmileOutlined } from '@/components/icons'
 import { FIELD_LIST, vAnchored } from '@/components/ui-core/anchored'
-import { ICON_SIZE_SM } from '@/styles/icon-styles'
 import { useAutoGrow } from '@/composables/use-auto-grow'
 import {
   SC_ConfirmWrap,
@@ -125,8 +124,8 @@ import {
 import CommentEmojiPicker from './comment-emoji-picker.vue'
 import CommentImageAttach from './comment-image-attach.vue'
 import CommentImageStrip from './comment-image-strip.vue'
-import type { CommentImage } from './composables/use-comment-images'
-import { getCommentLengthHint, isCommentLengthValid } from './helpers'
+import type { CommentImage } from '@/features/posts/comments/composables/use-comment-images'
+import { getCommentLengthHint, isCommentLengthValid } from '@/features/posts/comments/helpers'
 
 interface MentionUser {
   address: string

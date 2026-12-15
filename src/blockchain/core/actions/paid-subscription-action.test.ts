@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   auth: { getKeyPair: { ecPair: {} } as unknown, getUserAddress: 'PMyAddress' as string },
   getUnspents: vi.fn(),
   selectAndLockUnspents: vi.fn(),
+  unlock: vi.fn(),
   buildTransferTransaction: vi.fn(),
   send: vi.fn(),
 }))
@@ -14,6 +15,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock('@/blockchain', () => ({ useAuthStore: () => mocks.auth }))
 vi.mock('../transactions/unspents-manager', () => ({
   getUnspents: mocks.getUnspents,
+  unlockUTXOs: mocks.unlock,
   filterAvailableUnspents: (list: unknown[]) => list,
   selectAndLockUnspents: mocks.selectAndLockUnspents,
 }))
@@ -66,4 +68,33 @@ describe('payForSubscription', () => {
     await expect(payForSubscription('PAuthor', 100)).rejects.toThrow('errInsufficient')
     expect(mocks.send).not.toHaveBeenCalled()
   })
+})
+
+it('отмена расчета освобождает входы до подписи', async () => {
+  const confirm = vi.fn().mockResolvedValue(false)
+  await expect(
+    payForSubscription('PAuthor', 2e8, { confirm, current: () => true })
+  ).rejects.toThrow()
+  expect(confirm).toHaveBeenCalledWith(
+    expect.objectContaining({
+      kind: 'subscription',
+      sender: 'PMyAddress',
+      target: 'PAuthor',
+      fee: 1000,
+      total: 200001000,
+    })
+  )
+  expect(mocks.unlock).toHaveBeenCalledTimes(1)
+  expect(mocks.buildTransferTransaction).not.toHaveBeenCalled()
+  expect(mocks.send).not.toHaveBeenCalled()
+})
+
+it('смена ключа после сборки не допускает отправки', async () => {
+  mocks.buildTransferTransaction.mockImplementationOnce(async () => {
+    mocks.auth.getKeyPair = { ecPair: {} }
+    return { hex: 'beef' }
+  })
+  await expect(payForSubscription('PAuthor', 2e8)).rejects.toThrow()
+  expect(mocks.unlock).toHaveBeenCalledWith([UTXO])
+  expect(mocks.send).not.toHaveBeenCalled()
 })

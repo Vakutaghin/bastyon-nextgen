@@ -11,7 +11,8 @@ const mocks = vi.hoisted(() => ({
 }))
 vi.mock('@/services/top-accounts', () => ({
   fetchTopByReputation: mocks.fetchTop,
-  fetchProfiles: mocks.fetchProfiles,
+  PROFILE_BATCH: 10,
+  fetchProfileBatch: mocks.fetchProfiles,
 }))
 
 import { useTopAccountsStore } from './top-accounts-store'
@@ -26,7 +27,7 @@ describe('useTopAccountsStore', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
     mocks.fetchTop.mockReset().mockResolvedValue({ entries: ENTRIES, profiles: [] })
-    mocks.fetchProfiles.mockClear()
+    mocks.fetchProfiles.mockReset()
     vi.spyOn(console, 'warn').mockImplementation(() => {})
   })
 
@@ -75,5 +76,55 @@ describe('useTopAccountsStore', () => {
     await store.ensureProfiles(['A', 'B', 'C'])
     expect(mocks.fetchProfiles.mock.calls.map(([a]) => a)).toEqual([['A', 'B'], ['C']])
     expect(store.profiles.C?.name).toBe('n-C')
+  })
+
+  it('поиск ждет первую страницу, даже если остальные имена уже получены', async () => {
+    const store = useTopAccountsStore()
+    let finish!: (profiles: unknown[]) => void
+    mocks.fetchProfiles.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve
+        })
+    )
+    mocks.fetchProfiles.mockResolvedValueOnce([{ address: 'B', name: 'beta' }])
+    const first = store.ensureProfiles(['A'])
+    let done = false
+    const search = store.ensureProfiles(['A', 'B']).then((ok) => {
+      done = ok
+    })
+    await vi.waitFor(() => expect(store.profiles.B?.name).toBe('beta'))
+    expect(done).toBe(false)
+    finish([{ address: 'A', name: 'alpha' }])
+    await Promise.all([first, search])
+    expect(done).toBe(true)
+    expect(store.profiles.A?.name).toBe('alpha')
+    expect(mocks.fetchProfiles.mock.calls.map(([a]) => a)).toEqual([['A'], ['B']])
+  })
+
+  it('ошибка отдельной пачки оставляет остальные имена и повтор запрашивает только недостающее', async () => {
+    const store = useTopAccountsStore()
+    const addresses = Array.from({ length: 21 }, (_, i) => String(i))
+    mocks.fetchProfiles
+      .mockImplementation(async (group) =>
+        group.map((address) => ({ address, name: 'n-' + address }))
+      )
+      .mockRejectedValueOnce(new Error('offline'))
+    expect(await store.ensureProfiles(addresses)).toBe(false)
+    expect(Object.keys(store.profiles)).toHaveLength(11)
+    expect(await store.ensureProfiles(addresses)).toBe(true)
+    expect(Object.keys(store.profiles)).toHaveLength(21)
+    expect(mocks.fetchProfiles.mock.calls.map(([a]) => a.length)).toEqual([10, 10, 1, 10])
+    expect(mocks.fetchProfiles.mock.calls[3]?.[0]).toEqual(addresses.slice(0, 10))
+  })
+
+  it('пустой ответ без прежнего списка допускает повтор сразу', async () => {
+    const store = useTopAccountsStore()
+    mocks.fetchTop.mockResolvedValueOnce({ entries: [], profiles: [] })
+    await store.load()
+    expect(store.status).toBe('error')
+    await store.load()
+    expect(store.status).toBe('ready')
+    expect(store.entries).toEqual(ENTRIES)
   })
 })

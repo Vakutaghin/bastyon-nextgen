@@ -3,7 +3,7 @@ import { mount } from '@vue/test-utils'
 import { createRouter, createMemoryHistory } from 'vue-router'
 import { i18n } from '@/i18n'
 import ExplorerSearch from './explorer-search.vue'
-import { recordVisit, clearHistory } from '../../components/shared/use-search-history'
+import { recordVisit, clearHistory } from '@/features/explorer/use-search-history'
 
 const blank = { template: '<div />' }
 const router = createRouter({

@@ -3,11 +3,11 @@
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-vi.mock('@/b-components/donate/sounds/donate.mp3', () => ({ default: 'coin.mp3' }))
-vi.mock('@/b-components/header/header-notifications/sounds/notification.mp3', () => ({
+vi.mock('@/assets/sounds/donate.mp3', () => ({ default: 'coin.mp3' }))
+vi.mock('@/assets/sounds/notification.mp3', () => ({
   default: 'drop.mp3',
 }))
-vi.mock('@/b-components/messenger/sounds/glass.mp3', () => ({ default: 'glass.mp3' }))
+vi.mock('@/assets/sounds/glass.mp3', () => ({ default: 'glass.mp3' }))
 
 import { playSound, REPEAT_GAP_MS, resetAppSoundsForTests } from './app-sounds'
 

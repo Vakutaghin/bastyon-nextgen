@@ -1,0 +1,9 @@
+/* Точка входа стилей Classic. Порядок важен для каскада. */
+@import '../../../styles/reset.css';
+@import '../../../styles/safe-area.css';
+@import './tokens.css';
+@import './themes.css';
+@import './viewport.css';
+@import './base.css';
+@import './overlays.css';
+@import './content.css';

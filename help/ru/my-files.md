@@ -3,6 +3,10 @@ keywords: [мои файлы, поделиться файлом, приватн�
 platforms: [desktop]
 code:
   - src/pages/my-files-page
+  - src/features/ipfs/use-my-files.ts
+  - src/features/ipfs/use-permanent-link.ts
+  - src/stores/ipfs/files.ts
+  - src/designs/orbit/files
   - src/stores/ipns-names-store.ts
   - src/helpers/ipfs/ipns-names.ts
   - src-tauri/src/ipfs/shares.rs

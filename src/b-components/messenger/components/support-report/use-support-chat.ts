@@ -4,8 +4,8 @@ import {
   SUPPORT_ACCOUNT_NAME,
   resolveSupportAddress,
   supportAddress,
-} from '../../lib/support-account'
-import { useMessengerStore } from '../../store'
+} from '@/features/messenger/lib/support-account'
+import { useMessengerStore } from '@/features/messenger/store'
 
 /**
  * Этот личный чат — с поддержкой. Решает адрес, а не имя в профиле: имя

@@ -14,7 +14,7 @@ const calls = reactive({
   dial: vi.fn(),
   permission: vi.fn(),
 })
-vi.mock('../../store/audio-call-store', () => ({ useAudioCallStore: () => calls }))
+vi.mock('@/features/messenger/store/audio-call-store', () => ({ useAudioCallStore: () => calls }))
 
 let w: VueWrapper<InstanceType<typeof AudioCallControl>>
 const phone = () => w.get('[data-testid="chat-phone"]')

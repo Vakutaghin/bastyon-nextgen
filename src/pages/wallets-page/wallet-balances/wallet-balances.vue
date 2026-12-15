@@ -162,7 +162,7 @@ import { RouterLink } from 'vue-router'
 import { BlockOutlined, EditOutlined } from '@/components/icons'
 import { ICON_SIZE_SM } from '@/styles/icon-styles'
 import { useAuthStore } from '@/blockchain'
-import { useWalletBalances } from './use-wallet-balances'
+import { useWalletBalances } from '@/features/money/use-wallet-balances'
 import {
   SC_WalletBalanceCards,
   SC_WalletBuyLink,
@@ -200,7 +200,6 @@ const {
   loading,
   error,
   currentAddress,
-  allAddresses,
   accountBalance,
   sumWalletsBalance,
   totalBalance,
@@ -226,10 +225,10 @@ onMounted(() => {
 })
 
 watch(
-  () => [authStore.isUserAuthenticated, currentAddress.value, allAddresses.value.length],
+  () => [authStore.isUserAuthenticated, currentAddress.value],
   () => {
     if (!authStore.isUserAuthenticated) return
-    loadBalances()
+    initBalances()
   }
 )
 </script>

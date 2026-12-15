@@ -19,8 +19,8 @@ const h = vi.hoisted(() => ({
 }))
 
 vi.mock('@/stores/offline-videos-store', () => ({ useOfflineVideosStore: () => h.store }))
-vi.mock('./use-offline-download', async (orig) => ({
-  ...(await orig<typeof import('./use-offline-download')>()),
+vi.mock('@/features/media/use-offline-download', async (orig) => ({
+  ...(await orig<typeof import('@/features/media/use-offline-download')>()),
   useOfflineDownload: () => ({ batchProgress: ref(null), downloadAll: h.downloadAll }),
 }))
 

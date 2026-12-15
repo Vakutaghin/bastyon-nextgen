@@ -58,11 +58,15 @@ function persist(map: PendingMap): void {
 export const usePollVotesStore = defineStore('poll-votes', {
   state: () => ({
     pending: read(),
+    // Опрос может одновременно быть на странице и в окне поверх ленты.
+    sending: {} as Record<string, boolean>,
     /** postId → сколько корневых комментариев под постом — голоса. */
     voteComments: {} as Record<string, number>,
   }),
 
   getters: {
+    isSending: (state) => (address: string, postId: string) =>
+      !!state.sending[key(address, postId)],
     pendingFor:
       (state) =>
       (address: string, postId: string): PendingVote | null => {
@@ -76,6 +80,11 @@ export const usePollVotesStore = defineStore('poll-votes', {
   },
 
   actions: {
+    setSending(address: string, postId: string, busy: boolean) {
+      const id = key(address, postId)
+      if (busy) this.sending[id] = true
+      else delete this.sending[id]
+    },
     addPending(address: string, postId: string, vote: number, txid: string): void {
       this.pending = {
         ...fresh(this.pending),

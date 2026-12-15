@@ -94,12 +94,12 @@ import Progress from '@/components/progress'
 import Spin from '@/components/spin'
 import Button from '@/components/button'
 import { useAuthStore } from '@/blockchain/store/auth-store'
-import { isTauri } from '@/b-components/video-uploader/utils/environment'
+import { isTauri } from '@/helpers/common/runtime-environment'
 import { UPLOAD_QUOTA_TIERS } from '@/services/peertube/peertube-upload-limits'
 import { MAX_VIDEO_SIZE_BYTES } from '@/services/peertube/peertube-validation'
-import { formatQuota, formatSize } from './studio-format'
-import { useUploadLimits } from './use-upload-limits'
-import { useVideoServerToken } from './video-server-token'
+import { formatQuota, formatSize } from '@/features/media/studio-format'
+import { useUploadLimits } from '@/features/media/studio/use-upload-limits'
+import { useVideoServerToken } from '@/features/media/studio/video-server-token'
 import {
   SC_Body,
   SC_Section,

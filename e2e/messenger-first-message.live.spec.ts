@@ -32,7 +32,7 @@ async function firstMessageProtocol(
   page: Page
 ): Promise<{ groupHash: boolean; groupKeys: number }> {
   return page.evaluate(async () => {
-    const { matrixService } = await import('/src/b-components/messenger/services/matrix-service.ts')
+    const { matrixService } = await import('/src/features/messenger/services/matrix-service.ts')
     const room = matrixService.getRooms()[0] as {
       getLiveTimeline: () => {
         getEvents: () => { getType: () => string; getContent: () => { hash?: string } }[]

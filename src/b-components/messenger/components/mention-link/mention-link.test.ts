@@ -8,12 +8,12 @@ import { reactive } from 'vue'
 import { createMemoryHistory, createRouter, type Router } from 'vue-router'
 
 import { i18n, setI18nLocale } from '@/i18n'
-import { addressToHex } from '../../services/matrix-service/address-codec'
+import { addressToHex } from '@/features/messenger/services/matrix-service/address-codec'
 
 const mocks = vi.hoisted(() => ({ store: null as unknown as Record<string, unknown> }))
-vi.mock('../../store', () => ({ useMessengerStore: () => mocks.store }))
-vi.mock('../../services/matrix-service', async () => {
-  const codec = await import('../../services/matrix-service/address-codec')
+vi.mock('@/features/messenger/store', () => ({ useMessengerStore: () => mocks.store }))
+vi.mock('@/features/messenger/services/matrix-service', async () => {
+  const codec = await import('@/features/messenger/services/matrix-service/address-codec')
   return { matrixService: { hexToAddress: codec.hexToAddress } }
 })
 

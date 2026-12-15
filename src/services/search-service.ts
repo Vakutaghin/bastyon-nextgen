@@ -153,7 +153,9 @@ export async function searchUsers(
     options: { auth: false },
   })
 
-  return Array.isArray(data) ? data : []
+  return Array.isArray(data)
+    ? data.filter((user) => typeof user?.address === 'string' && user.address)
+    : []
 }
 
 /**
@@ -179,7 +181,8 @@ export async function searchPosts(
     options: { auth: false },
   })
 
-  return data?.posts?.data ?? []
+  const rows = data?.posts?.data
+  return Array.isArray(rows) ? rows.filter((post) => post && (post.txid || post.hash)) : []
 }
 
 /**
@@ -208,7 +211,9 @@ export async function searchTags(query: string, paging: SearchPaging = {}): Prom
   })
 
   const raw = data?.tags?.data ?? []
+  if (!Array.isArray(raw)) return []
   return raw
+    .filter((t) => typeof t?.tag === 'string')
     .map((t) => {
       try {
         return { tag: decodeURIComponent(decodeURIComponent(t.tag)), count: t.count }

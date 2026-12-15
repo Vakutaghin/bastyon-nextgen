@@ -34,7 +34,10 @@ function nodeData(): MockNodeData {
 }
 
 /** Монеты, отправка и статус транзакции — поверх подменной ноды. */
-async function useChain(page: Page): Promise<{ sent: number; inBlock: boolean }> {
+async function useChain(
+  page: Page,
+  hold?: Promise<void>
+): Promise<{ sent: number; inBlock: boolean }> {
   const state = { sent: 0, inBlock: false }
   const rpc = (method: string) => new RegExp(`\\.pocketnet\\.app:8899/rpc(-ex)?/${method}$`)
   const answer = (route: Route, data: unknown) =>
@@ -63,9 +66,10 @@ async function useChain(page: Page): Promise<{ sent: number; inBlock: boolean }>
       state.inBlock ? { txid: TXID, blockhash: 'b'.repeat(64), confirmations: 1 } : { txid: TXID }
     )
   )
-  await page.route(rpc('sendrawtransactionwithmessage'), (route) => {
+  await page.route(rpc('sendrawtransactionwithmessage'), async (route) => {
     if (route.request().method() === 'OPTIONS') return answer(route, null)
     state.sent += 1
+    await hold
     return answer(route, TXID)
   })
   return state
@@ -88,15 +92,15 @@ async function start(page: Page, data: MockNodeData): Promise<void> {
 
 /** Без перезагрузки: page.goto под нагрузкой снова показывал «Что нового». */
 async function go(page: Page, path: string): Promise<void> {
-  await page.evaluate(
-    (p) =>
-      (
-        document.querySelector('#app') as unknown as {
-          __vue_app__: { config: { globalProperties: { $router: { push(p: string): void } } } }
+  await page.evaluate(async (p) => {
+    await (
+      document.querySelector('#app') as unknown as {
+        __vue_app__: {
+          config: { globalProperties: { $router: { push(p: string): Promise<unknown> } } }
         }
-      ).__vue_app__.config.globalProperties.$router.push(p),
-    path
-  )
+      }
+    ).__vue_app__.config.globalProperties.$router.push(p)
+  }, path)
 }
 
 test('пост попал в блок — пометка уходит сама, без перезапуска', async ({ page }) => {
@@ -177,4 +181,34 @@ test('пост не попал в блок — пометка, текст на �
   expect(
     await page.evaluate((address) => localStorage.getItem(`BST_PENDING_POSTS_${address}`), ME)
   ).toBeNull()
+})
+
+test('страница редактора остается открытой до ответа ноды, затем возвращает в ленту', async ({
+  page,
+}) => {
+  let release!: () => void
+  const hold = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  const chain = await useChain(page, hold)
+  await start(page, nodeData())
+  await go(page, '/compose')
+  const field = page.getByPlaceholder('Что у вас нового?')
+  await field.fill(TEXT)
+  const tags = page.getByPlaceholder('Добавьте теги…')
+  await tags.fill('тест')
+  await tags.press('Enter')
+  try {
+    await page.getByRole('button', { name: 'Опубликовать', exact: true }).click()
+    await expect.poll(() => chain.sent, { timeout: 15000 }).toBe(1)
+    await go(page, '/top')
+    await expect(page).toHaveURL(/\/compose$/)
+    await expect(field).toBeDisabled()
+  } finally {
+    release()
+  }
+  await expect(page).toHaveURL('/', { timeout: 15000 })
+  expect(chain.sent).toBe(1)
+  await go(page, '/compose')
+  await expect(field).toHaveValue('')
 })

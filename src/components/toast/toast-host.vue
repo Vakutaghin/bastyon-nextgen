@@ -22,9 +22,9 @@
 // предыдущими и поднимает их.
 import { computed, ref } from 'vue'
 import UiPortal from '@/components/ui-core/ui-portal.vue'
-import { useLayer } from '@/components/ui-core/use-layer'
-import { toasts } from './toast-store'
-import type { ToastItem, ToastPlacement } from './types'
+import { useLayer } from '@/services/layers/use-layer'
+import { toasts } from '@/services/toast/toast-store'
+import type { ToastItem, ToastPlacement } from '@/services/toast/types'
 import Toast from './toast.vue'
 import { SC_ToastList } from './styled'
 

@@ -21,7 +21,7 @@ vi.mock('@/stores', () => ({ useAuthStore: () => auth.state }))
 const router = vi.hoisted(() => ({ push: vi.fn() }))
 vi.mock('vue-router', () => ({ useRouter: () => router }))
 const toast = vi.hoisted(() => ({ warning: vi.fn() }))
-vi.mock('@/b-components/app-toast', () => ({ appToast: toast }))
+vi.mock('@/services/toast/app-toast', () => ({ appToast: toast }))
 vi.mock('@/i18n', () => ({ t: (key: string) => key }))
 
 import { useBackupNudge } from './use-backup-nudge'

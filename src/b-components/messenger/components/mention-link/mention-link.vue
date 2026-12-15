@@ -15,8 +15,8 @@
 // Упомянули вас — подсвечено, как в Telegram.
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useMessengerStore } from '../../store'
-import { getAddressFromMatrixId } from '../../helpers'
+import { useMessengerStore } from '@/features/messenger/store'
+import { getAddressFromMatrixId } from '@/features/messenger/helpers'
 import { SC_Mention } from './styled'
 
 const props = defineProps<{

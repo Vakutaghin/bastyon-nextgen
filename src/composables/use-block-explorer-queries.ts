@@ -14,7 +14,7 @@
  */
 
 import { computed, unref, type MaybeRef } from 'vue'
-import { keepPreviousData, useQuery, type QueryClient } from '@tanstack/vue-query'
+import { useQuery, type QueryClient } from '@tanstack/vue-query'
 import type { RouteLocationRaw } from 'vue-router'
 import { getByPRC } from '@/helpers/api/request'
 import { rpcEndpoints } from '@/helpers/api/rpc-endpoints'
@@ -161,12 +161,23 @@ export function useBlockTransactions(
         },
         getExplorerRpcConfig()
       ) as Promise<GetBlockTransactionsResponse>,
+    // Нода возвращает транзакции через map по хешу. Номер строки хранит их порядок в блоке.
+    select: (response) => {
+      const rows = response?.data
+      if (!Array.isArray(rows) || !rows.every((row) => typeof row?.rowNumber === 'number'))
+        return response
+      return { ...response, data: [...rows].sort((a, b) => a.rowNumber! - b.rowNumber!) }
+    },
     enabled: computed(() => unref(blockHash).length > 0),
     staleTime: STALE_HISTORICAL,
     refetchOnWindowFocus: false,
     // «Загрузить ещё» меняет count, то есть queryKey — без этого список
     // схлопывался в скелетон на каждой подгрузке (S69).
-    placeholderData: keepPreviousData,
+    // При переходе между блоками нельзя показывать операции предыдущего блока.
+    placeholderData: (data, previous) =>
+      previous?.queryKey[2] === unref(blockHash) && previous.queryKey[3] === unref(offset)
+        ? data
+        : undefined,
   })
 }
 

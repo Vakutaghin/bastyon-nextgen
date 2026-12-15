@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { mount, type VueWrapper } from '@vue/test-utils'
 import { defineComponent, h, nextTick, ref } from 'vue'
 import { Z_INDEX } from '@/styles/design-tokens'
-import { openLayers, resetLayersForTests } from '@/components/ui-core/layer-stack'
+import { openLayers, resetLayersForTests } from '@/services/layer-stack'
 import { handleBack, resetBackHandlersForTests } from '@/composables/use-back-button'
 
 vi.mock('@/i18n', () => ({ t: (key: string) => key }))

@@ -4,7 +4,7 @@
  * До блока нода отдаёт прежний профиль, и любой новый запрос (шапка,
  * страница профиля) возвращал старый аватар и имя: казалось, что аватар не
  * сменился. Правка накладывается поверх ответа ноды, пока транзакция не
- * подтвердится, нода сама не отдаст новые имя и аватар или не пройдёт час,
+ * подтвердится, нода сама не отдаст все измененные поля или не пройдёт час,
  * как у ожиданий в шапке (pending-transactions-store). Хранится по
  * аккаунтам: переживает перезапуск.
  */
@@ -57,20 +57,22 @@ export function holdProfileEdit(address: string, txid: string, patch: Partial<Us
   }
 }
 
-/**
- * Профиль с ноды с наложенной неподтверждённой правкой. Если нода уже
- * отдаёт новые имя и аватар, правка больше не нужна.
- */
+// Локальный снимок и лента могут уже содержать часть правки. Снимать ее
+// можно только после сверки всех отправленных полей с ответом о профиле.
 export function withPendingProfileEdit<T extends { address?: string } | null | undefined>(
-  data: T
+  data: T,
+  source: 'node' | 'snapshot' = 'node'
 ): T {
   const address = data?.address
   if (!data || !address) return data
   const edit = read(address)
   if (!edit) return data
   const node = data as Partial<UserProfile>
-  const { name, i } = edit.patch
-  if ((name === undefined || node.name === name) && (i === undefined || (node.i ?? '') === i)) {
+  const fields = ['name', 'a', 's', 'l', 'i', 'b'] as const
+  if (
+    source === 'node' &&
+    fields.every((key) => edit.patch[key] === undefined || node[key] === edit.patch[key])
+  ) {
     drop(address)
     return data
   }

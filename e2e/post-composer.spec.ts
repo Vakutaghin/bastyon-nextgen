@@ -111,3 +111,15 @@ test('статья: Markdown, меню «/», панель над выделен
     'Как мы ездили на море'
   )
 })
+
+test('категория добавляет все теги, сохраняя набранный тег и текущий язык', async ({ page }) => {
+  const composer = await openComposer(page)
+  await composer.getByPlaceholder('Добавьте теги…').fill('открытия')
+  const picker = composer.getByRole('combobox', { name: 'Теги из категории' })
+  await picker.selectOption('c5')
+  for (const tag of ['открытия', 'наука', 'технологии']) {
+    await expect(composer.getByRole('button', { name: 'Удалить тег ' + tag })).toBeVisible()
+  }
+  await expect(picker.locator('option[value="c5"]')).toBeDisabled()
+  await expect(picker).toHaveValue('')
+})

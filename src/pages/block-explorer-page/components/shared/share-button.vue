@@ -22,7 +22,7 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { SendOutlined, ShareAltOutlined } from '@/components/icons'
-import { appToast } from '@/b-components/app-toast'
+import { shareExplorerLink } from '@/features/explorer/share-explorer-link'
 import { useShareToChat } from '@/composables/use-share-to-chat'
 import { SC_ShareBtn, SC_ShareGroup } from './share-button.styled'
 import { ICON_SIZE_13 } from '@/styles/icon-styles'
@@ -48,33 +48,7 @@ const { canShareToChat, shareToChat } = useShareToChat()
 const labelText = computed(() => p.label ?? t('explorerShared.share'))
 const hoverTitle = computed(() => p.title)
 
-async function share() {
-  const targetUrl = p.url
-  if (!targetUrl) return
-
-  // 1. Web Share API (mobile / поддерживаемые браузеры).
-  const nav = window.navigator as Navigator & {
-    share?: (data: ShareData) => Promise<void>
-  }
-  if (typeof nav.share === 'function') {
-    try {
-      await nav.share({ title: p.title, url: targetUrl })
-      return
-    } catch (e) {
-      // AbortError — пользователь закрыл диалог. NotAllowedError — браузер не разрешил.
-      // В обоих случаях падаем в copy-fallback.
-      const name = e instanceof Error ? e.name : ''
-      if (name === 'AbortError') return // отмена — это не ошибка
-    }
-  }
-
-  // 2. Fallback — clipboard.
-  try {
-    await window.navigator.clipboard.writeText(targetUrl)
-    appToast.success({ message: t('explorerShared.linkCopied'), description: targetUrl })
-  } catch {
-    // Адресной строки в приложении для компьютера нет — показываем саму ссылку.
-    appToast.error({ message: t('explorerShared.shareFailed'), description: targetUrl })
-  }
+function share() {
+  void shareExplorerLink(p.url, p.title)
 }
 </script>

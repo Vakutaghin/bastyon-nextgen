@@ -1,0 +1,292 @@
+/* ═══════════════════════════════════════════════════════════════════════════
+   Отступ тела карточки (components/card): как у Nuxt UI — 24px, на узких
+   экранах 16px. Переменная, а не padding: стили карточки вставляются позже
+   style.css с той же специфичностью.
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+@media (max-width: 768px) {
+  /* BREAKPOINTS.TABLET */
+  .ui-card {
+    --ui-card-padding: 16px;
+  }
+}
+
+:root[data-shell='rail'] .ui-card {
+  --ui-card-padding: 16px;
+}
+
+/* Пост на телефоне — как в Instagram: во всю ширину экрана, без рамки и
+   скруглений, посты разделяет линия. Картинки и ролик — от края до края:
+   их обёртка уходит в отступ тела карточки (--post-bleed, post-card/styled.ts). */
+@media (max-width: 480px) {
+  /* BREAKPOINTS.MOBILE */
+  .post-card.ui-card {
+    --ui-card-padding: 12px;
+    --post-bleed: 12px;
+    --post-media-radius: 0px;
+
+    border-width: 0 0 1px;
+    border-radius: 0;
+  }
+
+  /* Окно поста — во весь экран, пост в нём такой же, как в ленте: раньше поля
+     окна и его тела отнимали по 40px с каждой стороны. Ширину окно ставит
+     inline-стилем, поэтому !important. */
+  .ui-modal-root .ui-modal-wrap > .ui-modal.post-modal {
+    top: 0;
+    width: 100vw !important;
+    max-width: 100vw;
+    margin: 0;
+    padding-bottom: 0;
+  }
+
+  /* Полей под системные полосы (правила окон выше) этим окнам не нужно:
+     полосы обходит их содержимое. */
+  .ui-modal-root .ui-modal-wrap[data-centered] > .ui-modal:is(.post-modal, .post-composer-modal) {
+    padding-top: 0;
+    padding-bottom: 0;
+  }
+
+  .ui-modal-root .ui-modal.post-modal .ui-modal__content {
+    display: flex;
+    flex-direction: column;
+    height: 100dvh;
+    padding-top: var(--safe-top);
+    border-radius: 0;
+    box-sizing: border-box;
+  }
+
+  .ui-modal-root .ui-modal.post-modal .ui-modal__header {
+    padding: 12px;
+  }
+
+  .ui-modal-root .ui-modal.post-modal .ui-modal__close {
+    top: calc(var(--safe-top) + 4px);
+  }
+
+  .ui-modal-root .ui-modal.post-modal .ui-modal__body {
+    flex: 1 1 auto;
+    min-height: 0;
+    max-height: none !important;
+    /* Конец поста — над кнопками навигации, а не под ними. */
+    padding: 0 12px calc(12px + var(--safe-bottom));
+  }
+
+  /* Пост в окне — без своей рамки и отступов (как post-modal/styled.ts на
+     любом экране); картинки уходят в отступ тела окна. Явно и сильнее правил
+     карточки выше: порядок стилей в WebKit и Chromium разный. */
+  .ui-modal-root .ui-modal.post-modal .post-card.ui-card {
+    --ui-card-padding: 0;
+
+    border: 0;
+  }
+
+  /* Правка и репост поста — тоже во весь экран, с узкими полями: в окне
+     шириной в экран минус 32 px поля окна оставляли под текст меньше 300 px. */
+  .ui-modal-root .ui-modal-wrap > .ui-modal.post-composer-modal {
+    top: 0;
+    width: 100vw !important;
+    max-width: 100vw;
+    margin: 0;
+    padding-bottom: 0;
+  }
+
+  .ui-modal-root .ui-modal.post-composer-modal .ui-modal__content {
+    display: flex;
+    flex-direction: column;
+    height: 100dvh;
+    padding: calc(var(--safe-top) + 12px) 12px var(--safe-bottom);
+    border-radius: 0;
+    box-sizing: border-box;
+  }
+
+  .ui-modal-root .ui-modal.post-composer-modal .ui-modal__close {
+    top: calc(var(--safe-top) + 6px);
+  }
+
+  .ui-modal-root .ui-modal.post-composer-modal .ui-modal__body {
+    flex: 1 1 auto;
+    min-height: 0;
+    max-height: none !important;
+    padding-bottom: 12px;
+  }
+}
+
+/* Уведомления на телефоне — окном во весь экран (header-notifications):
+   выпадашка вылезала за край экрана. Прокручивается только список. Ширину
+   окно ставит inline-стилем, поэтому !important. */
+:root:is([data-shell='compact'], [data-shell='rail'])
+  .ui-modal-root
+  .ui-modal-wrap
+  > .ui-modal.notifications-modal {
+  top: 0;
+  width: 100vw !important;
+  max-width: 100vw;
+  margin: 0;
+  padding-bottom: 0;
+}
+
+:root:is([data-shell='compact'], [data-shell='rail'])
+  .ui-modal-root
+  .ui-modal.notifications-modal
+  .ui-modal__content {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  max-height: none;
+  padding: var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left);
+  border-radius: 0;
+  box-sizing: border-box;
+}
+
+:root:is([data-shell='compact'], [data-shell='rail'])
+  .ui-modal-root
+  .ui-modal.notifications-modal
+  .ui-modal__body {
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: none !important;
+  padding: 0;
+  overflow: hidden !important;
+}
+
+/* «Подробнее» профиля на телефоне (profile-info-sheet) — шторкой снизу:
+   профиль виден над ней. Прокручивается содержимое, заголовок остаётся. */
+:root[data-shell='compact'] .ui-modal-root .ui-modal-wrap > .ui-modal.profile-info-modal {
+  position: absolute;
+  top: auto;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  width: 100vw !important;
+  max-width: 100vw;
+  margin: 0;
+  padding-bottom: 0;
+}
+
+:root[data-shell='compact'] .ui-modal-root .ui-modal.profile-info-modal .ui-modal__content {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100dvh - var(--safe-top) - 48px);
+  padding: 16px calc(16px + var(--safe-right)) calc(16px + var(--safe-bottom))
+    calc(16px + var(--safe-left));
+  border-radius: var(--ui-radius-xl) var(--ui-radius-xl) 0 0;
+  box-sizing: border-box;
+}
+
+:root[data-shell='compact'] .ui-modal-root .ui-modal.profile-info-modal .ui-modal__header {
+  padding-right: 32px;
+}
+
+:root[data-shell='compact'] .ui-modal-root .ui-modal.profile-info-modal .ui-modal__title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+:root[data-shell='compact'] .ui-modal-root .ui-modal.profile-info-modal .ui-modal__body {
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: none !important;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* Кнопки под постом (post-card): в узкой карточке — только иконки, подписи
+   вылезали за край экрана. Решает ширина строки, а не окна: карточка узкая и
+   в широком окне с боковой панелью (планшет стоя). Здесь, а не в styled.ts:
+   stylis 3 правило @container выбрасывает. Для скринридеров — aria-label. */
+@container post-actions (max-width: 600px) {
+  .post-actions > button > span:not(.anticon) {
+    display: none;
+  }
+}
+
+/* Панель выделенных сообщений (message-selection-bar): в узком окне чата —
+   только значки, у кнопок остаются aria-label и подсказки. */
+@container selection-bar (max-width: 460px) {
+  .selection-bar-label {
+    display: none;
+  }
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   Mini-apps fullscreen mode — когда открыта миниаппа (`/app/:id`), скрываем
+   родное хост-приложение хедер. Активируется через class на <body> из
+   mini-app-frame.vue.
+   Виджет чата (MessengerWrapper) НЕ скрывается — он отображается поверх
+   iframe миниаппы, как и хотим.
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+body.miniapp-fullscreen #application > * > header {
+  display: none !important;
+}
+
+/* Запрещаем хост-странице скроллиться когда открыт fullscreen-миниапп —
+   её содержимое всё равно перекрыто iframe'ом, а лишний скроллбар уродует UI. */
+body.miniapp-fullscreen {
+  overflow: hidden;
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   A11y: визуально скрытый, но доступный скринридерам элемент.
+   Используется для «структурных» <h1>, которые есть в DOM для семантики и
+   SEO, но визуально не нужны (главная страница, лента и т.п.).
+   ═══════════════════════════════════════════════════════════════════════════ */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* @-меншены в тексте постов/комментов (рендерит text-formatter, клик ловит app-layout). */
+.mention-link {
+  color: var(--color-primary);
+  font-weight: 500;
+  cursor: pointer;
+  text-decoration: none;
+}
+
+.mention-link:hover {
+  text-decoration: underline;
+}
+
+/* Tor (V21): meta-CSP блокирует загрузку удалённых картинок — вместо «битой»
+   иконки прячем сам <img>, если адрес почему-то остался прямым. Через Tor
+   (схема bastyon-tor; на Windows — http://bastyon-tor.localhost), blob:/data:
+   (QR, локальные файлы) не трогаем. */
+html.tor-media-blocked img[src^='http']:not([src^='http://bastyon-tor.localhost']) {
+  visibility: hidden;
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   Настройка «Включить анимации» (в старом клиенте — useanimations).
+   Класс вешает use-app-preferences-effects при выключенной настройке.
+   Не `animation: none`: некоторые компоненты ждут события animationend,
+   а нулевая длительность их всё равно присылает.
+   ═══════════════════════════════════════════════════════════════════════════ */
+html.no-animations *,
+html.no-animations *::before,
+html.no-animations *::after {
+  animation-duration: 0.001ms !important;
+  animation-delay: 0ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.001ms !important;
+  transition-delay: 0ms !important;
+}
+
+html.no-animations,
+html.no-animations body {
+  scroll-behavior: auto !important;
+}
+
+/* Раздел настроек по ссылке ?section= встаёт под закреплённую шапку, а не за неё. */
+[data-settings-section] {
+  scroll-margin-top: calc(var(--header-height) + 16px);
+}

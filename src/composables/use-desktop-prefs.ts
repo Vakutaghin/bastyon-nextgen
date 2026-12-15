@@ -5,7 +5,7 @@
  * крестик нажимают и до загрузки страницы. В браузере их нет — null.
  */
 
-import { isTauri } from '@/b-components/video-uploader/utils/environment'
+import { isTauri } from '@/helpers/common/runtime-environment'
 import { logger } from '@/services/logger'
 
 const log = logger.scope('[desktop-prefs]')

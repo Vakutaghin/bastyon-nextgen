@@ -1,4 +1,4 @@
-import type { UiPlacement } from '@/components/ui-core/floating'
+import type { UiPlacement } from '@/services/layers/floating'
 
 export interface PopconfirmProps {
   title: string

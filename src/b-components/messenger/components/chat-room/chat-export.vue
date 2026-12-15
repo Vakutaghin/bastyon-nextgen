@@ -39,7 +39,7 @@
 import Modal from '@/components/modal'
 import { DownloadOutlined } from '@/components/icons'
 import { SC_SearchNav, SC_ExportForm } from './styled'
-import { useChatExport } from './use-chat-export'
+import { useChatExport } from '@/features/messenger/room/use-chat-export'
 const props = defineProps<{ roomId?: string; fromMenu?: boolean }>()
 const { t, open, busy, progress, from, to, kind, title, dialogs, run, close } = useChatExport(props)
 defineExpose({

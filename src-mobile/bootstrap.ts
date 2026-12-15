@@ -5,6 +5,8 @@
  * нативные плагины подгружаются динамически только под мобильным WebView.
  */
 
+import { watch } from 'vue'
+import { useTheme } from '@/composables/use-theme'
 import { Capacitor } from '@capacitor/core'
 
 export async function initCapacitor(): Promise<void> {
@@ -33,14 +35,21 @@ export async function initCapacitor(): Promise<void> {
   ])
 
   if (statusBarMod) {
-    try {
-      await statusBarMod.StatusBar.setStyle({ style: statusBarMod.Style.Dark })
-      if (platform === 'android') {
-        await statusBarMod.StatusBar.setBackgroundColor({ color: '#000000' })
-      }
-    } catch (e) {
-      console.warn('[capacitor] StatusBar setup failed', e)
-    }
+    // Под прозрачной системной панелью виден фон активного дизайна.
+    // Style.Dark означает светлые значки на темном фоне.
+    watch(
+      useTheme().isDark,
+      async (dark) => {
+        try {
+          await statusBarMod.StatusBar.setStyle({
+            style: dark ? statusBarMod.Style.Dark : statusBarMod.Style.Light,
+          })
+        } catch (e) {
+          console.warn('[capacitor] StatusBar setup failed', e)
+        }
+      },
+      { immediate: true }
+    )
   }
 
   if (splashMod) {

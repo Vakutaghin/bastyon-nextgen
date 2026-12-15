@@ -1,6 +1,6 @@
 import { createVNode, defineComponent, h, reactive, render, type AppContext } from 'vue'
 import ConfirmDialog from './confirm-dialog.vue'
-import type { DialogHandle, DialogKind, DialogOptions } from './dialog-types'
+import type { DialogHandle, DialogKind, DialogOptions } from '@/services/dialog-types'
 
 /**
  * Окна вопроса и сообщения из кода — замена antd Modal.confirm / info /

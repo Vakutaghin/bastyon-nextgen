@@ -56,6 +56,17 @@
           <HeaderWidthToggle v-else-if="id === 'pageWidth'" />
         </template>
 
+        <SC_DesignButton
+          v-if="design"
+          type="button"
+          :aria-label="designLabel"
+          :title="designLabel"
+          aria-haspopup="dialog"
+          @click="design.request"
+        >
+          <PanelsTopLeft :size="19" aria-hidden="true" />
+          <span>{{ design.target }}</span>
+        </SC_DesignButton>
         <HeaderUser />
       </SC_Right>
     </SC_Sections>
@@ -69,6 +80,8 @@
 </template>
 
 <script setup lang="ts">
+import { PanelsTopLeft } from '@lucide/vue'
+import { useDesignSwitch } from '@/features/navigation/design-switch'
 import { computed, ref, watch } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useI18n } from 'vue-i18n'
@@ -88,7 +101,7 @@ import HeaderServices from '@/b-components/header/header-services/header-service
 import HeaderThemeToggle from '@/b-components/header/header-theme-toggle/header-theme-toggle.vue'
 import HeaderWidthToggle from '@/b-components/header/header-width-toggle/header-width-toggle.vue'
 import { MobileNavDrawer } from '@/b-components/mobile-nav-drawer'
-import { useMessengerStore } from '@/b-components/messenger/store'
+import { useMessengerStore } from '@/features/messenger/store'
 import { useAuthStore } from '@/blockchain'
 import { useViewport } from '@/composables/use-viewport'
 import { useHeaderAutohide } from '@/composables/use-header-autohide'
@@ -100,6 +113,7 @@ import {
 import { ICON_SIZE_XL } from '@/styles/icon-styles'
 import { vHideZeroWidth } from './hide-zero-width'
 import {
+  SC_DesignButton,
   SC_Header,
   SC_Sections,
   SC_Right,
@@ -111,6 +125,7 @@ import {
 } from './styled'
 
 const { t } = useI18n()
+const { design, label: designLabel } = useDesignSwitch()
 
 const messengerStore = useMessengerStore()
 const authStore = useAuthStore()

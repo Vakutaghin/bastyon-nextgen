@@ -40,8 +40,8 @@
 import { computed, nextTick, ref, toRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Avatar from '@/components/avatar/avatar.vue'
-import { matchesTokens, searchTokens } from '../../lib/message-search'
-import { useGroupMembers } from '../group-info/use-group-members'
+import { matchesTokens, searchTokens } from '@/features/messenger/lib/message-search'
+import { useGroupMembers } from '@/features/messenger/room/use-group-members'
 import { SC_YouTag } from '../group-info/styled'
 import { SC_SenderEmpty, SC_SenderList, SC_SenderOption } from './styled'
 

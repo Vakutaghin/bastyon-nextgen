@@ -17,7 +17,7 @@ vi.mock('@tauri-apps/api/event', () => ({
     return () => handlers.delete(event)
   }),
 }))
-vi.mock('@/b-components/app-toast', () => ({
+vi.mock('@/services/toast/app-toast', () => ({
   appToast: { error: toastError, success: toastSuccess },
 }))
 

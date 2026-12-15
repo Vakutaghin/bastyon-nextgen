@@ -35,6 +35,10 @@ export const SC_ExplorerLinkRow = styled.div`
 `
 
 export const SC_ExplorerLink = styled.a`
+  .profile-icon {
+    font-size: 11px;
+  }
+
   display: inline-flex;
   align-items: center;
   gap: 4px;

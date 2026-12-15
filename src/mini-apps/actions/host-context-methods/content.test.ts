@@ -16,10 +16,10 @@ beforeEach(() => {
 })
 
 describe('createContentMethods.openPost', () => {
-  it('пушит на / с query.p = txid', async () => {
+  it('открывает страницу поста', async () => {
     const router = makeRouter()
     await createContentMethods(deps(router)).openPost('txid123')
-    expect(router.push).toHaveBeenCalledWith({ path: '/', query: { p: 'txid123' } })
+    expect(router.push).toHaveBeenCalledWith({ name: 'post', params: { txid: 'txid123' } })
   })
 })
 

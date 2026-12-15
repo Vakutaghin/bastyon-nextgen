@@ -1,7 +1,7 @@
 import { computed, ref, useId, watch, type Ref } from 'vue'
-import { useLayer } from '@/components/ui-core/use-layer'
-import { useFocusTrap } from '@/components/ui-core/focus-trap'
-import { useScrollLock } from '@/components/ui-core/scroll-lock'
+import { useLayer } from '@/services/layers/use-layer'
+import { useFocusTrap } from '@/services/layers/focus-trap'
+import { useScrollLock } from '@/services/layers/scroll-lock'
 import type { DrawerEmits, DrawerProps } from './types'
 
 /**

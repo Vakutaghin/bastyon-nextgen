@@ -21,7 +21,7 @@ Buttons above the article: **“Help home”**, **“Hide panel”**, the star �
 
 ## Help in place
 
-F1 on any screen opens the article about that screen at the side, while the screen itself stays where it is. The **“Open in help”** button expands the article into the full help section. If there is no article about the screen, the help home opens. See [Keyboard shortcuts](keyboard-shortcuts.md).
+Press F1 or select the question mark to read help without leaving the current screen. In settings, F1 covers the selected tab. When the messenger is open, F1 shows chat help. After following a link to another article, select "Back" to return to the original section. Select "Open in help" to read the full article at the selected section. See [Keyboard shortcuts](keyboard-shortcuts.md).
 
 ## An article
 

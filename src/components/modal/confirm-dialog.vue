@@ -55,11 +55,12 @@ import {
   CheckCircleFilled,
   CloseCircleFilled,
   ExclamationCircleFilled,
+  ExclamationCircleOutlined,
   InfoCircleOutlined,
 } from '@/components/icons'
 import { t } from '@/i18n'
 import Modal from './modal.vue'
-import type { DialogContent, DialogKind, DialogOptions } from './dialog-types'
+import type { DialogContent, DialogKind, DialogOptions } from '@/services/dialog-types'
 import { SC_Confirm } from './styled'
 
 const props = defineProps<{ kind: DialogKind; options: DialogOptions; open: boolean }>()
@@ -78,6 +79,7 @@ const ICONS: Record<DialogKind, Component> = {
 
 const iconNode = computed(() => {
   const icon = props.options.icon
+  if (icon === 'warning-outline') return ExclamationCircleOutlined
   if (icon) return typeof icon === 'function' ? icon : () => icon
   return ICONS[props.kind]
 })

@@ -48,7 +48,6 @@ export function useSearchUsers(query: Ref<string>, count = 7) {
     enabled,
     staleTime: SEARCH_STALE_TIME,
     gcTime: SEARCH_GC_TIME,
-    placeholderData: (prev) => prev,
   })
 
   // Регистрируем найденных пользователей в name→address кеше — чтобы
@@ -73,7 +72,6 @@ export function useSearchPosts(query: Ref<string>, count = 5) {
     enabled,
     staleTime: SEARCH_STALE_TIME,
     gcTime: SEARCH_GC_TIME,
-    placeholderData: (prev) => prev,
   })
 }
 
@@ -118,7 +116,6 @@ export function useSearchApps(query: Ref<string>, count = 4) {
     enabled,
     staleTime: SEARCH_STALE_TIME,
     gcTime: SEARCH_GC_TIME,
-    placeholderData: (prev) => prev,
   })
 }
 
@@ -132,7 +129,6 @@ export function useSearchTags(query: Ref<string>, count = 5) {
     enabled,
     staleTime: SEARCH_STALE_TIME,
     gcTime: SEARCH_GC_TIME,
-    placeholderData: (prev) => prev,
   })
 }
 
@@ -184,7 +180,6 @@ export function useFeedByTags(tags: Ref<string[]>, lang: Ref<string>, count: Ref
     enabled,
     staleTime: SEARCH_STALE_TIME,
     gcTime: SEARCH_GC_TIME,
-    placeholderData: (prev) => prev,
   })
 }
 
@@ -205,25 +200,30 @@ export function useSearchPagination(query: Ref<string>, type: Ref<SearchTabType>
   const q = normalizedQuery(query)
   const fixedBlock = ref(0)
   const isResolving = ref(false)
+  let generation = 0
 
   async function resolveBlock(): Promise<void> {
     if (fixedBlock.value > 0 || isResolving.value) return
+    const request = generation
     isResolving.value = true
     try {
       const height = await getCurrentBlockHeight()
+      if (request !== generation) return
       if (typeof height === 'number' && height > 0) {
         fixedBlock.value = height
       }
     } finally {
-      isResolving.value = false
+      if (request === generation) isResolving.value = false
     }
   }
 
   watch([q, type], () => {
+    generation++
+    isResolving.value = false
     fixedBlock.value = 0
   })
 
-  return { fixedBlock, resolveBlock }
+  return { fixedBlock, resolveBlock, isResolving }
 }
 
 /**
@@ -253,7 +253,6 @@ export function useSearchByType(
     enabled,
     staleTime: SEARCH_STALE_TIME,
     gcTime: SEARCH_GC_TIME,
-    placeholderData: (prev) => prev,
   })
 
   // Регистрируем имена пользователей (как для type='users', так и для

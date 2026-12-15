@@ -29,7 +29,7 @@ const {
 
 vi.mock('./proxy-with-wallet', () => ({ getProxyWithWalletCached: _getProxy }))
 vi.mock('./captcha-api', () => ({ captchaAPI: { get: _getCaptcha } }))
-vi.mock('@/components/captcha', () => ({ showCaptchaModal: _showModal }))
+vi.mock('@/services/dialogs', () => ({ showCaptchaModal: _showModal }))
 vi.mock('@/helpers/api/request', () => ({ fetchHttp: _fetchHttp }))
 vi.mock('@/helpers/api/error-codes', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/helpers/api/error-codes')>()),

@@ -2,7 +2,7 @@
 // (`tauri://localhost`, `https://localhost` в Capacitor).
 
 import { describe, it, expect, afterEach, vi } from 'vitest'
-import { parseBasytonLink } from '@/b-components/messenger/lib/bastyon-link'
+import { parseBasytonLink } from './bastyon-link'
 import { resolveDeepLink } from './deep-link'
 import {
   chatLinks,

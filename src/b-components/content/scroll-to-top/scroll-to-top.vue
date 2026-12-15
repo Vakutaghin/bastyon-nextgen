@@ -17,7 +17,7 @@
 import { useI18n } from 'vue-i18n'
 import { UpOutlined } from '@/components/icons'
 import { SC_Anchor, SC_ScrollToTop } from './styled'
-import { useScrollToTop } from './use-scroll-to-top'
+import { useScrollToTop } from '@/composables/use-scroll-to-top'
 
 const { t } = useI18n()
 const { visible, hovered, onPointerEnter, goUp } = useScrollToTop()

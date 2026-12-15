@@ -14,15 +14,15 @@ const mocks = vi.hoisted(() => ({
   fetchCollection: vi.fn(),
 }))
 
-vi.mock('../../store', () => ({ useMessengerStore: () => mocks.store }))
+vi.mock('@/features/messenger/store', () => ({ useMessengerStore: () => mocks.store }))
 vi.mock('@/services/collections/collections-api', () => ({
   fetchCollection: mocks.fetchCollection,
 }))
 vi.mock('@/services/user-names', () => ({ userName: (address: string) => `nick-of-${address}` }))
 
 import EntityEmbed from './entity-embed.vue'
-import type { EntityLinkTarget } from '../../lib/entity-link'
-import { resetCollectionCardsForTests } from './load-collection'
+import type { EntityLinkTarget } from '@/features/messenger/lib/entity-link'
+import { resetCollectionCardsForTests } from '@/features/messenger/room/load-collection'
 
 const ADDRESS = 'PXXwfNRT7hD6UYeQQMBXSoLsJH4xDdGc4D'
 const TX = 'b'.repeat(64)

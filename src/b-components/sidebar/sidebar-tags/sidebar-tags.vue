@@ -2,8 +2,15 @@
   <SC_Tags>
     <SC_TagsHeader @click="toggleExpanded">
       <SC_TagsTitle>{{ t('sidebar.trendingTags') }}</SC_TagsTitle>
-      <SC_TagsControls v-if="hasSelection">
-        <SC_TagsReset :title="t('sidebar.resetTags')" @click.stop="clearSelection">
+      <SC_TagsControls>
+        <SC_TagsReset :title="t('sidebar.addTags')" @click.stop="adding = true"
+          ><PlusOutlined
+        /></SC_TagsReset>
+        <SC_TagsReset
+          v-if="hasSelection"
+          :title="t('sidebar.resetTags')"
+          @click.stop="clearSelection"
+        >
           <StopOutlined />
         </SC_TagsReset>
       </SC_TagsControls>
@@ -17,6 +24,22 @@
       </SC_TagsToggle>
     </SC_TagsHeader>
 
+    <FilterEditor v-if="adding" tags-only @close="adding = false" />
+    <SC_TagsList v-if="extraTags.length">
+      <SC_TagsItem
+        v-for="tag in extraTags"
+        :key="tag"
+        selected
+        :weight="2"
+        type="button"
+        aria-pressed="true"
+        :title="tag"
+        @click="selectTag(tag)"
+      >
+        <SC_TagsName>#{{ tag }}</SC_TagsName
+        ><CloseOutlined />
+      </SC_TagsItem>
+    </SC_TagsList>
     <SC_TagsLoading v-if="isLoading">
       <Spin size="small">
         <template #indicator>
@@ -45,16 +68,15 @@
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
+  PlusOutlined,
+  CloseOutlined,
   CaretUpOutlined,
   CaretDownOutlined,
   StopOutlined,
   LoadingOutlined,
 } from '@/components/icons'
-import { rpcEndpoints } from '@/helpers/api/rpc-endpoints'
-import { useRpcQuery } from '@/composables/use-rpc-query'
+import FilterEditor from '../sidebar-categories/filter-editor.vue'
 import { useFiltersStore } from '@/stores/filters-store'
-import { useUIStore } from '@/stores/ui-store'
-import type { GetTagsResponse } from '@/types/rpc-responses/get-tags'
 import Spin from '@/components/spin/spin.vue'
 import { ICON_PRIMARY_24 } from '@/styles/icon-styles'
 import {
@@ -71,66 +93,13 @@ import {
   SC_TagsCount,
 } from './styled'
 
-interface TagItem {
-  id: number
-  name: string
-  count: number
-}
-
-// Возможные формы ответа API getTags — поэтому работаем через unknown + narrow.
-interface RawTag {
-  tag?: string
-  name?: string
-  count?: number
-}
-
+import { useTrendingTags } from '@/features/feed/use-trending-tags'
+import type { TagItem } from '@/features/feed/use-trending-tags'
 const { t } = useI18n()
 const filtersStore = useFiltersStore()
-const uiStore = useUIStore()
+const { tagsData, isLoading, error } = useTrendingTags()
 const isExpanded = ref(false)
-
-const {
-  data: tagsResponse,
-  isLoading,
-  error,
-} = useRpcQuery<GetTagsResponse>(
-  // Тренды — на языке ленты (было жёстко 'ru', S62); count — в ключе:
-  // у категорий тот же запрос с другим лимитом, и кэш путал бы ответы.
-  () => ['tags', 'cloud', uiStore.contentLanguage, '100'],
-  () => ({
-    method: rpcEndpoints.getTags,
-    parameters: ['', '100', '', uiStore.contentLanguage],
-    options: { auth: false },
-  }),
-  {
-    staleTime: 5 * 60 * 1000,
-    gcTime: 10 * 60 * 1000,
-    refetchOnWindowFocus: false,
-    refetchOnReconnect: true,
-  }
-)
-
-const tagsData = computed<TagItem[]>(() => {
-  const response = tagsResponse.value as unknown
-  let tags: RawTag[] = []
-
-  if (Array.isArray(response)) {
-    tags = response as RawTag[]
-  } else if (response && typeof response === 'object') {
-    const r = response as Record<string, unknown>
-    if (Array.isArray(r.data)) tags = r.data as RawTag[]
-    else if (Array.isArray(r.result)) tags = r.result as RawTag[]
-    else if (Array.isArray(r.tags)) tags = r.tags as RawTag[]
-  }
-
-  if (tags.length === 0) return []
-
-  return tags.map((tag, idx) => ({
-    id: idx + 1,
-    name: tag.tag || tag.name || String(tag),
-    count: tag.count || 0,
-  }))
-})
+const adding = ref(false)
 
 const visibleTags = computed<TagItem[]>(() =>
   isExpanded.value ? tagsData.value : tagsData.value.slice(0, 7)
@@ -152,6 +121,15 @@ const weightedTags = computed<(TagItem & { weight: number })[]>(() => {
 const showToggle = computed<boolean>(() => tagsData.value.length > 7)
 const hasSelection = computed<boolean>(() => filtersStore.selectedTags.length > 0)
 
+const extraTags = computed(() =>
+  filtersStore.selectedTags.filter(
+    (tag) =>
+      isLoading.value ||
+      error.value ||
+      !visibleTags.value.some((item) => item.name.toLowerCase() === tag.toLowerCase())
+  )
+)
+
 function toggleExpanded(): void {
   isExpanded.value = !isExpanded.value
 }
@@ -161,7 +139,7 @@ function selectTag(tagName: string): void {
 }
 
 function isTagSelected(tagName: string): boolean {
-  return filtersStore.selectedTags.includes(tagName)
+  return filtersStore.selectedTags.some((tag) => tag.toLowerCase() === tagName.toLowerCase())
 }
 
 function clearSelection(e: Event): void {

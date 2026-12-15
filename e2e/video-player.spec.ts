@@ -28,9 +28,18 @@ const DATA: MockNodeData = {
   comments: [],
 }
 
-async function open(page: Page, data: MockNodeData = DATA, options?: MockPeerTubeOptions) {
+async function open(
+  page: Page,
+  data: MockNodeData = DATA,
+  options?: MockPeerTubeOptions,
+  orbit = false
+) {
   await useMockNode(page, data)
   await useMockPeerTube(page, options)
+  if (orbit) {
+    await page.goto('/src/designs/orbit/feed.html#/')
+    return
+  }
   await page.goto('/')
   await page.waitForSelector('#app > *', { timeout: 30_000 })
   // Чистый профиль — первый запуск: «Что нового» перекрывает страницу.
@@ -279,11 +288,15 @@ for (const failure of ['tracker', 'hash table']) {
   })
 }
 
-for (const invalidPeerData of [false, true]) {
+for (const { invalidPeerData, orbit } of [
+  { invalidPeerData: false, orbit: false },
+  { invalidPeerData: true, orbit: false },
+  { invalidPeerData: false, orbit: true },
+]) {
   const title = invalidPeerData
     ? 'поврежденный сегмент заменяется по HTTP'
     : 'два зрителя получают и раздают проверенные сегменты'
-  test('P2P: ' + title, async ({ browser, page }) => {
+  test('P2P: ' + title + (orbit ? ' (Classic -> Orbit)' : ''), async ({ browser, page }) => {
     test.skip(
       !(await page.evaluate(
         () =>
@@ -297,6 +310,16 @@ for (const invalidPeerData of [false, true]) {
     const clients = new Map<string, WebSocketRoute>()
     const receiver = await browser.newPage({ locale: 'ru-RU' })
     async function prepare(client: Page) {
+      // На неизвестной сети раздача по умолчанию закрыта. Получатель может только скачивать.
+      await client.addInitScript(
+        (type) => {
+          Object.defineProperty(navigator, 'connection', {
+            configurable: true,
+            value: Object.assign(new EventTarget(), { type }),
+          })
+        },
+        client === page ? 'wifi' : 'cellular'
+      )
       await client.addInitScript(() => {
         // Both browsers are on the same host. No external STUN service is needed.
         window.RTCPeerConnection = class extends RTCPeerConnection {
@@ -342,11 +365,16 @@ for (const invalidPeerData of [false, true]) {
           }
         })
       })
-      await open(client, DATA, {
-        hls: true,
-        peerTracker: tracker,
-        invalidateHashes: invalidPeerData && client === receiver,
-      })
+      await open(
+        client,
+        DATA,
+        {
+          hls: true,
+          peerTracker: tracker,
+          invalidateHashes: invalidPeerData && client === receiver,
+        },
+        orbit && client === receiver
+      )
     }
     try {
       // An old opt-out from a previous version must not disable automatic exchange.
@@ -365,6 +393,7 @@ for (const invalidPeerData of [false, true]) {
       } else {
         await expect(counter(receiver, 'От пиров')).toHaveText(/^[1-9]/)
       }
+      await expect(counter(receiver, 'Отдано пирам')).toHaveText(/^0/)
       await expect(
         receiver.getByTestId('player-settings').getByRole('menuitemcheckbox')
       ).toHaveCount(0)

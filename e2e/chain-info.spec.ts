@@ -283,8 +283,7 @@ test('«Открыть в блокчейн-обозревателе» уводи
   await expect(page.getByRole('dialog')).toHaveCount(0)
 })
 
-test('комментарий «В блокчейне»: текст, монеты автору поста, переход к посту', async ({ page }) => {
-  test.setTimeout(90_000)
+async function withComment(page: Page) {
   await useMockNode(page, DATA)
   await useChainNode(page)
   await page.route(/\.pocketnet\.app:8899\/rpc\/getcomments/, async (route) => {
@@ -318,6 +317,11 @@ test('комментарий «В блокчейне»: текст, монеты
       },
     })
   })
+}
+
+test('комментарий «В блокчейне»: текст, монеты автору поста, переход к посту', async ({ page }) => {
+  test.setTimeout(90_000)
+  await withComment(page)
   await page.goto(`/post/${TARGET}`)
   await page.waitForSelector('#app > *', { timeout: 30_000 })
   await page
@@ -344,4 +348,55 @@ test('комментарий «В блокчейне»: текст, монеты
   await page.keyboard.press('Escape')
   await expect(dialog).toBeHidden()
   expect(new URL(page.url()).pathname).toBe(`/post/${TARGET}`)
+})
+
+test('Orbit - правки, оценки и возврат из вложенных карточек', async ({ page }) => {
+  test.setTimeout(90000)
+  await useMockNode(page, { ...DATA, posts: DATA.posts.filter((p) => p.txid === TARGET) })
+  await useChainNode(page)
+  await page.goto('/src/designs/orbit/feed.html#/')
+  await page.locator('article').first().getByRole('link', { name: 'Открыть пост' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Поделиться' }).click()
+  await page
+    .getByRole('dialog', { name: 'Поделиться' })
+    .getByRole('link', { name: 'В блокчейне' })
+    .click()
+  const dialog = page.getByRole('dialog', { name: 'В блокчейне' })
+  await expect(dialog).toContainText('Правок: 2')
+  await expect(dialog.getByRole('button', { name: /voter_/ })).toHaveCount(2)
+  await dialog.getByRole('button', { name: /Правка 1/ }).click()
+  await expect(dialog).toContainText(EDIT1)
+  await dialog
+    .locator('a[href="#/explorer/address/' + AUTHOR.address + '"]')
+    .first()
+    .click()
+  await expect(dialog.locator('[data-card=account]')).toContainText('Баланс')
+  await dialog.getByRole('button', { name: 'Назад', exact: true }).click()
+  await expect(dialog).toContainText(EDIT1)
+  await dialog.getByRole('button', { name: 'Назад', exact: true }).click()
+  await dialog.getByRole('button', { name: /voter_two/ }).click()
+  await expect(dialog).toContainText('12.5 PKOIN')
+  await expect(dialog).toContainText('Заработок за всё время')
+  await page.keyboard.press('Escape')
+  await expect(dialog).toHaveCount(0)
+  await expect(page.getByRole('dialog')).toBeVisible()
+})
+
+test('Orbit - карточка комментария, монеты и переход к публикации', async ({ page }) => {
+  await withComment(page)
+  await page.goto('/src/designs/orbit/feed.html#/post/' + TARGET)
+  await page
+    .locator('[data-comment-id="' + COMMENT + '"]')
+    .getByRole('button', { name: 'Действия' })
+    .click()
+  await page.getByRole('menuitem', { name: 'В блокчейне' }).click()
+  const dialog = page.getByRole('dialog', { name: 'В блокчейне' })
+  await expect(dialog).toContainText(COMMENT_TEXT)
+  await expect(dialog).toContainText('1 PKOIN')
+  await expect(dialog).toContainText('+3 / −1')
+  await dialog.getByRole('button', { name: /^7a7a/ }).click()
+  await expect(dialog).toContainText('Правок: 2')
+  await dialog.getByRole('link', { name: 'Открыть в блокчейн-обозревателе' }).click()
+  await expect(page).toHaveURL(new RegExp('#/explorer/tx/' + TARGET + '$'))
+  await expect(dialog).toHaveCount(0)
 })

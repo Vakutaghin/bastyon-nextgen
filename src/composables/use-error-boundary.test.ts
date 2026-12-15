@@ -7,7 +7,7 @@ import type { App } from 'vue'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const h = vi.hoisted(() => ({ warning: vi.fn(), error: vi.fn() }))
-vi.mock('@/b-components/app-toast', () => ({
+vi.mock('@/services/toast/app-toast', () => ({
   appToast: { warning: h.warning, error: h.error },
 }))
 vi.mock('@/i18n', () => ({ t: (key: string) => key }))

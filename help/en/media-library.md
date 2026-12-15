@@ -16,7 +16,7 @@ A private list is created by the **“Create”** window on the Collections and 
 
 A private list's page has **“Rename”**, **“Make public”** and **“Delete”**; deleting removes only the list, the entries stay. Make public moves the list to the blockchain, where everyone sees it — see [Making it private or public](collections.md#making-it-private-or-public).
 
-A playlist plays in a row: **“Play all”** or **“Shuffle”**. A private collection shows its posts as a feed.
+Choose **Play all** or **Shuffle** to play the whole playlist, including entries below the current page. A private collection shows its posts as a feed.
 
 All private lists, together with public ones, are on the **“Collections”** page in the left panel — see [All of yours on one page](collections.md#all-of-yours-on-one-page).
 

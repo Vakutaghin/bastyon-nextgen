@@ -1,3 +1,5 @@
+import type { PropType } from 'vue'
+import type { GridTile } from '@/helpers/content/image-grid-layout'
 import styled from 'vue3-styled-components'
 
 import { FONT_SIZE, SPACING } from '@/styles/design-tokens'
@@ -20,7 +22,17 @@ export const SC_ImagesBlock = styled.div`
 `
 
 /** Раскладка как в ленте: ширина 1, высота — по пропорциям картинок. */
-export const SC_Collage = styled.div`
+const gridProps = { gridHeight: { type: Number, required: true as const } }
+const cellProps = {
+  ...gridProps,
+  tile: { type: Object as PropType<GridTile>, required: true as const },
+}
+const pct = (value: number) => `${(value * 100).toFixed(4)}%`
+const COLLAGE_MAX_HEIGHT_PX = 420
+
+export const SC_Collage = styled('div', gridProps)`
+  aspect-ratio: ${(p) => 1 / p.gridHeight};
+  max-width: min(100%, ${(p) => (COLLAGE_MAX_HEIGHT_PX / p.gridHeight).toFixed(1)}px);
   position: relative;
   width: 100%;
   overflow: hidden;
@@ -28,7 +40,11 @@ export const SC_Collage = styled.div`
   background: var(--color-bg-tertiary);
 `
 
-export const SC_CollageTile = styled.div`
+export const SC_CollageTile = styled('div', cellProps)`
+  left: ${(p) => pct(p.tile.x)};
+  top: ${(p) => pct(p.tile.y / p.gridHeight)};
+  width: ${(p) => pct(p.tile.w)};
+  height: ${(p) => pct(p.tile.h / p.gridHeight)};
   position: absolute;
   transition: opacity var(--transition-quick);
 
@@ -50,7 +66,11 @@ export const SC_CollageTile = styled.div`
   }
 `
 
-export const SC_CollageCell = styled.div`
+/** Зазор 2px между соседями, по 1px с каждой внутренней стороны. */
+const gap = (distance: number) => (distance > 1e-3 ? '1px' : '0')
+export const SC_CollageCell = styled('div', cellProps)`
+  inset: ${(p) => gap(p.tile.y)} ${(p) => gap(1 - p.tile.x - p.tile.w)}
+    ${(p) => gap(p.gridHeight - p.tile.y - p.tile.h)} ${(p) => gap(p.tile.x)};
   position: absolute;
   overflow: hidden;
 

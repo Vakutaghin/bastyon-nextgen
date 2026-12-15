@@ -70,6 +70,7 @@ export interface AdaptedPost {
     children: number
     scoreUp: number
     scoreDown: number
+    myScore?: number
     /** Автор поста заблокировал комментатора — превью свёрнуто, как в обсуждении. */
     blockedByPostAuthor?: boolean
     /** Репутация комментатора, если его профиль пришёл с лентой. */

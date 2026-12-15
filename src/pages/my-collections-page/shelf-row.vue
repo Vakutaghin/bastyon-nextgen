@@ -67,10 +67,10 @@ import {
   ShareAltOutlined,
   VideoPlaylistIcon,
 } from '@/components/icons'
-import { useEditsLeft } from '@/b-components/media/add-to-list-modal/use-edits-left'
+import { useEditsLeft } from '@/features/posts/card/use-edits-left'
 import { COLLECTION_EDIT_LIMIT } from '@/services/collections/collection-model'
 import type { CollectionView } from '@/stores/collections-store'
-import type { ShelfRow } from './collection-shelf'
+import type { ShelfRow, ShelfAction } from '@/features/media/collections/collection-shelf'
 import {
   SC_Badge,
   SC_More,
@@ -79,16 +79,6 @@ import {
   SC_Text,
   SC_Thumb,
 } from './my-collections-page.styled'
-
-export type ShelfAction =
-  | 'edit'
-  | 'share'
-  | 'chat'
-  | 'delete'
-  | 'rename'
-  | 'dismiss'
-  | 'make-public'
-  | 'make-private'
 
 const props = defineProps<{ row: ShelfRow; label: string }>()
 const emit = defineEmits<{ action: [action: ShelfAction] }>()

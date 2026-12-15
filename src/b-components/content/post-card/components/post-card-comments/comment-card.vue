@@ -131,11 +131,11 @@
           👎 {{ formatScore(commentScores(comment).down) }}
         </button>
         <SC_CommentRepliesLink
-          v-if="level === 1 && (comment.children ?? 0) > 0"
+          v-if="level === 1 && replyCount(comment) > 0"
           type="button"
           @click.stop.prevent="onRepliesClick(comment)"
         >
-          {{ t('comments.replies', { count: comment.children }) }}
+          {{ t('comments.replies', { count: replyCount(comment) }) }}
         </SC_CommentRepliesLink>
         <button type="button" @click.stop.prevent="onReply">
           {{ t('comments.reply') }}
@@ -165,7 +165,7 @@ import CommentAvatar from './comment-avatar.vue'
 import CommentMenu from './comment-menu.vue'
 import CommentEditForm from './comment-edit-form.vue'
 import CommentText from './comment-text.vue'
-import { getCommentAvatarUrl, getCommentProfileLink } from './helpers'
+import { getCommentAvatarUrl, getCommentProfileLink } from '@/features/posts/comments/helpers'
 import { userAvatar, userName } from '@/services/user-names'
 import {
   SC_CommentItem,
@@ -241,7 +241,7 @@ const {
   submitEdit,
 } = ctx.editDelete
 const { shouldHideContent, hiddenLabelKey, revealHiddenComment, isMyComment } = ctx.visibility
-const { onRepliesClick } = ctx.replies
+const { onRepliesClick, replyCount } = ctx.replies
 
 const wrapper = computed(() => (props.level === 1 ? SC_CommentRow : SC_CommentItem))
 

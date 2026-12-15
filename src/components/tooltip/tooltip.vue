@@ -23,9 +23,9 @@
 // aria-describedby вешаются на элемент из слота, подсказка — в #ui-layers.
 import { Comment, h, useAttrs, useSlots } from 'vue'
 import UiPortal from '@/components/ui-core/ui-portal.vue'
-import { useElementRef, useTriggerElement } from '@/components/ui-core/trigger'
-import { useTooltip } from './tooltip'
-import type { TooltipProps } from './types'
+import { useElementRef, useTriggerElement } from '@/services/layers/trigger'
+import { useTooltip } from '@/services/layers/use-tooltip'
+import type { TooltipProps } from '@/services/layers/tooltip-types'
 import { SC_Tooltip } from './styled'
 
 defineOptions({ inheritAttrs: false })

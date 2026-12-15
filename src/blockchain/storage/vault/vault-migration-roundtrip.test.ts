@@ -6,6 +6,7 @@ import { memStorage } from './test-mem-storage'
 // совместим и legacy fingerprint-данные корректно переезжают. Один payload,
 // чтобы уложиться в бюджет времени PBKDF2-100k.
 
+import { looksLikeSecret } from './plausibility'
 import { migrateLegacyToVault } from './vault-migration'
 import { encryptData, decryptData } from '../encryption'
 import { MNEMONIC_STORAGE_KEY } from '../../constants/storage'
@@ -35,7 +36,15 @@ describe('migrateLegacyToVault (real crypto-js round-trip)', () => {
 
     const stored = JSON.parse(localStorage.getItem(MNEMONIC_STORAGE_KEY)!) as { data: string }
     expect(decryptData(stored.data, S)).toBe(MNEMONIC)
-    expect(() => decryptData(stored.data, FP)).toThrow() // больше не под fingerprint
+    // Старый AES-CBC может вернуть случайные байты вместо исключения.
+    // Применяем ту же проверку формата секрета, что и при миграции.
+    let legacy = ''
+    try {
+      legacy = decryptData(stored.data, FP)
+    } catch {
+      // Неверный ключ обычно приводит к ошибке дешифрования.
+    }
+    expect(looksLikeSecret(legacy)).toBe(false)
     // Три деривации PBKDF2-100k подряд: на моей машине ~3 с, на раннере GitHub
     // упирались в общий лимит 15 с (CI 35885428022). Лимит только для этого теста.
   }, 60_000)

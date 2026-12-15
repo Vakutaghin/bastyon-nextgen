@@ -9,10 +9,10 @@
 // предлагает скачать. Приватный файл сразу скачивается и расшифровывается
 // ключом из ссылки на этом устройстве.
 import { h, type VNode } from 'vue'
-import Modal from '@/components/modal'
+import { dialogs } from '@/services/dialogs'
 import { t } from '@/i18n'
-import { appToast } from '@/b-components/app-toast'
-import { formatFileSize } from '@/b-components/messenger/components/file-message/helpers'
+import { appToast } from '@/services/toast/app-toast'
+import { formatFileSize } from '@/helpers/common/format-file-size'
 import type { IpfsSecret, IpfsTarget } from '@/helpers/ipfs/ipfs-link'
 import { sanitizeFilename } from '@/helpers/ipfs/ipfs-content'
 import { extensionFor } from '@/helpers/ipfs/ipfs-sniff'
@@ -38,6 +38,7 @@ const PROGRESS_INTERVAL_MS = 250
 // Повторный клик по той же ссылке, пока идёт первый, не открывает второе окно.
 const inFlight = new Set<string>()
 
+export type DownloadDialogs = Pick<typeof dialogs, 'confirm' | 'error'>
 interface DownloadRequest {
   name: string
   size?: number
@@ -64,7 +65,8 @@ function track(key: string, work: Promise<void>): void {
 export function openIpfsInBrowser(
   target: IpfsTarget,
   secret: IpfsSecret | null,
-  size: number | null = null
+  size: number | null = null,
+  ui: DownloadDialogs = dialogs
 ): void {
   if (!secret?.key) {
     useIpfsNodeViewerStore().show(target, size)
@@ -74,7 +76,7 @@ export function openIpfsInBrowser(
   if (inFlight.has(key)) return
   track(
     key,
-    download(target, { name: fileName(secret.name, target), size: size ?? undefined, secret })
+    download(target, { name: fileName(secret.name, target), size: size ?? undefined, secret }, ui)
   )
 }
 
@@ -87,10 +89,10 @@ function describe(req: DownloadRequest): VNode {
 }
 
 /** Окно «Скачать?»; по «Скачать» — выбор места и скачивание с прогрессом в том же окне. */
-function download(target: IpfsTarget, req: DownloadRequest): Promise<void> {
+function download(target: IpfsTarget, req: DownloadRequest, ui: DownloadDialogs): Promise<void> {
   return new Promise((done) => {
     const controller = new AbortController()
-    const modal = Modal.confirm({
+    const modal = ui.confirm({
       title: t('header.ipfsWebPrivateTitle'),
       content: describe(req),
       okText: t('header.ipfsWebDownloadBtn'),
@@ -102,6 +104,10 @@ function download(target: IpfsTarget, req: DownloadRequest): Promise<void> {
       onOk: async () => {
         // Диалог сохранения — первым делом: браузер пускает его только по клику.
         const sink = await openSaveSink(req.name)
+        if (controller.signal.aborted) {
+          await sink?.abort()
+          return
+        }
         if (!sink) {
           done()
           return
@@ -116,7 +122,11 @@ function download(target: IpfsTarget, req: DownloadRequest): Promise<void> {
           if (!sink.announces) appToast.success({ message: t('header.ipfsSaveDoneTitle') })
         } catch (e) {
           await sink.abort()
-          if (!isAbortError(e)) showError(e, sink.kind, true)
+          if (!isAbortError(e))
+            ui.error({
+              title: t('header.ipfsDownloadFailedTitle'),
+              content: webErrorText(e, sink.kind, true),
+            })
         } finally {
           done()
         }
@@ -150,6 +160,7 @@ export async function saveFromNetwork(
   opts: SaveOptions
 ): Promise<void> {
   const node = await loadIpfsNode()
+  if (opts.signal.aborted) throw new DOMException('Aborted', 'AbortError')
   const { entity } = await node.openIpfs(target, {
     signal: opts.signal,
     // Шифр v2 добавляет 16 байт на мегабайт — запас в 1/64 000 с лихвой.
@@ -273,11 +284,4 @@ export function webErrorText(e: unknown, sink: SinkKind | null, secret = false):
     }
   }
   return e instanceof Error ? e.message : String(e)
-}
-
-function showError(e: unknown, sink: SinkKind | null, secret = false): void {
-  Modal.error({
-    title: t('header.ipfsDownloadFailedTitle'),
-    content: webErrorText(e, sink, secret),
-  })
 }

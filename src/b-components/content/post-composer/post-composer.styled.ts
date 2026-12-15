@@ -12,7 +12,7 @@ export const SC_MentionAnchor = styled.div`
 export const SC_MentionDropdown = styled.ul`
   position: absolute;
   box-sizing: border-box;
-  z-index: ${Z_INDEX.DROPDOWN};
+  z-index: ${() => Z_INDEX.DROPDOWN};
   margin: 0;
   padding: 4px;
   list-style: none;
@@ -302,7 +302,7 @@ export const SC_Footer = styled.div`
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: ${SPACING.MD};
+  gap: ${() => SPACING.MD};
 `
 
 export const SC_FooterActions = styled.div`
@@ -316,6 +316,6 @@ export const SC_FooterActions = styled.div`
 const hintProps = { danger: Boolean }
 
 export const SC_Hint = styled('span', hintProps)`
-  font-size: ${FONT_SIZE.SM};
+  font-size: ${() => FONT_SIZE.SM};
   color: ${(props) => (props.danger ? COLORS.DANGER : COLORS.TEXT_SECONDARY)};
 `

@@ -7,7 +7,7 @@ const env = vi.hoisted(() => ({ tauri: false, capacitor: false }))
 
 vi.mock('@/helpers/api/fetch-strategies', () => ({ appFetch }))
 vi.mock('@/helpers/common/open-external', () => ({ openExternal }))
-vi.mock('@/b-components/video-uploader/utils/environment', () => ({
+vi.mock('@/helpers/common/runtime-environment', () => ({
   isTauri: () => env.tauri,
   isCapacitor: () => env.capacitor,
 }))

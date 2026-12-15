@@ -14,6 +14,10 @@ export const SC_EventsWrapper = styled.div`
   /* Счётчик чуть ниже угла значка. */
   --ui-badge-offset-y: 5px;
 
+  .anticon {
+    font-size: 20px;
+  }
+
   &:hover {
     background-color: var(--ui-bg-elevated);
   }
@@ -148,6 +152,12 @@ export const SC_SnippetSpaced = styled(SC_Snippet)`
 `
 
 export const SC_RatingDisplay = styled.div`
+  .anticon {
+    color: ${() => COLORS.WARNING};
+    font-size: 18px;
+    margin-right: 4px;
+  }
+
   display: flex;
   align-items: center;
   gap: 4px;

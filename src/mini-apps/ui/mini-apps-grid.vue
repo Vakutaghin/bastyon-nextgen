@@ -105,22 +105,9 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
-import { useRouter } from 'vue-router'
-import { useI18n } from 'vue-i18n'
-import { userErrorText } from '@/helpers/common/user-error'
-import Modal from '@/components/modal'
-import { useAppsStore } from '@/mini-apps/store/apps-store'
-import { useFavoriteMiniAppsStore } from '@/mini-apps/store/favorites-store'
-import { useServicesShelfStore } from '@/mini-apps/store/shelf-store'
-import { useRemoteApps } from './use-remote-apps'
-import { useLoadMoreSentinel, type SentinelRef } from '@/composables/use-load-more-sentinel'
 import CardItem from './mini-apps-grid-card.vue'
 import SideloadModal from './sideload-modal.vue'
 import InputSearch from '@/components/input-search/input-search.vue'
-import type { RemoteAppEntry } from '@/mini-apps/registry/remote-registry'
-import type { InstalledApp } from '@/mini-apps/types/app'
-import { getBuiltInIconUrl } from '@/mini-apps/registry/built-in'
 import {
   SC_Search,
   SC_Categories,
@@ -137,27 +124,14 @@ import {
   SC_Footer,
   SC_FooterLink,
 } from './mini-apps-grid.styled'
-
-const router = useRouter()
-const { t, locale } = useI18n()
-const appsStore = useAppsStore()
-const favStore = useFavoriteMiniAppsStore()
-const shelfStore = useServicesShelfStore()
-const sideloadOpen = ref(false)
-
-onMounted(() => {
-  void favStore.init()
-  void shelfStore.load()
-})
-
-// «Установленные» = built-in + local. Каталог их не повторяет, а встроенные на
-// странице не показываются вовсе. Remote-session app (открытая через каталог в
-// этой сессии) остаётся в каталоге.
-const persistedIds = computed(() => new Set(appsStore.forGrid.map((a) => a.manifest.id)))
-
+import { useMiniAppsGrid } from '@/features/mini-apps/use-mini-apps-grid'
 const {
+  userErrorText,
+  t,
+  favStore,
+  shelfStore,
+  sideloadOpen,
   search,
-  items: remoteItems,
   hasMore,
   isLoading,
   isLoadingMore,
@@ -167,88 +141,14 @@ const {
   activeCategory,
   availableCategories,
   toggleCategory,
-} = useRemoteApps({ isHidden: (entry) => persistedIds.value.has(entry.id) })
-
-const loadMoreSentinel: SentinelRef = ref(null)
-useLoadMoreSentinel(loadMoreSentinel, () => void loadMore())
-
-const matchesSearch = (...texts: string[]): boolean => {
-  if (!search.value) return true
-  const q = search.value.toLowerCase()
-  return texts.some((text) => text.toLowerCase().includes(q))
-}
-
-function localDescription(app: InstalledApp): string {
-  const lang = String(locale.value).slice(0, 2)
-  return app.manifest.descriptions[lang] || app.manifest.description || ''
-}
-
-/** Загруженные самим пользователем. Разделов у них нет: видны, пока раздел не выбран. */
-const filteredLocal = computed(() =>
-  appsStore.forGrid.filter(
-    (app) =>
-      app.source === 'local' &&
-      !activeCategory.value &&
-      matchesSearch(app.manifest.name, localDescription(app))
-  )
-)
-
-const filteredRemote = computed(() =>
-  remoteItems.value.filter((e) => !persistedIds.value.has(e.id))
-)
-
-const nothingShown = computed(
-  () => !isLoading.value && filteredRemote.value.length === 0 && filteredLocal.value.length === 0
-)
-
-const openInstalled = (appId: string) => {
-  void router.push(`/app/${encodeURIComponent(appId)}`)
-}
-
-const openRemote = (entry: RemoteAppEntry) => {
-  // null → запись отклонена как импресонатор built-in (P2-13), не открываем.
-  const app = appsStore.installFromRemoteEntry(entry)
-  if (!app) return
-  void router.push(`/app/${encodeURIComponent(entry.id)}`)
-}
-
-const toggleFavInstalled = (app: InstalledApp) => {
-  void favStore.toggle({
-    id: app.manifest.id,
-    name: app.manifest.name,
-    publicId: app.publicId,
-    scope: app.scope,
-    icon: app.icon || getBuiltInIconUrl(app.scope),
-  })
-}
-
-/**
- * Удаление сайдлоад-приложения (S51). Сносит локальный оверрайд, его
- * permissions и запись в избранном — иначе манифест чужого хоста
- * перечитывается при каждом старте.
- */
-const askRemove = (app: InstalledApp) => {
-  Modal.confirm({
-    title: t('miniapps.deleteConfirmTitle', { name: app.manifest.name }),
-    content: t('miniapps.deleteConfirmContent'),
-    okText: t('miniapps.deleteApp'),
-    cancelText: t('miniapps.cancel'),
-    danger: true,
-    centered: true,
-    onOk: async () => {
-      await appsStore.uninstall(app.manifest.id)
-      await favStore.remove(app.manifest.id)
-    },
-  })
-}
-
-const toggleFavRemote = (entry: RemoteAppEntry) => {
-  void favStore.toggle({
-    id: entry.id,
-    name: entry.name,
-    publicId: entry.publicId,
-    scope: entry.scope,
-    icon: entry.icon ?? getBuiltInIconUrl(entry.scope),
-  })
-}
+  localDescription,
+  filteredLocal,
+  filteredRemote,
+  nothingShown,
+  openInstalled,
+  openRemote,
+  toggleFavInstalled,
+  askRemove,
+  toggleFavRemote,
+} = useMiniAppsGrid()
 </script>

@@ -1,4 +1,4 @@
-import type { UiPlacement } from '@/components/ui-core/floating'
+import type { UiPlacement } from '@/services/layers/floating'
 
 /** Точка на экране (clientX / clientY): правая кнопка мыши. */
 export interface MenuPoint {

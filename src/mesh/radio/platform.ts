@@ -4,7 +4,7 @@
  * Модуль Android грузится только на Android.
  */
 
-import { isCapacitor } from '@/b-components/video-uploader/utils/environment'
+import { isCapacitor } from '@/helpers/common/runtime-environment'
 import * as tauri from './tauri-radio'
 import type { BleDeviceInfo, ByteLink, GattLink, SerialPortInfo } from './types'
 import { RadioError } from './types'

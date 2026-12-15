@@ -13,8 +13,8 @@ Signing up to Bastyon needs neither an email nor a phone number, so the network 
 Open the account menu (your avatar in the header) → **“Limits”**. The **“My limits”** page shows:
 
 - **“Reputation”** — see [Reputation](reputation.md);
-- **“Status”** — **“Trial”** or **“Top”** (a full account);
-- how many actions are left today and how many are allowed in total: posts, video and audio posts, articles, stars, comments, comment ratings and reports.
+- **"Status"** shows the account mode reported by the network. It can be "Trial", "Top" (a full account) or Pro.
+- The remaining and total limits cover posts, videos, audio, articles, ratings, comments and reports. Live streams appear separately when the node provides those counts. "No data" means the node did not report a remaining count.
 
 ## Trial and full accounts
 
@@ -59,7 +59,9 @@ There are other restrictions too:
 
 ## Limit reached
 
-When the network rejects an action because of a limit, the app says so, for example: "You have reached your post limit for the last 24 hours". If some limit is used up and the account lacks the balance or reputation to become full, the **“Limits”** page shows a **“Limit reached”** block with the **“Increase limits”** button. It opens the wallet: topping up the balance is the quickest way, and where to get PKOIN is covered in [How to get PKOIN](how-to-buy-pkoin.md). The other way is reputation: it grows with good ratings of your posts and comments.
+When a trial account uses up a limit that can be raised, the page shows "Limit reached". On the main network, either of the two conditions above is enough. Good ratings on posts and comments help raise your reputation. "Increase limits" opens the purchase tab in the wallet. Opening it does not spend money.
+
+The report limit is the same for both account modes. If you have only reached the report limit, wait for it to reset.
 
 ## See also
 

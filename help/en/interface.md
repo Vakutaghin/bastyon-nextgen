@@ -1,5 +1,5 @@
 ---
-keywords: [interface, header, menu, sidebar, navigation, bottom bar, messenger, back, forward, landscape, header icons, account menu]
+keywords: [Orbit, Classic, interface, header, menu, sidebar, navigation, bottom bar, messenger, back, forward, landscape, header icons, account menu]
 ---
 
 # Finding your way around
@@ -23,9 +23,16 @@ To the right of the search are the icons. This is how they stand until you rearr
 - **The speech bubble** opens the messenger; the number on it is how many chats have unread messages.
 - **Tor** and **IPFS** — status icons of [Tor](tor.md) and [the IPFS module](ipfs-module.md). Only in the desktop app.
 - **The sun or moon** switches between the light and dark theme.
+- **Classic or Orbit** switches the design after confirmation. On narrow screens, only the icon appears before your account.
 - **Your avatar** opens the account menu. Until you sign in, the **“Sign in”** and **“Sign up”** buttons are there instead; on a phone only **“Sign in”** — signing up is in the menu there.
 
 The bug icon — **“Report a bug”** — can be added to the header; by default it is an item of the account menu. Which icons to show and in what order is chosen in the settings, see [Header and panels](settings.md#header-and-panels).
+
+## How to restore the previous design
+
+Orbit opens by default. Select **Classic** in the header next to your account and confirm with **Switch**. To return, select **Orbit** in the same place. The page reloads at the same address. The choice applies to all accounts on this device. Your theme and page width stay the same.
+
+If switching is temporarily unavailable, save your changes and wait for active calls, uploads or transactions to finish. Check for unfinished messages in your chats, including closed conversations. Cancelling leaves the current design unchanged.
 
 ## Above the feed
 

@@ -59,7 +59,7 @@ import { chatLinks, publicExplorerUrl } from '@/helpers/common/share-origin'
 import BlockMetaGrid from './block-meta-grid.vue'
 import BlockTxList from './block-tx-list.vue'
 import { useDocumentTitle } from '@/composables/use-document-title'
-import { useBlockData } from './use-block-data'
+import { useBlockData } from '@/features/explorer/use-block-data'
 import {
   SC_BlockPageWork,
   SC_BlockPagePage,

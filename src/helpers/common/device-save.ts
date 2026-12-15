@@ -6,7 +6,7 @@
 
 import { Capacitor, registerPlugin } from '@capacitor/core'
 import { t } from '@/i18n'
-import { appToast } from '@/b-components/app-toast'
+import { appToast } from '@/services/toast/app-toast'
 
 /** Что получилось: имя (система могла добавить « (1)») и папка, если её выбрало приложение. */
 export interface DeviceSaved {

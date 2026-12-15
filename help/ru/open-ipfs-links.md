@@ -3,6 +3,8 @@ keywords: [IPFS-ссылка, 'ipfs://', 'ipns://', IPNS, DNSLink, inbrowser.lin
 code:
   - src/helpers/ipfs
   - src/composables/use-ipfs-links.ts
+  - src/features/ipfs/use-ipfs-browser.ts
+  - src/stores/ipfs/viewer.ts
   - src/composables/ipfs-browser-open.ts
   - src/components/ipfs/ipfs-node-viewer.vue
   - src/b-components/header/header-search/header-search.vue

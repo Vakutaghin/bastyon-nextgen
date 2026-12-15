@@ -106,3 +106,75 @@ test('в ленте кнопка чата — только у чужих пос�
   await expect(hers).toBeVisible({ timeout: 30_000 })
   await expect(hers.getByRole('button', { name: 'Начать чат' })).toBeVisible()
 })
+
+test('редактор в ленте и профиле сохраняет черновик при отмене правки и репоста', async ({
+  page,
+}) => {
+  await signIn(page, makeData())
+  const create = page.getByRole('button', { name: 'Создать пост' }).first()
+  const dialog = page.getByRole('dialog', { name: 'Новый пост' })
+  const field = page.getByRole('textbox', { name: 'Что у вас нового?' })
+  const draft = 'План прогулки по набережной'
+  const home = page.url()
+  await create.click()
+  await dialog.getByRole('textbox', { name: 'Что у вас нового?' }).fill(draft)
+  await page.keyboard.press('Escape')
+  await expect(dialog).toBeHidden()
+  await expect(page).toHaveURL(home)
+
+  await page.goto(`/${ME}`)
+  const mine = page.locator('.post-card').filter({ hasText: 'Мой пост' }).first()
+  await expect(mine).toBeVisible({ timeout: 30000 })
+  const profile = page.url()
+  await mine.getByRole('button', { name: 'Изменить', exact: true }).click()
+  const edit = page.getByRole('dialog', { name: 'Редактирование поста' })
+  await expect(edit.getByRole('textbox', { name: 'Что у вас нового?' })).toHaveValue('Мой пост')
+  await field.fill('Правка без сохранения')
+  await page.keyboard.press('Escape')
+  await expect(edit).toBeHidden()
+  await expect(page).toHaveURL(profile)
+  await expect(mine).toContainText('Мой пост')
+
+  await mine.getByRole('button', { name: 'Репост', exact: true }).click()
+  const repost = page.getByRole('dialog', { name: 'Репост' })
+  await expect(repost).toContainText('Мой пост')
+  await expect(field).toHaveValue('')
+  await field.fill('Комментарий к репосту')
+  await page.keyboard.press('Escape')
+  await expect(repost).toBeHidden()
+  await expect(page).toHaveURL(profile)
+
+  await create.click()
+  await expect(dialog.getByRole('textbox', { name: 'Что у вас нового?' })).toHaveValue(draft)
+  await page.keyboard.press('Escape')
+  await expect(dialog).toBeHidden()
+  await expect(page).toHaveURL(profile)
+})
+
+test('полноэкранный редактор возвращает из /compose в свой профиль и восстанавливает текст', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await signIn(page, makeData())
+  await page.goto(`/${ME}`)
+  const create = page.getByRole('button', { name: 'Создать пост' }).first()
+  await expect(create).toBeVisible({ timeout: 30000 })
+  // Только выбор страницы вместо окна. Нативную клавиатуру проверяем на устройстве.
+  await page.evaluate(() => {
+    const { Capacitor } = window as unknown as {
+      Capacitor: { isNativePlatform: () => boolean; getPlatform: () => string }
+    }
+    Capacitor.isNativePlatform = () => true
+    Capacitor.getPlatform = () => 'android'
+  })
+  const profile = page.url()
+  await create.click()
+  await expect(page).toHaveURL(/\/compose$/)
+  const field = page.getByRole('textbox', { name: 'Что у вас нового?' })
+  await field.fill('Прогулка по городу')
+  await page.goBack()
+  await expect(page).toHaveURL(profile)
+  await expect(create).toBeVisible()
+  await create.click()
+  await expect(field).toHaveValue('Прогулка по городу')
+})

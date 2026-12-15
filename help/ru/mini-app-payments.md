@@ -8,7 +8,9 @@ keywords:
   - оплата по ссылке
 code:
   - src/mini-apps/ui/mini-app-payment-modal.vue
-  - src/mini-apps/ui/payment-modal-controller.ts
+  - src/features/mini-apps/use-mini-app-payment-modal.ts
+  - src/designs/orbit/mini-apps/payment-dialog.vue
+  - src/mini-apps/dialogs/payment-modal-controller.ts
   - src/mini-apps/tx/ext-payment.ts
   - src/mini-apps/actions/host-context-methods/payments.ts
   - src/blockchain/core/transactions/transfer-fee.ts

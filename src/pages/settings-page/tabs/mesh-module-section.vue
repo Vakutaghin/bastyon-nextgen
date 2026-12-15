@@ -32,12 +32,8 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted } from 'vue'
-import { useI18n } from 'vue-i18n'
 import Modal from '@/components/modal'
 import Button from '@/components/button'
-import { formatFileSize } from '@/b-components/messenger/components/file-message/helpers'
-import { useMeshModuleStore } from '@/stores/mesh-module-store'
 import ModuleInfo from './module-info.vue'
 import {
   SC_ModuleActions,
@@ -49,40 +45,13 @@ import {
   SC_ModuleTitle,
 } from './compression-module-section.styled'
 import HelpLink from '@/b-components/help/help-link.vue'
-
 const props = defineProps<{
   /** На странице «Mesh-сети»: карточка — только пока модуль нужно скачать. */
   page?: boolean
 }>()
-
-const { t } = useI18n()
-const store = useMeshModuleStore()
-
-onMounted(() => {
-  if (store.required) void store.refresh()
-})
-
-const visible = computed<boolean>(() => {
-  if (!store.required || !store.loaded) return false
-  if (!props.page) return true
-  return store.installing || !store.installed || (store.supported && !store.current)
-})
-
-const statusLabel = computed<string>(() => {
-  if (!store.installed) {
-    return store.supported ? t('mesh.module.statusNone') : t('mesh.module.unsupported')
-  }
-  return store.current ? t('mesh.module.statusInstalled') : t('mesh.module.statusOutdated')
-})
-
-function onRemove(): void {
-  Modal.confirm({
-    title: t('mesh.module.removeTitle'),
-    content: t('mesh.module.removeContent'),
-    okText: t('mesh.module.remove'),
-    danger: true,
-    cancelText: t('common.cancel'),
-    onOk: () => store.remove(),
-  })
-}
+import { useMeshModuleSection } from '@/features/settings/use-mesh-module-section'
+const { t, store, visible, statusLabel, onRemove, formatFileSize } = useMeshModuleSection(
+  props,
+  (options) => Modal.confirm(options)
+)
 </script>

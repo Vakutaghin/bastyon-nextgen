@@ -58,7 +58,7 @@
 import { useI18n } from 'vue-i18n'
 
 import { PollIcon } from '@/components/icons'
-import { MAX_POLL_OPTIONS } from './consts'
+import { MAX_POLL_OPTIONS } from '@/features/posts/composer-constants'
 import {
   SC_Poll,
   SC_PollAddBtn,

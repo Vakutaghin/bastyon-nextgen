@@ -5,16 +5,7 @@
 
 import type { InjectionKey } from 'vue'
 
-export interface ArticleImageData {
-  url?: string
-  src?: string
-  file?: { url?: string }
-}
-
-/** Адрес картинки блока: у разных редакторов он в разных полях. */
-export function articleImageUrl(data: ArticleImageData | undefined): string {
-  return data?.url || data?.file?.url || data?.src || ''
-}
+export { articleImageUrl, type ArticleImageData } from '@/helpers/content/editorjs-blocks'
 
 /** Открыть картинку статьи в просмотрщике (block-content даёт, block-image зовёт). */
 export const OPEN_ARTICLE_IMAGE: InjectionKey<(url: string) => void> = Symbol('openArticleImage')

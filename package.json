@@ -1,10 +1,14 @@
 {
   "name": "bst",
   "private": true,
-  "version": "0.42.0",
+  "version": "0.43.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "dev:orbit:feed": "vite --open /src/designs/orbit/feed.html",
+    "dev:orbit": "vite --open /src/designs/orbit/shell.html",
+    "check:orbit": "node --test scripts/design-boundaries.test.mjs && node scripts/check-orbit.mjs",
+    "check:orbit:client": "node scripts/check-orbit-client.mjs",
     "build": "cross-env NODE_OPTIONS=--max-old-space-size=4096 vite build && node scripts/check-legacy-syntax.mjs",
     "preview": "vite preview",
     "tauri": "tauri",

@@ -72,14 +72,15 @@ export const usePendingRatingsStore = defineStore('pendingRatings', {
       if (!address) return
       if (this.isInitialized && this.initedForAddress === address) return
 
+      if (this.initedForAddress !== address) this.items.clear()
       this.isInitialized = true
       this.initedForAddress = address
 
       const active = await postRatingPendingAPI.getActiveByUser(address)
       // Пока ждали IDB, аккаунт сменился — этот ответ уже чужой.
       if (this.initedForAddress !== address) return
-      this.items.clear()
       active.forEach((i) => {
+        if (this.items.has(i.shareId)) return
         this.items.set(i.shareId, {
           shareId: i.shareId,
           ratingValue: i.ratingValue,
@@ -106,13 +107,14 @@ export const usePendingRatingsStore = defineStore('pendingRatings', {
         })
       })
     },
-    async markSubmitted(shareId: string, txid?: string) {
+    async markSubmitted(shareId: string, txid?: string, owner?: string) {
       const auth = useAuthStore()
-      const address = auth.getUserAddress
+      const address = owner ?? auth.getUserAddress
       if (!address) return
       await serialize(shareId, () =>
         postRatingPendingAPI.markSubmitted({ shareId, userAddress: address, txid })
       )
+      if (address !== auth.getUserAddress) return
       this.ensurePolling()
     },
     async markConfirmed(shareId: string) {
@@ -122,16 +124,18 @@ export const usePendingRatingsStore = defineStore('pendingRatings', {
       await serialize(shareId, () =>
         postRatingPendingAPI.markConfirmed({ shareId, userAddress: address })
       )
+      if (address !== auth.getUserAddress) return
       this.items.delete(shareId)
       this.ensurePolling()
     },
-    async markFailed(shareId: string, reason?: string) {
+    async markFailed(shareId: string, reason?: string, owner?: string) {
       const auth = useAuthStore()
-      const address = auth.getUserAddress
+      const address = owner ?? auth.getUserAddress
       if (!address) return
       await serialize(shareId, () =>
         postRatingPendingAPI.markFailed({ shareId, userAddress: address, reason })
       )
+      if (address !== auth.getUserAddress) return
       this.items.delete(shareId)
       this.ensurePolling()
     },
@@ -181,6 +185,7 @@ export const usePendingRatingsStore = defineStore('pendingRatings', {
           cachehash: `${Date.now()}-${Math.random()}`,
         })
 
+        if (address !== auth.getUserAddress || this.initedForAddress !== address) return
         arr.forEach((entry) => {
           const postId = entry.posttxid
           const val = Number(entry.value)
@@ -203,7 +208,7 @@ export const usePendingRatingsStore = defineStore('pendingRatings', {
               )
 
               // Delegate update to postsStore action (avoids direct state mutation)
-              postsStore.updatePost(postId, update)
+              postsStore.updatePost(postId, { ...update })
             } else {
               console.warn('[PendingRatings] Post not found in store for update:', postId)
             }

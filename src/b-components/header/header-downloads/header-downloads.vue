@@ -102,9 +102,6 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
-import { useI18n } from 'vue-i18n'
-import { useRouter } from 'vue-router'
 import Dropdown from '@/components/dropdown'
 import {
   DownloadOutlined,
@@ -116,14 +113,8 @@ import {
   SaveOutlined,
   SoundOutlined,
 } from '@/components/icons'
-import { appToast } from '@/b-components/app-toast'
 import HelpLink from '@/b-components/help/help-link.vue'
 import OfflineRing from '@/b-components/offline-video/offline-ring.vue'
-import { offlineFraction, offlineStatusText } from '@/b-components/offline-video/offline-status'
-import { useSaveOfflineFile } from '@/b-components/offline-video/use-save-offline-file'
-import { useAuthStore } from '@/blockchain/store/auth-store'
-import { useOfflineVideosStore } from '@/stores/offline-videos-store'
-import type { OfflineItem } from '@/services/offline-video/types'
 import { vKeyActivate } from '@/helpers/a11y/key-activate'
 import {
   SC_DownloadActions,
@@ -144,79 +135,23 @@ import {
   SC_IconButton,
 } from './styled'
 
-/** Сколько последних показать в выпадашке; остальное — в «Скачанном». */
-const SHOWN = 8
-
-const { t, locale } = useI18n()
-const router = useRouter()
-const auth = useAuthStore()
-const store = useOfflineVideosStore()
-const { saving, save } = useSaveOfflineFile()
-const open = ref(false)
-
-const isActive = (item: OfflineItem): boolean =>
-  item.state.status === 'downloading' || item.state.status === 'queued'
-
-const visible = computed<boolean>(
-  () => auth.isAuthenticated && store.available && store.mine.length > 0
-)
-const active = computed<OfflineItem[]>(() => store.mine.filter(isActive))
-const activeCount = computed<number>(() => active.value.length)
-
-/** Сначала то, что качается или ждёт, потом недавно скачанное. */
-const shown = computed<OfflineItem[]>(() =>
-  [...store.mine]
-    .sort((a, b) => Number(b.state.status !== 'done') - Number(a.state.status !== 'done'))
-    .slice(0, SHOWN)
-)
-
-const progressOf = (item: OfflineItem) => store.progress.get(item.id)
-const receivedOf = (item: OfflineItem): number =>
-  progressOf(item)?.received ?? item.state.received ?? 0
-const totalOf = (item: OfflineItem): number =>
-  progressOf(item)?.total || item.state.total || item.meta.size || 0
-
-const overall = computed<number | null>(() =>
-  offlineFraction(
-    active.value.reduce((sum, i) => sum + receivedOf(i), 0),
-    active.value.reduce((sum, i) => sum + totalOf(i), 0)
-  )
-)
-
-const statusOf = (item: OfflineItem): string =>
-  offlineStatusText(t, locale.value, item, progressOf(item))
-
-const label = computed<string>(() =>
-  activeCount.value
-    ? t('offlineVideo.downloadsActive', { n: activeCount.value }, activeCount.value)
-    : t('offlineVideo.downloadsTitle')
-)
-
-function play(item: OfflineItem): void {
-  open.value = false
-  store.openPlayer(item.id)
-}
-
-function openAll(): void {
-  open.value = false
-  const audioOnly = store.mine.every((i) => i.meta.kind === 'audio')
-  void router.push(audioOnly ? '/audio/downloads' : '/video/downloads')
-}
-
-// Скачалось — сказать, даже если выпадашка закрыта: на телефоне об этом
-// говорит уведомление службы, на компьютере и в браузере — только мы.
-const seen = new Map<string, string>()
-watch(
-  () => store.mine.map((i) => [i.id, i.state.status, i.meta.title] as const),
-  (list) => {
-    for (const [id, status, title] of list) {
-      const before = seen.get(id)
-      if (before && before !== 'done' && status === 'done' && !open.value) {
-        appToast.success({ message: t('offlineVideo.doneToast', { title: title || '' }) })
-      }
-      seen.set(id, status)
-    }
-  },
-  { immediate: true }
-)
+import { useDownloadCenter } from '@/features/media/offline/use-download-center'
+const {
+  t,
+  store,
+  saving,
+  save,
+  open,
+  isActive,
+  visible,
+  activeCount,
+  shown,
+  receivedOf,
+  totalOf,
+  overall,
+  statusOf,
+  label,
+  play,
+  openAll,
+} = useDownloadCenter()
 </script>

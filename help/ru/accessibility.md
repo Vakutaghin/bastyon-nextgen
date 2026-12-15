@@ -17,9 +17,9 @@ keywords:
 code:
   - src/helpers/a11y
   - src/composables/use-route-announcer.ts
-  - src/b-components/app-layout/app-layout.vue
+  - src/designs/classic/layout/app-layout.vue
   - src/pages/settings-page/tabs/general-tab.vue
-  - src/style.css
+  - src/designs/classic/styles/index.css
 ---
 
 # Доступность

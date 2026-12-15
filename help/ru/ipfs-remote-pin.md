@@ -5,6 +5,8 @@ code:
   - src-tauri/src/ipfs/mod.rs
   - src-tauri/src/ipfs/shares.rs
   - src/pages/my-files-page
+  - src/stores/ipfs/files.ts
+  - src/features/ipfs/use-ipfs-module.ts
   - src/components/ipfs/ipfs-install-modal.vue
 ---
 

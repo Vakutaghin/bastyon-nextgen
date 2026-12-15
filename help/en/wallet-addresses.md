@@ -10,6 +10,8 @@ The main and additional wallets, the total balance and how to receive PKOIN at y
 
 At the top there are three numbers: **“Main wallet balance”**, **“Total balance across all additional wallet addresses”** and **“Total balance of all wallets”**. Below are tables of wallets with addresses and balances. The icon next to an address is **“Open in the blockchain explorer”**: all transactions of that address, see [Blockchain explorer](explorer.md).
 
+A dash in place of the total means a balance is unavailable. Check your connection and refresh the balances. In Orbit, select "Receive" on the "Balances" tab to display your main address and QR code.
+
 ## The main wallet
 
 **“Main wallet”** is your account’s address, the same as in your profile. Tips and transfers arrive at it, fees are paid from it, and you can send PKOIN from it.

@@ -284,6 +284,12 @@ export default {
     en: 'English',
   },
   header: {
+    switchDesign: 'Перейти на дизайн {design}',
+    designReload:
+      'Страница перезагрузится. Выбор сохранится на этом устройстве. Вернуться можно в шапке приложения.',
+    designConfirm: 'Переключить',
+    designBusy: 'Сначала сохраните изменения и завершите звонок, загрузку или операцию.',
+    designError: 'Не удалось сохранить выбор дизайна.',
     menu: 'Меню',
     back: 'Назад',
     forward: 'Вперёд',
@@ -924,6 +930,11 @@ export default {
     },
   },
   monetization: {
+    payouts: 'Выплаты авторам',
+    loaded: 'Сумма по загруженным выплатам ({count})',
+    marker:
+      'Входящие переводы с меткой a:monetization. Откройте операцию, чтобы проверить отправителя.',
+    noPayouts: 'Выплат пока нет.',
     title: 'Монетизация для авторов',
     lead: 'Bastyon платит авторам PKOIN за активность читателей — оценки и комментарии под постами. Деньги на выплаты приносят рекламодатели.',
     moreInHelp: 'Подробнее в справке',
@@ -1066,7 +1077,12 @@ export default {
     feeReceiverPays: 'Получатель платит',
     feeSenderPays: 'Отправитель платит',
     sending: 'Отправка...',
-    calcAndSend: 'Рассчитать комиссию и отправить',
+    review: 'Проверить перевод',
+    netAmount: 'К получению',
+    debit: 'К списанию',
+    minReceive: 'Получатель должен получить не меньше {amount} PKOIN',
+    inputsChanged: 'Доступные монеты изменились. Рассчитайте комиссию еще раз.',
+    historyChecked: 'Я проверил историю и хочу отправить новый платеж',
     receiveTo: 'Получить на',
     showReceiveAddress: 'Показать адрес для получения',
     receiveAddressLabel: 'Адрес для получения PKOIN',
@@ -2001,6 +2017,9 @@ export default {
     },
   },
   explorerPage: {
+    simple: 'Простой',
+    detailed: 'Подробный',
+    openBlock: 'Открыть блок',
     breadcrumbRoot: 'Блокчейн-обозреватель',
     tabsLabel: 'Разделы обозревателя',
     tabOverview: 'Обзор',
@@ -2637,11 +2656,18 @@ export default {
     add: 'Добавить',
     cancel: 'Отмена',
     delete: 'Удалить',
-    enterTag: 'Введите тег (буквы, цифры, _):',
+    editCategory: 'Изменить категорию',
+    saveCategory: 'Сохранить',
+    categoryName: 'Название категории',
+    categoryExists: 'Категория с таким названием уже есть',
+    excludeCategory: 'Исключить из ленты',
+    restoreCategory: 'Снять исключение',
+    addTags: 'Добавить теги',
+    enterTag: 'Теги через пробел или запятую',
+    categoryTags: 'Теги из категории',
     tagPlaceholder: 'Например: crypto_news',
     deleteCategoryTitle: 'Удалить категорию?',
     deleteCategoryConfirm: 'Вы уверены, что хотите удалить эту категорию?',
-    tagExistsSelected: 'Такой тег существует, он был выбран',
     trendingTags: 'Актуальные теги',
     resetTags: 'Сбросить теги',
     lastComments: 'Последние комментарии',
@@ -2948,6 +2974,7 @@ export default {
     hiddenExternalLink: 'Скрыто: ссылка на сторонний сайт от аккаунта с низкой репутацией',
   },
   limits: {
+    remaining: 'Осталось из общего лимита',
     title: 'Мои лимиты',
     loading: 'Загрузка лимитов...',
     loadError: 'Не удалось загрузить лимиты',
@@ -2966,12 +2993,10 @@ export default {
     itemArticle: 'Количество статей',
     ctaHeading: 'Лимит достигнут',
     ctaBuy: 'Увеличить лимиты',
-    ctaMessageBalance:
-      'Вы достигли лимита для этого действия. Купите PKOIN, чтобы увеличить лимиты.',
-    ctaMessageReputation:
-      'Вы достигли лимита для этого действия. Повысьте репутацию, чтобы увеличить лимиты.',
-    ctaMessageBoth:
-      'Вы достигли лимита для этого действия. Купите PKOIN и повысьте репутацию, чтобы увеличить лимиты.',
+    statusPro: 'Pro',
+    itemStream: 'Количество трансляций',
+    upgradeOptions:
+      'В основной сети для полного аккаунта достаточно репутации 100 или баланса 50 PKOIN.',
   },
   torMedia: {
     embedBlocked:
@@ -4723,7 +4748,8 @@ export default {
       geolocation: { name: 'Геолокация', description: 'Доступ к текущим координатам устройства.' },
       externallink: {
         name: 'Внешние ссылки',
-        description: 'Открытие ссылок в системном браузере.',
+        description:
+          'Разрешить приложению открывать ссылки на любые сайты в системном браузере? Выбор сохранится в настройках разрешений.',
       },
       zaddress: {
         name: 'Отдельный адрес кошелька',

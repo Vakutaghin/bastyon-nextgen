@@ -1,9 +1,5 @@
 import styled, { css } from 'vue3-styled-components'
 
-const activeProps = {
-  active: Boolean,
-}
-
 const selectedProps = {
   selected: Boolean,
 }
@@ -53,7 +49,7 @@ export const SC_CategoriesControls = styled.div`
   margin-right: 8px;
 `
 
-export const SC_ControlBtn = styled('button', activeProps)`
+export const SC_ControlBtn = styled.button`
   background: none;
   border: none;
   cursor: pointer;
@@ -69,12 +65,6 @@ export const SC_ControlBtn = styled('button', activeProps)`
     color: var(--color-text-primary);
     background: var(--color-overlay-5);
   }
-
-  ${(props) =>
-    props.active &&
-    css`
-      color: var(--color-primary);
-    `}
 `
 
 export const SC_CategoriesList = styled.div`
@@ -84,7 +74,9 @@ export const SC_CategoriesList = styled.div`
 `
 
 /** Категория — пункт навигации в оформлении Nuxt UI, как SC_TabsItem. */
-export const SC_CategoriesItem = styled('div', selectedProps)`
+export const SC_CategoriesItem = styled('button', selectedProps)`
+  min-width: 0;
+  flex: 1;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -136,17 +128,47 @@ export const SC_CategoriesName = styled('span', selectedProps)`
   text-overflow: ellipsis;
 `
 
-export const SC_CategoryRemoveBtn = styled.div`
-  margin-left: auto;
-  padding: 0 5px;
-  opacity: 0.6;
-  cursor: pointer;
+export const SC_CategoryRow = styled('div', excludedProps)`
+  display: flex;
+  align-items: center;
+
+  > button:not(:first-child) {
+    min-height: 32px;
+    min-width: 26px;
+  }
+
+  ${(props) =>
+    props.excluded &&
+    css`
+      > button:first-child {
+        text-decoration: line-through;
+        opacity: 0.72;
+      }
+
+      > button[aria-pressed='true'] {
+        color: var(--ui-error);
+      }
+    `}
 `
 
-export const SC_ModalHint = styled.div`
-  margin-bottom: 10px;
-  font-size: 14px;
-  color: var(--ui-text-dimmed);
+export const SC_Fields = styled.div`
+  display: grid;
+  gap: 14px;
+
+  label {
+    display: grid;
+    gap: 6px;
+    min-width: 0;
+  }
+
+  small {
+    color: var(--ui-text-muted);
+    overflow-wrap: anywhere;
+  }
+
+  [role='alert'] {
+    color: var(--ui-error);
+  }
 `
 
 export const SC_DeleteConfirmRow = styled.div`

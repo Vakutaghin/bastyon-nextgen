@@ -76,7 +76,7 @@
 import { computed, useAttrs } from 'vue'
 import { CaretDownOutlined, CheckOutlined } from '@/components/icons'
 import UiPortal from '@/components/ui-core/ui-portal.vue'
-import { useElementRef } from '@/components/ui-core/trigger'
+import { useElementRef } from '@/services/layers/trigger'
 import { t } from '@/i18n'
 import { useSelect } from './select'
 import type { SelectEmits, SelectProps } from './types'

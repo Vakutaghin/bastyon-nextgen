@@ -34,14 +34,16 @@ const DATA: MockNodeData = {
   },
 }
 
-async function buildMap(page: Page): Promise<void> {
+async function buildMap(page: Page, orbit: boolean): Promise<void> {
   await useMockNode(page, DATA)
-  await page.goto('/explorer/network')
-  await page.waitForSelector('#app > *', { timeout: 30_000 })
-  await page
-    .getByRole('button', { name: 'Понятно' })
-    .click({ timeout: 5_000 })
-    .catch(() => {})
+  await page.goto((orbit ? '/src/designs/orbit/feed.html#' : '') + '/explorer/network')
+  if (!orbit) {
+    await page.waitForSelector('#app > *', { timeout: 30_000 })
+    await page
+      .getByRole('button', { name: 'Понятно' })
+      .click({ timeout: 5_000 })
+      .catch(() => {})
+  }
   await page.getByRole('button', { name: 'Собрать карту сети' }).first().click()
   await expect(page.getByRole('status').filter({ hasText: /Карта собрана/ })).toBeVisible({
     timeout: 30_000,
@@ -80,68 +82,73 @@ async function pinch(canvas: Locator, scale: number): Promise<void> {
   }, scale)
 }
 
-test('легенда прячет группы, «Карта» ставит ноды по городам, щипок масштабирует', async ({
-  page,
-}) => {
-  test.setTimeout(120_000)
-  let styles = 0
-  await page.route(/tiles\.openfreemap\.org/, (route) => {
-    styles++
-    return route.fulfill({ json: STYLE, headers: { 'access-control-allow-origin': '*' } })
-  })
-  let tables = 0
-  await page.route(/raw\.githubusercontent\.com|cdn\.jsdelivr\.net/, (route) => {
-    tables++
-    return route.fulfill({
-      path: 'geo-data/ipv4-city.bin.gz',
-      contentType: 'application/octet-stream',
-    })
-  })
-  await buildMap(page)
+for (const orbit of [false, true])
+  test(
+    (orbit ? 'Orbit' : 'Classic') +
+      ' - легенда прячет группы, «Карта» ставит ноды по городам, щипок масштабирует',
+    async ({ page }) => {
+      test.setTimeout(120_000)
+      let styles = 0
+      await page.route(/tiles\.openfreemap\.org/, (route) => {
+        styles++
+        return route.fulfill({ json: STYLE, headers: { 'access-control-allow-origin': '*' } })
+      })
+      let tables = 0
+      await page.route(/raw\.githubusercontent\.com|cdn\.jsdelivr\.net/, (route) => {
+        tables++
+        return route.fulfill({
+          path: 'geo-data/ipv4-city.bin.gz',
+          contentType: 'application/octet-stream',
+        })
+      })
+      await buildMap(page, orbit)
 
-  const canvas = page.getByRole('img', { name: /Схема сети/ })
-  const legend = page.getByRole('group', { name: 'Что показывать' })
-  await expect(legend.getByRole('checkbox', { name: /пул прокси/ })).toBeVisible()
+      const canvas = page.getByRole('img', { name: /Схема сети/ })
+      const legend = page.getByRole('group', { name: 'Что показывать' })
+      await expect(legend.getByRole('checkbox', { name: /пул прокси/ })).toBeVisible()
 
-  // Флажок прячет группу и возвращает её.
-  const before = await settled(canvas)
-  const synced = legend.getByRole('checkbox', { name: /Синхронизирована/ })
-  await synced.click()
-  await expect(synced).toHaveAttribute('aria-checked', 'false')
-  expect((await settled(canvas)).equals(before)).toBe(false)
-  await synced.click()
-  await expect(synced).toHaveAttribute('aria-checked', 'true')
+      // Флажок прячет группу и возвращает её.
+      const before = await settled(canvas)
+      const synced = legend.getByRole('checkbox', { name: /Синхронизирована/ })
+      await synced.click()
+      await expect(synced).toHaveAttribute('aria-checked', 'false')
+      expect((await settled(canvas)).equals(before)).toBe(false)
+      await synced.click()
+      await expect(synced).toHaveAttribute('aria-checked', 'true')
 
-  // Щипок на схеме.
-  const diagram = await settled(canvas)
-  await pinch(canvas, 2)
-  expect((await settled(canvas)).equals(diagram)).toBe(false)
+      // Щипок на схеме.
+      const diagram = await settled(canvas)
+      await pinch(canvas, 2)
+      expect((await settled(canvas)).equals(diagram)).toBe(false)
 
-  // Карта: подложка грузится, таблица городов — один раз, на схеме её не было.
-  expect(tables).toBe(0)
-  await page.getByRole('radio', { name: 'Карта' }).click()
-  await expect(page.getByRole('link', { name: '© OpenStreetMap' })).toBeVisible()
-  await expect(page.getByRole('link', { name: 'IP Geolocation by DB-IP' })).toBeVisible()
-  await expect.poll(() => styles).toBeGreaterThan(0)
-  await expect(page.locator('.maplibregl-canvas')).toHaveCount(1)
-  await expect(page.getByText(/Скачивается таблица городов/)).toHaveCount(0, { timeout: 30_000 })
-  await expect(page.getByText(/Таблицу городов скачать не удалось/)).toHaveCount(0)
-  expect(tables).toBe(1)
-  // Пулов прокси на карте нет — и флажка для них тоже.
-  await expect(legend.getByRole('checkbox', { name: /пул прокси/ })).toHaveCount(0)
+      // Карта: подложка грузится, таблица городов — один раз, на схеме её не было.
+      expect(tables).toBe(0)
+      await page.getByRole('radio', { name: 'Карта' }).click()
+      await expect(page.getByRole('link', { name: '© OpenStreetMap' })).toBeVisible()
+      await expect(page.getByRole('link', { name: 'IP Geolocation by DB-IP' })).toBeVisible()
+      await expect.poll(() => styles).toBeGreaterThan(0)
+      await expect(page.locator('.maplibregl-canvas')).toHaveCount(1)
+      await expect(page.getByText(/Скачивается таблица городов/)).toHaveCount(0, {
+        timeout: 30_000,
+      })
+      await expect(page.getByText(/Таблицу городов скачать не удалось/)).toHaveCount(0)
+      expect(tables).toBe(1)
+      // Пулов прокси на карте нет — и флажка для них тоже.
+      await expect(legend.getByRole('checkbox', { name: /пул прокси/ })).toHaveCount(0)
 
-  // Строка таблицы находит ноду и на карте.
-  await page.getByRole('row', { name: /95\.31\.45\.162/ }).click()
-  await expect(page.getByRole('complementary', { name: '95.31.45.162' })).toBeVisible()
-  await page.keyboard.press('Escape')
+      // Строка таблицы находит ноду и на карте.
+      await page.getByRole('row', { name: /95\.31\.45\.162/ }).click()
+      await expect(page.getByRole('complementary', { name: '95.31.45.162' })).toBeVisible()
+      await page.keyboard.press('Escape')
 
-  const map = await settled(canvas)
-  await pinch(canvas, 0.5)
-  expect((await settled(canvas)).equals(map)).toBe(false)
+      const map = await settled(canvas)
+      await pinch(canvas, 0.5)
+      expect((await settled(canvas)).equals(map)).toBe(false)
 
-  // Вернулись на схему — снова с пулами прокси.
-  await page.getByRole('radio', { name: 'Кольца' }).click()
-  await expect(legend.getByRole('checkbox', { name: /пул прокси/ })).toBeVisible()
-  await expect(page.getByRole('link', { name: '© OpenStreetMap' })).toHaveCount(0)
-  await expect(page.locator('.maplibregl-canvas')).toHaveCount(0)
-})
+      // Вернулись на схему — снова с пулами прокси.
+      await page.getByRole('radio', { name: 'Кольца' }).click()
+      await expect(legend.getByRole('checkbox', { name: /пул прокси/ })).toBeVisible()
+      await expect(page.getByRole('link', { name: '© OpenStreetMap' })).toHaveCount(0)
+      await expect(page.locator('.maplibregl-canvas')).toHaveCount(0)
+    }
+  )

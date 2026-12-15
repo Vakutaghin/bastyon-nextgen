@@ -10,35 +10,11 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { SC_ProfileCover, SC_CoverImage } from './styled'
-import { safeHttpImageUrl } from '@/helpers/common/safe-image-url'
+import { profileCover } from '@/features/profile/metadata'
 import type { UserProfile } from '@/types/rpc-responses/user-get'
 
-interface ProfileWithAccSet extends UserProfile {
-  accSet?: { cover?: string }
-}
-
 const props = defineProps<{ profile?: UserProfile | null }>()
-
-const coverImage = computed<string>(() => {
-  if (!props.profile) return ''
-  const p = props.profile as ProfileWithAccSet
-
-  if (p.accSet?.cover) return p.accSet.cover
-
-  if (p.b) {
-    try {
-      const json = JSON.parse(p.b)
-      if (json && (json.cover || json.image)) return json.cover || json.image
-    } catch (e) {
-      console.error('Failed to parse profile JSON:', e)
-    }
-  }
-  return ''
-})
-
-/** http(s)-href только для валидного URL/хеша; всё остальное — без обложки. */
-const coverUrl = computed<string | null>(() => safeHttpImageUrl(coverImage.value))
-
+const coverUrl = computed(() => profileCover(props.profile))
 const failed = ref(false)
 watch(coverUrl, () => {
   failed.value = false

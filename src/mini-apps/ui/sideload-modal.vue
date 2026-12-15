@@ -39,11 +39,6 @@
 </template>
 
 <script setup lang="ts">
-import { ref, watch } from 'vue'
-import { useRouter } from 'vue-router'
-import { useI18n } from 'vue-i18n'
-import { userErrorText } from '@/helpers/common/user-error'
-import { useAppsStore } from '@/mini-apps/store/apps-store'
 import {
   SC_Overlay,
   SC_Dialog,
@@ -60,41 +55,6 @@ import HelpLink from '@/b-components/help/help-link.vue'
 
 const props = defineProps<{ open: boolean }>()
 const emit = defineEmits<{ (e: 'close'): void }>()
-
-const { t } = useI18n()
-const router = useRouter()
-const appsStore = useAppsStore()
-
-const scope = ref('')
-const displayName = ref('')
-const loading = ref(false)
-const error = ref('')
-
-watch(
-  () => props.open,
-  (isOpen) => {
-    if (isOpen) {
-      scope.value = ''
-      displayName.value = ''
-      error.value = ''
-      loading.value = false
-    }
-  }
-)
-
-async function load(): Promise<void> {
-  const s = scope.value.trim()
-  if (!s || loading.value) return
-  loading.value = true
-  error.value = ''
-  try {
-    const app = await appsStore.addLocal(s, displayName.value.trim() || undefined)
-    emit('close')
-    void router.push(`/app/${encodeURIComponent(app.manifest.id)}`)
-  } catch (e) {
-    error.value = userErrorText(e, t('miniapps.sideloadFailed'))
-  } finally {
-    loading.value = false
-  }
-}
+import { useSideloadModal } from '@/features/mini-apps/use-sideload-modal'
+const { t, scope, displayName, loading, error, load } = useSideloadModal(props, emit)
 </script>

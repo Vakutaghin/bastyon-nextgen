@@ -167,6 +167,15 @@ describe('поиск', () => {
     await expect(searchUsers('bob')).resolves.toEqual([])
   })
 
+  it('пропускает поврежденные строки в подсказках', async () => {
+    mocks.rpcCall.mockResolvedValueOnce([null, {}, { address: 'PA' }])
+    await expect(searchUsers('ab')).resolves.toEqual([{ address: 'PA' }])
+    mocks.rpcCall.mockResolvedValueOnce({ posts: { data: [null, {}, { hash: 'abc' }] } })
+    await expect(searchPosts('ab')).resolves.toEqual([{ hash: 'abc' }])
+    mocks.rpcCall.mockResolvedValueOnce({ tags: { data: [null, {}, { tag: 'news', count: 3 }] } })
+    await expect(searchTags('ab')).resolves.toEqual([{ tag: 'news', count: 3 }])
+  })
+
   describe('getCurrentBlockHeight', () => {
     it('высота из getnodeinfo кешируется на 30 с', async () => {
       vi.useFakeTimers()

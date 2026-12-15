@@ -47,7 +47,7 @@ import { markWords } from '@/helpers/help/help-stem'
 import type { HelpInline, HelpLinkTarget } from '@/helpers/help/help-types'
 import HelpInlines from './help-inlines.vue'
 import HelpTerm from './help-term.vue'
-import { helpHref, useHelpView } from './help-view'
+import { helpHref, useHelpView } from '@/features/help/help-view'
 
 defineProps<{ nodes: HelpInline[] }>()
 

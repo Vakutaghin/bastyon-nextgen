@@ -26,7 +26,7 @@ vi.mock('@/blockchain/core/transactions/unspents-manager', async (importOriginal
   ...(await importOriginal<typeof import('@/blockchain/core/transactions/unspents-manager')>()),
   prefetchFeeUnspents: vi.fn(),
 }))
-vi.mock('@/b-components/video-uploader/utils/environment', () => ({
+vi.mock('@/helpers/common/runtime-environment', () => ({
   isTauri: () => mocks.desktop,
 }))
 vi.mock('@tauri-apps/api/core', () => ({
@@ -54,7 +54,7 @@ vi.mock('@/services/peertube/peertube-videos', async (importOriginal) => ({
   // Обложка от видеосервера — без сети.
   getInstanceVideoCover: vi.fn(async () => null),
 }))
-vi.mock('@/b-components/app-toast', () => ({
+vi.mock('@/services/toast/app-toast', () => ({
   appToast: { info: mocks.toastInfo, success: vi.fn(), error: vi.fn() },
 }))
 vi.mock('@/helpers/common/haptics', () => ({ haptic: vi.fn() }))
@@ -63,7 +63,7 @@ vi.mock('@/composables/use-rpc-query', async () => {
   const { ref } = await import('vue')
   return { useRpcQuery: () => ({ data: ref(null) }) }
 })
-vi.mock('@/b-components/content/post-composer/pending-post', () => ({ trackPendingPost: vi.fn() }))
+vi.mock('@/features/posts/pending-post', () => ({ trackPendingPost: vi.fn() }))
 vi.mock('@/blockchain/store/auth-store', () => ({
   useAuthStore: () => ({ getKeyPair: { privateKey: 'k' }, getUserAddress: 'PMe' }),
 }))

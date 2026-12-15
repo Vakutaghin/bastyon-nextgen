@@ -157,3 +157,32 @@ export const SC_StatusBarShield = styled.div`
   z-index: 1000;
   pointer-events: none;
 `
+
+export const SC_DesignButton = styled.button`
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 36px;
+  min-width: 36px;
+  padding: 0 10px;
+  gap: 6px;
+  color: var(--ui-primary);
+  background: var(--ui-bg-elevated);
+  border: 1px solid transparent;
+  border-radius: var(--ui-radius-md);
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+
+  &:hover {
+    border-color: currentColor;
+  }
+
+  @media (max-width: ${() => BREAKPOINTS.DESKTOP}) {
+    padding: 0;
+
+    span {
+      display: none;
+    }
+  }
+`

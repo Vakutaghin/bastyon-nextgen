@@ -99,11 +99,9 @@ describe('showCaptchaModal', () => {
     const removed = watchRemoval()
     const result = showCaptchaModal({ captcha: CAPTCHA })
     modal().api.handleSuccess({ ...CAPTCHA, done: true })
+    modal().api.handleCancel()
     await vi.runAllTimersAsync()
-    await result
-    // Успех закрывает окно через update:open(false). Утилита слушает его как
-    // onUpdateOpen, а Vue зовёт onUpdate:open — до неё событие не доходит. Дойди
-    // оно — следом пошла бы «отмена»: второй unmount и отказ через 300 мс.
+    await expect(result).resolves.toMatchObject({ done: true })
     expect(removed()).toBe(1)
   })
 

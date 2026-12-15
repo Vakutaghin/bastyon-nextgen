@@ -3,8 +3,8 @@ keywords: [горячие клавиши, клавиатура, сочетани
 platforms: [desktop, web]
 code:
   - src/composables/use-help-hotkey.ts
-  - src/b-components/content/video-player/consts.ts
-  - src/b-components/content/video-player/video-player-manager.ts
+  - src/services/media/video-player-consts.ts
+  - src/services/media/video-player-manager.ts
   - src-tauri/tauri.conf.json
   - src/composables/use-app-preferences-effects.ts
   - src/helpers/desktop/quit-shortcut.ts

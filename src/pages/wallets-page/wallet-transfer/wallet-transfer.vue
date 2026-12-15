@@ -1,17 +1,59 @@
 <template>
   <SC_TransferWidget>
     <SC_TransferSwitch>
-      <SC_TransferSwitchBtn type="button" :active="mode === 'send'" @click="mode = 'send'">
+      <SC_TransferSwitchBtn
+        :disabled="sending"
+        type="button"
+        :active="mode === 'send'"
+        @click="mode = 'send'"
+      >
         {{ t('wallet.send') }}
       </SC_TransferSwitchBtn>
-      <SC_TransferSwitchBtn type="button" :active="mode === 'receive'" @click="mode = 'receive'">
+      <SC_TransferSwitchBtn
+        :disabled="sending"
+        type="button"
+        :active="mode === 'receive'"
+        @click="mode = 'receive'"
+      >
         {{ t('wallet.receive') }}
       </SC_TransferSwitchBtn>
     </SC_TransferSwitch>
 
     <SC_TransferBody>
       <!-- Отправка -->
-      <template v-if="mode === 'send'">
+      <SC_TransferField v-if="quote" role="group" :aria-label="t('miniapps.paymentTitle')">
+        <strong>{{ t('miniapps.paymentTitle') }}</strong>
+        <p>{{ t('wallet.mainWallet') }}</p>
+        <SC_TransferAddress>{{ quote.sender }}</SC_TransferAddress>
+        <p>{{ t('donate.to') }} {{ receiverLogin }}</p>
+        <SC_TransferAddress>{{ quote.target }}</SC_TransferAddress>
+        <SC_TransferAddress v-if="quote.message">{{
+          t('miniapps.paymentMessage', { message: quote.message })
+        }}</SC_TransferAddress>
+        <p>{{ t('wallet.netAmount') }} {{ formatPkoin(quote.value, 8) }} PKOIN</p>
+        <p>{{ t('wallet.feeLabel') }} {{ formatPkoin(quote.fee, 8) }} PKOIN</p>
+        <strong>{{ t('wallet.debit') }} {{ formatPkoin(quote.total, 8) }} PKOIN</strong>
+        <template v-if="quote.previous">
+          <SC_TransferError role="alert">{{ t('appMsg.broadcastStatusUnknown') }}</SC_TransferError>
+          <SC_TransferAddress v-if="quote.previous.txid">{{
+            quote.previous.txid
+          }}</SC_TransferAddress>
+          <label><input type="checkbox" v-model="checked" />{{ t('wallet.historyChecked') }}</label>
+        </template>
+        <SC_TransferRow>
+          <SC_TransferCopyBtn type="button" @click="resolve(false)">{{
+            t('common.cancel')
+          }}</SC_TransferCopyBtn>
+          <SC_TransferSubmit
+            type="button"
+            :disabled="!!quote.previous && !checked"
+            @click="resolve(true)"
+            >{{ t('miniapps.confirm') }}</SC_TransferSubmit
+          >
+        </SC_TransferRow>
+      </SC_TransferField>
+      <p v-else-if="sending" role="status">{{ t('wallet.sending') }}</p>
+      <template v-else-if="mode === 'send'">
         <SC_TransferField>
           <SC_TransferLabel for="wallet-transfer-receiver">
             {{ t('wallet.receiverLabel') }}
@@ -46,6 +88,12 @@
           <SC_TransferSearchingHint v-else-if="searchLoading">
             {{ t('wallet.searching') }}
           </SC_TransferSearchingHint>
+          <SC_TransferFieldError v-else-if="searchFailed">{{
+            t('profile.searchError')
+          }}</SC_TransferFieldError>
+          <SC_TransferSearchingHint v-else-if="noResults">{{
+            t('search.noResults')
+          }}</SC_TransferSearchingHint>
           <SC_TransferLoginChip v-else-if="receiverLogin">
             <SC_TransferLoginChipText>{{
               t('wallet.login', { login: receiverLogin })
@@ -66,11 +114,11 @@
           <SC_TransferInput
             id="wallet-transfer-amount"
             v-model="amount"
-            type="number"
-            step="0.00000001"
-            min="0"
+            type="text"
+            inputmode="decimal"
             placeholder="0.00"
           />
+          <SC_TransferFieldError v-if="amountError">{{ amountError }}</SC_TransferFieldError>
         </SC_TransferField>
         <SC_TransferField>
           <SC_TransferLabel for="wallet-transfer-message">
@@ -90,7 +138,7 @@
           <Select id="wallet-transfer-feemode" v-model:value="feemode" :options="feeOptions" />
         </SC_TransferField>
         <SC_TransferSubmit type="button" :disabled="!canSend || sending" @click="doSend">
-          {{ sending ? t('wallet.sending') : t('wallet.calcAndSend') }}
+          {{ t('wallet.review') }}
         </SC_TransferSubmit>
       </template>
 
@@ -128,8 +176,10 @@
             <SC_TransferRow>
               <SC_TransferAddress>{{ selectedReceiveAddress }}</SC_TransferAddress>
               <SC_TransferCopyBtn type="button" @click="copyAddress">
-                {{ copied ? t('wallet.copied') : t('wallet.copy') }}
-              </SC_TransferCopyBtn>
+                {{ copied ? t('wallet.copied') : t('wallet.copy') }} </SC_TransferCopyBtn
+              ><SC_TransferFieldError v-if="copyFailed" role="alert">{{
+                t('explorerShared.copyFailed')
+              }}</SC_TransferFieldError>
             </SC_TransferRow>
           </SC_TransferField>
         </template>
@@ -139,27 +189,21 @@
         </SC_TransferLoginRequired>
       </template>
 
-      <SC_TransferError v-if="error">{{ error }}</SC_TransferError>
-      <SC_TransferSuccess v-else-if="success">{{ success }}</SC_TransferSuccess>
+      <SC_TransferError v-if="error" role="alert">{{ error }}</SC_TransferError>
+      <SC_TransferSuccess v-else-if="success" role="status">{{ success }}</SC_TransferSuccess>
+      <SC_TransferAddress v-if="txid">{{ txid }}</SC_TransferAddress>
     </SC_TransferBody>
   </SC_TransferWidget>
 </template>
 
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { userErrorText } from '@/helpers/common/user-error'
-import { useAuthStore } from '@/blockchain'
-import Select, { type SelectOption } from '@/components/select'
+import Select from '@/components/select'
 import { FIELD_LIST, vAnchored } from '@/components/ui-core/anchored'
-import { transferFee } from '@/blockchain/core/transactions/transfer-fee'
-import { utf8Length } from '@/helpers/common/op-return'
 import { formatPkoin } from '@/helpers/common/pkoin-formatter'
-import { fitOpReturnText } from '@/helpers/common/op-return'
 import { playSound } from '@/services/app-sounds'
-import { InsufficientFundsError, sendTransfer } from './send-transfer'
-import { useReceiveAddress } from './use-receive-address'
-import { useReceiverSearch } from './use-receiver-search'
+import { useReceiveAddress } from '@/features/money/use-receive-address'
+import { useWalletTransfer } from '@/features/money/transfer/use-wallet-transfer'
 import {
   SC_TransferWidget,
   SC_TransferSwitch,
@@ -192,41 +236,23 @@ import HelpLink from '@/b-components/help/help-link.vue'
 const emit = defineEmits<{ sent: [] }>()
 
 const { t } = useI18n()
-const authStore = useAuthStore()
-
-const mode = ref<'receive' | 'send'>('send')
-const amount = ref<string>('')
-const message = ref('')
-// Предел — в байтах, а не в буквах: русская буква занимает два. `maxlength="80"`
-// пропускал 80 русских букв, и такой перевод нода отвергала целиком.
-watch(message, (text) => {
-  const fitted = fitOpReturnText(text)
-  if (fitted !== text) message.value = fitted
-})
-const feemode = ref<'include' | 'exclude'>('include')
-const feeOptions = computed<SelectOption[]>(() => [
-  { value: 'include', label: t('wallet.feeReceiverPays') },
-  { value: 'exclude', label: t('wallet.feeSenderPays') },
-])
-const error = ref<string | null>(null)
-const success = ref<string | null>(null)
-const sending = ref(false)
-
-const currentAddress = computed(() => authStore.getUserAddress)
-
-// Вкладка «Получить» (кошелёк/QR/копирование) и поиск получателя — в composables.
 const {
-  receiveTarget,
-  showReceiveAddress,
-  copied,
-  qrDataUrl,
-  receiveAddressOptions,
-  selectedReceiveAddress,
-  copyAddress,
-} = useReceiveAddress()
-
-const {
-  receiverAddress,
+  mode,
+  amount,
+  message,
+  feemode,
+  feeOptions,
+  error,
+  success,
+  sending,
+  currentAddress,
+  amountError,
+  canSend,
+  doSend,
+  quote,
+  resolve,
+  checked,
+  txid,
   receiverSearchQuery,
   receiverLogin,
   searchResults,
@@ -237,82 +263,21 @@ const {
   selectReceiver,
   clearReceiverLink,
   onReceiverBlur,
-} = useReceiverSearch()
-
-/**
- * Комиссия, ниже которой перевод «комиссия из суммы» лишён смысла. Считается
- * от размера транзакции: денежный перевод с одним сатоши сеть не принимает и
- * отвечает -26.
- */
-const minAmountForInclude = computed(() =>
-  transferFee({ inputs: 1, outputs: 1, messageBytes: utf8Length((message.value || '').trim()) })
-)
-
-const canSend = computed<boolean>(() => {
-  const addr = (receiverAddress.value || '').trim()
-  const num = Number(amount.value)
-  if (addr.length === 0 || num <= 0 || !currentAddress.value || !authStore.getKeyPair) {
-    return false
-  }
-  if (receiverAddressValidationError.value) return false
-  if (feemode.value === 'include' && num <= minAmountForInclude.value) return false
-  return true
+  searchFailed,
+  noResults,
+} = useWalletTransfer(() => {
+  emit('sent')
+  playSound('coin')
 })
 
-async function doSend(): Promise<void> {
-  if (!canSend.value || sending.value) return
-  const addr = (receiverAddress.value || '').trim()
-  const num = Number(amount.value)
-  if (!addr || num <= 0) return
-  if (feemode.value === 'include' && num <= minAmountForInclude.value) {
-    error.value = t('wallet.errorAmountLessThanFee')
-    return
-  }
-
-  const mainAddr = currentAddress.value
-  const keyPair = authStore.getKeyPair
-  if (!mainAddr || !keyPair) {
-    error.value = t('wallet.errorAuthRequired')
-    return
-  }
-
-  error.value = null
-  success.value = null
-  sending.value = true
-
-  try {
-    // Сам tx-путь (unspents → лок входов → сборка → отправка) — в send-transfer.ts.
-    const { txid, feePaidSatoshis } = await sendTransfer({
-      fromAddress: mainAddr,
-      keyPair,
-      toAddress: addr,
-      amount: num,
-      feemode: feemode.value,
-      message: message.value,
-    })
-    // Показываем комиссию, которую реально забрала сеть: она считается от
-    // размера транзакции, а если сдача не дотянула до dust, то ушла майнеру.
-    success.value = t('wallet.transferSentWithFee', {
-      txid: txid.slice(0, 16),
-      fee: formatPkoin(feePaidSatoshis, 8),
-    })
-    playSound('coin')
-    // Баланс во вкладке «Балансы» пересчитываем сразу — раньше он оставался
-    // тем, что пришёл в профиле при логине (S47).
-    emit('sent')
-    clearReceiverLink()
-    amount.value = ''
-    message.value = ''
-  } catch (e) {
-    if (e instanceof InsufficientFundsError) error.value = t('wallet.errorInsufficientFunds')
-    else error.value = userErrorText(e, t('wallet.errorTransferFailed'))
-  } finally {
-    sending.value = false
-  }
-}
-
-watch(mode, () => {
-  error.value = null
-  success.value = null
-})
+const {
+  receiveTarget,
+  showReceiveAddress,
+  copied,
+  copyFailed,
+  qrDataUrl,
+  receiveAddressOptions,
+  selectedReceiveAddress,
+  copyAddress,
+} = useReceiveAddress()
 </script>

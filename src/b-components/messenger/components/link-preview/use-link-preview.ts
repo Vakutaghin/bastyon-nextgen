@@ -1,6 +1,6 @@
 import { ref, watch, type Ref } from 'vue'
 
-import { matrixService } from '../../services/matrix-service'
+import { matrixService } from '@/features/messenger/services/matrix-service'
 
 /**
  * Нормализованный preview-объект для UI. null = превью отсутствует/невозможно получить.

@@ -30,7 +30,7 @@ import {
   MessageOutlined,
   WalletOutlined,
 } from '@/components/icons'
-import { useMessengerStore } from '@/b-components/messenger/store'
+import { useMessengerStore } from '@/features/messenger/store'
 import { requireAuth } from '@/composables/use-auth-gate'
 import { unreadLabel } from '@/helpers/a11y/unread-label'
 import { SC_BottomNav, SC_NavItem, SC_NavIcon, SC_NavLabel, SC_NavBadge } from './bottom-nav.styled'

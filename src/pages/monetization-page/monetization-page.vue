@@ -102,9 +102,7 @@
 // приложения — схема круга денег и четыре карточки. Подробности (кто
 // участвует, как считают, чего здесь нет) — в статье справки monetization.
 // Страница открыта и без входа: о программе читают и будущие авторы.
-import { useI18n } from 'vue-i18n'
 import { useAuthStore } from '@/blockchain'
-import { appToast } from '@/b-components/app-toast'
 import HelpLink from '@/b-components/help/help-link.vue'
 import { Button } from '@/components'
 import {
@@ -116,8 +114,6 @@ import {
   SafetyCertificateOutlined,
   SwapOutlined,
 } from '@/components/icons'
-import { copyText } from '@/helpers/common/clipboard'
-import { openExternal } from '@/helpers/common/open-external'
 import { useHelpStore } from '@/stores/help-store'
 import MonetizationFlow from './monetization-flow.vue'
 import {
@@ -142,22 +138,11 @@ import {
   SC_Title,
 } from './monetization-page.styled'
 
-/** Почта команды Bastyon: монетизацию подключают по письму туда (так и в прежнем приложении). */
-const SUPPORT_EMAIL = 'support@bastyon.com'
-
-const { t } = useI18n()
+import { SUPPORT_EMAIL, useMonetization } from '@/features/money/use-monetization'
+const { t, writeToTeam, copyEmail } = useMonetization()
 const authStore = useAuthStore()
 const help = useHelpStore()
-
-function openHelp(): void {
+function openHelp() {
   help.openTopic('monetization')
-}
-
-function writeToTeam(): void {
-  void openExternal(`mailto:${SUPPORT_EMAIL}`)
-}
-
-async function copyEmail(): Promise<void> {
-  if (await copyText(SUPPORT_EMAIL)) appToast.success({ message: t('monetization.emailCopied') })
 }
 </script>

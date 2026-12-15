@@ -209,6 +209,44 @@ describe('ipfs-store: «Мои файлы»', () => {
     })
   }
 
+  it('старые запросы файлов и статусов не замещают список другого владельца', async () => {
+    const store = useIpfsStore()
+    let files!: (list: unknown[]) => void
+    let status!: (state: unknown) => void
+    invoke.mockImplementation(async (cmd: string, args: { account: string }) => {
+      if (args.account !== ALICE) return cmd === 'ipfs_shares' ? [share('new')] : { new: 'pinned' }
+      if (cmd === 'ipfs_shares')
+        return new Promise((resolve) => {
+          files = resolve
+        })
+      return new Promise((resolve) => {
+        status = resolve
+      })
+    })
+    const list = store.loadShares(ALICE)
+    await vi.waitFor(() => expect(files).toBeTypeOf('function'))
+    const pin = store.refreshShareStatus(ALICE)
+    await vi.waitFor(() => expect(status).toBeTypeOf('function'))
+    await store.loadShares('test-owner')
+    await store.refreshShareStatus('test-owner')
+    files([share('old', 'private')])
+    status({ old: 'failed' })
+    await Promise.all([list, pin])
+    expect(store.sharesAccount).toBe('test-owner')
+    expect(store.shares).toEqual([share('new')])
+    expect(store.remoteStatus).toEqual({ new: 'pinned' })
+  })
+
+  it('ошибка отключения сервиса сохраняет его состояние и статусы', async () => {
+    const store = useIpfsStore()
+    store.pinServiceConfigured = true
+    store.remoteStatus = { saved: 'pinned' }
+    invoke.mockRejectedValueOnce(new Error('offline'))
+    expect(await store.clearPinService()).toBe(false)
+    expect(store.pinServiceConfigured).toBe(true)
+    expect(store.remoteStatus).toEqual({ saved: 'pinned' })
+  })
+
   it('выбор файла — токен, публикация по нему от имени аккаунта, наверх списка', async () => {
     const store = useIpfsStore()
     running(store)

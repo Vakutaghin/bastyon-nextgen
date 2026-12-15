@@ -44,6 +44,7 @@
           type="password"
           :placeholder="t('header.ipfsPinKeyPlaceholder')"
         />
+        <SC_IpfsText v-if="pinFailed" role="alert">{{ t('header.ipfsError') }}</SC_IpfsText>
         <SC_ModalActions>
           <Button
             type="primary"
@@ -54,7 +55,13 @@
           >
             {{ t('header.ipfsPinSaveBtn') }}
           </Button>
-          <Button v-if="ipfs.pinServiceConfigured" block danger @click="onClearPin">
+          <Button
+            v-if="ipfs.pinServiceConfigured"
+            block
+            danger
+            :disabled="pinSaving"
+            @click="onClearPin"
+          >
             {{ t('header.ipfsPinClearBtn') }}
           </Button>
         </SC_ModalActions>
@@ -96,74 +103,28 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { installProgressText } from '@/helpers/common/install-progress'
+import { useIpfsModule } from '@/features/ipfs/use-ipfs-module'
 import Input from '@/components/input'
 import Button from '@/components/button'
-import { useIpfsStore } from '@/stores/ipfs-store'
 import Modal, { SC_ModalActions } from '@/components/modal'
 import { SC_IpfsBody, SC_IpfsText, SC_IpfsProgressOuter, SC_IpfsProgressInner } from './styled'
 
 const { t } = useI18n()
-const ipfs = useIpfsStore()
-
-const pinEndpoint = ref('')
-const pinKey = ref('')
-const pinSaving = ref(false)
-
+const {
+  ipfs,
+  pinEndpoint,
+  pinKey,
+  pinSaving,
+  onSavePin,
+  onClearPin,
+  title,
+  progressLine,
+  progressPct,
+  pinFailed,
+} = useIpfsModule()
 onMounted(() => {
   ipfs.hydrate().catch(() => {})
-})
-
-const title = computed<string>(() => {
-  switch (ipfs.modalPhase) {
-    case 'desktop-only':
-      return t('header.ipfsDesktopOnlyTitle')
-    case 'tor-blocked':
-      return t('header.ipfsTorBlockedTitle')
-    case 'pin-config':
-      return t('header.ipfsPinConfigTitle')
-    case 'consent':
-      return t('header.ipfsConsentTitle')
-    default:
-      return t('header.ipfsInstallTitle')
-  }
-})
-
-async function onSavePin(): Promise<void> {
-  pinSaving.value = true
-  try {
-    const ok = await ipfs.setPinService(pinEndpoint.value.trim(), pinKey.value.trim())
-    if (ok) {
-      pinKey.value = ''
-      ipfs.closeModal()
-    }
-  } finally {
-    pinSaving.value = false
-  }
-}
-
-function onClearPin(): void {
-  ipfs.clearPinService()
-  pinEndpoint.value = ''
-  pinKey.value = ''
-}
-
-const progressLine = computed<string>(() => {
-  if (ipfs.status === 'installing' && ipfs.install) {
-    return installProgressText(ipfs.install, {
-      downloading: 'header.ipfsInstallingProgress',
-      preparing: 'header.ipfsPreparing',
-    })
-  }
-  if (ipfs.status === 'starting') return t('header.ipfsStarting')
-  return t('header.ipfsPreparing')
-})
-
-const progressPct = computed<number>(() => {
-  if (ipfs.status === 'installing' && ipfs.install) return ipfs.install.fraction * 100
-  if (ipfs.status === 'starting') return 97
-  return 0
 })
 </script>

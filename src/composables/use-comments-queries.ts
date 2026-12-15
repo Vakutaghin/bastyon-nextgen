@@ -80,7 +80,11 @@ export function useLastComments(enabled: boolean = true) {
         options: { auth: false },
       })) as GetLastCommentsResponse
       const comments = Array.isArray(response?.data) ? response.data : []
-      await preloadUserNames(comments.flatMap((c) => [c.address, lastCommentRecipient(c)]))
+      await preloadUserNames(
+        comments.flatMap((c) =>
+          typeof c?.address === 'string' ? [c.address, lastCommentRecipient(c)] : []
+        )
+      )
       return response
     },
     enabled,

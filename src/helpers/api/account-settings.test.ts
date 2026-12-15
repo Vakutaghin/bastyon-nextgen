@@ -1,6 +1,10 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
-import { paidSubscriptionPrice, parseAccountSettings } from './account-settings'
+import {
+  fetchAccountSettings,
+  paidSubscriptionPrice,
+  parseAccountSettings,
+} from './account-settings'
 
 describe('parseAccountSettings', () => {
   it('разбирает JSON-строку из ответа ноды', () => {
@@ -35,4 +39,16 @@ describe('paidSubscriptionPrice', () => {
     expect(paidSubscriptionPrice({ paidsubscription: 'abc' })).toBe(0)
     expect(paidSubscriptionPrice({ paidsubscription: -5 })).toBe(0)
   })
+})
+
+vi.mock('./request', () => ({ getByPRC: vi.fn() }))
+it('перед изменением отличает пустые настройки от поврежденного ответа', async () => {
+  const { getByPRC } = await import('./request')
+  vi.mocked(getByPRC)
+    .mockResolvedValueOnce({ data: '' })
+    .mockResolvedValueOnce({ data: '{broken' })
+    .mockResolvedValueOnce({ data: null })
+  await expect(fetchAccountSettings('PReader')).resolves.toEqual({})
+  await expect(fetchAccountSettings('PReader')).rejects.toThrow()
+  await expect(fetchAccountSettings('PReader')).rejects.toThrow()
 })

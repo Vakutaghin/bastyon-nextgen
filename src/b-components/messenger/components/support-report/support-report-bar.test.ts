@@ -13,13 +13,18 @@ const mocks = vi.hoisted(() => ({
   collect: vi.fn(),
 }))
 
-vi.mock('../../store', () => ({ useMessengerStore: () => ({ sendMessage: mocks.sendMessage }) }))
-vi.mock('../../lib/support-report-data', () => ({
+vi.mock('@/features/messenger/store', () => ({
+  useMessengerStore: () => ({ sendMessage: mocks.sendMessage }),
+}))
+vi.mock('@/features/messenger/lib/support-report-data', () => ({
   collectSupportReport: mocks.collect,
   reportJson: (data: unknown) => JSON.stringify(data, null, 2),
 }))
 
-import { MAX_REPORT_MESSAGE_BYTES, parseSupportReport } from '../../lib/support-report'
+import {
+  MAX_REPORT_MESSAGE_BYTES,
+  parseSupportReport,
+} from '@/features/messenger/lib/support-report'
 import SupportReportBar from './support-report-bar.vue'
 
 let wrapper: VueWrapper | null = null

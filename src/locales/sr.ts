@@ -281,6 +281,12 @@ export default {
     en: 'English',
   },
   header: {
+    switchDesign: 'Пређи на дизајн {design}',
+    designReload:
+      'Страница ће се поново учитати. Избор се чува на овом уређају. Можете се вратити преко заглавља.',
+    designConfirm: 'Промени',
+    designBusy: 'Прво сачувајте измене и завршите позив, пренос или операцију на чекању.',
+    designError: 'Није могуће сачувати избор дизајна.',
     menu: 'Мени',
     back: 'Назад',
     forward: 'Напред',
@@ -919,6 +925,11 @@ export default {
     },
   },
   monetization: {
+    payouts: 'Исплате ауторима',
+    loaded: 'Збир учитаних исплата ({count})',
+    marker:
+      'Примљени трансфери са ознаком a:monetization. Отворите трансакцију да проверите пошиљаоца.',
+    noPayouts: 'Још нема исплата.',
     title: 'Монетизација за ауторе',
     lead: 'Bastyon плаћа ауторима PKOIN за активност читалаца — оцене и коментаре испод објава. Новац за исплате доносе оглашивачи.',
     moreInHelp: 'Више у помоћи',
@@ -1063,7 +1074,12 @@ export default {
     feeReceiverPays: 'Плаћа прималац',
     feeSenderPays: 'Плаћа пошиљалац',
     sending: 'Слање...',
-    calcAndSend: 'Израчунај накнаду и пошаљи',
+    review: 'Провери пренос',
+    netAmount: 'Прималац добија',
+    debit: 'Укупно за плаћање',
+    minReceive: 'Прималац мора добити најмање {amount} PKOIN',
+    inputsChanged: 'Расположива средства су се променила. Поново израчунајте провизију.',
+    historyChecked: 'Проверио сам историју и желим да пошаљем нову уплату',
     receiveTo: 'Прими на',
     showReceiveAddress: 'Прикажи адресу за пријем',
     receiveAddressLabel: 'Адреса за пријем PKOIN-а',
@@ -1999,6 +2015,9 @@ export default {
     },
   },
   explorerPage: {
+    simple: 'Једноставно',
+    detailed: 'Детаљно',
+    openBlock: 'Отвори блок',
     breadcrumbRoot: 'Претраживач блокчејна',
     tabsLabel: 'Одељци претраживача',
     tabOverview: 'Преглед',
@@ -2756,11 +2775,18 @@ export default {
     add: 'Додај',
     cancel: 'Откажи',
     delete: 'Обриши',
-    enterTag: 'Унесите ознаку (слова, цифре, _):',
+    editCategory: 'Измени категорију',
+    saveCategory: 'Сачувај',
+    categoryName: 'Назив категорије',
+    categoryExists: 'Категорија са тим називом већ постоји',
+    excludeCategory: 'Искључи из фида',
+    restoreCategory: 'Поништи искључење',
+    addTags: 'Додај ознаке',
+    enterTag: 'Ознаке одвојене размаком или зарезом',
+    categoryTags: 'Ознаке из категорије',
     tagPlaceholder: 'На пример: crypto_news',
     deleteCategoryTitle: 'Обрисати категорију?',
     deleteCategoryConfirm: 'Да ли сте сигурни да желите да обришете ову категорију?',
-    tagExistsSelected: 'Ова ознака већ постоји и изабрана је',
     trendingTags: 'Популарне ознаке',
     resetTags: 'Ресетуј ознаке',
     lastComments: 'Најновији коментари',
@@ -2950,6 +2976,7 @@ export default {
     hiddenExternalLink: 'Сакривено: веза ка спољном сајту са налога ниске репутације',
   },
   limits: {
+    remaining: 'Преостало / укупно',
     title: 'Моја ограничења',
     loading: 'Учитавање ограничења...',
     loadError: 'Ограничења нису могла да се учитају',
@@ -2968,12 +2995,10 @@ export default {
     itemArticle: 'Број чланака',
     ctaHeading: 'Ограничење је достигнуто',
     ctaBuy: 'Повећај ограничења',
-    ctaMessageBalance:
-      'Достигли сте ограничење за ову радњу. Купите PKOIN да бисте повећали ограничења.',
-    ctaMessageReputation:
-      'Достигли сте ограничење за ову радњу. Повећајте репутацију да бисте повећали ограничења.',
-    ctaMessageBoth:
-      'Достигли сте ограничење за ову радњу. Купите PKOIN и повећајте репутацију да бисте повећали ограничења.',
+    statusPro: 'Pro',
+    itemStream: 'Преноси уживо',
+    upgradeOptions:
+      'На главној мрежи за пун налог довољна је репутација од 100 или стање од 50 PKOIN.',
   },
   torMedia: {
     embedBlocked:
@@ -4751,7 +4776,8 @@ export default {
       },
       externallink: {
         name: 'Спољне везе',
-        description: 'Отварање веза у системском прегледачу.',
+        description:
+          'Дозволити апликацији да у системском прегледачу отвара везе ка свим сајтовима? Избор ће бити сачуван у подешавањима дозвола.',
       },
       zaddress: {
         name: 'Посебна адреса новчаника',

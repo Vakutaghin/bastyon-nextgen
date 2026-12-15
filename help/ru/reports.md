@@ -13,6 +13,8 @@ code:
   - src/stores/report-store.ts
   - src/blockchain/core/actions/complain-action.ts
   - src/mini-apps/ui/mini-app-complain-dialog.vue
+  - src/features/mini-apps/use-mini-app-complain-dialog.ts
+  - src/designs/orbit/mini-apps/complaint-dialog.vue
   - src/mini-apps/core/miniapp-complaint.ts
 ---
 

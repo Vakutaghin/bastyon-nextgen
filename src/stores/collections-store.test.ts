@@ -212,6 +212,31 @@ describe('collections-store', () => {
     expect(library.playlists('posts')).toEqual([])
   })
 
+  it('сохраняет личный список, если после отправки в него добавили запись', async () => {
+    api.fetchProfileCollections.mockResolvedValue([])
+    const library = useMediaLibraryStore()
+    library.attach(ADDRESS)
+    const listId = library.createPlaylist('posts', 'Список', [tx(1)])!
+    const store = useCollectionsStore()
+    store.attach(ADDRESS)
+    action.sendCollection.mockResolvedValueOnce({ txid: tx(310) })
+    await store.create(
+      {
+        kind: 'posts',
+        caption: 'Подборка',
+        description: '',
+        image: 'https://example.test/cover',
+        lang: 'ru',
+        contentIds: [tx(1)],
+      },
+      listId
+    )
+    library.toggle(listId, tx(2), true)
+    await settled.listener!(tx(310), true)
+    expect(library.ids(listId)).toEqual([tx(1), tx(2)])
+    expect(store.replacing(listId)).toBe(false)
+  })
+
   it('неверная правка не встаёт в очередь', async () => {
     const store = useCollectionsStore()
     store.attach(ADDRESS)
@@ -264,4 +289,22 @@ describe('collections-store', () => {
     expect(d).toMatchObject({ rootTxid: tx(1), description: 'о', contentIds: [tx(3)] })
     expect(d.settings).toEqual({ m: 'о', x: 1 })
   })
+})
+
+it('смена владельца при подборе обложки отменяет публикацию', async () => {
+  const store = useCollectionsStore()
+  store.attach(ADDRESS)
+  api.fetchCollectionItems.mockResolvedValueOnce([])
+  const creating = store.create({
+    kind: 'posts',
+    caption: 'Лес',
+    description: '',
+    image: '',
+    lang: 'ru',
+    contentIds: [tx(11)],
+  })
+  store.attach('PNext')
+  await expect(creating).rejects.toThrow()
+  expect(action.sendCollection).not.toHaveBeenCalled()
+  expect(store.pending).toHaveLength(0)
 })

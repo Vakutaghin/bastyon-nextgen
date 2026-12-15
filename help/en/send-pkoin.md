@@ -13,7 +13,7 @@ How to send PKOIN by name or address, who pays the fee and why a transfer cannot
 3. **“Amount (PKOIN)”**.
 4. **“Message (optional)”** — for example, what the transfer is for. It holds 80 Latin letters or 40 Cyrillic ones: the network accepts up to 80 bytes, and a Cyrillic letter takes two. It is written to the blockchain: the recipient and anyone who opens this transaction will see it. Do not put anything private there.
 5. **“Fee”** — who pays it, see below.
-6. Click **“Calculate fee and send”**.
+6. Select **"Review transfer"**. Check both addresses, the message, the recipient amount, the fee and the total debit. Select **"Confirm"** to send or **"Cancel"** to edit the transfer.
 
 Once the transfer goes to the network, its number (TXID) and the fee charged appear under the form. The balance updates when the network confirms the transfer, usually within a minute.
 
@@ -25,10 +25,10 @@ The fee for a transfer depends on the size of the transaction: 0.00002 PKOIN per
 
 In the **“Fee”** field choose who pays it:
 
-- **“Recipient pays”** — the default: the fee is taken from the amount, and the recipient gets slightly less. The amount must be larger than the fee, otherwise the **“Calculate fee and send”** button cannot be clicked;
-- **“Sender pays”** — the recipient gets exactly the amount entered, and the fee is charged to you on top.
+- **"Recipient pays"** is the default. The fee comes out of the amount you enter.
+- **"Sender pays"** adds the fee on top. The recipient gets the full amount you enter.
 
-The app works out the exact fee when sending, once it knows which incoming payments make up the amount. Sometimes it comes out a little higher: if the change that should return to you is less than 0.000007 PKOIN, the network does not accept such a crumb as a separate output, and it goes to the fee. How much was actually charged is shown in the message after sending.
+The recipient must get at least 0.000007 PKOIN. Change below that threshold is added to the network fee and included in the total shown before confirmation. If the available coins change while you review the payment, check the new calculation before sending.
 
 ## If a transfer does not go through
 
@@ -41,6 +41,8 @@ The app works out the exact fee when sending, once it knows which incoming payme
 A transfer cannot be cancelled, and the coins cannot be taken back by force: only the recipient can return them by sending them back. Check the address and the amount before you press the button.
 
 If the app did not get an answer from the node in time, the transfer may still have gone through. Do not repeat it right away: wait a couple of minutes and look at the [transaction history](wallet-history.md) — see [Confirming actions](transactions.md).
+
+If the response is lost, save the transaction ID (TXID) if available. During the current session the app asks you to confirm that you checked your history before sending again to the same address. Reloading clears the warning. Always check your history before trying again.
 
 ## See also
 

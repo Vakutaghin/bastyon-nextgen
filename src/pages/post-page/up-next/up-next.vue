@@ -2,7 +2,7 @@
   <SC_UpNext data-testid="up-next">
     <SC_Countdown v-if="countdown !== null" role="status">
       <span>{{ t('media.nextIn', { n: countdown }) }}</span>
-      <strong>{{ queue.upcoming[0]?.title || t('media.untitled') }}</strong>
+      <strong>{{ following?.title || t('media.untitled') }}</strong>
       <Button size="small" type="primary" @click="goNext">{{ t('media.playNow') }}</Button>
       <Button size="small" @click="cancel">{{ t('media.cancel') }}</Button>
     </SC_Countdown>
@@ -104,7 +104,7 @@
 // «Далее» на странице поста: очередь роликов (плейлист, «Сохранённые»),
 // следующий по концу ролика — через 5 секунд, которые можно отменить.
 
-import { computed, onBeforeUnmount, ref } from 'vue'
+import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import Dropdown from '@/components/dropdown'
@@ -119,17 +119,14 @@ import {
   SkipBackIcon,
   SkipForwardIcon,
 } from '@/components/icons'
-import { usePlayback } from '@/composables/use-playback'
+import { useUpNext } from '@/features/media/use-up-next'
 import { formatDuration } from '@/services/media/media-post'
 import { playlistMenuItems } from '@/b-components/media/mini-player/playlist-menu'
 import { SC_Countdown, SC_Head, SC_HeadButton, SC_List, SC_Row, SC_UpNext } from './up-next.styled'
 
-/** Секунд до следующего ролика. */
-const COUNTDOWN = 5
-
 const { t } = useI18n()
 const router = useRouter()
-const { queue, next, previous, jump } = usePlayback()
+const { queue, previous, jump, countdown, following, onEnded, goNext, cancel, close } = useUpNext()
 
 /** Меню «⋯»: открыть плейлист, откуда очередь, и закрыть её. */
 const moreItems = computed(() =>
@@ -145,45 +142,5 @@ function onMore({ key }: { key: string | number }): void {
   else if (key === 'close') close()
 }
 
-const countdown = ref<number | null>(null)
-let timer: ReturnType<typeof setInterval> | null = null
-
-function stopTimer(): void {
-  if (timer) clearInterval(timer)
-  timer = null
-  countdown.value = null
-}
-
-/** Ролик доиграл: «повтор одного» — тот же сразу, иначе отсчёт до следующего. */
-function onEnded(): void {
-  if (queue.repeat === 'one') {
-    next(true)
-    return
-  }
-  if (!queue.hasNext) return
-  countdown.value = COUNTDOWN
-  timer = setInterval(() => {
-    if (countdown.value === null) return
-    countdown.value -= 1
-    if (countdown.value <= 0) goNext()
-  }, 1000)
-}
-
-function goNext(): void {
-  stopTimer()
-  next()
-}
-
-function cancel(): void {
-  stopTimer()
-}
-
-function close(): void {
-  stopTimer()
-  queue.clear()
-}
-
-onBeforeUnmount(stopTimer)
-
-defineExpose({ onEnded })
+defineExpose({ onEnded, cancel })
 </script>

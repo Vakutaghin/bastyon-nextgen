@@ -1,7 +1,7 @@
 // Подгрузка при прокрутке: элемент-метка в конце списка показался — следующая
 // страница. Метка может быть компонентом (styled) — берём его $el.
 
-import { onBeforeUnmount, watch, type Ref } from 'vue'
+import { watch, type Ref } from 'vue'
 
 /** За сколько экранов до конца списка просить следующую страницу. */
 export const PREFETCH_SCREENS = 3
@@ -21,21 +21,34 @@ export function useLoadMoreSentinel(
   sentinel: SentinelRef,
   onVisible: () => void,
   rootMargin?: string
-): void {
-  let observer: IntersectionObserver | null = null
+): () => void {
+  let inZone = false
+  watch(
+    sentinel,
+    (raw, _, onCleanup) => {
+      const el = raw instanceof HTMLElement ? raw : (raw?.$el ?? null)
+      if (!el || typeof IntersectionObserver === 'undefined') return
+      let active = true
+      const observer = new IntersectionObserver(
+        (records) => {
+          if (!active || !records.length) return
+          inZone = records[records.length - 1]!.isIntersecting
+          if (records.some((r) => r.isIntersecting)) onVisible()
+        },
+        { rootMargin: rootMargin ?? prefetchMargin() }
+      )
+      observer.observe(el)
+      onCleanup(() => {
+        active = false
+        inZone = false
+        observer.disconnect()
+      })
+    },
+    { immediate: true, flush: 'post' }
+  )
 
-  watch(sentinel, (raw) => {
-    observer?.disconnect()
-    const el = raw instanceof HTMLElement ? raw : (raw?.$el ?? null)
-    if (!el || typeof IntersectionObserver === 'undefined') return
-    observer = new IntersectionObserver(
-      (records) => {
-        if (records.some((r) => r.isIntersecting)) onVisible()
-      },
-      { rootMargin: rootMargin ?? prefetchMargin() }
-    )
-    observer.observe(el)
-  })
-
-  onBeforeUnmount(() => observer?.disconnect())
+  // После короткой страницы метка может остаться в зоне без нового события.
+  return () => {
+    if (inZone) onVisible()
+  }
 }

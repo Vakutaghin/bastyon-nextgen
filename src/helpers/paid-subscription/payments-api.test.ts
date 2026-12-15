@@ -69,3 +69,14 @@ describe('fetchSubscriptionPayments', () => {
     expect(paymentsDepth(4_061_521)).toBe(4_061_521 - 43_200 * 13)
   })
 })
+
+it('не учитывает чужие платежи и некорректные суммы', async () => {
+  mocks.rpc.mockResolvedValue({
+    data: [
+      { addrFrom: 'PReader', addrTo: 'POther', hash: 'wrong', amount: 1e8, time: 123 },
+      { addrFrom: 'PReader', addrTo: 'PWriter', hash: 'bad', amount: Infinity, time: 123 },
+      { addrFrom: 'PReader', addrTo: 'PWriter', hash: 'ok', amount: 1e8, time: 123 },
+    ],
+  })
+  expect(await fetchSubscriptionPayments({ to: 'PWriter' })).toMatchObject([{ txid: 'ok' }])
+})

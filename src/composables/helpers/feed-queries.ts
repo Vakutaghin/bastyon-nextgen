@@ -28,6 +28,7 @@ export interface FeedQueryContext {
   count: number
   lang: string
   allTags: string[]
+  excludedTags?: string[]
   contentTypes: string[]
   userAddress: string
   /** Режим «Сначала лучшее»: дефолтная лента идёт через `gettopfeed`. */
@@ -71,7 +72,7 @@ export async function buildHistoricalStripQuery(
       ctx.contentTypes,
       [],
       [],
-      [],
+      ctx.excludedTags ?? [],
       '',
       ctx.userAddress,
     ],
@@ -102,7 +103,7 @@ export async function buildTopFeedQuery(
       ctx.contentTypes,
       [],
       [],
-      [],
+      ctx.excludedTags ?? [],
       '',
       ctx.depth,
     ],
@@ -131,7 +132,7 @@ export async function buildSubscriptionsFeedQuery(
       ctx.contentTypes,
       [],
       [],
-      [],
+      ctx.excludedTags ?? [],
       '',
       ctx.userAddress,
     ],
@@ -159,7 +160,7 @@ export async function buildMostCommentedFeedQuery(
       ctx.contentTypes,
       [],
       [],
-      [],
+      ctx.excludedTags ?? [],
       '',
       1440,
     ],

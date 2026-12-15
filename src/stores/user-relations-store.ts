@@ -33,7 +33,7 @@ import {
 import type { UserSubscribe } from '@/types/rpc-responses/user-get'
 import { onTransactionSettled } from '@/blockchain/core/transactions/broadcast-events'
 import { usePendingTransactionsStore } from '@/stores/pending-transactions-store'
-import { appToast } from '@/b-components/app-toast'
+import { appToast } from '@/services/toast/app-toast'
 import { t } from '@/i18n'
 import { DeferredRelation } from './deferred-relation'
 
@@ -63,7 +63,7 @@ function isPrivateSub(value: unknown): boolean {
  */
 async function applyMatrixIgnore(address: string, ignored: boolean): Promise<void> {
   try {
-    const { matrixService } = await import('@/b-components/messenger/services/matrix-service')
+    const { matrixService } = await import('@/features/messenger/services/matrix-service')
     if (!matrixService.getClient()) return
     await matrixService.setIgnoredByAddress(address, ignored)
   } catch (e) {

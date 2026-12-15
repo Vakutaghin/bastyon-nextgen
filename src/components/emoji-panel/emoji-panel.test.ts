@@ -7,7 +7,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { i18n, setI18nLocale } from '@/i18n'
 import { EMOJI_CATEGORIES } from '@/helpers/common/emoji-list'
 import EmojiPanel from './emoji-panel.vue'
-import { RECENT_LIMIT, readRecentEmojis, rememberEmoji } from './recent-emojis'
+import { RECENT_LIMIT, readRecentEmojis, rememberEmoji } from '@/helpers/common/recent-emojis'
 
 const render = () => mount(EmojiPanel, { global: { plugins: [i18n] } })
 const tabIds = (w: ReturnType<typeof render>) =>

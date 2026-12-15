@@ -58,7 +58,7 @@
         />
         <VideoGrid
           v-else
-          :posts="feed.posts.value"
+          :posts="playable"
           :info="feed.info.value"
           :loading="feed.loading.value"
           :error="feed.error.value"
@@ -85,9 +85,7 @@
 // Вкладка — в адресе (`/video/subscriptions`), поиск — в `?q=`. Ленту можно
 // смотреть сеткой или постами, как главную; вид запоминается.
 
-import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useRoute, useRouter } from 'vue-router'
 import { PlayCircleOutlined } from '@/components/icons'
 import InputSearch from '@/components/input-search/input-search.vue'
 import VideoGrid from '@/b-components/media/video-grid/video-grid.vue'
@@ -97,11 +95,7 @@ import LibraryListView from '@/b-components/media/library-list/library-list-view
 import MediaPlaylistsTab from '@/b-components/media/media-playlists-tab/media-playlists-tab.vue'
 import OfflineBanner from '@/b-components/offline-video/offline-banner.vue'
 import OfflineDownloadsList from '@/b-components/offline-video/offline-downloads-list.vue'
-import { useMediaFeed, type MediaFeedSource } from '@/composables/use-media-feed'
-import { requireAuth } from '@/composables/use-auth-gate'
-import { useAuthStore } from '@/blockchain'
 import { FAVORITES, WATCH_LATER } from '@/services/media-library/media-library-doc'
-import { loadSectionView, saveSectionView } from '@/services/media/media-section-view'
 import {
   SC_Chip,
   SC_Chips,
@@ -114,72 +108,20 @@ import {
   SC_Tabs,
 } from '../media-section/media-section.styled'
 
-type Tab = 'home' | 'subscriptions' | 'playlists' | 'favorites' | 'later' | 'downloads'
-const SORTS = ['fresh', 'best'] as const
-type Sort = (typeof SORTS)[number]
-
-/** Вкладки, которым нужен вход: подписки и всё своё. */
-const NEED_AUTH = new Set<string>([
-  'subscriptions',
-  'playlists',
-  'favorites',
-  'later',
-  'downloads',
-  'uploads',
-])
-
+import { useMediaSection, SORTS } from '@/features/media/use-media-section'
 const { t } = useI18n()
-const route = useRoute()
-const router = useRouter()
-const authStore = useAuthStore()
-
-const tabs = [
-  { id: 'home', labelKey: 'videoSection.tabs.home', to: '/video' },
-  { id: 'subscriptions', labelKey: 'videoSection.tabs.subscriptions', to: '/video/subscriptions' },
-  { id: 'playlists', labelKey: 'videoSection.tabs.playlists', to: '/video/playlists' },
-  { id: 'favorites', labelKey: 'videoSection.tabs.favorites', to: '/video/favorites' },
-  { id: 'later', labelKey: 'videoSection.tabs.later', to: '/video/later' },
-  { id: 'downloads', labelKey: 'videoSection.tabs.downloads', to: '/video/downloads' },
-  { id: 'uploads', labelKey: 'videoSection.tabs.uploads', to: '/my-videos' },
-]
-
-const tab = computed<Tab>(() => {
-  const raw = typeof route.params.tab === 'string' ? route.params.tab : ''
-  const known: Tab[] = ['subscriptions', 'playlists', 'favorites', 'later', 'downloads']
-  return (known as string[]).includes(raw) && (raw === 'home' || authStore.isUserAuthenticated)
-    ? (raw as Tab)
-    : 'home'
-})
-
-const query = computed(() => (typeof route.query.q === 'string' ? route.query.q.trim() : ''))
-const draft = ref(query.value)
-watch(query, (q) => (draft.value = q))
-
-function submitSearch(): void {
-  const q = draft.value.trim()
-  void router.push({ path: route.path, query: q ? { q } : {} })
-}
-
-function onTabClick(e: MouseEvent, item: (typeof tabs)[number]): void {
-  if (!NEED_AUTH.has(item.id) || authStore.isUserAuthenticated) return
-  e.preventDefault()
-  requireAuth(() => void router.push(item.to))
-}
-
-const sort = ref<Sort>('fresh')
-const source = computed<MediaFeedSource>(() =>
-  query.value ? 'search' : tab.value === 'subscriptions' ? 'subscriptions' : sort.value
-)
-const feedVisible = computed(
-  () => !!query.value || tab.value === 'home' || tab.value === 'subscriptions'
-)
-const feed = useMediaFeed({ type: 'video', source, query, enabled: feedVisible })
-
-const view = ref(loadSectionView('video'))
-watch(view, (v) => saveSectionView('video', v))
-
-const emptyText = computed<string | undefined>(() => {
-  if (query.value) return t('videoSection.nothingFound')
-  return tab.value === 'subscriptions' ? t('videoSection.noSubscriptions') : undefined
-})
+const {
+  tabs,
+  tab,
+  onTabClick,
+  query,
+  draft,
+  submitSearch,
+  playable,
+  feedVisible,
+  feed,
+  view,
+  emptyText,
+  sort,
+} = useMediaSection('video')
 </script>

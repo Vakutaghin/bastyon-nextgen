@@ -26,7 +26,7 @@
 import { computed, onBeforeUnmount, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { CheckOutlined, CopyOutlined, FileTextOutlined } from '@/components/icons'
-import { appToast } from '@/b-components/app-toast'
+import { appToast } from '@/services/toast/app-toast'
 import { copyText } from '@/helpers/common/clipboard'
 import {
   SC_ReportBox,

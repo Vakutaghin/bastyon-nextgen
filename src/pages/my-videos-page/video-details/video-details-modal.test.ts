@@ -46,7 +46,9 @@ vi.mock('@/services/peertube/peertube-video-studio', async (importOriginal) => (
   getVideoStatsTimeserie: api.timeserie,
   getVideoStatsRetention: api.retention,
 }))
-vi.mock('../video-server-token', () => ({ useVideoServerToken: () => async () => 'AT' }))
+vi.mock('@/features/media/studio/video-server-token', () => ({
+  useVideoServerToken: () => async () => 'AT',
+}))
 vi.mock('@/services/peertube/peertube-videos', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   getVideosInfo: vi.fn(async () => new Map()),

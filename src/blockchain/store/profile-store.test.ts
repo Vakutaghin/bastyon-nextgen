@@ -164,9 +164,24 @@ describe('правка профиля до блока', () => {
     )
     holdProfileEdit(ADDR, 'tx1', { name: 'Alice', i: 'new.jpg' })
     const store = useProfileStore()
-    await store.fetchUserState(ADDR)
+    const shown = await store.fetchUserState(ADDR)
+    expect(shown?.i).toBe('new.jpg')
     expect(store.userProfile?.i).toBe('new.jpg')
     expect(store.getUserAvatarUrl).toBe('new.jpg')
+    localStorage.clear()
+  })
+
+  it('при снятии аватара не показывает старую ссылку из кеша', async () => {
+    const store = useProfileStore()
+    store.userAvatarUrl = 'old.jpg'
+    h.getByPRCWithAuth.mockResolvedValue({
+      result: 'success',
+      data: [{ address: ADDR, i: 'old.jpg' }],
+    })
+    holdProfileEdit(ADDR, 'tx2', { i: '' })
+    const shown = await store.fetchUserProfile(ADDR)
+    expect(shown?.i).toBe('')
+    expect(store.getUserAvatarUrl).toBeNull()
     localStorage.clear()
   })
 })

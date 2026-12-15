@@ -2,9 +2,11 @@
 keywords: [медиастудия, мои видео, мои ролики, обложка, превью, миниатюра, описание видео, название видео, статистика видео, просмотры, зрители, время просмотра, удержание аудитории, удалить видео]
 code:
   - src/pages/my-videos-page
+  - src/features/media/studio
+  - src/designs/orbit/studio
   - src/services/peertube/peertube-video-studio.ts
   - src/b-components/video-studio/video-cover-picker.vue
-  - src/b-components/content/video-player/composables/use-video-views.ts
+  - src/features/media/player/composables/use-video-views.ts
 ---
 
 # Медиастудия

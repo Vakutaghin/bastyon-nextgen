@@ -104,8 +104,7 @@ export function matrixId(address: string): string {
 export async function matrixReady(page: Page): Promise<void> {
   const state = () =>
     page.evaluate(async () => {
-      const { matrixService } =
-        await import('/src/b-components/messenger/services/matrix-service.ts')
+      const { matrixService } = await import('/src/features/messenger/services/matrix-service.ts')
       const app = (
         document.querySelector('#app') as unknown as {
           __vue_app__: {

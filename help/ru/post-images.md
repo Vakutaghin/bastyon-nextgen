@@ -3,8 +3,8 @@ keywords: [картинки, фото, изображения, обрезать,
 code:
   - src/b-components/content/post-composer/composer-images.vue
   - src/b-components/content/post-composer/image-editor-modal.vue
-  - src/b-components/content/post-composer/image-transform.ts
-  - src/b-components/content/post-composer/use-post-images.ts
+  - src/features/posts/composer/image-transform.ts
+  - src/features/posts/composer/use-post-images.ts
   - src/helpers/common/resize-image.ts
   - src/services/image-upload-service.ts
 ---

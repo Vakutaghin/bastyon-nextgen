@@ -2,7 +2,7 @@ import { useMicrophoneActivityStore } from '@/stores/microphone-activity-store'
 import { defineStore } from 'pinia'
 
 import { t } from '@/i18n'
-import { appToast } from '@/b-components/app-toast'
+import { appToast } from '@/services/toast/app-toast'
 import {
   isAndroidVoice,
   voiceAvailable,

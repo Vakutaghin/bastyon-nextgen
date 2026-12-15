@@ -29,6 +29,18 @@ describe('adaptPostData', () => {
     u: 'peertube://host/videoid',
   }
 
+  it('скрывает удаленную реплику с остаточным текстом и сохраняет оценку видимой', () => {
+    const lastComment = {
+      id: 'c1',
+      address: 'P1',
+      msg: JSON.stringify({ message: 'Текст' }),
+      myScore: -1,
+    }
+    expect(adaptPostData({ ...rawPost, lastComment }, 0).lastComment?.myScore).toBe(-1)
+    const removed = { ...lastComment, deleted: true }
+    expect(adaptPostData({ ...rawPost, lastComment: removed }, 0).lastComment).toBeUndefined()
+  })
+
   it('голос в опросе не показывается как последний комментарий', () => {
     const vote = { message: '🗳 Да', url: '', images: [], info: '{"poll":0}' }
     const text = { message: 'Согласен', url: '', images: [], info: '' }

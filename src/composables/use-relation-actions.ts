@@ -9,10 +9,9 @@
  */
 
 import { userErrorText } from '@/helpers/common/user-error'
-import { h } from 'vue'
-import Modal from '@/components/modal'
-import { ExclamationCircleOutlined } from '@/components/icons'
-import { appToast } from '@/b-components/app-toast'
+import type { DialogOptions } from '@/services/dialog-types'
+import { dialogs } from '@/services/dialogs'
+import { appToast } from '@/services/toast/app-toast'
 import { useUserRelationsStore } from '@/stores'
 import { t } from '@/i18n'
 
@@ -24,30 +23,30 @@ interface ConfirmOptions {
   onOk: () => Promise<void>
 }
 
-function confirm(opts: ConfirmOptions): void {
-  Modal.confirm({
-    title: opts.title,
-    icon: h(ExclamationCircleOutlined),
-    content: opts.content,
-    okText: opts.okText,
-    okType: opts.danger ? 'danger' : 'primary',
-    cancelText: t('commentsMsg.cancel'),
-    centered: true,
-    onOk: opts.onOk,
-  })
-}
-
-/** Выполняет действие отношений и сообщает итог тостом. */
-async function run(action: () => Promise<void>, success: string, failure: string): Promise<void> {
-  try {
-    await action()
-    appToast.success({ message: success })
-  } catch (e) {
-    appToast.error({ message: userErrorText(e, failure) })
+export function useRelationActions(ask: (options: DialogOptions) => void = dialogs.confirm) {
+  function confirm(opts: ConfirmOptions): void {
+    ask({
+      title: opts.title,
+      icon: 'warning-outline',
+      content: opts.content,
+      okText: opts.okText,
+      okType: opts.danger ? 'danger' : 'primary',
+      cancelText: t('commentsMsg.cancel'),
+      centered: true,
+      onOk: opts.onOk,
+    })
   }
-}
 
-export function useRelationActions() {
+  /** Выполняет действие отношений и сообщает итог тостом. */
+  async function run(action: () => Promise<void>, success: string, failure: string): Promise<void> {
+    try {
+      await action()
+      appToast.success({ message: success })
+    } catch (e) {
+      appToast.error({ message: userErrorText(e, failure) })
+    }
+  }
+
   const relations = useUserRelationsStore()
 
   function block(address: string): Promise<void> {

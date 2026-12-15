@@ -210,6 +210,15 @@ describe('search-store', () => {
       expect(fresh.history).toEqual([])
     })
 
+    it('не восстанавливает старую историю после сброса аккаунта во время чтения', async () => {
+      mockStorage.set('bastyonSearchHistory', [{ kind: 'query', value: 'old', addedAt: 1 }])
+      const pending = store.ensureLoaded()
+      store.reset()
+      await pending
+      expect(store.history).toEqual([])
+      expect(store.isHistoryLoaded).toBe(false)
+    })
+
     it('ensureLoaded restores history from storage', async () => {
       mockStorage.set('bastyonSearchHistory', [
         { kind: 'query', value: 'restored', addedAt: 1, label: 'restored' },

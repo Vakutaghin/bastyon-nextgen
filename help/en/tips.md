@@ -8,9 +8,9 @@ How to send the author PKOIN as a thank-you for a post or a comment, and what it
 
 ## How to send
 
-1. Click **“Tip”**. On a post it is the gift button in the header, next to the subscribe button. On a comment it is an item in the **“Actions”** menu with three dots.
+1. Click **“Tip”**. On a post use the gift button in the header or the "Actions" menu. On a comment it is an item in the **“Actions”** menu with three dots.
 2. In the **“Tip the author”** window choose an amount — 1, 5, 10 or 50 — or type your own in the **“Amount in PKOIN”** field. Below the field you see how many coins you have available.
-3. Click **“Send tip”**. Once the transfer goes to the network, **“Tip sent”** appears.
+3. Select **"Send tip"**. If a confirmation opens, check the author's address, the amount after fees and the total debit. The app displays **"Tip sent"** after sending.
 
 The button is there only when you are signed in and only on other people’s posts and comments. The tip for a post goes to whoever published it: for a repost, to the author of the repost.
 
@@ -20,7 +20,7 @@ A tip is a PKOIN transfer, and its network fee is that of a transfer: usually 0.
 
 The app will not send the transfer if:
 
-- **“Amount is too small”** — the amount is not larger than the fee;
+- **“Amount is too small”** — the author would receive less than 0.000007 PKOIN after the fee.
 - **“Insufficient funds”** — your address has fewer coins than you entered;
 - **“Enter a valid amount”** — the field is not a number or is not above zero.
 

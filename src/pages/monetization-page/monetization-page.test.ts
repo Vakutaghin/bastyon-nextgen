@@ -21,7 +21,7 @@ vi.mock('@/blockchain', () => ({ useAuthStore: () => mocks.auth }))
 vi.mock('@/stores/help-store', () => ({ useHelpStore: () => ({ openTopic: mocks.openTopic }) }))
 vi.mock('@/helpers/common/open-external', () => ({ openExternal: mocks.openExternal }))
 vi.mock('@/helpers/common/clipboard', () => ({ copyText: mocks.copyText }))
-vi.mock('@/b-components/app-toast', () => ({ appToast: mocks.toast }))
+vi.mock('@/services/toast/app-toast', () => ({ appToast: mocks.toast }))
 
 import MonetizationPage from './monetization-page.vue'
 

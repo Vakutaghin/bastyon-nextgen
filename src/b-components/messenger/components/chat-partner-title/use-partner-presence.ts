@@ -9,8 +9,8 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { formatTimeAgo } from '@/helpers/common/date-formatter'
-import { matrixService } from '../../services/matrix-service'
-import { resolveMatrixHost } from '../../helpers'
+import { matrixService } from '@/features/messenger/services/matrix-service'
+import { resolveMatrixHost } from '@/features/messenger/helpers'
 
 export interface PresenceInfo {
   online: boolean

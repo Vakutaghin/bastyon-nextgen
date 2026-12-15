@@ -15,9 +15,9 @@
 import { computed, nextTick, ref, watch, type Ref } from 'vue'
 import dayjs, { type Dayjs } from 'dayjs'
 import { DEFAULT_LOCALE, SUPPORTED_LOCALES, i18n, type Locale } from '@/i18n'
-import { usePopup } from '@/components/popover/popup'
-import type { PopupEmits } from '@/components/popover/types'
-import { tabbables } from '@/components/ui-core/focus-trap'
+import { usePopup } from '@/services/layers/use-popup'
+import type { PopupEmits } from '@/services/layers/popup-types'
+import { tabbables } from '@/services/layers/focus-trap'
 import { firstAllowedMinute, minuteLimits } from './limits'
 import {
   WEEK_START,

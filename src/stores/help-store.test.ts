@@ -25,6 +25,21 @@ describe('help-store', () => {
     expect(help.panelTopic).toBeNull()
   })
 
+  it('переход к термину и возврат сохраняют якорь каждой статьи', () => {
+    const help = useHelpStore()
+    help.openTopic('settings#layout')
+    help.followInPanel('glossary', 'node')
+    help.followInPanel('glossary', 'block')
+    expect(help.panel).toEqual(['settings', 'glossary'])
+    expect(help.panelAnchor).toBe('block')
+    help.backInPanel()
+    expect(help.panelAnchor).toBe('layout')
+    help.followInPanel('faq')
+    help.openTopic('feed')
+    expect(help.previousAnchors).toEqual([])
+    expect(help.panelAnchor).toBeNull()
+  })
+
   it('избранное и скрытый навигатор переживают перезапуск', () => {
     const help = useHelpStore()
     help.toggleFavorite('faq')

@@ -1,6 +1,6 @@
 // Дизайн-токены: единые размеры, отступы, брейкпоинты, анимации
 // Архитектура: статические токены (десктопный baseline) + fluid helpers (clamp)
-// для плавной адаптации к мобилке. См. также src/style.css — там CSS-переменные
+// для плавной адаптации к мобилке. См. также src/designs/classic/styles/index.css — там CSS-переменные
 // автоматически перекрываются на mobile через @media.
 
 export const SPACING = {
@@ -66,7 +66,7 @@ export const Z_INDEX = {
   STICKY: 1020,
   MODAL: 2000,
   // Полноэкранный мессенджер: слой surface в стеке — окна и панели, открытые
-  // при нём, встают выше (ui-core/layer-stack).
+  // при нём, встают выше (services/layer-stack).
   MESSENGER_FULLSCREEN: 2500,
   TOAST: 3000,
   TOOLTIP: 4000,

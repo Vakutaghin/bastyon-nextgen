@@ -85,10 +85,6 @@ export const SC_SmallBtn = styled.button`
   }
 `
 
-export const SC_HiddenFileInput = styled.input`
-  display: none;
-`
-
 export const SC_Hint = styled.p`
   margin: 0;
   font-size: 12px;

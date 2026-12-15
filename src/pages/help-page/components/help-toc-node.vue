@@ -34,9 +34,9 @@
 // Черновики (видны только при разработке) приглушены.
 import { computed, nextTick, ref, watch } from 'vue'
 import { FileTextOutlined, HelpBookIcon, RightOutlined } from '@/components/icons'
-import { topicPath } from '@/b-components/help/help-view'
+import { topicPath } from '@/features/help/help-view'
 import type { HelpTocNode as TocNode } from '@/helpers/help/help-types'
-import { useHelpTree } from './help-tree'
+import { useHelpTree, revealContentsRow } from '@/features/help/help-tree'
 import HelpTocNode from './help-toc-node.vue'
 import {
   SC_Row,
@@ -67,7 +67,7 @@ watch(
   async (now) => {
     if (!now) return
     await nextTick()
-    row.value?.$el?.scrollIntoView?.({ block: 'nearest' })
+    revealContentsRow(row.value?.$el)
   },
   { immediate: true }
 )

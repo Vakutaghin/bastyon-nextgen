@@ -57,6 +57,25 @@ test.describe('Навигация на телефоне', () => {
     await expect(menu(page)).toHaveCount(0)
   })
 
+  test('меню на поиске остается открытым при восстановлении фильтров, выбор фильтра ведет в ленту', async ({
+    page,
+  }) => {
+    await open(page, '/search?q=море')
+    const show = page.getByRole('button', { name: 'Меню' })
+    const best = menu(page).getByRole('switch', { name: 'Сначала лучшее' })
+    await show.click()
+    await best.click()
+    await expect(page).toHaveURL('/')
+    await page.goto('/search?q=море')
+    await expect(page.getByPlaceholder('Поиск...')).toHaveValue('море')
+    await show.click()
+    await expect(menu(page)).toBeInViewport({ ratio: 0.95 })
+    await expect(best).toBeChecked()
+    await expect(page).toHaveURL(/search\?q=/)
+    await menu(page).getByRole('button', { name: 'Статьи', exact: true }).click()
+    await expect(page).toHaveURL(/\/\?feedMode=article$/)
+  })
+
   for (const item of ['Кошелёк', 'Чаты']) {
     test(`гостю «${item}» предлагает войти, а не уводит на ленту`, async ({ page }) => {
       await open(page, '/search')

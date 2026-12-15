@@ -27,7 +27,7 @@ import {
   layerContaining,
   popupLayers,
   type Layer,
-} from '@/components/ui-core/layer-stack'
+} from '@/services/layer-stack'
 
 /** События одного нажатия: от касания до щелчка. */
 const GESTURE_EVENTS = [

@@ -24,6 +24,7 @@ import {
   sameLibraryDoc,
   setFavorite,
   setItem,
+  updatePlaylist,
 } from './media-library-doc'
 
 const id = (n: number): string => n.toString(16).padStart(64, '0')
@@ -161,4 +162,17 @@ describe('«Избранное»', () => {
     expect(playlistIds(doc, 'posts')).toEqual([P])
     expect(doc.lists['p:other1']).toBeUndefined()
   })
+})
+
+it('сохраняет имя и порядок одной правкой, удаленные записи не возвращаются после слияния', () => {
+  const original = createPlaylist(emptyLibraryDoc(), P, 'audio', 'A', 1)!
+  const old = [1, 2, 3].reduce((doc, n) => setItem(doc, P, id(n), true, 2), original)
+  const next = updatePlaylist(old, P, ' B ', [id(2), id(4), id(1)], 2)!
+  const merged = mergeLibraryDoc(old, parseLibraryDoc(next))
+  expect(merged.lists[P]?.name).toBe('B')
+  expect(listItemIds(merged, P)).toEqual([id(2), id(4), id(1)])
+  expect(listItemIds(old, P)).toEqual([id(1), id(2), id(3)])
+  expect(updatePlaylist(next, P, 'C', [id(1), id(1)], 5)).toBeNull()
+  expect(updatePlaylist(next, FAVORITES, 'C', [], 5)).toBeNull()
+  expect(updatePlaylist(deletePlaylist(next, P, 4), P, 'C', [], 5)).toBeNull()
 })

@@ -19,7 +19,7 @@
         :aria-expanded="visible ? 'true' : 'false'"
       >
         <Badge :count="unreadCount">
-          <BellOutlined :style="ICON_SIZE_XL" />
+          <BellOutlined />
         </Badge>
       </SC_NotificationsWrapper>
 
@@ -43,14 +43,13 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Dropdown from '@/components/dropdown'
 import Badge from '@/components/badge'
-import { ICON_SIZE_XL } from '@/styles/icon-styles'
 import { BellOutlined } from '@/components/icons'
 import Modal from '@/components/modal/modal.vue'
-import { useAuthStore, useNotificationsStore } from '@/stores'
+import { useNotificationPanel } from '@/features/notifications/use-notification-panel'
 import { useViewport } from '@/composables/use-viewport'
 import NotificationsPanel from './notifications-panel.vue'
 import { SC_NotificationsWrapper } from './styled'
@@ -59,45 +58,8 @@ import { unreadLabel } from '@/helpers/a11y/unread-label'
 
 const { t } = useI18n()
 
-const authStore = useAuthStore()
-const notificationsStore = useNotificationsStore()
 const { isMobileOrTablet: sheet } = useViewport()
-
-const isAuthenticated = computed<boolean>(() => authStore.isUserAuthenticated)
-
-function runInit(): void {
-  if (authStore.isUserAuthenticated && authStore.getUserAddress) {
-    notificationsStore.init()
-  }
-}
-
-onMounted(runInit)
-
-watch(
-  () => authStore.isUserAuthenticated && authStore.getUserAddress,
-  (authenticated) => {
-    if (authenticated) runInit()
-  }
-)
-
-const visible = ref(false)
-
-const unreadCount = computed(() => notificationsStore.unreadCount)
-
-function onOpenChange(open: boolean): void {
-  const wasOpen = visible.value
-  visible.value = open
-  if (open) {
-    // Read-pointer НЕ двигаем на открытии: раньше это происходило синхронно, до
-    // рендера, и подсветка «новых» не показывалась ни разу (S52). Двигаем на
-    // закрытии — пользователь к этому моменту список действительно видел.
-    if (notificationsStore.list.length === 0 && !notificationsStore.loading) {
-      notificationsStore.init({ forceRefresh: true })
-    }
-    return
-  }
-  if (wasOpen) void notificationsStore.persistReadPointer()
-}
+const { isAuthenticated, visible, unreadCount, onOpenChange } = useNotificationPanel()
 
 // Повернули телефон или сузили окно с открытым списком: другой вид — закрываем.
 watch(sheet, () => {

@@ -1,5 +1,6 @@
 import { test, expect, type Page, type Route } from '@playwright/test'
 import { useMockNode, type MockNodeData } from './support/mock-node'
+import { p2pkhScript } from './support/p2pkh'
 
 /**
  * Кошелёк: вкладки «История» и «Заработок» на подменной ноде. Ответы
@@ -216,7 +217,7 @@ test('история кошелька: движения монет, метки, 
   await expect(rows.nth(1)).toContainText('Буст')
   await expect(rows.nth(1)).toContainText('−2.5 PKOIN')
   await expect(rows.nth(2)).toContainText('Лотерея')
-  await expect(rows.nth(2)).toContainText('+0.0313 PKOIN')
+  await expect(rows.nth(2)).toContainText('+0.03125 PKOIN')
   await expect(rows.nth(3)).toContainText('Монетизация')
   await expect(rows.nth(3)).toContainText('+0.53 PKOIN')
   await expect(rows.nth(4)).toContainText('Отправлено')
@@ -246,4 +247,57 @@ test('история кошелька: движения монет, метки, 
   await expect(page.getByText('1.14583334')).toBeVisible({ timeout: 20_000 })
   await expect(page.getByText('560.23')).toBeVisible()
   await expect(page.getByText('176.61234996')).toBeVisible()
+})
+
+test('Classic - подтверждение перевода, отмена с сохранением полей и повтор', async ({ page }) => {
+  await useMockNode(page, DATA)
+  const recipient = 'PUUAaAByj6BEey5CSYxJoGXr1KishVyC3A'
+  const transfers: unknown[][] = []
+  await page.route('**/txunspent', (route) => {
+    if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: CORS })
+    const address = route.request().postDataJSON().parameters[0][0]
+    return route.fulfill({
+      headers: CORS,
+      json: {
+        result: 'success',
+        data: [
+          {
+            amount: 5,
+            txid: 'e'.repeat(64),
+            vout: 0,
+            confirmations: 120,
+            address,
+            scriptPubKey: p2pkhScript(address),
+          },
+        ],
+      },
+    })
+  })
+  await page.route('**/sendrawtransactionwithmessage', (route) => {
+    if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: CORS })
+    transfers.push(route.request().postDataJSON().parameters)
+    return route.fulfill({ headers: CORS, json: { result: 'success', data: 'd'.repeat(64) } })
+  })
+  await page.goto('/')
+  await page.waitForSelector('#app > *', { timeout: 30000 })
+  await page
+    .getByRole('button', { name: 'Понятно' })
+    .click({ timeout: 5000 })
+    .catch(() => {})
+  await signIn(page)
+  await goTo(page, '/wallets?tab=transfers')
+  const address = page.locator('#wallet-transfer-receiver')
+  await address.fill(recipient)
+  await page.locator('#wallet-transfer-amount').fill('1,25')
+  const check = page.getByRole('button', { name: 'Проверить перевод' })
+  await check.click()
+  const review = page.getByRole('group', { name: 'Подтверждение платежа' })
+  await expect(review).toContainText('1.24999 PKOIN')
+  await review.getByRole('button', { name: 'Отмена' }).click()
+  await expect(address).toHaveValue(recipient)
+  expect(transfers).toHaveLength(0)
+  await check.click()
+  await review.getByRole('button', { name: 'Подтвердить' }).click()
+  await expect(page.getByText(/Перевод отправлен/).first()).toBeVisible({ timeout: 15000 })
+  expect(transfers).toHaveLength(1)
 })

@@ -51,7 +51,7 @@
                 {{ t(`profile.videos.order.${option}`) }}
               </SC_Chip>
             </SC_Chips>
-            <div v-if="topTags.length > 1 || filters.tag.value" class="tag">
+            <div v-if="tagOptions.length > 2 || filters.tag.value" class="tag">
               <Select
                 size="middle"
                 :value="filters.tag.value"
@@ -64,7 +64,8 @@
           </SC_ToolsRow>
         </SC_VideoTools>
         <VideoGrid
-          :posts="feed.posts.value"
+          :source="source"
+          :posts="posts"
           :info="feed.info.value"
           :loading="feed.loading.value"
           :error="feed.error.value"
@@ -78,12 +79,12 @@
         </SC_Note>
       </template>
       <template v-else>
-        <TrackList :posts="feed.posts.value" :info="feed.info.value" :source="source" />
+        <TrackList :posts="posts" :info="feed.info.value" :source="source" />
         <MediaFeedStatus
           :loading="feed.loading.value"
           :error="feed.error.value"
           :has-more="feed.hasMore.value"
-          :empty="!feed.loading.value && !feed.error.value && !feed.posts.value.length"
+          :empty="!feed.loading.value && !feed.error.value && !posts.length"
           :empty-text="t('collections.noMedia.audio')"
           @more="feed.loadMore"
           @retry="feed.reload"
@@ -94,26 +95,17 @@
 </template>
 
 <script setup lang="ts">
-// Вкладки «Видео», «Аудио» и «Коллекции» профиля: плейлисты автора и его
-// ролики или треки — как канал в ВК. У роликов — поиск, порядок и тема
-// (use-profile-video-filters): что из этого умеет нода, см. use-media-feed.
-
-import { computed, ref, toRef, watch } from 'vue'
+import { useAuthorMedia, type AuthorMediaProps } from '@/features/profile/use-author-media'
+import { AUTHOR_ORDERS } from '@/features/profile/use-profile-video-filters'
 import { useI18n } from 'vue-i18n'
 import Button from '@/components/button'
 import { PlusOutlined } from '@/components/icons'
-import { useAuthStore } from '@/blockchain'
-import { useMediaFeed, type AuthorOrder, type MediaFeedSource } from '@/composables/use-media-feed'
-import { useMediaLibrary } from '@/composables/use-media-library'
-import { useCollectionEditorStore } from '@/stores/collection-editor-store'
-import { userName } from '@/services/user-names'
 import CollectionCard from '@/b-components/media/collection-card/collection-card.vue'
 import VideoGrid from '@/b-components/media/video-grid/video-grid.vue'
 import TrackList from '@/b-components/media/track-list/track-list.vue'
 import MediaFeedStatus from '@/b-components/media/media-feed-status/media-feed-status.vue'
 import InputSearch from '@/components/input-search/input-search.vue'
-import Select, { type SelectOption } from '@/components/select'
-import { AUTHOR_ORDERS, useProfileVideoFilters, useTopTags } from './use-profile-video-filters'
+import Select from '@/components/select'
 import { SC_ToolsRow, SC_VideoTools } from './profile-media-tab.styled'
 import {
   SC_Block,
@@ -126,75 +118,20 @@ import {
   SC_Note,
 } from '@/pages/media-section/media-section.styled'
 
-const props = defineProps<{ address: string; kind: 'video' | 'audio' | 'posts' }>()
-
+const props = defineProps<AuthorMediaProps>()
 const { t } = useI18n()
-const authStore = useAuthStore()
-const editor = useCollectionEditorStore()
-const { collections } = useMediaLibrary()
-
-const isOwn = computed(
-  () => !!authStore.getUserAddress && authStore.getUserAddress === props.address
-)
-const list = computed(() => collections.ofKind(props.address, props.kind))
-const status = computed(() => collections.statusOf(props.address))
-
-watch(
-  () => props.address,
-  (address) => {
-    if (address) void collections.loadAuthor(address)
-  },
-  { immediate: true }
-)
-
-const author = toRef(props, 'address')
-const mediaKind = props.kind === 'audio' ? 'audio' : 'video'
-const isVideo = props.kind === 'video'
-const filters = useProfileVideoFilters()
-const feed = useMediaFeed({
-  type: mediaKind,
-  source: computed<MediaFeedSource>(() => (isVideo && filters.query.value ? 'search' : 'author')),
-  query: computed(() => (isVideo ? filters.query.value : '')),
-  author,
-  order: computed<AuthorOrder>(() => (isVideo ? filters.order.value : 'new')),
-  tags: computed(() => (isVideo ? filters.tags.value : [])),
-  enabled: computed(() => props.kind !== 'posts'),
-})
-const topTags = useTopTags(
-  feed.posts,
-  () => !!filters.query.value || !!filters.tag.value,
-  () => filters.tag.value
-)
-
-// Поиск — по Enter, как в ленте постов; крестик в поле возвращает все ролики.
-const draft = ref(filters.query.value)
-watch(filters.query, (q) => (draft.value = q))
-watch(draft, (value) => {
-  if (!value && filters.query.value) filters.setQuery('')
-})
-
-function submitSearch(): void {
-  const q = draft.value.trim()
-  if (q !== filters.query.value) filters.setQuery(q)
-}
-
-const tagOptions = computed<SelectOption[]>(() => [
-  { value: '', label: t('profile.videos.allTags') },
-  ...topTags.value.map((tag) => ({ value: tag, label: `#${tag}` })),
-])
-
-const videoEmptyText = computed(() =>
-  filters.query.value || filters.tag.value
-    ? t('profile.videos.nothingFound')
-    : t('collections.noMedia.video')
-)
-
-const source = computed(() => ({
-  title: userName(props.address),
-  path: `/${props.address}?tab=${props.kind}`,
-}))
-
-function create(): void {
-  if (props.kind !== 'posts') editor.open({ mode: 'create', kind: props.kind })
-}
+const {
+  isOwn,
+  list,
+  status,
+  create,
+  filters,
+  draft,
+  submitSearch,
+  tagOptions,
+  videoEmptyText,
+  feed,
+  posts,
+  source,
+} = useAuthorMedia(props)
 </script>

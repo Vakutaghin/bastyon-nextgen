@@ -22,6 +22,8 @@ The section is in the account menu: **“Media studio”**. It works like YouTub
 
 You do not have to wait in the window without a post either. **“Minimize”** closes the window, and the upload goes on while you use the app. You see it in the “Uploads” panel in the bottom left corner, above the bottom bar on a phone. Click an upload in the panel to open its window again: what you wrote there is kept.
 
+If you closed the panel during a transfer or after an error, open "Uploads" in the media studio. Select the failed upload and click "Retry". You can reuse the selected file while the app stays open.
+
 If the network did not accept the post, for example because of the daily limit, the window shows the reason — “The post was not published: …” — and the video and what you wrote stay. Click **“Publish”** again, see [The network rejected an action](action-rejected.md).
 
 On a computer the upload window has **“Compress on this computer first”**: the video is made smaller first and then uploaded. If there is nothing to compress with yet, the window offers **“Download the compression module”**, see [Compressing a video](video-compression.md).

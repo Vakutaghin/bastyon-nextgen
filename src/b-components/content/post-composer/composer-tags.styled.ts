@@ -123,3 +123,19 @@ export const SC_TagCount = styled.span`
   color: var(--ui-text-muted);
   white-space: nowrap;
 `
+
+export const SC_CategorySelect = styled.select`
+  border: 0;
+  background: var(--ui-bg-muted);
+  color: var(--ui-text-muted);
+  font-size: ${() => FONT_SIZE.SM};
+  cursor: pointer;
+  width: 10.5em;
+  max-width: 100%;
+  min-height: 30px;
+  text-overflow: ellipsis;
+
+  &:disabled {
+    opacity: 0.5;
+  }
+`

@@ -16,7 +16,7 @@ const mocks = vi.hoisted(() => ({
   toast: { success: vi.fn(), error: vi.fn() },
 }))
 
-vi.mock('./use-post-by-txid', () => ({
+vi.mock('@/features/posts/use-post-by-txid', () => ({
   usePostByTxid: () => ({
     post: ref(mocks.post),
     isLoading: ref(false),
@@ -24,12 +24,12 @@ vi.mock('./use-post-by-txid', () => ({
     isMissing: ref(false),
   }),
 }))
-vi.mock('@/b-components/content/post-card/use-post-restriction', () => ({
+vi.mock('@/features/posts/use-post-restriction', () => ({
   usePostRestriction: () => () => null,
 }))
 vi.mock('@/stores/modal-store', () => ({ useModalStore: () => ({ openPostModal: vi.fn() }) }))
 vi.mock('@/helpers/common/clipboard', () => ({ copyText: mocks.copy }))
-vi.mock('@/b-components/app-toast', () => ({ appToast: mocks.toast }))
+vi.mock('@/services/toast/app-toast', () => ({ appToast: mocks.toast }))
 
 import PostEmbed from './post-embed.vue'
 

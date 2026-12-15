@@ -1,2 +1,2 @@
 export { default } from './tooltip.vue'
-export type { TooltipProps, TooltipTrigger } from './types'
+export type { TooltipProps, TooltipTrigger } from '@/services/layers/tooltip-types'

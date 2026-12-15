@@ -17,7 +17,7 @@
  */
 
 import type { Directive } from 'vue'
-import { popupLayers } from '@/components/ui-core/layer-stack'
+import { popupLayers } from '@/services/layer-stack'
 
 export interface KeyActivateOptions {
   /** Элемент открывает выпадающую панель: фокус — в неё. */

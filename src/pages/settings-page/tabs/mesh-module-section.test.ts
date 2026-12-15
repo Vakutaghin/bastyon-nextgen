@@ -15,7 +15,7 @@ const mocks = vi.hoisted(() => ({
   invoke: vi.fn(),
 }))
 
-vi.mock('@/b-components/video-uploader/utils/environment', () => ({
+vi.mock('@/helpers/common/runtime-environment', () => ({
   isTauri: () => mocks.desktop,
 }))
 vi.mock('@tauri-apps/api/core', () => ({ invoke: mocks.invoke }))

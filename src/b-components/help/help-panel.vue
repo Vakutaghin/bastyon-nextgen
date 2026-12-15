@@ -27,7 +27,7 @@
         </SC_PanelButton>
       </SC_PanelHead>
     </template>
-    <HelpPanelBody v-if="help.panelTopic" :topic-id="help.panelTopic" />
+    <HelpPanelBody v-if="help.panelTopic" />
   </Drawer>
 </template>
 
@@ -42,7 +42,7 @@ import Drawer from '@/components/drawer'
 import { CloseOutlined, HelpBookIcon, LeftOutlined } from '@/components/icons'
 import { useViewport } from '@/composables/use-viewport'
 import { useHelpStore } from '@/stores/help-store'
-import { topicPath } from './help-view'
+import { topicPath } from '@/features/help/help-view'
 import { SC_PanelButton, SC_PanelHead, SC_PanelSpacer } from './styled'
 
 const HelpPanelBody = defineAsyncComponent(() => import('./help-panel-body.vue'))

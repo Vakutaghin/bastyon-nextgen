@@ -2,13 +2,13 @@
 keywords: [сжатие видео, перекодирование, транскодирование, FFmpeg, модуль сжатия, размер видео, уменьшить видео]
 platforms: [desktop]
 code:
-  - src/b-components/video-studio/compress-for-upload.ts
-  - src/b-components/video-studio/compression-plan.ts
+  - src/features/media/compress-for-upload.ts
+  - src/features/media/compression-plan.ts
   - src/b-components/video-studio/upload-dialog.vue
   - src/stores/compression-module-store.ts
   - src/pages/settings-page/tabs/compression-module-section.vue
-  - src/b-components/video-uploader
-  - src/b-components/video-uploader/transcoder/tauri-transcoder.ts
+  - src/services/video-uploader
+  - src/services/video-uploader/transcoder/tauri-transcoder.ts
   - src-tauri/src/ffmpeg
 ---
 

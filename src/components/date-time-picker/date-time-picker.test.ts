@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mount, type VueWrapper } from '@vue/test-utils'
 import { nextTick } from 'vue'
 import dayjs from 'dayjs'
-import { resetLayersForTests } from '@/components/ui-core/layer-stack'
+import { resetLayersForTests } from '@/services/layer-stack'
 import { UI } from '@/components/testing/ui-selectors'
 import { i18n } from '@/i18n'
 

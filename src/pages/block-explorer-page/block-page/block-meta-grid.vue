@@ -134,7 +134,7 @@ import {
   formatDateTimeExact as formatAbsTime,
 } from '@/helpers/common/date-formatter'
 import type { CompactBlock } from '@/types/rpc-responses/get-compact-block'
-import type { CoinstakeInfo } from '../components/shared/extract-coinstake'
+import type { CoinstakeInfo } from '@/helpers/explorer/extract-coinstake'
 import {
   SC_BlockMetaGrid,
   SC_BlockMetaCell,

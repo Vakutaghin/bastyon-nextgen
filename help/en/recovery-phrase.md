@@ -27,6 +27,8 @@ The copy buttons in the app put the phrase on the clipboard, and after a minute 
 
 Before that, make sure nobody is near and the screen is not being recorded.
 
+If app lock is on, enter your PIN or draw your pattern after the warning. Locking the app or leaving the Security tab hides the key again.
+
 ## If the account has no 12 words
 
 If you signed in with a private key rather than a phrase, the app has no phrase: it cannot be derived from the key. Keep the key itself — it gets the account back just as well.

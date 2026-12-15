@@ -58,7 +58,7 @@ import TxIoTable from './tx-io-table.vue'
 import { Skeleton } from '@/components'
 import { shortenHash } from '../components/shared/format-explorer'
 import { useDocumentTitle } from '@/composables/use-document-title'
-import { useTxData } from './use-tx-data'
+import { useTxData } from '@/features/explorer/use-tx-data'
 import {
   SC_TxPageWork,
   SC_TxPagePage,

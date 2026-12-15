@@ -4,7 +4,7 @@ import Button from '@/components/button'
 import Modal from '@/components/modal'
 import { PhoneIcon, PhoneIncomingIcon, ClockCircleOutlined } from '@/components/icons'
 import { SC_ToolButton } from '../chat-room/tools.styled'
-import { useCallControl } from './use-call-control'
+import { useCallControl } from '@/features/messenger/calls/use-call-control'
 
 const props = defineProps<{ roomId: string }>()
 const { t } = useI18n()

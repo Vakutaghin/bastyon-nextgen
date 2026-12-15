@@ -25,7 +25,10 @@
     <SC_Footer>
       <span>{{ total ? t('poll.votes', { n: total }, total) : t('poll.noVotes') }}</span>
       <SC_Note v-if="pending">{{ t('poll.pending') }}</SC_Note>
-      <SC_Note v-else-if="loadFailed">{{ t('poll.loadFailed') }}</SC_Note>
+      <SC_Note v-else-if="loadFailed"
+        >{{ t('poll.loadFailed') }}
+        <button type="button" @click="retry">{{ t('postCard.retry') }}</button></SC_Note
+      >
     </SC_Footer>
   </SC_Poll>
 </template>
@@ -40,7 +43,7 @@ import { useI18n } from 'vue-i18n'
 import { useAuthStore } from '@/blockchain'
 import { CheckOutlined, PollIcon } from '@/components/icons'
 import type { PostPoll } from '@/helpers/content/poll'
-import { usePostPollVotes } from './use-post-poll-votes'
+import { usePostPollVotes } from '@/features/posts/card/use-post-poll-votes'
 import {
   SC_Bar,
   SC_Footer,
@@ -64,10 +67,8 @@ const { t } = useI18n()
 const auth = useAuthStore()
 const isAuthenticated = computed(() => auth.isUserAuthenticated)
 
-const { counts, total, myVote, pending, canVote, voting, loadFailed, vote } = usePostPollVotes(
-  toRef(props, 'postId'),
-  toRef(props, 'poll')
-)
+const { counts, total, myVote, pending, canVote, voting, loadFailed, vote, retry } =
+  usePostPollVotes(toRef(props, 'postId'), toRef(props, 'poll'))
 
 const interactive = computed(() => canVote.value && !props.postPending)
 /** Итоги видны после своего голоса и гостю — он проголосовать не может. */

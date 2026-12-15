@@ -65,6 +65,17 @@ describe('buildFeedQueryByTab — выбор метода по вкладке', 
     expect(req.state).toBe(1)
   })
 
+  it.each([
+    [1, false],
+    [1, true],
+    [2, false],
+    [7, false],
+  ] as const)('исключения на вкладке %i, лучшее %s', async (tab, topFirst) => {
+    await buildFeedQueryByTab(tab, ctx({ topFirst, excludedTags: ['hidden'] }))
+    expect(lastRequest().parameters[4]).toEqual(['tag1'])
+    expect(lastRequest().parameters[8]).toEqual(['hidden'])
+  })
+
   it('подписки: getsubscribesfeed на всех языках — язык не передаётся', async () => {
     await buildFeedQueryByTab(2, ctx({ lang: 'de' }))
     const req = lastRequest()

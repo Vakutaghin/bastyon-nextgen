@@ -118,8 +118,11 @@ export function useProfileFeed(options: UseProfileFeedOptions) {
           ex: true,
         },
       })
-      await preloadLastCommentAuthors(response?.contents)
-      return response
+      const contents = Array.isArray(response?.contents)
+        ? response.contents.filter((item) => item && typeof item === 'object')
+        : []
+      await preloadLastCommentAuthors(contents)
+      return { ...response, contents }
     },
     staleTime: 0, // Не кешируем, чтобы всегда получать свежие данные
     gcTime: 0,
@@ -139,21 +142,21 @@ export function useProfileFeed(options: UseProfileFeedOptions) {
       const generation = feedGeneration.value
       const requestedTxid = currentTxidForQuery.value
 
-      if (!newData?.contents) {
-        if (requestedTxid !== '') {
-          hasMore.value = false
-          isLoadingMore.value = false
-        }
+      // При смене ключа Vue Query временно возвращает undefined.
+      if (!newData) return
+      if (!Array.isArray(newData.contents)) {
+        hasMore.value = false
+        isLoadingMore.value = false
         return
       }
 
       // getprofilefeed возвращает `GetProfileFeedData` (с полем `contents`), которое
       // extractPostsFromResponse читает через ветку `feedData.contents`. Структуры
       // пересекаются лишь частично, поэтому требуется широкое приведение через unknown.
+      const contents = newData.contents
       const newPosts: AdaptedPost[] = extractPostsFromResponse(
         newData as unknown as Parameters<typeof extractPostsFromResponse>[0]
       )
-      const contents = newData.contents
 
       // Подгружаем контент оригинальных записей для репостов
       const repostTxids = [
@@ -190,7 +193,10 @@ export function useProfileFeed(options: UseProfileFeedOptions) {
       // Извлекаем профиль пользователя из ответа
       const profile = (contents as ProfileFeedItem[]).find(
         (item): item is UserProfile =>
-          'name' in item && Boolean(item.name) && !('txid' in item && item.txid)
+          item.address === address &&
+          'name' in item &&
+          Boolean(item.name) &&
+          !('txid' in item && item.txid)
       )
       if (profile) {
         userProfile.value = profile
@@ -251,7 +257,8 @@ export function useProfileFeed(options: UseProfileFeedOptions) {
   )
 
   const loadMore = async () => {
-    if (isLoadingMore.value || !hasMore.value || isLoading.value) return
+    if (error.value || !lastTxid.value || isLoadingMore.value || !hasMore.value || isLoading.value)
+      return
 
     isLoadingMore.value = true
     currentTxidForQuery.value = lastTxid.value
@@ -311,6 +318,7 @@ export function useProfileFeed(options: UseProfileFeedOptions) {
   })
 
   onBeforeUnmount(() => {
+    feedGeneration.value++
     if (intersectionObserver) {
       intersectionObserver.disconnect()
     }

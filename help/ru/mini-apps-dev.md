@@ -2,6 +2,8 @@
 keywords: [разработка, разработчик, локальное приложение, b_manifest.json, SDK, опубликовать приложение]
 code:
   - src/mini-apps/ui/sideload-modal.vue
+  - src/features/mini-apps/use-sideload-modal.ts
+  - src/designs/orbit/mini-apps/sideload.vue
   - src/mini-apps/registry/manifest-loader.ts
   - src/mini-apps/core/origin-guard.ts
   - src/mini-apps/core/bridge.ts
@@ -22,7 +24,7 @@ code:
 
 ## Загрузить локально
 
-1. Откройте [Сервисы](bastyon://miniapps) и внизу страницы нажмите **«Для разработчиков: открыть своё приложение»**.
+1. Откройте [Сервисы](bastyon://miniapps) и нажмите **«Для разработчиков: открыть своё приложение»**.
 2. **«Адрес приложения (scope)»** — адрес, по которому лежит `b_manifest.json`, например `https://dev.example.com/app`. Для dev-сервера на своём компьютере подойдёт и `http://localhost:3000`; остальные сайты — только по HTTPS.
 3. **«Отображаемое имя (необязательно)»** — если не указать, возьмётся название из манифеста.
 4. Нажмите **«Загрузить»**.

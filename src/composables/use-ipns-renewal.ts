@@ -6,7 +6,7 @@
 // своих и отслеживаемых имён в сеть ничего не уходит.
 
 import { onBeforeUnmount, watch } from 'vue'
-import { appToast } from '@/b-components/app-toast'
+import { appToast } from '@/services/toast/app-toast'
 import { openIpfsViewer } from '@/composables/use-ipfs-links'
 import { t } from '@/i18n'
 import { useAuthStore } from '@/stores'

@@ -1,3 +1,4 @@
+import { boundaryRule } from './scripts/design-boundaries.mjs'
 import js from '@eslint/js'
 import tseslint from 'typescript-eslint'
 import pluginVue from 'eslint-plugin-vue'
@@ -173,7 +174,9 @@ export default tseslint.config(
   // Запрет ant-design-vue и пакетов @ant-design (см. ANTD_MESSAGE выше).
   {
     files: ['src/**/*.{ts,tsx,vue,js}', 'src-mobile/**/*.{ts,tsx,vue,js}'],
+    plugins: { architecture: { rules: { 'design-boundaries': boundaryRule } } },
     rules: {
+      'architecture/design-boundaries': 'error',
       'no-restricted-imports': [
         'error',
         {

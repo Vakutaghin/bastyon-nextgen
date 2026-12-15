@@ -1,0 +1,361 @@
+/* ═══════════════════════════════════════════════════════════════════════════
+   Shared keyframes — глобальные, чтобы любой styled-component мог сослаться
+   на `animation: spin ...` без локального переопределения. До дедупа
+   `@keyframes spin` (или его aliases типа chat-room-spin/sc-spin) копировался
+   в 8 styled.ts-файлов. См. CODE_AUDIT.md §3.4.
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* Неверный код на замке приложения: точки пин-кода вздрагивают. */
+@keyframes app-lock-shake {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  20%,
+  60% {
+    transform: translateX(-8px);
+  }
+  40%,
+  80% {
+    transform: translateX(8px);
+  }
+}
+
+/* Полоса прогресса в работе (components/progress, status="active"): по
+   заполнению бежит светлый блик, как было у antd. */
+@keyframes ui-progress-active {
+  0% {
+    width: 0;
+    opacity: 0.1;
+  }
+
+  20% {
+    width: 0;
+    opacity: 0.5;
+  }
+
+  100% {
+    width: 100%;
+    opacity: 0;
+  }
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   Reset & Base
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+body {
+  font-family: var(--font-family) !important;
+  background: var(--ui-bg);
+  color: var(--ui-text);
+  min-height: 100vh;
+  /*
+   * Без горизонтальной прокрутки. Правило — у body, а не у html: пока у html
+   * overflow `visible`, overflow body переходит на окно браузера. Окна
+   * запирают прокрутку через `overflow: hidden` у body (services/layers/scroll-lock.ts)
+   * — так запирается окно, и лента остаётся на месте. С `overflow-x: hidden` у
+   * html body сам обрезался по высоте экрана (у него height: 100% из
+   * styles/reset.css), документ схлопывался, и любая модалка отбрасывала ленту
+   * в самый верх.
+   */
+  overflow-x: hidden;
+  overscroll-behavior: none;
+  scroll-behavior: smooth;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  /* Нативные чекбоксы, радио и ползунки — акцентом темы. */
+  accent-color: var(--ui-primary);
+}
+
+html {
+  /* На 16px держатся rem; текст интерфейса — 14px, в компонентах. */
+  font-size: 16px;
+  line-height: calc(1.4 * var(--leading-scale));
+  min-height: 100%;
+  position: relative;
+  scroll-behavior: smooth;
+}
+
+/* Моноширинный стек — один на всё приложение. */
+pre,
+code,
+kbd,
+samp {
+  font-family: var(--font-family-mono);
+}
+
+/* Native transparent scrollbar */
+html::-webkit-scrollbar {
+  width: 8px;
+}
+
+html::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+html::-webkit-scrollbar-thumb {
+  background-color: var(--ui-border-accented);
+  border-radius: var(--ui-radius-sm);
+}
+
+html::-webkit-scrollbar-thumb:hover {
+  background-color: var(--ui-text-dimmed);
+}
+
+/* Firefox scrollbar */
+html {
+  scrollbar-width: thin;
+  scrollbar-color: var(--ui-border-accented) transparent;
+}
+
+#app {
+  min-height: 100vh;
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   Buttons — значения по умолчанию для кнопок без своих стилей: сплошная
+   кнопка Nuxt UI. :where() обнуляет специфичность. Раньше `button:hover` был
+   сильнее класса styled-компонента: кнопки без своего hover становились
+   прозрачными, а у тех, где hover задаёт только фон, текст красился акцентом
+   (на акцентной кнопке — акцент на акценте).
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+:where(button) {
+  background: var(--ui-primary);
+  color: var(--ui-text-inverted);
+  border: 1px solid transparent;
+  text-align: center;
+  border-radius: var(--ui-radius-md);
+  font-size: 0.9em;
+  font-weight: 500;
+  padding: 0.5em;
+  transition: var(--transition-fast);
+  cursor: pointer;
+}
+
+:where(button):hover {
+  background: rgb(var(--ui-primary-rgb) / 75%);
+}
+
+:where(button.disabled) {
+  cursor: not-allowed;
+  opacity: 0.75;
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   Inputs
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+/* :where() обнуляет специфичность: это значения по умолчанию. Раньше селектор
+   с атрибутом был сильнее класса styled-компонента и перебивал его отступы и
+   рамку (в поиске эксплорера текст уходил под кнопку «Открыть»). */
+:where(input[type='text'], input[type='email'], input[type='password'], input[type='number']) {
+  color: var(--ui-text-highlighted);
+  border-radius: var(--ui-radius-md);
+  padding: 0 0.5em;
+  border: 1px solid var(--ui-border-accented);
+}
+
+textarea {
+  background: var(--ui-bg);
+  color: var(--ui-text-highlighted);
+  border: 1px solid var(--ui-border-accented);
+  border-radius: var(--ui-radius-md);
+}
+
+input:focus,
+textarea:focus {
+  outline: 0;
+}
+
+::placeholder {
+  color: var(--ui-text-dimmed);
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   Links — без подчёркивания, как у Nuxt UI (раньше border-bottom рисовал линию
+   и под иконками-ссылками). Цвет — --ui-primary-text: в светлой теме темнее
+   акцента, чтобы ссылку в тексте было легко прочитать.
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+a {
+  color: var(--ui-primary-text);
+  text-decoration: none;
+  transition: color var(--transition-fast);
+}
+
+a:hover,
+a:active {
+  color: var(--color-primary-active);
+}
+
+::selection {
+  background: rgb(var(--ui-primary-rgb) / 0.3);
+  text-shadow: none;
+}
+
+/* Найденные поиском по чату слова (message-list/use-search-highlight). */
+::highlight(chat-search) {
+  background-color: rgb(var(--ui-warning-rgb) / 0.3);
+}
+
+::highlight(chat-search-current) {
+  background-color: rgb(var(--ui-warning-rgb) / 0.7);
+}
+
+/* Фокус с клавиатуры — ореол как у Nuxt UI. :where() обнуляет специфичность,
+   поэтому собственный фокус компонента всегда важнее. */
+:where(a, button, [role='button'], [tabindex]):focus-visible {
+  outline: var(--ui-focus-outline);
+  outline-offset: 0;
+}
+
+/* Область, куда фокус ставит программа («Перейти к содержимому», tabindex=-1):
+   рамка вокруг всей страницы не нужна. */
+main[tabindex='-1']:focus {
+  outline: none;
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   Выделение текста — как в приложении, а не на странице. Кнопки, вкладки,
+   пункты меню, навигация и панели не выделяются протяжкой мыши и
+   долгим нажатием. Контейнеры оболочки на div (список чатов, боковые панели,
+   шапки и действия карточек) закрывает `noSelect` из
+   src/styles/chrome-styles.ts. Текст, который читают и копируют (посты,
+   сообщения, комментарии, профиль, адреса, хеши), выделяется как раньше.
+   :where() обнуляет специфичность — компонент вернёт выделение своим
+   `user-select: text`.
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+:where(
+  button,
+  [role='button'],
+  [role='tab'],
+  [role='menuitem'],
+  [role='option'],
+  [role='switch'],
+  [role='slider'],
+  label,
+  summary,
+  nav,
+  svg,
+  .ui-menu,
+  .ui-date-panel,
+  .ui-modal__header,
+  .ui-modal__close,
+  .ui-drawer__header,
+  .vel-modal
+) {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+/* Поля ввода выделяются и внутри оболочки. На iOS поле внутри
+   `user-select: none` иначе не даёт ни выделить, ни набрать текст. */
+:where(input, textarea, [contenteditable]:not([contenteditable='false'])) {
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+/* Долгое нажатие на ссылку открывает системное копирование адреса. */
+@media (pointer: coarse) {
+  a[href] {
+    -webkit-user-drag: none;
+    -webkit-touch-callout: default;
+    -webkit-user-select: text;
+    user-select: text;
+  }
+
+  a[href] img {
+    -webkit-user-drag: none;
+  }
+}
+
+/* Без серой вспышки по нажатию в Android WebView: отклик на нажатие — свой
+   у каждой кнопки (:hover/:active). */
+html {
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   Иконки — Lucide в обёртке вида antd (src/components/icons). Размер задаёт
+   font-size (svg 1em), цвет — currentColor.
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+/* Как было у значков antd (его ConfigProvider сам вставлял правило .anticon):
+   по центру, без регистра подписи вокруг, у содержимого — своя строка. */
+.ui-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: inherit;
+  font-style: normal;
+  line-height: 0;
+  text-align: center;
+  text-transform: none;
+  text-rendering: optimizeLegibility;
+  vertical-align: -0.125em;
+}
+
+.ui-icon > * {
+  line-height: 1;
+}
+
+.ui-icon > svg {
+  display: block;
+}
+
+.ui-icon-spin > svg {
+  animation: spin 1s linear infinite;
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   Scrollbars
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+.customscroll {
+  overflow-y: overlay;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  scroll-behavior: smooth;
+}
+
+/* «Уменьшить движение» в системе — прокрутка к якорю и наверх без анимации. */
+@media (prefers-reduced-motion: reduce) {
+  html,
+  body,
+  .customscroll {
+    scroll-behavior: auto;
+  }
+}
+
+.customscroll::-webkit-scrollbar {
+  width: 7px;
+}
+
+.customscroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.customscroll::-webkit-scrollbar-thumb {
+  background-color: var(--ui-border-accented);
+  border: 0;
+  border-radius: var(--ui-radius-sm);
+}
+
+.customscroll::-webkit-scrollbar-thumb:hover {
+  background-color: var(--ui-text-dimmed);
+}

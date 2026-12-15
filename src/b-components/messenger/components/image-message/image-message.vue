@@ -46,8 +46,8 @@
 <script setup lang="ts">
 import { ref, computed, watch, onUnmounted } from 'vue'
 import { useI18n } from 'vue-i18n'
-import type { Message } from '../../types'
-import { useMessengerStore } from '../../store'
+import type { Message } from '@/features/messenger/types'
+import { useMessengerStore } from '@/features/messenger/store'
 import { useTorMedia } from '@/composables/use-tor-media'
 import { useCloseOnBack } from '@/composables/use-back-button'
 import MediaDownloadButton from '@/components/media-download-button/media-download-button.vue'

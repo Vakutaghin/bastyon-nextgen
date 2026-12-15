@@ -94,9 +94,27 @@ import {
   UnpinOutlined,
 } from '@/components/icons'
 import { useShareToChat } from '@/composables/use-share-to-chat'
-import { appToast } from '@/b-components/app-toast'
-import { SHARE_TARGETS, type ShareTarget } from '@/helpers/common/share-targets'
+import { appToast } from '@/services/toast/app-toast'
+import {
+  BRAND_COLORS,
+  FacebookLogo,
+  RedditLogo,
+  TelegramLogo,
+  WhatsAppLogo,
+  XLogo,
+} from '@/components/icons/brands'
+
+import { SHARE_TARGETS as targets, type ShareTarget } from '@/helpers/common/share-targets'
 import { SC_ShareMenu, SC_ShareItem, SC_ShareIcon, SC_ShareDivider } from './styled'
+
+const brands = {
+  telegram: { icon: TelegramLogo, color: BRAND_COLORS.telegram },
+  twitter: { icon: XLogo, color: 'currentColor' },
+  facebook: { icon: FacebookLogo, color: BRAND_COLORS.facebook },
+  reddit: { icon: RedditLogo, color: BRAND_COLORS.reddit },
+  whatsapp: { icon: WhatsAppLogo, color: BRAND_COLORS.whatsapp },
+}
+const SHARE_TARGETS = targets.map((target) => ({ ...target, ...brands[target.key] }))
 
 const props = defineProps<{
   url: string

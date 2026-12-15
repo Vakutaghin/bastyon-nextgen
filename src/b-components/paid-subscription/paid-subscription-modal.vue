@@ -147,29 +147,14 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
-import { useI18n } from 'vue-i18n'
-import { userErrorText } from '@/helpers/common/user-error'
 import Checkbox from '@/components/checkbox'
 import Spin from '@/components/spin'
 import Button from '@/components/button'
 import Avatar from '@/components/avatar/avatar.vue'
 import { CheckCircleOutlined } from '@/components/icons'
 import Modal, { SC_ModalActions, SC_ModalBody } from '@/components/modal'
-import { appToast } from '@/b-components/app-toast'
-import { useAuthStore } from '@/blockchain'
-import {
-  filterAvailableUnspents,
-  getUnspents,
-} from '@/blockchain/core/transactions/unspents-manager'
-import { transferFeeSatoshis } from '@/blockchain/core/transactions/transfer-fee'
-import { SATOSHI, type PaidPlanId } from '@/helpers/paid-subscription/plans'
+import { SATOSHI } from '@/helpers/paid-subscription/plans'
 import { formatPkoin, formatTermDate } from '@/helpers/paid-subscription/format'
-import { userAvatar, userName } from '@/services/user-names'
-import { useEffectsStore } from '@/stores/effects-store'
-import { playSound } from '@/services/app-sounds'
-import { paidPurchaseSupported, usePaidSubscriptionsStore } from '@/stores/paid-subscriptions-store'
-import { useUserRelationsStore } from '@/stores/user-relations-store'
 import {
   SC_PaidBody,
   SC_PaidAuthor,
@@ -194,115 +179,27 @@ import {
 } from './styled'
 import HelpLink from '@/b-components/help/help-link.vue'
 
-/** Выгода длинного срока против помесячной оплаты, %: 1 − 5,5/6 и 1 − 10/12. */
-const SAVINGS: Partial<Record<PaidPlanId, number>> = { '6m': 8, '1y': 17 }
+import { usePaidSubscriptionModal } from '@/features/money/subscriptions/use-paid-subscription-modal'
 
-const { t } = useI18n()
-const store = usePaidSubscriptionsStore()
-const relations = useUserRelationsStore()
-const authStore = useAuthStore()
-const effects = useEffectsStore()
-
-const author = computed(() => store.modal.author)
-const name = computed(() => userName(author.value))
-const avatar = computed(() => userAvatar(author.value))
-const price = computed(() => store.priceOf(author.value))
-const status = computed(() => store.statusFor(author.value))
-const following = computed(() => relations.isSubscribed(author.value))
-const purchaseSupported = paidPurchaseSupported()
-
-/** Цену или платежи не узнали — показываем «повторить», а не вечную загрузку. */
-const failed = ref(false)
-const paying = ref(false)
-const selectedPlan = ref<PaidPlanId>('1m')
-
-const offers = computed(() => {
-  const s = status.value
-  return s && (s.kind === 'active' || s.kind === 'inactive') && purchaseSupported ? s.offers : []
-})
-const selectedOffer = computed(() => offers.value.find((o) => o.plan === selectedPlan.value))
-
-/** Галочка подтверждения: сбрасывается при смене срока — у другого срока другая сумма. */
-const confirmed = ref(false)
-watch(selectedPlan, () => {
-  confirmed.value = false
-})
-
-// По умолчанию — самый короткий из доступных сроков.
-watch(
-  offers,
-  (list) => {
-    if (list.length && !list.some((o) => o.plan === selectedPlan.value)) {
-      selectedPlan.value = list[0]!.plan
-    }
-  },
-  { immediate: true }
-)
-
-/** Доступный баланс основного кошелька, сатоши. */
-const balance = ref<number | null>(null)
-const insufficient = computed(
-  () =>
-    balance.value !== null &&
-    !!selectedOffer.value &&
-    balance.value <
-      selectedOffer.value.amount +
-        transferFeeSatoshis({ inputs: 1, outputs: 1, messageBytes: 'a:subscription'.length })
-)
-
-async function loadBalance(): Promise<void> {
-  balance.value = null
-  const address = authStore.getUserAddress
-  if (!address) return
-  try {
-    const unspents = filterAvailableUnspents(await getUnspents(address, 1, 9999999), false)
-    balance.value = Math.round(unspents.reduce((sum, u) => sum + (u.amount || 0), 0) * SATOSHI)
-  } catch (e) {
-    console.warn('[PaidSubscription] balance load failed', e)
-  }
-}
-
-async function reload(): Promise<void> {
-  failed.value = false
-  await Promise.all([store.ensurePrice(author.value, true), store.ensureMyPayments(true)])
-  failed.value = !store.statusFor(author.value)
-}
-
-watch(
-  () => store.modal.open,
-  (open) => {
-    if (!open) return
-    failed.value = false
-    selectedPlan.value = '1m'
-    confirmed.value = false
-    void loadBalance()
-    void Promise.all([store.ensurePrice(author.value), store.ensureMyPayments()]).then(() => {
-      if (store.modal.open && !store.statusFor(author.value)) failed.value = true
-    })
-  }
-)
-
-function close(): void {
-  if (!paying.value) store.closeModal()
-}
-
-async function onPay(): Promise<void> {
-  const offer = selectedOffer.value
-  if (!offer || paying.value || !confirmed.value) return
-  paying.value = true
-  try {
-    const { subscribeFailed } = await store.pay(author.value, offer)
-    appToast.success({ message: t('paidSubscriptions.modal.sent') })
-    playSound('coin')
-    if (subscribeFailed) appToast.warning({ message: t('paidSubscriptions.modal.subscribeFailed') })
-    store.closeModal()
-    if (typeof window !== 'undefined') {
-      effects.triggerCoins(window.innerWidth / 2, window.innerHeight / 3)
-    }
-  } catch (e) {
-    appToast.error({ message: userErrorText(e, t('paidSubscriptions.errFailed')) })
-  } finally {
-    paying.value = false
-  }
-}
+const {
+  t,
+  store,
+  name,
+  avatar,
+  price,
+  status,
+  following,
+  purchaseSupported,
+  failed,
+  paying,
+  selectedPlan,
+  selectedOffer,
+  confirmed,
+  balance,
+  insufficient,
+  reload,
+  close,
+  onPay,
+  SAVINGS,
+} = usePaidSubscriptionModal()
 </script>

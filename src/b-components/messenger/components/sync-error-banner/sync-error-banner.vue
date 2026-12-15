@@ -16,7 +16,7 @@
 
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n'
-import { useMessengerStore } from '../../store'
+import { useMessengerStore } from '@/features/messenger/store'
 import {
   SC_SyncErrorBanner,
   SC_SyncErrorDetail,

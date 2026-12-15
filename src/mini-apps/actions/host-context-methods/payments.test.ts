@@ -2,10 +2,10 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { createPaymentMethods } from './payments'
 import { memStorage } from '@/blockchain/storage/vault/test-mem-storage'
 import { _resetAppActionsForTests, appActions } from '../../tx/app-actions'
-import { openPaymentModal, paymentModalBusy } from '../../ui/payment-modal-controller'
+import { openPaymentModal, paymentModalBusy } from '@/mini-apps/dialogs/payment-modal-controller'
 
 // payments.ts импортирует openPaymentModal напрямую (не через deps) — мокаем модуль.
-vi.mock('../../ui/payment-modal-controller', () => ({
+vi.mock('@/mini-apps/dialogs/payment-modal-controller', () => ({
   openPaymentModal: vi.fn(),
   paymentModalBusy: vi.fn(() => false),
 }))

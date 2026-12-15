@@ -40,6 +40,7 @@ export interface RawUserProfile {
 
 /** Последний комментарий в сыром формате API. */
 interface RawLastComment {
+  deleted?: boolean
   id?: string | number
   address?: string
   time?: number | string
@@ -47,6 +48,7 @@ interface RawLastComment {
   children?: number
   scoreUp?: number
   scoreDown?: number
+  myScore?: number
   /** 1 — автор поста заблокировал комментатора (см. GetComment.blck_cnt_cmt). */
   blck_cnt_cmt?: number
 }
@@ -163,7 +165,11 @@ export function adaptPostData(
 
   // Голос в опросе — тоже комментарий, но не реплика обсуждения: под постом его не показываем.
   let lastComment
-  if (post.lastComment && post.lastComment.msg && parseVote(post.lastComment.msg) === null) {
+  if (
+    post.lastComment?.msg &&
+    !post.lastComment.deleted &&
+    parseVote(post.lastComment.msg) === null
+  ) {
     let msg: string
     let images: string[] = []
     try {
@@ -191,6 +197,7 @@ export function adaptPostData(
       children: Number(post.lastComment.children || 0),
       scoreUp: Number(post.lastComment.scoreUp || 0),
       scoreDown: Number(post.lastComment.scoreDown || 0),
+      ...(post.lastComment.myScore ? { myScore: Number(post.lastComment.myScore) } : {}),
       blockedByPostAuthor: Number(post.lastComment.blck_cnt_cmt) === 1,
       authorReputation:
         typeof commenterProfile?.reputation === 'number' ? commenterProfile.reputation : undefined,

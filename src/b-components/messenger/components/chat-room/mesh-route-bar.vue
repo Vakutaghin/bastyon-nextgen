@@ -14,40 +14,18 @@
  * готовую: Reticulum, MeshCore, Meshtastic); на связи — можно выбрать mesh
  * вручную. Ни одна сеть не готова — предложить открыть страницу mesh-сетей.
  */
-import { computed } from 'vue'
-import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
-import type { ActiveMeshRoute } from '../../store/messenger-store/use-mesh-routes'
+import type { ActiveMeshRoute } from '@/features/messenger/store/messenger-store/use-mesh-routes'
 import { SC_MeshRouteAction, SC_MeshRouteBar, SC_MeshRouteText } from './mesh-route-bar.styled'
 
 const props = defineProps<{ route: ActiveMeshRoute }>()
 const emit = defineEmits<{ toggle: [] }>()
 
-const { t } = useI18n()
+import { useMeshRouteLabel } from '@/features/messenger/room/use-mesh-route-label'
 const router = useRouter()
-
-const text = computed<string>(() => {
-  const r = props.route
-  if (r.viaMesh && r.net) {
-    const net = t(`mesh.networks.${r.net}`)
-    return r.online ? t('mesh.route.forced', { net }) : t('mesh.route.offline', { net })
-  }
-  return r.online ? t('mesh.route.available') : t('mesh.route.offlineNoNode')
-})
-
-const action = computed<{ label: string; run: () => void } | null>(() => {
-  const r = props.route
-  if (!r.meshId) {
-    const net = r.nets[0] === 'lxmf' || !r.nets[0] ? 'reticulum' : r.nets[0]
-    return {
-      label: t('mesh.route.startNode'),
-      run: () => void router.push({ path: '/mesh', query: { net } }),
-    }
-  }
-  if (r.viaMesh && r.forced && r.online) {
-    return { label: t('mesh.route.useServer'), run: () => emit('toggle') }
-  }
-  if (!r.viaMesh && r.online) return { label: t('mesh.route.useMesh'), run: () => emit('toggle') }
-  return null
-})
+const { text, action } = useMeshRouteLabel(
+  props,
+  () => emit('toggle'),
+  (net) => void router.push({ path: '/mesh', query: { net } })
+)
 </script>

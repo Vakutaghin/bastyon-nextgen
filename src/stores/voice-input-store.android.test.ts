@@ -21,7 +21,7 @@ vi.mock('@capacitor/core', () => ({
   Capacitor: { getPlatform: () => 'android', isPluginAvailable: () => true },
   registerPlugin: () => plugin,
 }))
-vi.mock('@/b-components/app-toast', () => ({
+vi.mock('@/services/toast/app-toast', () => ({
   appToast: { error: toastError, success: vi.fn() },
 }))
 

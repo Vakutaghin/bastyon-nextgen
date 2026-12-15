@@ -41,7 +41,7 @@ vi.mock('@/blockchain/core/transactions/unspents-manager', () => ({
   getUnspents: async () => [{ amount: mocks.balance }],
   filterAvailableUnspents: (list: unknown[]) => list,
 }))
-vi.mock('@/b-components/app-toast', () => ({ appToast: mocks.toast }))
+vi.mock('@/services/toast/app-toast', () => ({ appToast: mocks.toast }))
 vi.mock('@/composables/use-auth-gate', () => ({ requireAuth: (action: () => void) => action() }))
 vi.mock('vue-router', () => ({ useRouter: () => ({ push: vi.fn() }) }))
 vi.mock('@/services/user-names', () => ({

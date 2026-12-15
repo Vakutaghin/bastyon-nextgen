@@ -25,7 +25,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import Modal from '@/components/modal/modal.vue'
@@ -43,6 +43,14 @@ const modalStore = useModalStore()
  * публиковал пост второй раз.
  */
 const publishing = ref(false)
+
+// Смена аккаунта закрывает окно через стор, минуя отмену и событие published.
+watch(
+  () => modalStore.postComposerModal.isOpen,
+  (open) => {
+    if (!open) publishing.value = false
+  }
+)
 
 const onCancel = (): void => {
   if (publishing.value) return

@@ -122,3 +122,22 @@ describe('pending-ratings-store × порядок записей IDB (N10)', () 
     expect(store.count).toBe(0)
   })
 })
+
+it('поздний отказ по оценке старого аккаунта не удаляет голос нового за тот же пост', async () => {
+  setActivePinia(createPinia())
+  const { postRatingPendingAPI } = await import('@/db/apis/post-rating-pending-api')
+  const store = usePendingRatingsStore()
+  mocks.auth.getUserAddress = 'PB'
+  try {
+    await store.init()
+    await store.markFailed('tx1', 'error', 'PA')
+    expect(postRatingPendingAPI.markFailed).toHaveBeenCalledWith({
+      userAddress: 'PA',
+      shareId: 'tx1',
+      reason: 'error',
+    })
+    expect(store.getPendingValue('tx1')).toBe(5)
+  } finally {
+    store.reset()
+  }
+})

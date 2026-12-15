@@ -21,6 +21,7 @@ import {
   getUnspents,
   filterAvailableUnspents,
   selectAndLockUnspents,
+  unlockUTXOs,
 } from '../transactions/unspents-manager'
 import { DEFAULT_TX_FEE } from '../../constants/transactions'
 import { t } from '@/i18n'
@@ -70,6 +71,10 @@ export async function saveAccountSettings(
   const address = authStore.getUserAddress
   if (!keyPair || !address) throw new UserError(t('paidSubscriptions.errAuthRequired'))
 
+  function checkOwner() {
+    if (authStore.getUserAddress !== address || authStore.getKeyPair !== keyPair)
+      throw new UserError(t('paidSubscriptions.errAuthRequired'))
+  }
   let current: AccountSettings
   try {
     current = await fetchAccountSettings(address)
@@ -81,18 +86,26 @@ export async function saveAccountSettings(
 
   let unspents = await getUnspents(address, 0, 9999999)
   unspents = filterAvailableUnspents(unspents, false)
+  checkOwner()
   const selected = selectAndLockUnspents(unspents, DEFAULT_TX_FEE) // лок входов (S6)
   if (!selected.length) throw new UserError(t('paidSubscriptions.errNoFunds'))
 
-  const built = await buildTransaction({
-    unspents: selected,
-    fromAddress: address,
-    keyPair,
-    serializedData: serialized,
-    operationType: 'accSet',
-    fee: DEFAULT_TX_FEE,
-  })
+  let built
+  try {
+    built = await buildTransaction({
+      unspents: selected,
+      fromAddress: address,
+      keyPair,
+      serializedData: serialized,
+      operationType: 'accSet',
+      fee: DEFAULT_TX_FEE,
+    })
 
+    checkOwner()
+  } catch (error) {
+    unlockUTXOs(selected)
+    throw error
+  }
   const txid = await sendTransactionWithMessage({
     hex: built.hex,
     messageData: { d: serialized },

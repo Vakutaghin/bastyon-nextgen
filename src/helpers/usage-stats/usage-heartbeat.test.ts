@@ -11,7 +11,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock('@/helpers/api/fetch-strategies', () => ({ appFetch: mocks.appFetch }))
 vi.mock('@/helpers/api/offline', () => ({ isOfflineNow: () => mocks.offline.value }))
 vi.mock('@/helpers/changelog/changelog-loader', () => ({ CURRENT_APP_VERSION: '0.36.0' }))
-vi.mock('@/b-components/video-uploader/utils/environment', () => ({
+vi.mock('@/helpers/common/runtime-environment', () => ({
   isTauri: () => true,
   isCapacitor: () => false,
 }))

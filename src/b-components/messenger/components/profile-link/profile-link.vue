@@ -18,7 +18,7 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { RouteLocationRaw } from 'vue-router'
-import { useMessengerStore } from '../../store'
+import { useMessengerStore } from '@/features/messenger/store'
 import { SC_ProfileLink, SC_ProfileStatic } from './styled'
 
 /** Адрес Bastyon: base58, начинается с P. Matrix-аккаунт не из Bastyon сюда не пройдёт. */

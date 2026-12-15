@@ -32,7 +32,7 @@ import TxSummaryCard from '@/pages/block-explorer-page/tx-page/tx-summary-card.v
 import TxIoTable from '@/pages/block-explorer-page/tx-page/tx-io-table.vue'
 import TxPayloadCard from '@/pages/block-explorer-page/components/shared/tx-payload-card.vue'
 import ExplorerError from '@/pages/block-explorer-page/components/shared/explorer-error.vue'
-import { useTxData } from '@/pages/block-explorer-page/tx-page/use-tx-data'
+import { useTxData } from '@/features/explorer/use-tx-data'
 import { SC_TxRawToggle, SC_TxRawPre } from '@/pages/block-explorer-page/tx-page/tx-page.styled'
 import ChainInfoSkeleton from './chain-info-skeleton.vue'
 

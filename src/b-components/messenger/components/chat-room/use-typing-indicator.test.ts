@@ -12,17 +12,17 @@ const mocks = vi.hoisted(() => ({
   client: null as null | Record<string, unknown>,
   profiles: null as unknown as { userProfiles: Record<string, { name?: string }> },
 }))
-vi.mock('../../services/matrix-service', async () => {
-  const codec = await import('../../services/matrix-service/address-codec')
+vi.mock('@/features/messenger/services/matrix-service', async () => {
+  const codec = await import('@/features/messenger/services/matrix-service/address-codec')
   return {
     matrixService: { getClient: () => mocks.client, hexToAddress: codec.hexToAddress },
   }
 })
-vi.mock('../../store/messenger-profile-cache', () => ({
+vi.mock('@/features/messenger/store/messenger-profile-cache', () => ({
   useMessengerProfileCache: () => mocks.profiles,
 }))
 
-import { addressToHex } from '../../services/matrix-service/address-codec'
+import { addressToHex } from '@/features/messenger/services/matrix-service/address-codec'
 import { applyTypingEvent, typingFromMembers, useTypingIndicator } from './use-typing-indicator'
 
 const ctx = { roomId: 'room1', myId: 'me' }

@@ -16,11 +16,7 @@ import Dropdown from '@/components/dropdown'
 import Menu from '@/components/menu'
 import type { MenuItem } from '@/components/menu'
 import { CopyOutlined, SendOutlined, ShareAltOutlined } from '@/components/icons'
-import { appToast } from '@/b-components/app-toast'
-import { useShareToChat } from '@/composables/use-share-to-chat'
-import { copyText } from '@/helpers/common/clipboard'
-import { chatLinks, publicProfileUrl } from '@/helpers/common/share-origin'
-
+import { useProfileShare } from '@/features/profile/use-profile-share'
 const props = defineProps<{
   address: string
   /** Ник: ссылка для копирования — по нему; в чат — по адресу, ник можно сменить. */
@@ -28,11 +24,8 @@ const props = defineProps<{
 }>()
 
 const { t } = useI18n()
-const { canShareToChat, shareToChat } = useShareToChat()
+const { canShareToChat, canNativeShare, share } = useProfileShare(props)
 const open = ref(false)
-
-const canNativeShare = typeof navigator !== 'undefined' && typeof navigator.share === 'function'
-
 type MenuItems = MenuItem[]
 
 const items = computed<MenuItems>(() => [
@@ -45,26 +38,8 @@ const items = computed<MenuItems>(() => [
     : []),
 ])
 
-const link = (): string => publicProfileUrl(props.address, props.name)
-
 async function onMenu({ key }: { key: string | number }): Promise<void> {
   open.value = false
-  if (key === 'chat') {
-    shareToChat({ link: chatLinks.profile(props.address), title: props.name || props.address })
-  } else if (key === 'copy') {
-    const url = link()
-    if (await copyText(url))
-      appToast.success({ message: t('profile.linkCopied'), description: url })
-    else appToast.error({ message: t('postCard.shareFailed') })
-  } else if (key === 'native') {
-    try {
-      await navigator.share({ url: link(), text: props.name || props.address })
-    } catch (e) {
-      // AbortError — закрыли системный диалог, это не ошибка.
-      if (e instanceof Error && e.name !== 'AbortError') {
-        appToast.error({ message: t('postCard.shareFailed') })
-      }
-    }
-  }
+  await share(key)
 }
 </script>

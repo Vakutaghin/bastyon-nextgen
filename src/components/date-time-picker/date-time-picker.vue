@@ -239,7 +239,7 @@ import {
   RightOutlined,
 } from '@/components/icons'
 import UiPortal from '@/components/ui-core/ui-portal.vue'
-import { useElementRef } from '@/components/ui-core/trigger'
+import { useElementRef } from '@/services/layers/trigger'
 import { t } from '@/i18n'
 import { pad2 } from './calendar'
 import { HOURS, MINUTES, useDateTimePicker } from './date-time-picker'

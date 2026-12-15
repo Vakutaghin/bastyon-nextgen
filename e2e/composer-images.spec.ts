@@ -1,4 +1,5 @@
 import { test, expect, type Locator, type Page } from '@playwright/test'
+import { stripJpegMetadata } from '../src/helpers/common/image-metadata'
 import { useMockNode, type MockNodeData } from './support/mock-node'
 
 /**
@@ -259,10 +260,11 @@ test('картинки уходят без EXIF; прозрачность не �
 }) => {
   test.setTimeout(120_000)
   const composer = await openComposer(page)
-  // Маленький уже сжатый JPEG: повторное сжатие на 0,92 сделало бы его тяжелее.
-  const smallJpeg = await drawn(page, 400, 300, '#c00', '#00c', 'image/jpeg', 0.5)
-  // Тот же кадр повёрнут через EXIF: на экране он стоя, 300×400.
-  const rotated = await drawn(page, 400, 300, '#c00', '#00c', 'image/jpeg', 0.5)
+  // WebKit добавляет EXIF и IPTC даже в рисунок с чистого холста.
+  // Оставляем только один управляемый EXIF с известной ориентацией.
+  const drawnJpeg = await drawn(page, 400, 300, '#c00', '#00c', 'image/jpeg', 0.5)
+  const smallJpeg = Buffer.from(stripJpegMetadata(drawnJpeg)!)
+  expect(smallJpeg.includes(Buffer.from('Exif'))).toBe(false)
   const files = [
     {
       name: 'logo.png',
@@ -275,7 +277,7 @@ test('картинки уходят без EXIF; прозрачность не �
       buffer: await drawn(page, 2400, 1200, '#c00', '#00c', 'image/png'),
     },
     { name: 'photo.jpg', mimeType: 'image/jpeg', buffer: withExif(smallJpeg, 1) },
-    { name: 'turned.jpg', mimeType: 'image/jpeg', buffer: withExif(rotated, 6) },
+    { name: 'turned.jpg', mimeType: 'image/jpeg', buffer: withExif(smallJpeg, 6) },
   ]
   await composer.locator('input[type=file][accept="image/*"]').first().setInputFiles(files)
   await expect(composer.getByTestId('composer-image')).toHaveCount(4, { timeout: 15_000 })
@@ -289,6 +291,7 @@ test('картинки уходят без EXIF; прозрачность не �
   // Большой непрозрачный — уменьшен в 1920×960 и сжат в JPEG.
   const big = await tile(composer, 1)
   expect(big.mime).toBe('image/jpeg')
+  expect(big.bytes.includes(Buffer.from('Exif'))).toBe(false)
   expect([big.w, big.h]).toEqual([1920, 960])
 
   // Маленький JPEG — тот же файл байт в байт, только без EXIF.

@@ -8,6 +8,7 @@
  * заново — ровно то же, что делает клик по карточке в каталоге.
  */
 
+import { loadPopularApps } from '@/mini-apps/catalog/popular-apps'
 import { logger } from '@/services/logger'
 import { useSearchStore } from '@/stores/search-store'
 import type { SearchHistoryEntry } from '@/stores/search-store-consts'
@@ -59,13 +60,26 @@ export function findRestoreCandidate(
  * каталожную регистрацию. `null` — метаданных нет нигде (UI покажет
  * «Приложение не найдено»).
  */
-export async function ensureAppAvailable(appId: AppId): Promise<InstalledApp | null> {
+export async function ensureAppAvailable(
+  appId: AppId,
+  options: { fromShelf?: boolean; active?: () => boolean } = {}
+): Promise<InstalledApp | null> {
   const appsStore = useAppsStore()
   const existing = appsStore.byId(appId)
   if (existing) return existing
 
+  // При переходе между документами регистрация сеанса теряется.
+  // Домен и разрешения из ссылки не принимаем. Сверяем id с актуальной полкой.
+  if (options.fromShelf) {
+    const apps = await loadPopularApps()
+    if (options.active && !options.active()) return null
+    const entry = apps.find((item) => item.id === appId)
+    return entry ? appsStore.installFromRemoteEntry(entry) : null
+  }
+
   const favStore = useFavoriteMiniAppsStore()
   await favStore.init()
+  if (options.active && !options.active()) return null
   const searchStore = useSearchStore()
 
   const candidate = findRestoreCandidate(appId, favStore.items, searchStore.history)

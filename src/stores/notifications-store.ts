@@ -1,10 +1,7 @@
+import { syncNotifications } from './notifications-sync'
+import { saveLastBlockToSettings, saveHiddenIdsToSettings } from './notifications-settings'
 import { defineStore } from 'pinia'
 import { useAuthStore } from '@/stores'
-import { notificationsAPI } from '@/db/apis/notifications-api'
-import type {
-  GetMissedInfoBlockItem,
-  GetMissedInfoEventItem,
-} from '@/types/rpc-responses/get-missed-info'
 import type { UserProfile } from '@/types/rpc-responses/user-get'
 import type {
   NotificationItem,
@@ -13,12 +10,6 @@ import type {
   NotificationCommentSnapshot,
   NotificationUserSnapshot,
 } from './notifications-types'
-import {
-  canonicalStoredMesType,
-  mapMissedEventToNotification,
-  notificationTypeFor,
-  preferEventsOverTransfers,
-} from './notifications-mappers'
 import {
   enrichNotifications,
   fetchCommentScores,
@@ -33,19 +24,8 @@ import {
 } from './notification-target'
 import { rpcCall } from '@/helpers/api/request'
 import { rpcEndpoints } from '@/helpers/api/rpc-endpoints'
-import {
-  loadLastBlockFromSettings,
-  saveLastBlockToSettings,
-  loadFetchBlockFromSettings,
-  saveFetchBlockToSettings,
-  loadHiddenIdsFromSettings,
-  saveHiddenIdsToSettings,
-} from './notifications-settings'
-import { MES_TYPE_TITLE_KEYS, NOTIFICATIONS_KEEP_LIMIT } from './notifications-constants'
 import { isNotificationAllowed } from './notification-filtering'
 import { useNotificationSettingsStore } from './notification-settings-store'
-import { fetchCurrentBlockHeight, isTimeoutError, fetchMissedInfo } from './notifications-fetch'
-
 // Реэкспорт типов: внешние модули продолжают импортировать из @/stores/notifications-store.
 export type {
   NotificationItem,
@@ -55,12 +35,6 @@ export type {
   NotificationCommentSnapshot,
   NotificationUserSnapshot,
 } from './notifications-types'
-
-/**
- * Запрос уведомлений: getmissedinfo(address, block, limit).
- * Ответ data: [BlockItem, ...EventItem[]]; события маппятся в NotificationItem.
- * Блок для следующего запроса сохраняем в IDB при открытии выпадашки (все прочитаны).
- */
 
 /**
  * Сведения об отправителе из двух источников: непустые поля `over` поверх
@@ -97,12 +71,14 @@ export const useNotificationsStore = defineStore('notifications', {
     hiddenIds: new Set<string>() as Set<string>,
     loading: false,
     inited: false,
+    failed: false,
+    session: 0,
     /** Курсор фетча getmissedinfo (двигается на head сети при каждом опросе). */
     lastBlock: 0 as number,
     /**
      * Read-pointer: до какого блока пользователь реально видел уведомления.
      * Отдельно от lastBlock (P2-8) — двигается ТОЛЬКО по явному прочтению
-     * (persistReadPointer при открытии выпадашки), иначе новые уведомления
+     * (persistReadPointer при закрытии выпадашки), иначе новые уведомления
      * мгновенно становились бы «seen» из-за скачка курсора фетча на head.
      */
     readBlock: 0 as number,
@@ -164,6 +140,7 @@ export const useNotificationsStore = defineStore('notifications', {
       const auth = useAuthStore()
       const address = auth.getUserAddress
       if (!auth.isUserAuthenticated || !address) return
+      if (this.initedForAddress && this.initedForAddress !== address) this.reset()
       if (!opts?.forceRefresh && this.inited && this.initedForAddress === address) return
       // In-flight guard: параллельный init (boot + поллер) дописывал бы items дважды.
       if (this.initInFlight) return
@@ -176,13 +153,17 @@ export const useNotificationsStore = defineStore('notifications', {
       this.initInFlight = true
       this.initedForAddress = address
       this.inited = true
+      this.failed = false
       this.loading = true
       try {
-        await this.initFor(address, stale, opts)
+        await syncNotifications(this, address, stale, opts?.forceRefresh)
       } catch (e) {
         // Исключение из IDB/сети раньше оставляло loading=true навсегда.
         console.warn('[notifications] init failed', e)
-        if (!stale()) this.inited = false
+        if (!stale()) {
+          this.inited = false
+          this.failed = true
+        }
       } finally {
         if (run === this.initSeq) {
           this.initInFlight = false
@@ -191,183 +172,6 @@ export const useNotificationsStore = defineStore('notifications', {
       }
     },
 
-    async initFor(address: string, stale: () => boolean, opts?: { forceRefresh?: boolean }) {
-      const [savedReadBlock, savedFetchBlock, storedList, hiddenIds] = await Promise.all([
-        loadLastBlockFromSettings(address),
-        loadFetchBlockFromSettings(address),
-        notificationsAPI.getAllByAddress(address),
-        loadHiddenIdsFromSettings(address),
-      ])
-      if (stale()) return
-
-      this.hiddenIds = hiddenIds
-      // Курсор фетча: свой персист (V38). Пока его нет — берём позицию
-      // прочтения, а если и её нет (первый запуск) — голову сети.
-      const startBlock = savedFetchBlock ?? savedReadBlock
-      if (startBlock != null && startBlock > 0) {
-        this.lastBlock = startBlock
-      } else {
-        try {
-          const height = (await fetchCurrentBlockHeight()) || 0
-          if (stale()) return
-          this.lastBlock = height
-        } catch {
-          if (stale()) return
-          this.lastBlock = 0
-        }
-      }
-      // Read-pointer (P2-8) двигается ТОЛЬКО по явному просмотру выпадашки;
-      // курсор фетча уедет на head, а этот останется здесь.
-      this.readBlock = savedReadBlock ?? this.lastBlock
-
-      // Преобразуем запись IDB в NotificationItem для state. Записи, сохранённые
-      // до исправления разбора событий ноды, хранят её имена (`post` — это
-      // комментарий к посту, `cScore`, `contentBoost`): переводим их так же,
-      // как свежие события, вместе с типом и заголовком.
-      const toItem = (s: {
-        id: string
-        nblock: number
-        type: string
-        title: string
-        description?: string
-        time: number
-        link?: string
-        from?: string
-        shareId?: string
-        commentId?: string
-        parentId?: string
-        mesType?: string
-        upvoteVal?: number
-        donation?: boolean
-      }): NotificationItem => {
-        const mesType = canonicalStoredMesType(s.mesType)
-        const renamed = mesType !== s.mesType
-        return {
-          id: s.id,
-          nblock: s.nblock,
-          type: renamed ? notificationTypeFor(mesType) : (s.type as NotificationItem['type']),
-          title: renamed ? ((mesType && MES_TYPE_TITLE_KEYS[mesType]) ?? s.title) : s.title,
-          description: s.description,
-          time: s.time,
-          link: s.link,
-          seen: false,
-          from: s.from,
-          shareId: s.shareId,
-          commentId: s.commentId,
-          ...(s.parentId !== undefined ? { parentId: s.parentId } : {}),
-          mesType,
-          upvoteVal: s.upvoteVal,
-          ...(s.donation ? { donation: true } : {}),
-        }
-      }
-      // Полный пересбор из IDB терял снапшоты (их там нет) и вместе с
-      // `enrichedIds` оставлял карточки без имени актора и текста коммента до
-      // перезагрузки (V39). Поэтому уже имеющиеся в памяти записи сохраняем.
-      const inMemory = new Map(this.items.map((n) => [n.id, n]))
-      this.items = storedList.map((s) => inMemory.get(s.id) ?? toItem(s))
-
-      const maxRetries = 2
-      let lastError: unknown
-      for (let attempt = 0; attempt <= maxRetries; attempt++) {
-        if (attempt > 0) {
-          await new Promise((r) => setTimeout(r, 2000))
-        }
-        try {
-          const blockToRequest = this.lastBlock || 0
-          const arr = await fetchMissedInfo(address, blockToRequest)
-          if (stale()) return
-          const blockInfo = arr[0]
-          if (
-            blockInfo &&
-            typeof blockInfo === 'object' &&
-            'block' in blockInfo &&
-            'contentsLang' in blockInfo
-          ) {
-            this.lastBlock = Number((blockInfo as GetMissedInfoBlockItem).block) || this.lastBlock
-          }
-          const rawEvents = arr.slice(1) as (GetMissedInfoEventItem | Record<string, unknown>)[]
-          const mapped = preferEventsOverTransfers(
-            rawEvents
-              .map((n) => mapMissedEventToNotification(n, address))
-              .filter((n): n is NotificationItem => n != null)
-          )
-          const existingIds = new Set(this.items.map((i) => i.id))
-          const newItems = mapped.filter((n) => !existingIds.has(n.id))
-          if (newItems.length > 0) {
-            // Снимки из события живут только в памяти (в IDB их нет) — кладём
-            // их в кэши обогащения, чтобы пережить пересбор списка (V39).
-            this.cacheSnapshots(newItems)
-            const toStore = newItems.map(
-              ({
-                id,
-                nblock = 0,
-                type,
-                title,
-                description,
-                time,
-                link,
-                from,
-                shareId,
-                commentId,
-                parentId,
-                mesType,
-                upvoteVal,
-                donation,
-              }) => ({
-                id,
-                nblock,
-                type,
-                title,
-                description,
-                time,
-                link,
-                from,
-                shareId,
-                commentId,
-                ...(parentId !== undefined ? { parentId } : {}),
-                mesType,
-                upvoteVal,
-                ...(donation ? { donation } : {}),
-              })
-            )
-            await notificationsAPI.putMany(address, toStore)
-            if (stale()) return
-            this.items = [...newItems, ...this.items]
-          }
-          // Курсор фетча персистится при КАЖДОМ опросе, иначе следующий запуск
-          // снова начал бы с головы сети (V38).
-          if (this.lastBlock > 0) {
-            void saveFetchBlockToSettings(address, this.lastBlock)
-          }
-          if (newItems.length > 0) {
-            void this.pruneStored(address)
-          }
-          if (opts?.forceRefresh && newItems.length > 0 && this.onNewNotifications) {
-            try {
-              this.onNewNotifications(newItems)
-            } catch (e) {
-              console.error('[notifications] onNewNotifications callback failed', e)
-            }
-          }
-          lastError = undefined
-          break
-        } catch (e) {
-          lastError = e
-          const isRetryable = attempt < maxRetries && isTimeoutError(e)
-          if (!isRetryable) {
-            // Keep cached items/hiddenIds — don't wipe data on transient errors.
-            // Only mark as not-inited so next call retries the fetch.
-            console.warn('[notifications] Failed to fetch notifications', e)
-            this.inited = false
-            break
-          }
-        }
-      }
-      if (lastError !== undefined) {
-        console.warn('[notifications] All retry attempts exhausted', lastError)
-        this.inited = false
-      }
-    },
     /** Кладёт снимки события в кэши обогащения (переживают пересбор списка). */
     cacheSnapshots(items: NotificationItem[]) {
       for (const n of items) {
@@ -385,32 +189,6 @@ export const useNotificationsStore = defineStore('notifications', {
       }
     },
 
-    /**
-     * Обрезает хранилище до NOTIFICATIONS_KEEP_LIMIT последних записей и
-     * выбрасывает скрытые id, которых уже нет в базе: иначе и то и другое
-     * росло вечно, а каждый опрос читал тысячи записей (S53).
-     */
-    async pruneStored(address: string) {
-      try {
-        const stored = await notificationsAPI.getAllByAddress(address)
-        if (stored.length > NOTIFICATIONS_KEEP_LIMIT) {
-          const extra = stored.slice(NOTIFICATIONS_KEEP_LIMIT)
-          await notificationsAPI.deleteMany(
-            address,
-            extra.map((s) => s.id)
-          )
-        }
-        const keep = new Set(stored.slice(0, NOTIFICATIONS_KEEP_LIMIT).map((s) => s.id))
-        const hidden = [...this.hiddenIds].filter((id) => keep.has(id))
-        if (hidden.length !== this.hiddenIds.size) {
-          this.hiddenIds = new Set(hidden)
-          await saveHiddenIdsToSettings(address, this.hiddenIds)
-        }
-      } catch (e) {
-        console.warn('[notifications] prune failed', e)
-      }
-    },
-
     setOnNewNotifications(cb: ((items: NotificationItem[]) => void) | null) {
       this.onNewNotifications = cb
     },
@@ -420,6 +198,8 @@ export const useNotificationsStore = defineStore('notifications', {
      * тосты иначе переставали приходить.
      */
     reset() {
+      this.session++
+      this.failed = false
       this.initSeq++ // обесценивает ответы init, которые ещё в полёте
       this.initInFlight = false
       this.loading = false
@@ -449,7 +229,7 @@ export const useNotificationsStore = defineStore('notifications', {
     },
 
     /**
-     * При открытии выпадашки только двигаем указатель блока (прочитано до).
+     * При закрытии списка только двигаем указатель блока (прочитано до).
      * Уведомления не скрываются автоматически.
      */
     async persistReadPointer() {
@@ -457,8 +237,9 @@ export const useNotificationsStore = defineStore('notifications', {
       const address = auth.getUserAddress
       // Явное прочтение: двигаем read-pointer на текущий курсор фетча (P2-8)
       // и персистим именно read-pointer.
-      this.readBlock = this.lastBlock
-      if (address && this.readBlock > 0) {
+      if (!address || address !== this.initedForAddress) return
+      this.readBlock = Math.max(this.readBlock, this.lastBlock)
+      if (this.readBlock > 0) {
         await saveLastBlockToSettings(address, this.readBlock)
       }
     },
@@ -490,6 +271,7 @@ export const useNotificationsStore = defineStore('notifications', {
      * Делегирует в notifications-enricher; здесь — только пробрасывание state.
      */
     async enrichVisible(notifications: NotificationItem[]) {
+      const session = this.session
       await enrichNotifications(
         {
           postCache: this.postCache,
@@ -500,7 +282,7 @@ export const useNotificationsStore = defineStore('notifications', {
         },
         notifications,
         (v) => {
-          this.enriching = v
+          if (session === this.session) this.enriching = v
         }
       )
     },
@@ -511,26 +293,28 @@ export const useNotificationsStore = defineStore('notifications', {
      * только из него. false — нода комментария не отдала.
      */
     async ensureComment(id: string): Promise<boolean> {
-      if (!this.commentCache[id]?.postid) {
+      const commentCache = this.commentCache
+      if (!commentCache[id]?.postid) {
         try {
-          await fetchCommentsById(this, [id])
+          await fetchCommentsById({ commentCache }, [id])
         } catch (e) {
           console.warn('[notifications] load comment failed', e)
         }
       }
-      return !!this.commentCache[id]?.postid
+      return commentCache === this.commentCache && !!commentCache[id]?.postid
     },
 
     /** Пост по txid — в кеш, если его там ещё нет. false — нода поста не отдала. */
     async ensurePost(id: string): Promise<boolean> {
-      if (!this.postCache[id]?.address) {
+      const postCache = this.postCache
+      if (!postCache[id]?.address) {
         try {
-          await fetchPosts(this, [id])
+          await fetchPosts({ postCache }, [id])
         } catch (e) {
           console.warn('[notifications] load post failed', e)
         }
       }
-      return !!this.postCache[id]?.address
+      return postCache === this.postCache && !!postCache[id]?.address
     },
 
     /**
@@ -547,15 +331,16 @@ export const useNotificationsStore = defineStore('notifications', {
         .filter((id) => force || now - (this.scoreChecks.get(id) ?? 0) >= SCORES_TTL_MS)
       if (ids.length === 0) return
       for (const id of ids) this.scoreChecks.set(id, now)
-      const run = this.initSeq
+      const run = this.session
       try {
         const scores = await fetchCommentScores(me, ids)
         // Пока ждали, сменили аккаунт: чужое «вы оценили» сюда не пишем.
-        if (run !== this.initSeq || me !== useAuthStore().getUserAddress) return
+        if (run !== this.session || me !== useAuthStore().getUserAddress) return
         const next = { ...this.commentScores }
         for (const score of scores) next[score.id] = score
         this.commentScores = next
       } catch (e) {
+        if (run !== this.session) return
         // Не вышло — следующий показ списка спросит снова, не выжидая.
         for (const id of ids) this.scoreChecks.delete(id)
         console.warn('[notifications] comment scores failed', e)
@@ -577,6 +362,7 @@ export const useNotificationsStore = defineStore('notifications', {
       const me = useAuthStore().getUserAddress
       if (!me) return
       const now = Date.now()
+      const session = this.session
       const threads = new Map<string, { postId: string; root: string; ids: string[] }>()
       for (const item of items) {
         if (!isReplyableNotification(item) || this.answeredIds.has(item.id)) continue
@@ -599,6 +385,7 @@ export const useNotificationsStore = defineStore('notifications', {
               parameters: [postId, root, me],
               options: { auth: false },
             })
+            if (session !== this.session || me !== useAuthStore().getUserAddress) return
             const list = Array.isArray(replies) ? replies : []
             const answered = ids.filter((id) => isAnsweredInThread(list, me, id, root))
             if (answered.length) this.answeredIds = new Set([...this.answeredIds, ...answered])

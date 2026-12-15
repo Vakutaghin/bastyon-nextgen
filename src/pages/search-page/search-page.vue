@@ -35,7 +35,7 @@
           {{ t('search.loading') }}
         </SC_LoadingState>
 
-        <SC_Empty v-else-if="query && !isFetching && !hasResults">
+        <SC_Empty v-else-if="query && !failed && !isFetching && !hasResults && !canLoadMore">
           {{ t('search.nothingFound', { query }) }}
         </SC_Empty>
 
@@ -87,7 +87,13 @@
             />
           </SC_ResultsList>
 
-          <SC_LoadMoreWrapper v-if="canLoadMore">
+          <SC_LoadMoreWrapper v-if="failed" role="alert">
+            {{ t('profile.searchError') }}
+            <SC_LoadMore type="button" :disabled="isFetching" @click="retry">{{
+              t('postCard.retry')
+            }}</SC_LoadMore>
+          </SC_LoadMoreWrapper>
+          <SC_LoadMoreWrapper v-else-if="canLoadMore">
             <SC_LoadMore type="button" :disabled="isFetching" @click="loadMore">
               {{ isFetching ? t('search.loading') : t('search.loadMore') }}
             </SC_LoadMore>
@@ -99,21 +105,10 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, watch, onMounted } from 'vue'
+import { ref, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useRoute, useRouter } from 'vue-router'
-import { useSearchStore } from '@/stores/search-store'
-import {
-  useSearchByType,
-  useSearchPagination,
-  useFeedByTags,
-  parseTagOnlyQuery,
-  MIN_QUERY_LENGTH,
-  type SearchTabType,
-} from '@/composables/use-search-query'
-import { sanitizeSearchQuery, type SearchPaging } from '@/services/search-service'
-import { adaptPostData, type AdaptedPost } from '@/composables/use-feed'
 import { resolveAvatarUrl } from '@/helpers/common/avatar-resolver'
+import { useSearchPage } from '@/features/search/use-search-page'
 import UserMark from '@/components/user-mark'
 import { userMarkOf } from '@/services/user-marks'
 import PostCard from '@/b-components/content/post-card/post-card.vue'
@@ -121,9 +116,6 @@ import SidebarLeft from '@/b-components/sidebar/sidebar-left/sidebar-left.vue'
 import { settingsAPI } from '@/db/apis/settings-api'
 import { useViewport } from '@/composables/use-viewport'
 import HeaderSearch from '@/b-components/header/header-search/header-search.vue'
-import type { SearchUserResult } from '@/types/rpc-responses/search-users'
-import type { SearchPost } from '@/types/rpc-responses/search-posts'
-import type { SearchTag } from '@/types/rpc-responses/search-tags'
 import {
   SC_SearchWork,
   SC_SearchMainContent,
@@ -146,17 +138,30 @@ import {
   SC_Empty,
   SC_LoadingState,
 } from './search-page.styled'
-import { searchUserReputation } from './search-user-reputation'
-
 const SETTING_KEY_LEFT_SIDEBAR_COLLAPSED = 'bastyonLeftSidebarCollapsed'
 
-const PAGE_SIZE = 20
-
 const { t } = useI18n()
-const route = useRoute()
-const router = useRouter()
-const searchStore = useSearchStore()
-
+const {
+  queryRaw,
+  query,
+  isTagFilterMode,
+  tagList,
+  visibleTabs,
+  activeType,
+  setType,
+  usersResults,
+  tagsResults,
+  adaptedPosts,
+  isFetching,
+  failed,
+  retry,
+  hasResults,
+  canLoadMore,
+  loadMore,
+  openProfile,
+  goTagSearch,
+  reputationOf,
+} = useSearchPage()
 const { isMobileOrTablet: mobile, hasDrawerMenu } = useViewport()
 const leftSidebarCollapsed = ref(false)
 
@@ -173,156 +178,6 @@ onMounted(async () => {
   }
 })
 
-const tabs: { key: SearchTabType; labelKey: string }[] = [
-  { key: 'users', labelKey: 'search.tabUsers' },
-  { key: 'posts', labelKey: 'search.tabPosts' },
-  { key: 'tags', labelKey: 'search.tabTags' },
-]
-
-const queryRaw = computed(() => {
-  const q = route.query.q
-  return typeof q === 'string' ? q : ''
-})
-
-const query = computed(() => sanitizeSearchQuery(queryRaw.value))
-
-// Tag-режим: запрос состоит только из #тегов — переключаем выдачу на
-// ленту с tagsfilter через `gethierarchicalstrip`. Это паритет с
-// оригинальным поведением `?sst=...` (main/index.js:1242,1287-1291).
-const tagList = computed<string[]>(() => parseTagOnlyQuery(queryRaw.value) ?? [])
-const isTagFilterMode = computed(() => tagList.value.length > 0)
-
-const activeType = computed<SearchTabType>(() => {
-  if (isTagFilterMode.value) return 'posts'
-  const t = route.query.type
-  return t === 'posts' || t === 'tags' || t === 'users' ? t : 'users'
-})
-
-const activeTypeRef = computed(() => activeType.value)
-
-const visibleTabs = computed(() =>
-  isTagFilterMode.value ? tabs.filter((t) => t.key === 'posts') : tabs
-)
-
-const pageCount = ref(1)
-
-const { fixedBlock, resolveBlock } = useSearchPagination(query, activeTypeRef)
-
-// Reset pagination on query / tab change. fixedBlock сбрасывается внутри
-// useSearchPagination (там watch на те же q+type).
-watch([query, activeType], () => {
-  pageCount.value = 1
-})
-
-// Mirror the URL query into the header input so it shows what was searched.
-watch(
-  queryRaw,
-  (q) => {
-    if (q) searchStore.setQuery(q)
-  },
-  { immediate: true }
-)
-
-const paging = computed<SearchPaging>(() => ({
-  start: 0,
-  count: pageCount.value * PAGE_SIZE,
-  fixedBlock: fixedBlock.value,
-}))
-
-const searchQuery = useSearchByType(query, activeTypeRef, paging)
-
-// Параллельная ветка для tag-режима. Запускается только когда
-// `isTagFilterMode === true` (enabled зависит от tags.length внутри
-// useFeedByTags), поэтому холостых RPC не делает.
-const feedCount = computed(() => pageCount.value * PAGE_SIZE)
-const feedLang = ref('') // '' = все языки (легаси-поведение для tag-фильтра)
-const tagFeedQuery = useFeedByTags(tagList, feedLang, feedCount)
-
-const tagFeedPosts = computed<AdaptedPost[]>(() => {
-  if (!isTagFilterMode.value) return []
-  const contents = tagFeedQuery.data.value?.contents
-  if (!Array.isArray(contents)) return []
-  return contents.map((p, i) => adaptPostData(p, i, {}))
-})
-
-const usersResults = computed<SearchUserResult[]>(() =>
-  activeType.value === 'users'
-    ? ((searchQuery.data.value as SearchUserResult[] | undefined) ?? [])
-    : []
-)
-const postsResults = computed<SearchPost[]>(() =>
-  activeType.value === 'posts' ? ((searchQuery.data.value as SearchPost[] | undefined) ?? []) : []
-)
-// В tag-режиме рендерим посты из feed-по-тегам, иначе — из обычного
-// search-RPC. Адаптация в обоих случаях через adaptPostData.
-const adaptedPosts = computed<AdaptedPost[]>(() =>
-  isTagFilterMode.value
-    ? tagFeedPosts.value
-    : postsResults.value.map((p, i) => adaptPostData(p, i, {}))
-)
-const tagsResults = computed<SearchTag[]>(() =>
-  activeType.value === 'tags' ? ((searchQuery.data.value as SearchTag[] | undefined) ?? []) : []
-)
-
-const isFetching = computed(() =>
-  isTagFilterMode.value ? tagFeedQuery.isFetching.value : searchQuery.isFetching.value
-)
-
-const hasResults = computed(() => {
-  if (isTagFilterMode.value) return adaptedPosts.value.length > 0
-  switch (activeType.value) {
-    case 'users':
-      return usersResults.value.length > 0
-    case 'posts':
-      return postsResults.value.length > 0
-    case 'tags':
-      return tagsResults.value.length > 0
-    default:
-      return false
-  }
-})
-
-const currentCount = computed(() => {
-  if (isTagFilterMode.value) return adaptedPosts.value.length
-  switch (activeType.value) {
-    case 'users':
-      return usersResults.value.length
-    case 'posts':
-      return postsResults.value.length
-    case 'tags':
-      return tagsResults.value.length
-    default:
-      return 0
-  }
-})
-
-const canLoadMore = computed(() => {
-  if (!hasResults.value) return false
-  if (isTagFilterMode.value) return currentCount.value >= feedCount.value
-  return query.value.length >= MIN_QUERY_LENGTH && currentCount.value >= paging.value.count!
-})
-
-function setType(t: SearchTabType): void {
-  router.push({ path: '/search', query: { ...route.query, type: t } })
-}
-
-async function loadMore(): Promise<void> {
-  // Перед расширением окна — гарантируем, что у нас есть зафиксированный
-  // блок: иначе вторая страница пойдёт с fixedBlock=0 и может пересечься
-  // или разойтись с первой. Если getnodeinfo не отвечает — продолжаем
-  // с fixedBlock=0 (старый поведение, без regression).
-  await resolveBlock()
-  pageCount.value += 1
-}
-
-function openProfile(address: string): void {
-  router.push({ name: 'profile', params: { userName: address } })
-}
-
-function goTagSearch(tag: string): void {
-  router.push({ path: '/search', query: { q: `#${tag}`, type: 'posts' } })
-}
-
 /** Аватар пользователя из результатов поиска — через общий резолвер (S58). */
 function avatarOf(u: unknown): string | null {
   return resolveAvatarUrl(u as Record<string, unknown>) ?? null
@@ -331,10 +186,5 @@ function avatarOf(u: unknown): string | null {
 function initialOf(name?: string, address?: string): string {
   const src = name || address || '?'
   return src[0]!.toUpperCase()
-}
-
-function reputationOf(user: SearchUserResult): string {
-  const value = searchUserReputation(user)
-  return value === null ? '' : t('search.reputation', { n: value })
 }
 </script>

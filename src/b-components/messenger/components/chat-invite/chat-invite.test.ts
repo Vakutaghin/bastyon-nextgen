@@ -7,7 +7,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { i18n, setI18nLocale } from '@/i18n'
-import type { Dialog } from '../../types'
+import type { Dialog } from '@/features/messenger/types'
 
 const mocks = vi.hoisted(() => ({
   acceptInvite: vi.fn(),
@@ -16,7 +16,7 @@ const mocks = vi.hoisted(() => ({
   userProfiles: {} as Record<string, { name?: string }>,
 }))
 
-vi.mock('../../store', () => ({
+vi.mock('@/features/messenger/store', () => ({
   useMessengerStore: () => ({
     acceptInvite: mocks.acceptInvite,
     declineInvite: mocks.declineInvite,

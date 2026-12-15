@@ -185,7 +185,7 @@ test('число в шапке и на кнопке — как в списке: 
     },
     {
       partner: matrixId(friends[2]!.address),
-      mod: '/src/b-components/messenger/services/matrix-service.ts',
+      mod: '/src/features/messenger/services/matrix-service.ts',
     }
   )
   await expectUnread(b, 0)

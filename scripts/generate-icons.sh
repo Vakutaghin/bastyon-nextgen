@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 #
-# Перерисовывает иконки и заставки приложения из круглого логотипа
-# public/img/bastyon_logo_round.svg (знак на белом круге). Сменили логотип —
-# положите новый SVG на его место, запустите скрипт и закоммитьте результат:
+# Исходник всех значков и заставок - public/img/bastyon_logo_black.svg.
+# Знак хранится в одном path с id="mark" на сетке 288x288, до масштабирования
+# в шапке. После изменения знака или надписи запустите
 #
 #   scripts/generate-icons.sh
 #
@@ -15,9 +15,7 @@
 #   - Android: адаптивная иконка (знак на белом фоне), иконки для Android 7
 #     и заставки;
 #   - iOS: иконка и заставка.
-# Знак без круга скрипт вырезает сам, убирая из SVG элемент <circle>.
-# Логотипы в шапке (public/img/bastyon_logo_black.svg и _white.svg) — отдельные
-# SVG со словом BASTYON: при смене знака их правят руками.
+#   - логотип для темной темы, картинка для ссылок и значок уведомлений Android.
 #
 # Нужны rsvg-convert и ImageMagick 7 (brew install librsvg imagemagick),
 # зависимости проекта (tauri icon) и macOS ради iconutil.
@@ -40,12 +38,23 @@ trap 'rm -rf "$TMP"' EXIT
 # меняет их все.
 PNG_OPTS=(-depth 8 -strip -define png:exclude-chunks=date,time)
 
-# Знак без белого круга, обрезанный по краям рисунка.
-sed '/<circle/d' "$SRC" >"$TMP/mark.svg"
-if cmp -s "$SRC" "$TMP/mark.svg"; then
-  echo "В $SRC нет <circle>: не из чего вырезать знак" >&2
+# В шапке на темном фоне используем более светлый синий для контраста.
+HEADER="$IMG/bastyon_logo_black.svg"
+MARK="$(sed -n '/<path id="mark"/p' "$HEADER")"
+DATA="$(printf '%s' "$MARK" | sed -n 's/.* d="\([^"]*\)".*/\1/p')"
+if [ -z "$DATA" ]; then
+  echo "Не найден контур mark в $HEADER" >&2
   exit 1
 fi
+sed '/id="mark"/s/fill="[^"]*"/fill="#669DFF"/; s/#000000/#FFFFFF/g' "$HEADER" >"$IMG/bastyon_logo_white.svg"
+cat >"$SRC" <<EOF
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-81 -81 450 450" width="512" height="512">
+  <title>Bastyon</title>
+  <circle cx="144" cy="144" r="225" fill="#FFFFFF"/>
+$MARK
+</svg>
+EOF
+sed '/<circle/d' "$SRC" >"$TMP/mark.svg"
 rsvg-convert -w 4096 "$TMP/mark.svg" | magick - -trim +repage "$TMP/mark.png"
 
 # badge <сторона> <файл>: круглый логотип как есть, углы прозрачные.
@@ -77,6 +86,7 @@ px() { awk -v v="$1" -v k="$2" 'BEGIN { printf "%d", v * k + 0.5 }'; }
 
 echo "Веб"
 badge 32 "$IMG/favicon-32.png"
+badge 1024 "$IMG/bastyon_logo_round.png"
 badge 192 "$IMG/icon-192.png"
 badge 512 "$IMG/icon-512.png"
 # Маскируемую иконку система обрезает кругом или скруглённым квадратом;
@@ -86,8 +96,7 @@ mark_on 512x512 "$(mark_width 410)" white "$IMG/icon-maskable-512.png"
 mark_on 180x180 "$(mark_width 180)" white "$IMG/apple-touch-icon.png"
 
 echo "Десктоп"
-badge 1024 "$TMP/badge-1024.png"
-out="$("$ROOT/node_modules/.bin/tauri" icon "$TMP/badge-1024.png" -o "$ROOT/src-tauri/icons" 2>&1)" ||
+out="$("$ROOT/node_modules/.bin/tauri" icon "$IMG/bastyon_logo_round.png" -o "$ROOT/src-tauri/icons" 2>&1)" ||
   { echo "$out" >&2; exit 1; }
 # macOS: белый скруглённый квадрат 824 px на холсте 1024 с лёгкой тенью.
 # Контур — суперэллипс |x|^5 + |y|^5 = r^5, он почти совпадает с формой Apple.
@@ -122,6 +131,18 @@ magick -size 36x36 xc:none \( "$TMP/mark.png" -resize 32x32 -fill black -coloriz
   -gravity center -composite "${PNG_OPTS[@]}" "PNG32:$ROOT/src-tauri/icons/tray-macos.png"
 
 echo "Android"
+# Системные уведомления отображают только силуэт. Белый фон иконки запуска
+# превратил бы его в сплошной квадрат.
+cat >"$RES/drawable/ic_stat_bastyon.xml" <<EOF
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="336" android:viewportHeight="336">
+    <group android:translateX="24" android:translateY="24">
+        <path android:fillColor="#FFFFFFFF" android:pathData="$DATA" />
+    </group>
+</vector>
+EOF
 # Адаптивная иконка: холст 108 dp, лаунчер показывает середину 72 dp под своей
 # маской, фон — @color/ic_launcher_background. Для Android 7 — круг 44 dp на 48.
 for density in mdpi:1 hdpi:1.5 xhdpi:2 xxhdpi:3 xxxhdpi:4; do

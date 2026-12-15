@@ -60,7 +60,7 @@
         <ExplorerError
           v-else-if="txError"
           :message="t('explorerPage.addressTxError')"
-          @retry="loadTxPage(true)"
+          @retry="loadTxPage(false)"
         />
         <SC_Placeholder v-else-if="!txList.length">{{
           t('explorerPage.addressTxEmpty')
@@ -92,30 +92,19 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink } from 'vue-router'
-import { useAddressInfo } from '@/composables/use-block-explorer-queries'
-import { fetchAddressTxPage, startAddressTxCursor } from '@/helpers/explorer/address-transactions'
-import { getExplorerRpcConfig } from '@/composables/use-explorer-preferred-node'
 import HashLink from '../components/shared/hash-link.vue'
 import AddressQr from '../components/shared/address-qr.vue'
 import ShareButton from '../components/shared/share-button.vue'
 import { chatLinks, publicExplorerUrl } from '@/helpers/common/share-origin'
 import ExplorerError from '../components/shared/explorer-error.vue'
 import { Skeleton } from '@/components'
-import {
-  formatExplorerNumber as formatNumber,
-  formatExplorerPkoin,
-} from '../components/shared/format-explorer'
+import { formatExplorerNumber as formatNumber } from '../components/shared/format-explorer'
 import {
   formatTimeAgo as formatRelTime,
   formatDateTimeExact as formatAbsTime,
 } from '@/helpers/common/date-formatter'
-import { labelForTxType } from '../components/shared/tx-type-labels'
-import { recordVisit } from '../components/shared/use-search-history'
-import { useDocumentTitle } from '@/composables/use-document-title'
-import type { Transaction } from '@/types/rpc-responses/get-transactions'
 import {
   SC_AddrPageWork,
   SC_AddrPagePage,
@@ -140,113 +129,22 @@ import {
   SC_LoadMoreBtn,
   SC_Placeholder,
 } from './address-page.styled'
-
+import { useAddress } from '@/features/explorer/use-address'
 defineOptions({ name: 'AddressPage' })
 
-const { t } = useI18n()
-
-// Технический placeholder (em-dash) — не локализуется.
-const EM_DASH = '—'
-
 const p = defineProps<{ address: string }>()
-const addressRef = computed(() => p.address ?? '')
-
-useDocumentTitle(() => {
-  const addr = p.address ?? ''
-  if (!addr) return t('explorerPage.addressBreadcrumb')
-  const short = addr.length > 12 ? `${addr.slice(0, 6)}…${addr.slice(-4)}` : addr
-  return t('explorerPage.addressShareTitle', { address: short })
-})
-
-const { data: infoResp, isLoading: infoLoading } = useAddressInfo(addressRef)
-
-// Постраничная выдача getaddresstransactions: верхний блок + сколько пропустить
-// (helpers/explorer/address-transactions). Дедуп по txid — на всякий случай.
-const TX_PAGE_SIZE = 25
-const txList = ref<Transaction[]>([])
-const txLoading = ref(false)
-const txError = ref<unknown>(null)
-const hasMoreTx = ref(true)
-let txCursor = startAddressTxCursor()
-/** Номер запроса: ответ по прошлому адресу не должен долиться к новому (S65). */
-let txRequestId = 0
-
-async function loadTxPage(reset = false) {
-  if (reset) {
-    txList.value = []
-    txCursor = startAddressTxCursor()
-    hasMoreTx.value = true
-  }
-  if (!hasMoreTx.value || !addressRef.value) return
-  const requestId = ++txRequestId
-  const requestedAddress = addressRef.value
-  txLoading.value = true
-  txError.value = null
-  try {
-    const page = await fetchAddressTxPage(
-      requestedAddress,
-      txCursor,
-      { pageSize: TX_PAGE_SIZE },
-      getExplorerRpcConfig()
-    )
-
-    // Пока ходили в ноду, пользователь мог открыть другой адрес (S65).
-    if (requestId !== txRequestId || requestedAddress !== addressRef.value) return
-
-    const seen = new Set(txList.value.map((t) => t.txid))
-    txList.value = txList.value.concat(page.txs.filter((t) => !seen.has(t.txid)))
-    txCursor = page.cursor
-    hasMoreTx.value = page.cursor.hasMore
-  } catch (e) {
-    if (requestId !== txRequestId) return
-    txError.value = e
-  } finally {
-    if (requestId === txRequestId) txLoading.value = false
-  }
-}
-
-// Перезагрузка при смене адреса (включая первый монтаж).
-watch(addressRef, () => loadTxPage(true), { immediate: true })
-
-// Регистрируем визит при смене address-параметра. Локально валидный pkoin-address
-// (формат P...base58) — пишем сразу, не дожидаясь сетевого ответа.
-watch(
-  addressRef,
-  (a) => {
-    if (a) recordVisit(a, 'address')
-  },
-  { immediate: true }
-)
-
-const info = computed(() => infoResp.value?.data)
-
-const address = computed(() => p.address ?? '')
-
-const balanceLabel = computed(() => {
-  const b = info.value?.balance
-  if (b === undefined || b === null) return EM_DASH
-  return `${formatExplorerPkoin(b)} PKOIN`
-})
-
-const lastChangeLabel = computed(() => {
-  const lc = info.value?.lastChange
-  if (lc === undefined || lc === null || lc === -1) return EM_DASH
-  return t('explorerPage.lastChangeAtBlock', { height: formatNumber(lc) })
-})
-
-function typeLabel(type: number): string {
-  return labelForTxType(type)
-}
-
-// Live тикер
-const now = ref(Math.floor(Date.now() / 1000))
-let tickHandle: number | null = null
-onMounted(() => {
-  tickHandle = window.setInterval(() => {
-    now.value = Math.floor(Date.now() / 1000)
-  }, 1000)
-})
-onBeforeUnmount(() => {
-  if (tickHandle !== null) window.clearInterval(tickHandle)
-})
+const { t } = useI18n()
+const {
+  info,
+  infoLoading,
+  balanceLabel,
+  lastChangeLabel,
+  txLoading,
+  txList,
+  txError,
+  hasMoreTx,
+  loadTxPage,
+  now,
+  typeLabel,
+} = useAddress(p)
 </script>

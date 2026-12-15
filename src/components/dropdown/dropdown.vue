@@ -24,9 +24,9 @@
 // прозрачная, как у antd. Своего узла вокруг кнопки нет.
 import { Comment, h, provide, useAttrs, useSlots } from 'vue'
 import UiPortal from '@/components/ui-core/ui-portal.vue'
-import { useElementRef, useTriggerElement } from '@/components/ui-core/trigger'
-import { usePopup } from '@/components/popover/popup'
-import type { PopupEmits, PopupProps } from '@/components/popover/types'
+import { useElementRef, useTriggerElement } from '@/services/layers/trigger'
+import { usePopup } from '@/services/layers/use-popup'
+import type { PopupEmits, PopupProps } from '@/services/layers/popup-types'
 import { firstMenuItem, MENU_HOST } from '@/components/menu/menu'
 import { SC_Dropdown } from './styled'
 

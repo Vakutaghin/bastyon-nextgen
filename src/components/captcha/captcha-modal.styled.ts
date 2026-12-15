@@ -10,7 +10,7 @@ export const SC_ErrorMessage = styled.div`
   font-size: 0.9em;
 `
 
-// Размеры/паддинг captcha-модалки заданы глобально в src/style.css
+// Размеры/паддинг captcha-модалки заданы глобально в src/designs/classic/styles/index.css
 // (.captcha-modal-wrap) — модалка телепортится в <body>, :deep сюда не доходил.
 export const SC_CaptchaModalWrapper = styled.div`
   display: contents;

@@ -53,9 +53,9 @@ import { MENU_HOST, firstMenuItem } from '@/components/menu/menu'
 import type { MenuClickInfo, MenuItem } from '@/components/menu/types'
 import Modal from '@/components/modal'
 import UiPortal from '@/components/ui-core/ui-portal.vue'
-import { useElementRef } from '@/components/ui-core/trigger'
-import { useFloatingPanel } from '@/components/ui-core/use-floating-panel'
-import type { DismissReason } from '@/components/ui-core/layer-stack'
+import { useElementRef } from '@/services/layers/trigger'
+import { useFloatingPanel } from '@/services/layers/use-floating-panel'
+import type { DismissReason } from '@/services/layer-stack'
 import {
   ShareAltOutlined,
   CheckCircleOutlined,
@@ -65,20 +65,24 @@ import {
   LinkIcon,
   RollbackOutlined,
 } from '@/components/icons'
-import { appToast } from '@/b-components/app-toast'
+import { appToast } from '@/services/toast/app-toast'
 import { copyText } from '@/helpers/common/clipboard'
 import { downloadMedia } from '@/helpers/common/download-media'
 import { useMeshChatStore } from '@/mesh/store/mesh-chat-store'
-import { isMeshTransport, type Message } from '../../types'
-import { useMessengerStore } from '../../store'
-import { QUICK_REACTION_EMOJIS } from '../../store/consts'
-import { chatUserName } from '../../helpers'
-import { canReplyTo, isMeshReplyable, isServerMessage } from '../../lib/message-selection'
-import { messageText } from '../../lib/message-copy'
-import { prepareChatShare } from '../../lib/share-messages'
-import { isAttachment } from '../../lib/chat-export'
+import { isMeshTransport, type Message } from '@/features/messenger/types'
+import { useMessengerStore } from '@/features/messenger/store'
+import { QUICK_REACTION_EMOJIS } from '@/features/messenger/store/consts'
+import { chatUserName } from '@/features/messenger/helpers'
+import {
+  canReplyTo,
+  isMeshReplyable,
+  isServerMessage,
+} from '@/features/messenger/lib/message-selection'
+import { messageText } from '@/features/messenger/lib/message-copy'
+import { prepareChatShare } from '@/features/messenger/lib/share-messages'
+import { isAttachment } from '@/features/messenger/lib/chat-export'
 import { useShareToChatStore } from '@/stores/share-to-chat-store'
-import { firstMessageLink } from '../message-item/helpers'
+import { firstMessageLink } from '@/features/messenger/room/message-links'
 import type { MessageMenuRequest } from './types'
 import { SC_MenuReaction, SC_MenuReactions, SC_MessageMenu } from './styled'
 

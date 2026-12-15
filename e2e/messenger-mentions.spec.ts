@@ -30,6 +30,11 @@ type Stores = Map<string, Record<string, unknown>>
 
 async function signIn(page: Page): Promise<void> {
   await page.route('**/_matrix/**', (route) => route.abort())
+  // Vite добавляет версию к URL. Подменяем клиент именно того модуля,
+  // который открыло приложение, до загрузки тестовой группы в обоих сценариях.
+  const request = page.waitForRequest(
+    (r) => new URL(r.url()).pathname === '/src/features/messenger/services/matrix-service.ts'
+  )
   await useMockNode(page, DATA)
   await page.goto('/')
   await page.waitForSelector('#app > *', { timeout: 30_000 })
@@ -42,6 +47,7 @@ async function signIn(page: Page): Promise<void> {
   await auth.locator('input, textarea').first().fill(MNEMONIC)
   await auth.getByRole('button', { name: 'Войти' }).click()
   await expect(auth).toBeHidden({ timeout: 30_000 })
+  await fakeGroupRoom(page, (await request).url())
 }
 
 /** Группа «Команда» из трёх человек; в ней сообщение Кэрол с упоминаниями. */
@@ -144,11 +150,10 @@ test('упоминание из прежнего Bastyon: «@имя» ссылк
  * Состав группы — у Matrix-комнаты, а сервера чатов в тесте нет: клиент
  * подменён на такой, у которого есть только эта комната и её участники.
  */
-async function fakeGroupRoom(page: Page): Promise<void> {
+async function fakeGroupRoom(page: Page, path: string): Promise<void> {
   await page.evaluate(
-    async ({ group, me, bob, carol }) => {
-      const { matrixService } =
-        await import('/src/b-components/messenger/services/matrix-service.ts')
+    async ({ group, me, bob, carol, path }) => {
+      const { matrixService } = await import(path)
       const member = (userId: string) => ({ userId, membership: 'join' })
       const room = {
         roomId: group,
@@ -167,7 +172,7 @@ async function fakeGroupRoom(page: Page): Promise<void> {
         getIgnoredUsers: () => [],
       })
     },
-    { group: GROUP, me: mx(ME), bob: mx(BOB), carol: mx(CAROL) }
+    { group: GROUP, me: mx(ME), bob: mx(BOB), carol: mx(CAROL), path }
   )
 }
 
@@ -177,7 +182,6 @@ test('«@» в группе: список участников, выбор ст�
   test.setTimeout(120_000)
   await signIn(page)
   await page.setViewportSize({ width: 1400, height: 900 })
-  await fakeGroupRoom(page)
   await openGroup(page, 'Кто посмотрит?')
 
   const field = page.getByRole('textbox', { name: 'Введите сообщение...' })

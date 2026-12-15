@@ -6,7 +6,7 @@
  * через getmissedinfo событий.
  */
 
-import { APP_NAME } from '@/config/app-name'
+import { APP_ICON, APP_NAME } from '@/config/app-name'
 import { t } from '@/i18n'
 import { useNotificationSettingsStore } from '@/stores/notification-settings-store'
 import { isNotificationAllowed } from '@/stores/notification-filtering'
@@ -49,7 +49,7 @@ function canShow(): boolean {
 
 function show(title: string, body: string, tag: string, onOpen?: () => void): void {
   try {
-    const n = new Notification(title, { body, tag } as NotificationOptions)
+    const n = new Notification(title, { body, tag, icon: APP_ICON })
     n.onclick = () => {
       try {
         window.focus()

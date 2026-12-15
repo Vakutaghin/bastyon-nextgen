@@ -36,7 +36,7 @@ import Modal from '@/components/modal/modal.vue'
 import { LoadingOutlined, StopOutlined } from '@/components/icons'
 import type { UserProfile } from '@/types/rpc-responses/user-get'
 import ProfileDetails from '../profile-details/profile-details.vue'
-import { useProfileRelationsActions } from '../profile-sidebar/use-profile-relations-actions'
+import { useProfileRelationsActions } from '@/features/profile/use-profile-relations-actions'
 import { SC_BlockButton } from '../profile-sidebar/styled'
 import { SC_SheetActions, SC_SheetBody } from './styled'
 

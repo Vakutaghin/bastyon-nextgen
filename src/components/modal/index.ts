@@ -10,5 +10,10 @@ const Modal = Object.assign(ModalComponent, { confirm, info, success, error, war
 export default Modal
 export { SC_ModalActions, SC_ModalBody, SC_ModalIconRow } from './styled'
 export { confirm, error, info, setDialogAppContext, success, warning } from './dialogs'
-export type { DialogContent, DialogHandle, DialogKind, DialogOptions } from './dialog-types'
+export type {
+  DialogContent,
+  DialogHandle,
+  DialogKind,
+  DialogOptions,
+} from '@/services/dialog-types'
 export type { ModalProps } from './types'

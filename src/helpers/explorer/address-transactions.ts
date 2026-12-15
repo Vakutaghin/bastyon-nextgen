@@ -68,7 +68,9 @@ export async function fetchAddressTxPage(
     },
     config
   )) as GetAddressTransactionsResponse
-  const txs = orderAddressTxPage(resp?.data ?? [])
+  if (resp?.result === 'error' || !Array.isArray(resp?.data))
+    throw new Error('Invalid getaddresstransactions response')
+  const txs = orderAddressTxPage(resp.data)
   const top =
     cursor.skip === 0 && txs.length > 0 ? Math.max(...txs.map((tx) => tx.height)) : cursor.top
   return {

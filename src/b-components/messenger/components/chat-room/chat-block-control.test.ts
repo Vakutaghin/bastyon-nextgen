@@ -4,7 +4,10 @@ import { reactive } from 'vue'
 import { Buffer } from 'buffer'
 import { toBase58Check } from '@/blockchain/core/addresses/address-hash-utils'
 import { i18n, setI18nLocale } from '@/i18n'
-import { addressToHex, hexToAddress } from '../../services/matrix-service/address-codec'
+import {
+  addressToHex,
+  hexToAddress,
+} from '@/features/messenger/services/matrix-service/address-codec'
 import ChatBlockControl from './chat-block-control.vue'
 
 const h = vi.hoisted(() => ({
@@ -29,8 +32,8 @@ vi.mock('@/stores/user-relations-store', () => ({
     unblock: h.unblock,
   }),
 }))
-vi.mock('@/b-components/app-toast', () => ({ appToast: { error: h.error } }))
-vi.mock('../../services/matrix-service', () => {
+vi.mock('@/services/toast/app-toast', () => ({ appToast: { error: h.error } }))
+vi.mock('@/features/messenger/services/matrix-service', () => {
   const client = {
     getUserId: () => '@me:matrix.example',
     getIgnoredUsers: () => h.ignored,

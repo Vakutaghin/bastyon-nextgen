@@ -12,9 +12,9 @@
  */
 
 import { computed, onBeforeUnmount, onMounted, ref, watch, type Ref } from 'vue'
-import { matrixService } from '../../services/matrix-service'
-import { useMessengerProfileCache } from '../../store/messenger-profile-cache'
-import { chatUserName } from '../../helpers'
+import { matrixService } from '@/features/messenger/services/matrix-service'
+import { useMessengerProfileCache } from '@/features/messenger/store/messenger-profile-cache'
+import { chatUserName } from '@/features/messenger/helpers'
 
 export interface TypingMember {
   userId: string

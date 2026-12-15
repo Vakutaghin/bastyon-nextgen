@@ -15,7 +15,7 @@ test.use({ baseURL: BASE })
 /** Токен страницы и id её устройства. */
 function session(page: Page) {
   return page.evaluate(async () => {
-    const { matrixService } = await import('/src/b-components/messenger/services/matrix-service.ts')
+    const { matrixService } = await import('/src/features/messenger/services/matrix-service.ts')
     const client = matrixService.getClient()
     return {
       token: client?.getAccessToken?.() as string | undefined,

@@ -50,6 +50,10 @@ The window lists first what only you see: **“Favorites”**, **“Watch later�
 
 A video can go into a video playlist and into a collection of posts, a track into an audio playlist or a collection, other posts into collections only.
 
+## Editing a private list
+
+Open the list and choose **Edit**. You can rename it, add or remove entries and drag them by the handle on the left. Choose **Save** to apply your changes or **Cancel** to keep the original list.
+
 ## Editing a public list
 
 **“Edit”** opens the editor: the name, description, cover, the order of entries and new entries from Favorites or your own videos. Changes go to the network as one transaction when you press **“Save”**.
@@ -58,7 +62,7 @@ A list's page has **“Play all”**, **“Shuffle”** and **“Share”**, whi
 
 ## Making it private or public <!-- #visibility -->
 
-- **“Make public”** on a private list opens the Create window with the same name and entries, and Who sees it set to Everyone. Add a description and cover and press **“Publish”**. The private list is deleted by itself once the publication is in a block; if it doesn’t get there, the private list stays. A public list holds up to 100 entries: remove the extra ones right in the window.
+- **“Make public”** on a private list opens the Create window with the same name and entries, and Who sees it set to Everyone. Add a description and cover and press **“Publish”**. The app removes the private list once the publication is confirmed in a block. It keeps the private list if confirmation fails or if it receives a change to the name, entries or order from another device before confirmation. A public list holds up to 100 entries: remove the extra ones right in the window.
 - **“Make private”** on a public list: the app asks first, creates a private list with the same entries and deletes the public one from the network — that is a transaction, like any edit. The description and cover are not carried over. If the public one could not be deleted, the private list stays anyway.
 
 ## Blockchain limits

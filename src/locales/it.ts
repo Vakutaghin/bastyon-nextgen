@@ -281,6 +281,13 @@ export default {
     en: 'English',
   },
   header: {
+    switchDesign: 'Passa a {design}',
+    designReload:
+      'La pagina si ricaricherà. La scelta verrà salvata su questo dispositivo. Puoi tornare indietro dalla barra superiore.',
+    designConfirm: 'Cambia',
+    designBusy:
+      'Salva le modifiche e concludi le chiamate, i trasferimenti o le operazioni in sospeso.',
+    designError: 'Impossibile salvare il design scelto.',
     menu: 'Menu',
     back: 'Indietro',
     forward: 'Avanti',
@@ -928,6 +935,11 @@ export default {
     },
   },
   monetization: {
+    payouts: 'Pagamenti agli autori',
+    loaded: 'Totale dei pagamenti caricati ({count})',
+    marker:
+      'Trasferimenti ricevuti con la dicitura a:monetization. Apri una transazione per verificare il mittente.',
+    noPayouts: 'Ancora nessun pagamento.',
     title: 'Monetizzazione per gli autori',
     lead: 'Bastyon paga gli autori in PKOIN per l’attività dei lettori: valutazioni e commenti sotto i loro post. I soldi per i pagamenti arrivano dagli inserzionisti.',
     moreInHelp: 'Scopri di più nella guida',
@@ -1073,7 +1085,12 @@ export default {
     feeReceiverPays: 'Paga il destinatario',
     feeSenderPays: 'Paga il mittente',
     sending: 'Invio...',
-    calcAndSend: 'Calcola la commissione e invia',
+    review: 'Verifica trasferimento',
+    netAmount: 'Il destinatario riceve',
+    debit: 'Totale addebitato',
+    minReceive: 'Il destinatario deve ricevere almeno {amount} PKOIN',
+    inputsChanged: 'I fondi disponibili sono cambiati. Ricalcola la commissione.',
+    historyChecked: 'Ho controllato la cronologia e desidero inviare un nuovo pagamento',
     receiveTo: 'Ricevi su',
     showReceiveAddress: 'Mostra l’indirizzo di ricezione',
     receiveAddressLabel: 'Indirizzo per ricevere PKOIN',
@@ -2014,6 +2031,9 @@ export default {
     },
   },
   explorerPage: {
+    simple: 'Semplice',
+    detailed: 'Dettagliato',
+    openBlock: 'Apri blocco',
     breadcrumbRoot: 'Esplora blockchain',
     tabsLabel: 'Sezioni dell’esplora blockchain',
     tabOverview: 'Panoramica',
@@ -2778,11 +2798,18 @@ export default {
     add: 'Aggiungi',
     cancel: 'Annulla',
     delete: 'Elimina',
-    enterTag: 'Inserisci un tag (lettere, cifre, _):',
+    editCategory: 'Modifica categoria',
+    saveCategory: 'Salva',
+    categoryName: 'Nome categoria',
+    categoryExists: 'Questo nome è già in uso',
+    excludeCategory: 'Escludi dal feed',
+    restoreCategory: 'Annulla esclusione',
+    addTags: 'Aggiungi tag',
+    enterTag: 'Tag separati da spazi o virgole',
+    categoryTags: 'Tag dalla categoria',
     tagPlaceholder: 'Ad esempio: crypto_news',
     deleteCategoryTitle: 'Eliminare la categoria?',
     deleteCategoryConfirm: 'Vuoi davvero eliminare questa categoria?',
-    tagExistsSelected: 'Questo tag esiste già ed è stato selezionato',
     trendingTags: 'Tag di tendenza',
     resetTags: 'Reimposta i tag',
     lastComments: 'Ultimi commenti',
@@ -2973,6 +3000,7 @@ export default {
     hiddenExternalLink: 'Nascosto: link a un sito esterno da un account con bassa reputazione',
   },
   limits: {
+    remaining: 'Disponibili / totale',
     title: 'I miei limiti',
     loading: 'Caricamento dei limiti...',
     loadError: 'Impossibile caricare i limiti',
@@ -2991,12 +3019,10 @@ export default {
     itemArticle: 'Numero di articoli',
     ctaHeading: 'Limite raggiunto',
     ctaBuy: 'Aumenta i limiti',
-    ctaMessageBalance:
-      'Hai raggiunto il limite per questa azione. Acquista PKOIN per aumentare i tuoi limiti.',
-    ctaMessageReputation:
-      'Hai raggiunto il limite per questa azione. Aumenta la tua reputazione per aumentare i limiti.',
-    ctaMessageBoth:
-      'Hai raggiunto il limite per questa azione. Acquista PKOIN e aumenta la tua reputazione per aumentare i limiti.',
+    statusPro: 'Pro',
+    itemStream: 'Dirette',
+    upgradeOptions:
+      'Sulla rete principale basta una reputazione di 100 o un saldo di 50 PKOIN per avere un account completo.',
   },
   torMedia: {
     embedBlocked:
@@ -4795,7 +4821,8 @@ export default {
       },
       externallink: {
         name: 'Link esterni',
-        description: 'Apertura dei link nel browser di sistema.',
+        description:
+          'Consentire a questa app di aprire collegamenti a qualsiasi sito nel browser di sistema? La scelta verrà salvata nelle impostazioni dei permessi.',
       },
       zaddress: {
         name: 'Indirizzo di portafoglio separato',

@@ -2,11 +2,11 @@ import { describe, expect, it, vi, beforeAll } from 'vitest'
 import { mount } from '@vue/test-utils'
 import { ref } from 'vue'
 import { i18n, setI18nLocale } from '@/i18n'
-import { searchPostLink } from './search-post-link'
+import { searchPostLink } from '@/features/search/search-post-link'
 import SearchPostLinkLabel from './search-post-link-label.vue'
 
 const state = vi.hoisted(() => ({ target: null as unknown, missing: false, error: false }))
-vi.mock('@/b-components/messenger/components/post-embed/use-post-by-txid', () => ({
+vi.mock('@/features/posts/use-post-by-txid', () => ({
   usePostByTxid: () => ({
     post: ref(state.target),
     isMissing: ref(state.missing),

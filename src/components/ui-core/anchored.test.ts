@@ -9,7 +9,7 @@ const { anchorFloating, release } = vi.hoisted(() => {
   const release = vi.fn()
   return { release, anchorFloating: vi.fn(() => release) }
 })
-vi.mock('./floating', () => ({ anchorFloating }))
+vi.mock('@/services/layers/floating', () => ({ anchorFloating }))
 
 import { FIELD_LIST, vAnchored, type AnchoredOptions } from './anchored'
 

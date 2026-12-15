@@ -29,13 +29,8 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted } from 'vue'
-import { useI18n } from 'vue-i18n'
 import Modal from '@/components/modal'
 import Button from '@/components/button'
-import { formatFileSize } from '@/b-components/messenger/components/file-message/helpers'
-import { isTauri } from '@/b-components/video-uploader/utils/environment'
-import { useCompressionModuleStore } from '@/stores/compression-module-store'
 import ModuleInfo from './module-info.vue'
 import {
   SC_ModuleActions,
@@ -47,30 +42,8 @@ import {
   SC_ModuleTitle,
 } from './compression-module-section.styled'
 import HelpLink from '@/b-components/help/help-link.vue'
-
-const { t } = useI18n()
-const store = useCompressionModuleStore()
-const desktop = isTauri()
-
-onMounted(() => {
-  if (desktop) void store.refresh()
-})
-
-const statusLabel = computed<string>(() => {
-  if (store.installed) return t('videoStudio.module.statusInstalled')
-  if (store.available) return t('videoStudio.module.statusSystem')
-  if (!store.supported) return t('videoStudio.module.unsupported')
-  return t('videoStudio.module.statusNone')
-})
-
-function onRemove(): void {
-  Modal.confirm({
-    title: t('videoStudio.module.removeTitle'),
-    content: t('videoStudio.module.removeContent'),
-    okText: t('videoStudio.module.remove'),
-    danger: true,
-    cancelText: t('common.cancel'),
-    onOk: () => store.remove(),
-  })
-}
+import { useCompressionModuleSection } from '@/features/settings/use-compression-module-section'
+const { t, store, desktop, statusLabel, onRemove, formatFileSize } = useCompressionModuleSection(
+  (options) => Modal.confirm(options)
+)
 </script>

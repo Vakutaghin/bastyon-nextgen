@@ -15,11 +15,11 @@ const mocks = vi.hoisted(() => ({
   copy: vi.fn(async (_text: string) => true),
 }))
 
-vi.mock('../../store', () => ({ useMessengerStore: () => mocks.messenger }))
-vi.mock('../../store/messenger-screen-store', () => ({
+vi.mock('@/features/messenger/store', () => ({ useMessengerStore: () => mocks.messenger }))
+vi.mock('@/features/messenger/store/messenger-screen-store', () => ({
   useMessengerScreenStore: () => ({ hiddenIds: new Set<string>() }),
 }))
-vi.mock('@/b-components/app-toast', () => ({ appToast: mocks.toast }))
+vi.mock('@/services/toast/app-toast', () => ({ appToast: mocks.toast }))
 vi.mock('@/helpers/common/clipboard', () => ({ copyText: mocks.copy }))
 // Окно рисуется в слое в конце body с анимацией — здесь достаточно содержимого.
 vi.mock('@/components/modal', () => ({
@@ -31,7 +31,7 @@ vi.mock('@/components/modal', () => ({
   }),
 }))
 
-import type { Dialog } from '../../types'
+import type { Dialog } from '@/features/messenger/types'
 import { useShareToChatStore, type ShareToChatTarget } from '@/stores/share-to-chat-store'
 import ShareToChatModal from './share-to-chat-modal.vue'
 

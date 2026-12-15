@@ -40,7 +40,9 @@ Tags help people find the post: categories and feed filters work by them — see
 
 ## Draft
 
-The app saves an unfinished post by itself, all of it: the text, tags, images, poll, title, visibility, language, publishing time, the article and an already uploaded video. Closed the window — everything will be there the next time you open it. A scheduled time that has already passed goes back to “Right away”.
+The app saves your text, tags, images, poll, title, visibility, language, scheduled time and article content. If the scheduled time has passed when you reopen the editor, it resets to "Right away".
+
+The draft keeps uploaded videos and audio tracks, including track titles and order. If you close the editor during an audio upload, select the unfinished files again when you return.
 
 The draft is kept on this device, separately for each account, and is removed when you sign out. After publishing it is cleared by itself.
 

@@ -11,7 +11,7 @@ const auth = vi.hoisted(() => ({ address: 'PAliceAddressXXXXXXXXXXXXXXXXXXXX' as
 vi.mock('@/blockchain', () => ({ useAuthStore: () => auth }))
 const notify = vi.hoisted(() => vi.fn())
 vi.mock('@/composables/use-browser-notifications', () => ({ notifyMessage: notify }))
-vi.mock('@/b-components/messenger/sounds/glass.mp3', () => ({ default: 'glass.mp3' }))
+vi.mock('@/assets/sounds/glass.mp3', () => ({ default: 'glass.mp3' }))
 
 const radio = vi.hoisted(() => ({ current: null as null | { connect: () => unknown } }))
 vi.mock('../radio/open-link', () => ({
@@ -25,7 +25,7 @@ vi.mock('../radio/open-link', () => ({
 }))
 
 import { db, resetDbAvailabilityForTests } from '@/db/database'
-import { useMessengerUiStore } from '@/b-components/messenger/store/messenger-ui-store'
+import { useMessengerUiStore } from '@/features/messenger/store/messenger-ui-store'
 import { PUBLIC_CHANNEL_SECRET } from '../meshcore/constants'
 import { MeshCoreSession } from '../meshcore/session'
 import { FakeAir, FakeCompanion, FakeRoomServer } from '../meshcore/testing/fake-companion'

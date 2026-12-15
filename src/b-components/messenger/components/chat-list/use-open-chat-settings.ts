@@ -1,5 +1,5 @@
 import { useRouter } from 'vue-router'
-import { useMessengerStore } from '../../store'
+import { useMessengerStore } from '@/features/messenger/store'
 
 /**
  * Переход из мессенджера в «Настройки → Чаты», при `section` — сразу к его

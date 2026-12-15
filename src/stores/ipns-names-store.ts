@@ -99,12 +99,18 @@ function refuseUnderTor(): void {
  * Запись имени — в delegated routing; с запущенной нодой — ещё и в DHT своим
  * Kubo, фоном: там это занимает около минуты.
  */
-export async function publishNameRecord(record: NameRecord): Promise<void> {
+export async function publishNameRecord(
+  record: NameRecord,
+  current: () => boolean = () => true
+): Promise<void> {
   const { putRecord } = await loadNames()
+  if (!current() || torEnabled()) return
   await putRecord(record)
+  if (!current() || torEnabled()) return
   const ipfs = useIpfsStore()
   if (ipfs.available && ipfs.status === 'running') {
     const { invoke } = await import('@tauri-apps/api/core')
+    if (!current() || torEnabled()) return
     let binary = ''
     for (const byte of record.bytes) binary += String.fromCharCode(byte)
     invoke('ipfs_name_put', { name: record.name, record: btoa(binary) }).catch((e: unknown) =>
@@ -128,6 +134,7 @@ export const useIpnsNamesStore = defineStore('ipns-names', {
     renewedAt: 0,
     /** Идёт перебор номеров или переиздание. */
     syncing: false,
+    _revision: 0,
   }),
 
   actions: {
@@ -135,9 +142,23 @@ export const useIpnsNamesStore = defineStore('ipns-names', {
     use(account: string): void {
       if (this.account === account) return
       const saved = account ? readSaved(account) : { names: [], renewedAt: 0 }
+      this._revision++
+      this.syncing = false
       this.account = account
       this.names = saved.names
       this.renewedAt = saved.renewedAt
+    },
+
+    // Ответы старой сессии не могут записаться в локальный список нового владельца.
+    _session() {
+      const revision = this._revision
+      const auth = useAuthStore()
+      const epoch = auth.accountEpoch
+      return () =>
+        revision === this._revision &&
+        auth.accountEpoch === epoch &&
+        this.account === auth.getUserAddress &&
+        !!auth.getKeyPair
     },
 
     _save(): void {
@@ -169,24 +190,38 @@ export const useIpnsNamesStore = defineStore('ipns-names', {
     async sync(): Promise<void> {
       const accountKey = this._accountKey()
       if (!accountKey || torEnabled() || this.syncing) return
+      const current = this._session()
+      const revision = this._revision
       this.syncing = true
       try {
         const { nameKey, fetchRecord } = await loadNames()
         for (const entry of [...this.names]) {
+          if (!current() || torEnabled()) return
           const record = await fetchRecord(entry.name).catch(() => null)
-          if (record && record.sequence > BigInt(entry.sequence)) {
+          if (!current() || torEnabled()) return
+          const latest = this.names.find((n) => n.index === entry.index)
+          if (record && latest && record.sequence > BigInt(latest.sequence)) {
             this._remember(toEntry(entry.index, record))
           }
         }
         let index = this.names.reduce((max, n) => Math.max(max, n.index + 1), 0)
         for (const limit = index + PROBE_LIMIT; index < limit; index++) {
+          if (!current() || torEnabled()) return
           const name = nameKey(accountKey, index).publicKey.toName()
           const record = await fetchRecord(name)
-          if (!record) break
+          if (!current() || torEnabled()) return
+          if (!record || this.names.some((n) => n.index === index)) break
           this._remember(toEntry(index, record))
         }
       } finally {
-        this.syncing = false
+        if (revision === this._revision) this.syncing = false
+      }
+    },
+
+    _guardWrite(current: () => boolean) {
+      return () => {
+        if (!current()) throw new Error('IPNS account changed')
+        refuseUnderTor()
       }
     },
 
@@ -197,19 +232,25 @@ export const useIpnsNamesStore = defineStore('ipns-names', {
     async create(value: string): Promise<OwnName> {
       const accountKey = this._accountKey()
       if (!accountKey) throw new Error('account key is locked')
-      refuseUnderTor()
+      const current = this._session()
+      const guard = this._guardWrite(current)
+      guard()
       const { nameKey, fetchRecord, signRecord } = await loadNames()
+      guard()
       let index = this.names.reduce((max, n) => Math.max(max, n.index + 1), 0)
       for (;;) {
         const key = nameKey(accountKey, index)
         const taken = await fetchRecord(key.publicKey.toName())
+        guard()
         if (taken) {
           this._remember(toEntry(index, taken))
           index++
           continue
         }
         const record = await signRecord(key, value, 1n)
-        await publishNameRecord(record)
+        guard()
+        await publishNameRecord(record, current)
+        guard()
         const entry = toEntry(index, record)
         this._remember(entry)
         return entry
@@ -221,17 +262,23 @@ export const useIpnsNamesStore = defineStore('ipns-names', {
       const accountKey = this._accountKey()
       const entry = this.names.find((n) => n.index === index)
       if (!accountKey || !entry) throw new Error('unknown name')
-      refuseUnderTor()
+      const current = this._session()
+      const guard = this._guardWrite(current)
+      guard()
       const { nameKey, fetchRecord, signRecord } = await loadNames()
+      guard()
       const key = nameKey(accountKey, index)
       // Номер — больше, чем у записи в сети: её могли обновить с другого устройства.
       const network = await fetchRecord(entry.name)
+      guard()
       const last =
         network && network.sequence > BigInt(entry.sequence)
           ? network.sequence
           : BigInt(entry.sequence)
       const record = await signRecord(key, value, last + 1n)
-      await publishNameRecord(record)
+      guard()
+      await publishNameRecord(record, current)
+      guard()
       const updated = toEntry(index, record)
       this._remember(updated)
       return updated
@@ -247,11 +294,14 @@ export const useIpnsNamesStore = defineStore('ipns-names', {
       const accountKey = this._accountKey()
       if (!accountKey || !this.names.length || torEnabled() || this.syncing) return
       if (now - this.renewedAt < RENEW_EVERY_MS) return
+      const current = this._session()
+      const revision = this._revision
       this.syncing = true
       try {
         const { nameKey, getRecordBytes, parseRecord, renewal } = await loadNames()
         let failed = false
         for (const entry of [...this.names]) {
+          if (!current() || torEnabled()) return
           try {
             const bytes = await getRecordBytes(entry.name)
             const network = bytes ? await parseRecord(entry.name, bytes).catch(() => null) : null
@@ -261,8 +311,10 @@ export const useIpnsNamesStore = defineStore('ipns-names', {
               network,
               now
             )
+            if (!current() || torEnabled()) return
             if (!record) continue
-            await publishNameRecord(record)
+            await publishNameRecord(record, current)
+            if (!current() || torEnabled()) return
             this._remember(toEntry(entry.index, record))
           } catch (e) {
             failed = true
@@ -270,10 +322,11 @@ export const useIpnsNamesStore = defineStore('ipns-names', {
           }
         }
         // Не вышло — повторим при следующей проверке, а не через 12 часов.
+        if (!current()) return
         if (!failed) this.renewedAt = now
         this._save()
       } finally {
-        this.syncing = false
+        if (revision === this._revision) this.syncing = false
       }
     },
   },

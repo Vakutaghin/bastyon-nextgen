@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mount, type VueWrapper } from '@vue/test-utils'
 import { defineComponent, h, nextTick, ref } from 'vue'
 import { Z_INDEX } from '@/styles/design-tokens'
-import { openLayers, resetLayersForTests } from '@/components/ui-core/layer-stack'
+import { openLayers, resetLayersForTests } from '@/services/layer-stack'
 
 vi.mock('@floating-ui/dom', () => ({
   autoUpdate: () => () => {},
@@ -18,7 +18,7 @@ vi.mock('@floating-ui/dom', () => ({
 }))
 
 import Tooltip from './tooltip.vue'
-import type { TooltipProps } from './types'
+import type { TooltipProps } from '@/services/layers/tooltip-types'
 
 const mounted: VueWrapper[] = []
 

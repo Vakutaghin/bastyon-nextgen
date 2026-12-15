@@ -9,7 +9,7 @@
 
 import { defineStore } from 'pinia'
 
-import { isTauri } from '@/b-components/video-uploader/utils/environment'
+import { isTauri } from '@/helpers/common/runtime-environment'
 import { t } from '@/i18n'
 
 export type CacheKind = 'web' | 'ipfs'

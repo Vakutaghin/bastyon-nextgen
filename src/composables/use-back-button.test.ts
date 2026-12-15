@@ -20,7 +20,7 @@ vi.mock('@capacitor/app', () => ({
   },
 }))
 
-import { pushLayer, resetLayersForTests } from '@/components/ui-core/layer-stack'
+import { pushLayer, resetLayersForTests } from '@/services/layer-stack'
 import {
   handleBack,
   pushBackHandler,

@@ -16,16 +16,16 @@ const mocks = vi.hoisted(() => ({
   download: vi.fn(async (_url: string, _name?: string) => 'saved' as const),
 }))
 
-vi.mock('../../store', () => ({ useMessengerStore: () => mocks.store }))
+vi.mock('@/features/messenger/store', () => ({ useMessengerStore: () => mocks.store }))
 vi.mock('@/helpers/common/download-media', () => ({ downloadMedia: mocks.download }))
 vi.mock('vue-router', async (original) => ({
   ...(await original<typeof import('vue-router')>()),
   useRouter: () => ({ push: vi.fn() }),
 }))
 
-import { buildReportMessages } from '../../lib/support-report'
-import { addressToHex } from '../../services/matrix-service/address-codec'
-import type { Message } from '../../types'
+import { buildReportMessages } from '@/features/messenger/lib/support-report'
+import { addressToHex } from '@/features/messenger/services/matrix-service/address-codec'
+import type { Message } from '@/features/messenger/types'
 import MessageItem from './message-item.vue'
 
 const JSON_TEXT = JSON.stringify({ app: { version: '0.9.5', platform: 'desktop' } }, null, 2)

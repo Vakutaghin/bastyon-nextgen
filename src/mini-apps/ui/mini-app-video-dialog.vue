@@ -35,50 +35,11 @@
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue'
-import { useI18n } from 'vue-i18n'
 import Modal from '@/components/modal'
 import Button from '@/components/button'
-import { useAuthStore } from '@/blockchain/store/auth-store'
 import ComposerVideo from '@/b-components/content/post-composer/composer-video.vue'
-import type { UploadedComposerVideo } from '@/b-components/content/post-composer/use-composer-video'
-import {
-  resolveVideoDialog,
-  videoDialogAppName,
-  type VideoDialogResult,
-} from './video-dialog-controller'
 import { SC_Lead, SC_Wrap } from './mini-app-video-dialog.styled'
-
-/** Прежний клиент открывал загрузку видео (`isAudio: false`): звук приложению не нужен. */
-const VIDEO_ONLY = 'video/*,.mkv,.mov,.avi,.webm'
-
-const { t } = useI18n()
-const authStore = useAuthStore()
-
-const appName = videoDialogAppName.value
-const uploaded = ref<VideoDialogResult | null>(null)
-/** Ролик грузится или обложка ещё уходит на сервер. */
-const busy = ref(false)
-
-function getAuth() {
-  const keyPair = authStore.getKeyPair
-  const address = authStore.getUserAddress
-  return keyPair && address ? { keyPair, address } : null
-}
-
-/** Имя ролика на сервере — из имени файла. */
-const noTitle = () => ''
-
-function onUploaded(video: UploadedComposerVideo): void {
-  uploaded.value = { link: video.pointer, name: video.title }
-}
-
-function attach(): void {
-  if (uploaded.value && !busy.value) resolveVideoDialog(uploaded.value)
-}
-
-/** Закрыть без ролика; идущая загрузка прервётся вместе с окном. */
-function close(): void {
-  resolveVideoDialog(null)
-}
+import { useMiniAppVideoDialog } from '@/features/mini-apps/use-mini-app-video-dialog'
+const { VIDEO_ONLY, t, appName, uploaded, busy, getAuth, noTitle, onUploaded, attach, close } =
+  useMiniAppVideoDialog()
 </script>

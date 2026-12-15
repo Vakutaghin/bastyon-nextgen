@@ -24,8 +24,8 @@ const h = vi.hoisted(() => ({
   decryptSecretStream: vi.fn(),
 }))
 
-vi.mock('@/components/modal', () => ({
-  default: {
+vi.mock('@/services/dialogs', () => ({
+  dialogs: {
     confirm: (opts: ConfirmOpts) => {
       h.confirms.push(opts)
       return { update: h.update, destroy: vi.fn() }
@@ -34,12 +34,12 @@ vi.mock('@/components/modal', () => ({
   },
   message: { loading: () => h.hide },
 }))
-vi.mock('@/b-components/app-toast', () => ({ appToast: { success: h.success } }))
+vi.mock('@/services/toast/app-toast', () => ({ appToast: { success: h.success } }))
 vi.mock('@/i18n', () => ({ t: (key: string) => key }))
 vi.mock('@/stores/ipfs-node-viewer-store', () => ({
   useIpfsNodeViewerStore: () => ({ show: h.showViewer }),
 }))
-vi.mock('@/b-components/messenger/components/file-message/helpers', () => ({
+vi.mock('@/helpers/common/format-file-size', () => ({
   formatFileSize: (n: number) => `${n} B`,
 }))
 vi.mock('@/helpers/ipfs/ipfs-node-loader', () => ({

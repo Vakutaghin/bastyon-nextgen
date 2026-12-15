@@ -28,7 +28,7 @@ import { createChatMethods } from './host-context-methods/chat'
 import { createAppTxMethods } from './host-context-methods/app-tx'
 import { createVideoMethods } from './host-context-methods/videos'
 import type { LegacyVideoItem, UploadedAppVideo } from './host-context-methods/videos'
-import type { ComposerSharePrefill } from '@/b-components/content/post-composer/composer-source'
+import type { ComposerSharePrefill } from '@/features/posts/composer-source'
 import type { LegacyTxObject } from '../tx/legacy-objects'
 
 export type HostDevice = 'browser' | 'capacitor_ios' | 'capacitor_android' | 'tauri' | 'electron'
@@ -272,7 +272,7 @@ export async function createDefaultHostContext(
   const { useTheme } = await import('@/composables/use-theme')
   const { useAuthStore } = await import('@/blockchain/store/auth-store')
   const { useTorStore } = await import('@/stores/tor-store')
-  const { isTauri, isCapacitor } = await import('@/b-components/video-uploader/utils/environment')
+  const { isTauri, isCapacitor } = await import('@/helpers/common/runtime-environment')
   const { generateApiSignature } = await import('@/blockchain/core/signatures/api-signature')
   const { getWalletAddressesList } = await import('@/blockchain/storage')
   const { getByPRC } = await import('@/helpers/api/request')
@@ -316,7 +316,7 @@ export async function createDefaultHostContext(
       return true
     },
     complain: async (req, signal) => {
-      const { openComplainDialog } = await import('../ui/complain-dialog-controller')
+      const { openComplainDialog } = await import('@/mini-apps/dialogs/complain-dialog-controller')
       return openComplainDialog(req, signal)
     },
   })
@@ -337,7 +337,7 @@ export async function createDefaultHostContext(
       })
     },
     warn: async (message) => {
-      const { appToast } = await import('@/b-components/app-toast')
+      const { appToast } = await import('@/services/toast/app-toast')
       appToast.warning({ message })
     },
   })
@@ -357,14 +357,14 @@ export async function createDefaultHostContext(
     fetchHostAllowlist: () => fetchPeertubeHostAllowlist(),
     confirmRemoval: confirmVideoRemoval,
   })
-  const chat = createChatMethods({ router: opts.router })
+  const chat = createChatMethods()
   const videos = createVideoMethods({
     fetchInfo: async (urls, update) =>
       (await getVideosInfo({ urls, update })) as Map<string, Record<string, unknown>>,
     parsePointer: (url) => parsePeerTubeUrl(url),
     mediaUrl: (url, path) => (path ? thumbnailOf(url, { thumbnailPath: path }) : null),
     openDialog: async (appName, signal) => {
-      const { openVideoDialog } = await import('../ui/video-dialog-controller')
+      const { openVideoDialog } = await import('@/mini-apps/dialogs/video-dialog-controller')
       return openVideoDialog(appName, signal)
     },
   })

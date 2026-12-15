@@ -54,10 +54,15 @@ const SPARSE_KEEP = 50
 /** Сколько ходовых тегов языка брать для прыжка через перерыв (`gettags` отдаёт до 50). */
 const JUMP_TAGS = 50
 
-type SparseScope = Pick<FeedQueryContext, 'lang' | 'contentTypes' | 'allTags'>
+type SparseScope = Pick<FeedQueryContext, 'lang' | 'contentTypes' | 'allTags' | 'excludedTags'>
 
 const sparseKey = (scope: SparseScope): string =>
-  JSON.stringify([scope.lang, scope.contentTypes, scope.allTags])
+  JSON.stringify([
+    scope.lang,
+    scope.contentTypes,
+    scope.allTags,
+    ...(scope.excludedTags?.length ? [scope.excludedTags] : []),
+  ])
 
 /** Сочетание → когда выяснилось, что оно редкое. Помним между запусками: иначе каждый раз лишние 10 с. */
 let sparseSince: Map<string, number> | null = null

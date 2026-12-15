@@ -2,9 +2,11 @@
 keywords: [изменить пост, редактировать, удалить пост, правка, история версий]
 code:
   - src/b-components/content/post-card/post-card.vue
-  - src/b-components/content/post-card/use-post-delete.ts
-  - src/b-components/content/post-card/post-deleter.ts
-  - src/b-components/content/post-composer/use-post-composer.ts
+  - src/features/posts/card/use-post-delete.ts
+  - src/features/posts/card/post-deleter.ts
+  - src/features/posts/composer/use-post-composer.ts
+  - src/features/posts/composer/use-composer-form.ts
+  - src/features/posts/composer/use-post-payload.ts
 ---
 
 # Изменить или удалить пост

@@ -75,32 +75,13 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { userErrorText } from '@/helpers/common/user-error'
 import Button from '@/components/button'
-import { appToast } from '@/b-components/app-toast'
-import { useDonateStore } from '@/stores'
 import { useEffectsStore } from '@/stores/effects-store'
-import { useAuthStore } from '@/blockchain/store/auth-store'
-import { transferFee } from '@/blockchain/core/transactions/transfer-fee'
-import {
-  getUnspents,
-  filterAvailableUnspents,
-} from '@/blockchain/core/transactions/unspents-manager'
 import Modal, { SC_ModalBody, SC_ModalActions } from '@/components/modal'
-import { userName } from '@/services/user-names'
 import { CopyOutlined } from '@/components/icons'
-import { copyText } from '@/helpers/common/clipboard'
-import { useQuery } from '@tanstack/vue-query'
-import { rpcCall } from '@/helpers/api/request'
-import { rpcEndpoints } from '@/helpers/api/rpc-endpoints'
-import type { UserProfile } from '@/types/rpc-responses/user-get'
-import {
-  donationCurrencyLabel,
-  parseDonationAddresses,
-  type DonationAddress,
-} from '@/helpers/profile/donation-addresses'
+import { donationCurrencyLabel } from '@/helpers/profile/donation-addresses'
+import { useDonation, PRESETS } from '@/features/posts/use-donation'
 import { playSound } from '@/services/app-sounds'
 import {
   SC_DonateBody,
@@ -118,116 +99,24 @@ import {
 } from './styled'
 import HelpLink from '@/b-components/help/help-link.vue'
 
-/** Пресеты быстрых сумм доната (PKOIN). */
-const PRESETS = [1, 5, 10, 50]
-
 const { t } = useI18n()
-const donateStore = useDonateStore()
 const effectsStore = useEffectsStore()
-const authStore = useAuthStore()
-
-const amount = ref('')
-const sending = ref(false)
-const balance = ref<number | null>(null)
-
-const recipientLabel = computed<string>(() => userName(donateStore.address, donateStore.name))
-
-// Адреса для пожертвований из профиля получателя (поле `b`), как в окне доната
-// старого клиента: перевести можно и не в PKOIN. Короткий профиль: полный у
-// популярного автора несёт список всех подписчиков.
-const { data: recipientWallets } = useQuery({
-  queryKey: computed(() => ['donation-addresses', donateStore.address]),
-  queryFn: async (): Promise<DonationAddress[]> => {
-    const address = donateStore.address
-    const profiles = await rpcCall<UserProfile[]>({
-      method: rpcEndpoints.getUserProfile,
-      parameters: [[address], '1'],
-      options: { auth: false },
-    })
-    return parseDonationAddresses(profiles.find((p) => p?.address === address)?.b)
-  },
-  enabled: computed(() => donateStore.isOpen && !!donateStore.address),
-  staleTime: 5 * 60 * 1000,
+const {
+  donateStore,
+  sending,
+  recipientLabel,
+  amount,
+  balance,
+  formattedBalance,
+  validationError,
+  otherWallets,
+  copyWallet,
+  handleCancel,
+  onSend,
+  canSend,
+} = useDonation(() => {
+  playSound('coin')
+  if (typeof window !== 'undefined')
+    effectsStore.triggerCoins(window.innerWidth / 2, window.innerHeight / 3)
 })
-const otherWallets = computed<DonationAddress[]>(() => recipientWallets.value ?? [])
-
-async function copyWallet(address: string): Promise<void> {
-  if (await copyText(address)) appToast.success({ message: t('donate.addressCopied') })
-}
-const formattedBalance = computed<string>(() =>
-  balance.value === null ? '' : balance.value.toFixed(4)
-)
-
-const numericAmount = computed<number>(() => Number(amount.value))
-
-// Донат меньше комиссии бессмыслен: получателю не достанется ничего.
-// Комиссия считается от размера, а не фиксированным сатоши — с ним сеть
-// отклоняет денежный перевод (-26).
-const minDonate = transferFee({ inputs: 1, outputs: 1, messageBytes: 'a:donate'.length })
-
-const validationError = computed<string | null>(() => {
-  if (!amount.value) return null
-  const n = numericAmount.value
-  if (!Number.isFinite(n) || n <= 0) return t('donate.errAmount')
-  if (n <= minDonate) return t('donate.errAmountTooSmall')
-  if (balance.value !== null && n > balance.value) return t('donate.errInsufficient')
-  return null
-})
-
-const canSend = computed<boolean>(
-  () =>
-    !sending.value &&
-    !!donateStore.address &&
-    numericAmount.value > minDonate &&
-    !validationError.value
-)
-
-/** Ленивая загрузка баланса при открытии (сумма доступных unspents). */
-async function loadBalance(): Promise<void> {
-  balance.value = null
-  const address = authStore.getUserAddress
-  if (!address) return
-  try {
-    let unspents = await getUnspents(address, 1, 9999999)
-    unspents = filterAvailableUnspents(unspents, false)
-    balance.value = unspents.reduce((sum, u) => sum + (u.amount || 0), 0)
-  } catch (e) {
-    console.warn('[Donate] balance load failed', e)
-  }
-}
-
-watch(
-  () => donateStore.isOpen,
-  (isOpen) => {
-    if (isOpen) {
-      amount.value = ''
-      void loadBalance()
-    }
-  }
-)
-
-function handleCancel(): void {
-  if (sending.value) return
-  donateStore.close()
-}
-
-async function onSend(): Promise<void> {
-  if (!canSend.value) return
-  sending.value = true
-  try {
-    const { donateToAuthor } = await import('@/blockchain/core/actions/donate-action')
-    await donateToAuthor(donateStore.address, numericAmount.value)
-    appToast.success({ message: t('donate.sentToast') })
-    playSound('coin')
-    donateStore.close()
-    // Празднуем донат всплеском монеток по центру экрана.
-    if (typeof window !== 'undefined') {
-      effectsStore.triggerCoins(window.innerWidth / 2, window.innerHeight / 3)
-    }
-  } catch (e) {
-    appToast.error({ message: userErrorText(e, t('donate.errFailed')) })
-  } finally {
-    sending.value = false
-  }
-}
 </script>

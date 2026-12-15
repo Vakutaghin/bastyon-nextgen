@@ -30,9 +30,9 @@
 // элементе из слота; панель — в #ui-layers, содержимое создаётся при открытии.
 import { computed, Comment, h, useAttrs, useSlots } from 'vue'
 import UiPortal from '@/components/ui-core/ui-portal.vue'
-import { useElementRef, useTriggerElement } from '@/components/ui-core/trigger'
-import { usePopup } from './popup'
-import type { PopoverProps, PopupEmits } from './types'
+import { useElementRef, useTriggerElement } from '@/services/layers/trigger'
+import { usePopup } from '@/services/layers/use-popup'
+import type { PopoverProps, PopupEmits } from '@/services/layers/popup-types'
 import { SC_Popover } from './styled'
 
 defineOptions({ inheritAttrs: false })

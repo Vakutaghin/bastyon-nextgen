@@ -8,12 +8,12 @@ keywords:
   - копия переписки
   - хранение сообщений
 code:
-  - src/b-components/messenger/store/messenger-archive-store.ts
-  - src/b-components/messenger/store/messenger-store/use-archive-sync.ts
-  - src/b-components/messenger/lib/archive-crypto.ts
-  - src/b-components/messenger/lib/archive-merge.ts
-  - src/b-components/messenger/lib/archive-prefs.ts
-  - src/b-components/messenger/lib/archive-redact.ts
+  - src/features/messenger/store/messenger-archive-store.ts
+  - src/features/messenger/store/messenger-store/use-archive-sync.ts
+  - src/features/messenger/lib/archive-crypto.ts
+  - src/features/messenger/lib/archive-merge.ts
+  - src/features/messenger/lib/archive-prefs.ts
+  - src/features/messenger/lib/archive-redact.ts
   - src/pages/settings-page/tabs/chats-tab.vue
 ---
 

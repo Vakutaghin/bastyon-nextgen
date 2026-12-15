@@ -4,7 +4,7 @@
       <SC_AuthorLinkWrap>
         <router-link :to="'/' + (displayAuthor.name || displayAuthor.address)" class="author-link">
           <Avatar
-            :src="authorAvatar"
+            :src="authorAvatar ?? undefined"
             :alt="authorLabel || displayAuthor.letter"
             :fallback-text="authorLabel"
             :size="50"
@@ -28,7 +28,7 @@
             :aria-label="t('postCard.startChat')"
             @click.stop.prevent="startChatWithAuthor"
           >
-            <MessageOutlined :style="ICON_SIZE_MD" />
+            <MessageOutlined />
           </SC_ChatBtn>
 
           <SC_FollowBtn
@@ -118,18 +118,16 @@ import {
   GiftOutlined,
 } from '@/components/icons'
 import Avatar from '@/components/avatar/avatar.vue'
-import { useMessengerStore } from '@/b-components/messenger/store'
+import { useMessengerStore } from '@/features/messenger/store'
 import { useAuthStore } from '@/blockchain/store/auth-store'
 import { useUserRelationsStore, useDonateStore } from '@/stores'
 import { useRelationActions } from '@/composables/use-relation-actions'
-import { useMediaLibrary } from '@/composables/use-media-library'
-import { requireAuth } from '@/composables/use-auth-gate'
-import { appToast } from '@/b-components/app-toast'
+import { getPostShareId } from '@/features/posts/card/helpers'
+import { usePostBookmark } from '@/features/posts/card/use-post-bookmark'
 import { formatDateTimeFromString } from '@/helpers/common/date-formatter'
 import { userAvatar, userName } from '@/services/user-names'
 import { userMarkOf } from '@/services/user-marks'
 import type { UserMark } from '@/helpers/profile/user-mark'
-import { ICON_SIZE_MD } from '@/styles/icon-styles'
 import {
   SC_PostHeader,
   SC_PostAuthor,
@@ -210,14 +208,7 @@ const relations = useUserRelationsStore()
 const { toggleFollow } = useRelationActions()
 const donateStore = useDonateStore()
 
-const { library } = useMediaLibrary()
-
-const postId = computed<string>(() => {
-  return props.post.txid || props.post.hash || String(props.post.id || '')
-})
-
-// «Избранное» — личный список аккаунта, общий для его устройств.
-const isBookmarked = computed<boolean>(() => !!postId.value && library.isFavorite(postId.value))
+const { isBookmarked, toggleBookmark } = usePostBookmark(() => getPostShareId(props.post))
 
 // Значок автора: бейджи модератора и «акулы» — из профиля, который пришёл с
 // постом (adapt-post запоминает его в user-names), или догружаются по адресу.
@@ -332,18 +323,6 @@ async function startChatWithAuthor(event: Event): Promise<void> {
   } catch (e) {
     console.error('[PostCardHeader] Failed to open chat:', e)
   }
-}
-
-function toggleBookmark(event: Event): void {
-  event.preventDefault()
-  event.stopPropagation()
-  const id = postId.value
-  if (!id) return
-  // Избранное хранится в данных аккаунта — гостю сперва вход.
-  requireAuth(() => {
-    const on = !library.isFavorite(id)
-    if (!library.setFavorite(id, on) && on) appToast.warning({ message: t('library.full') })
-  })
 }
 
 function formatTime(timestamp: string): string {

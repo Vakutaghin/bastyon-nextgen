@@ -52,24 +52,15 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { computed } from 'vue'
 import { useRouter } from 'vue-router'
 import Modal from '@/components/modal'
-import { useQuery } from '@tanstack/vue-query'
 import { StarFilled } from '@/components/icons'
 import UserMark from '@/components/user-mark'
 import { userMarkOf } from '@/services/user-marks'
-import { useAuthStore } from '@/blockchain/store/auth-store'
-import { useUserRelationsStore } from '@/stores'
-import { resolveAvatarUrl } from '@/helpers/common/avatar-resolver'
-import { formatTopReputation } from '@/pages/top-accounts-page/top-format'
-import {
-  fetchPostScores,
-  scoreDistribution,
-  sortPostScores,
-  withOwnScore,
-} from '@/services/post-scores'
+import { formatTopReputation } from '@/helpers/common/top-format'
+import { usePostScores } from '@/features/posts/rating/use-post-scores'
 import {
   SC_Avatar,
   SC_List,
@@ -101,42 +92,13 @@ const emit = defineEmits<{ (e: 'update:open', value: boolean): void }>()
 
 const { t } = useI18n()
 const router = useRouter()
-const authStore = useAuthStore()
-const relations = useUserRelationsStore()
 
 const isOpen = computed({
   get: () => props.open,
   set: (value) => emit('update:open', value),
 })
 
-const { data, isLoading, isError, refetch } = useQuery({
-  queryKey: computed(() => ['post-scores', props.txid]),
-  queryFn: () => fetchPostScores(props.txid),
-  enabled: computed(() => props.open && !!props.txid),
-  staleTime: 60_000,
-})
-
-const rows = computed(() => {
-  const address = authStore.getUserAddress || ''
-  const profile = authStore.getUserProfile
-  const own =
-    address && props.userVote
-      ? {
-          address,
-          name: profile?.name || address,
-          avatar: resolveAvatarUrl(profile) ?? null,
-          value: props.userVote,
-        }
-      : null
-  return sortPostScores(withOwnScore(data.value ?? [], own), (a) => relations.isSubscribed(a))
-})
-
-const shares = computed(() => scoreDistribution(rows.value))
-
-const title = computed(() =>
-  rows.value.length ? t('postScores.titleCount', { n: rows.value.length }) : t('postScores.title')
-)
-
+const { rows, shares, title, isLoading, isError, refetch } = usePostScores(props)
 function close(): void {
   emit('update:open', false)
 }

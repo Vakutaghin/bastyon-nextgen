@@ -1,7 +1,7 @@
 ---
 keywords: [регистрация, не приходят монеты, капча, имя занято, лимит IP, завершить регистрацию]
 code:
-  - src/b-components/header/header-user/use-registration-flow.ts
+  - src/features/auth/use-registration-flow.ts
   - src/b-components/header/register-modal
   - src/blockchain/api/free-balance-api.ts
 ---

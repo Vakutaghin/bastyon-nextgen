@@ -1,76 +1,22 @@
 import { defineStore } from 'pinia'
-import type { IpfsTarget } from '@/helpers/ipfs/ipfs-link'
+import { fileActions, fileState } from './ipfs/files'
+import { viewerActions, saveListeners } from './ipfs/viewer'
+import {
+  tauriInvoke,
+  tauriListen,
+  type IpfsStatus,
+  type IpfsInstallProgress,
+  type IpfsModalPhase,
+  type IpfsStateSnapshot,
+} from './ipfs/bridge'
 import { IPFS_GATEWAY } from '@/helpers/ipfs/ipfs-viewer'
 import { pickGatewaySource, type IpfsConsent } from '@/helpers/ipfs/ipfs-tier'
 import { useTorStore } from '@/stores/tor-store'
-import { t } from '@/i18n'
+export type * from './ipfs/bridge'
 
 // Оркестрация докачиваемого модуля Kubo (Tier 1) + fallback на публичный шлюз
 // (Tier 0). Клон паттерна tor-store: грубый `status` + тонкий `install`-прогресс,
 // подписка на события бэкенда, идемпотентный `ensureRunning`.
-
-export type IpfsStatus = 'off' | 'installing' | 'starting' | 'running' | 'failed'
-
-/** Снапшот из бэкенда (ipfs_status / ipfs_ensure / событие ipfs:state). */
-export type IpfsStateSnapshot = {
-  status: IpfsStatus
-  message?: string | null
-  gateway_port: number
-  installed: boolean
-}
-
-export type IpfsInstallProgress = {
-  phase: 'starting' | 'downloading' | 'verifying' | 'extracting' | 'ready'
-  fraction: number
-  message: string
-}
-
-/** Откуда тянуть контент: локальная нода или публичный шлюз (URL собирает Rust). */
-export type IpfsGatewaySource = 'local' | 'public'
-
-/** Публикация из «Моих файлов» (реестр аккаунта ведёт Rust, src-tauri/src/ipfs/shares.rs). */
-export type IpfsShare = {
-  /** Корень ссылки: каталог-обёртка у публичного файла, шифртекст у приватного. */
-  cid: string
-  name: string
-  size: number
-  addedAt: number
-  /** Ключ приватного файла; у публичного нет. */
-  key?: string
-  /** Чужой файл, который аккаунт раздаёт дальше. */
-  received?: boolean
-}
-
-/** Копия на удалённом pinning-сервисе. */
-export type RemotePinStatus = 'queued' | 'pinning' | 'pinned' | 'failed'
-
-/** Файл, выбранный в нативном диалоге: путь остаётся в Rust, у фронта — токен. */
-export type IpfsPickedFile = { token: string; name: string; size: number }
-
-/** Сколько скачано при сохранении на диск; total — размер из ссылки, если он там был. */
-export type IpfsSaveProgress = { received: number; total: number | null; cancel: () => void }
-
-type SaveOptions = {
-  /** Размер из ссылки — итог для прогресса. */
-  sizeHint?: number | null
-  /** Первый вызов — сразу после выбора места: можно показывать прогресс с отменой. */
-  onProgress?: (progress: IpfsSaveProgress) => void
-}
-
-/** Слушатели прогресса сохранений по id; событие `ipfs:save-progress` от Rust. */
-const saveListeners = new Map<string, (received: number, total: number | null) => void>()
-
-/** Rust отвечает этим на отменённое сохранение (ipfs_cancel_save). */
-const SAVE_CANCELLED = 'cancelled'
-
-/** Что окно просмотра показывает, пока нода ищет содержимое (`ipfs_viewer_status`). */
-export interface IpfsViewerStatus {
-  kind: 'loading' | 'error'
-  heading: string
-  detail: string
-}
-
-export type IpfsModalPhase = 'consent' | 'progress' | 'desktop-only' | 'tor-blocked' | 'pin-config'
 
 /** Выбор пользователя в consent-модалке: установить / явный отказ / закрыл. */
 type ConsentChoice = 'install' | 'decline' | 'dismiss'
@@ -97,16 +43,6 @@ function isTauriEnv(): boolean {
   } catch {
     return false
   }
-}
-
-async function tauriInvoke<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
-  const { invoke } = await import('@tauri-apps/api/core')
-  return invoke<T>(cmd, args)
-}
-
-async function tauriListen<T>(event: string, cb: (payload: T) => void): Promise<() => void> {
-  const { listen } = await import('@tauri-apps/api/event')
-  return listen<T>(event, (e) => cb(e.payload))
 }
 
 function loadConsent(): IpfsConsent {
@@ -171,11 +107,6 @@ function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
   })
 }
 
-/** Подписи окна просмотра: кнопка «Скачать» поверх файла и ошибка сохранения. */
-function viewerText(): { save: string; saveFailed: string } {
-  return { save: t('header.ipfsViewerSave'), saveFailed: t('header.ipfsViewerSaveFailed') }
-}
-
 export const useIpfsStore = defineStore('ipfs', {
   state: () => ({
     available: isTauriEnv(),
@@ -183,12 +114,7 @@ export const useIpfsStore = defineStore('ipfs', {
     gatewayPort: 0,
     message: null as string | null,
     installed: false,
-    pinServiceConfigured: false,
-    /** «Мои файлы» аккаунта `sharesAccount`. */
-    shares: [] as IpfsShare[],
-    sharesAccount: '',
-    /** CID → где копия на удалённом сервисе (только если он настроен). */
-    remoteStatus: {} as Record<string, RemotePinStatus>,
+    ...fileState(),
     install: null as IpfsInstallProgress | null,
     consent: loadConsent() as IpfsConsent,
     modalOpen: false,
@@ -232,6 +158,8 @@ export const useIpfsStore = defineStore('ipfs', {
   },
 
   actions: {
+    ...fileActions,
+    ...viewerActions,
     async hydrate(): Promise<void> {
       if (!this.available) return
       await this.subscribe()
@@ -371,291 +299,6 @@ export const useIpfsStore = defineStore('ipfs', {
       }
     },
 
-    /**
-     * Опубликовать файл в IPFS (write-сторона). Поднимает ноду (если надо),
-     * добавляет файл, возвращает CID (или null при ошибке/отмене). Контент
-     * ПУБЛИЧНЫЙ и жив, пока эта нода онлайн (или CID запинен где-то ещё).
-     */
-    /**
-     * Выбор файлов для публикации в НАТИВНОМ диалоге на стороне Rust: пути в
-     * webview не попадают (иначе XSS публиковал бы любой файл), публикуется по
-     * токенам. Пусто — диалог закрыли.
-     */
-    async pickFiles(): Promise<IpfsPickedFile[]> {
-      if (!this.available) {
-        this.showDesktopOnly()
-        return []
-      }
-      try {
-        return await tauriInvoke<IpfsPickedFile[]>('ipfs_pick_files')
-      } catch (e) {
-        this.message = String(e)
-        return []
-      }
-    },
-
-    /**
-     * Публикация выбранного файла в «Мои файлы» аккаунта: публично (ссылка с
-     * именем) или приватно (шифртекст, ключ во фрагменте ссылки). null —
-     * ошибка (см. message) или нода не поднялась.
-     */
-    async publish(
-      account: string,
-      picked: IpfsPickedFile,
-      access: 'public' | 'private'
-    ): Promise<IpfsShare | null> {
-      // Явная публикация = согласие на локальную ноду.
-      this.setConsent('accepted')
-      const port = await this.ensureRunning()
-      if (!port) return null
-      try {
-        const share = await tauriInvoke<IpfsShare>('ipfs_publish', {
-          account,
-          token: picked.token,
-          private: access === 'private',
-        })
-        this._remember(account, share)
-        if (this.pinServiceConfigured) void this.pinRemote(share.cid)
-        return share
-      } catch (e) {
-        this.message = String(e)
-        return null
-      }
-    },
-
-    /**
-     * «Раздавать дальше»: закрепить у себя чужой файл из чата — этот компьютер
-     * тоже становится его источником. null — ошибка (см. message).
-     */
-    async seed(
-      account: string,
-      file: { cid: string; name: string; size: number; key?: string }
-    ): Promise<IpfsShare | null> {
-      this.setConsent('accepted')
-      const port = await this.ensureRunning()
-      if (!port) return null
-      try {
-        const share = await tauriInvoke<IpfsShare>('ipfs_seed', {
-          account,
-          cid: file.cid,
-          name: file.name,
-          size: file.size,
-          key: file.key ?? null,
-        })
-        this._remember(account, share)
-        return share
-      } catch (e) {
-        this.message = String(e)
-        return null
-      }
-    },
-
-    _remember(account: string, share: IpfsShare): void {
-      if (this.sharesAccount !== account) return
-      this.shares = [share, ...this.shares.filter((s) => s.cid !== share.cid)]
-    },
-
-    /** «Мои файлы» аккаунта — из реестра в Rust. */
-    async loadShares(account: string): Promise<void> {
-      if (!this.available || !account) return
-      this.shares = await tauriInvoke<IpfsShare[]>('ipfs_shares', { account })
-      this.sharesAccount = account
-    },
-
-    /** Перестать раздавать: pin снимается у себя и на сервисе (если файл не раздаёт другой аккаунт). */
-    async unshare(account: string, cid: string): Promise<void> {
-      await tauriInvoke('ipfs_unshare', { account, cid })
-      if (this.sharesAccount === account) this.shares = this.shares.filter((s) => s.cid !== cid)
-      const rest = { ...this.remoteStatus }
-      delete rest[cid]
-      this.remoteStatus = rest
-    },
-
-    /** Где копии на удалённом сервисе. Без сервиса — пусто. */
-    async refreshShareStatus(account: string): Promise<void> {
-      if (!this.available || !account) return
-      try {
-        this.remoteStatus = await tauriInvoke<Record<string, RemotePinStatus>>(
-          'ipfs_share_status',
-          { account }
-        )
-      } catch {
-        // сервис недоступен — статусы просто не обновились
-      }
-    },
-
-    /** Аккаунт удалён с устройства: его файлы больше не раздаются. */
-    async forgetAccount(account: string): Promise<void> {
-      if (!this.available || !account) return
-      try {
-        await tauriInvoke('ipfs_forget_account', { account })
-      } catch {
-        // модуль не установлен — раздавать и нечего
-      }
-      if (this.sharesAccount === account) {
-        this.shares = []
-        this.sharesAccount = ''
-      }
-    },
-
-    /**
-     * Тянет шифртекст (источник — не URL, а 'local' | 'public': URL собирает Rust
-     * по белому списку), расшифровывает и пишет туда, куда пользователь укажет в
-     * нативном save-диалоге (Rust). 'saved' | 'cancelled' | 'failed'.
-     */
-    async saveEncrypted(
-      source: IpfsGatewaySource,
-      cid: string,
-      key: string,
-      suggestedName: string,
-      options: SaveOptions = {}
-    ): Promise<'saved' | 'cancelled' | 'failed'> {
-      return this._save(options, (id, sizeHint) =>
-        tauriInvoke<boolean>('ipfs_save_encrypted', {
-          source,
-          cid,
-          key,
-          suggestedName,
-          id,
-          sizeHint,
-        })
-      )
-    },
-
-    /**
-     * Сохранить файл по ссылке. Диалог и сборка URL — в Rust (путь из webview
-     * не принимается); с публичного шлюза файл проверяется по CID, с локальной
-     * ноды — идёт потоком (её блоки проверяет сама нода). В message — код
-     * ошибки Rust (`verify-mismatch`, `verify-unsupported`, …).
-     */
-    async saveFile(
-      source: IpfsGatewaySource,
-      target: IpfsTarget,
-      suggestedName: string,
-      options: SaveOptions = {}
-    ): Promise<'saved' | 'cancelled' | 'failed'> {
-      return this._save(options, (id, sizeHint) =>
-        tauriInvoke<boolean>('ipfs_save', {
-          source,
-          namespace: target.namespace,
-          root: target.root,
-          path: target.path,
-          suggestedName,
-          id,
-          sizeHint,
-        })
-      )
-    },
-
-    /** Общее у сохранений: id для прогресса и отмены, разбор результата. */
-    async _save(
-      options: SaveOptions,
-      run: (id: string, sizeHint: number | null) => Promise<boolean>
-    ): Promise<'saved' | 'cancelled' | 'failed'> {
-      const id = crypto.randomUUID()
-      const cancel = (): void => void tauriInvoke('ipfs_cancel_save', { id }).catch(() => {})
-      const { onProgress } = options
-      if (onProgress) {
-        saveListeners.set(id, (received, total) => onProgress({ received, total, cancel }))
-      }
-      try {
-        await this.subscribe().catch(() => {})
-        return (await run(id, options.sizeHint ?? null)) ? 'saved' : 'cancelled'
-      } catch (e) {
-        if (String(e) === SAVE_CANCELLED) return 'cancelled'
-        this.message = String(e)
-        return 'failed'
-      } finally {
-        saveListeners.delete(id)
-      }
-    },
-
-    /**
-     * Окно-просмотрщик создаёт Rust (incognito + on_navigation по белому списку);
-     * повторный вызов с той же меткой — фокус существующего. `waited` — окно
-     * уже показывало ожидание: если его закрыли, новое не открывается.
-     */
-    async openViewer(label: string, url: string, title: string, waited = false): Promise<void> {
-      await tauriInvoke('ipfs_open_viewer', { label, url, title, waited, text: viewerText() })
-    },
-
-    /**
-     * Страница ожидания или ошибки в окне просмотра; `start` — создать окно.
-     * false — показывать некуда: окно с содержимым уже открыто или окно
-     * ожидания закрыли.
-     */
-    async viewerStatus(
-      label: string,
-      title: string,
-      status: IpfsViewerStatus,
-      start: boolean
-    ): Promise<boolean> {
-      try {
-        return await tauriInvoke<boolean>('ipfs_viewer_status', {
-          label,
-          title,
-          status,
-          start,
-          text: viewerText(),
-        })
-      } catch (e) {
-        console.warn('[ipfs] viewer status failed', e)
-        return false
-      }
-    },
-
-    /** Закрыть окно ожидания: ссылка оказалась файлом для скачивания. */
-    async closeViewer(label: string): Promise<void> {
-      await tauriInvoke('ipfs_viewer_close', { label }).catch(() => {})
-    },
-
-    // --- удалённый pin (Ф5c, durability) ---
-    async refreshPinService(): Promise<void> {
-      if (!this.available) return
-      try {
-        this.pinServiceConfigured = await tauriInvoke<boolean>('ipfs_pin_service_status')
-      } catch {
-        this.pinServiceConfigured = false
-      }
-    },
-
-    /** Настроить удалённый pinning-сервис (endpoint + токен). Нужна поднятая нода. */
-    async setPinService(endpoint: string, key: string): Promise<boolean> {
-      if (!this.available) {
-        this.showDesktopOnly()
-        return false
-      }
-      const port = await this.ensureRunning()
-      if (!port) return false
-      try {
-        await tauriInvoke('ipfs_pin_service_set', { endpoint, key })
-        await this.refreshPinService()
-        return this.pinServiceConfigured
-      } catch (e) {
-        this.message = String(e)
-        return false
-      }
-    },
-
-    async clearPinService(): Promise<void> {
-      if (!this.available) return
-      try {
-        await tauriInvoke('ipfs_pin_service_clear')
-      } catch {
-        // best-effort
-      }
-      this.pinServiceConfigured = false
-    },
-
-    /** Запинить CID на удалённом сервисе (best-effort, фоном). */
-    async pinRemote(cid: string): Promise<void> {
-      try {
-        await tauriInvoke('ipfs_pin_remote', { cid })
-      } catch {
-        // без сервиса/недоступен — durability просто не добавили
-      }
-    },
-
     // --- кнопки consent-модалки ---
     chooseInstall(): void {
       this._resolveDecision('install')
@@ -705,6 +348,10 @@ export const useIpfsStore = defineStore('ipfs', {
 
     /** Идемпотентно: установить (если нужно) + запустить демон. Порт или null. */
     async ensureRunning(): Promise<number | null> {
+      if (this.torActive) {
+        this.showTorBlocked()
+        return null
+      }
       if (this.status === 'running' && this.gatewayPort) return this.gatewayPort
       if (this._ensurePromise) return this._ensurePromise
       this._ensurePromise = (async () => {

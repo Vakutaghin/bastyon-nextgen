@@ -20,8 +20,8 @@ const h = vi.hoisted(() => ({
 vi.mock('@/stores/ipfs-store', () => ({ useIpfsStore: () => h.store }))
 vi.mock('@/blockchain', () => ({ useAuthStore: () => h.auth }))
 vi.mock('@/helpers/common/clipboard', () => ({ copyText: h.copyText }))
-vi.mock('@/components/modal', () => ({ default: h.modal }))
-vi.mock('@/b-components/app-toast', () => ({ appToast: h.toast }))
+vi.mock('@/services/dialogs', () => ({ dialogs: h.modal }))
+vi.mock('@/services/toast/app-toast', () => ({ appToast: h.toast }))
 vi.mock('@/i18n', () => ({
   t: (key: string, named?: Record<string, unknown>) =>
     named ? `${key} ${named.link ?? named.message}` : key,
@@ -39,6 +39,21 @@ beforeEach(() => {
 })
 
 describe('useIpfsShare', () => {
+  it('не копирует ключ и не показывает ссылку после смены владельца', async () => {
+    const owner = h.auth.address
+    h.store.publish.mockImplementationOnce(async () => {
+      h.auth.address = 'second'
+      return { cid: 'private', name: 'file', key: 'test' }
+    })
+    try {
+      await useIpfsShare().share('private')
+      expect(h.copyText).not.toHaveBeenCalled()
+      expect(h.modal.success).not.toHaveBeenCalled()
+    } finally {
+      h.auth.address = owner
+    }
+  })
+
   it('публичный файл: ссылка с именем файла в буфере и в окне', async () => {
     h.store.publish.mockResolvedValue({ cid: 'bafydir', name: 'a b.pdf', size: 1, addedAt: 1 })
     const { share, sharing } = useIpfsShare()

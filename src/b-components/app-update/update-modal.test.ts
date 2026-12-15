@@ -56,7 +56,7 @@ vi.mock('@/composables/use-app-update', async () => {
   }
 })
 vi.mock('@/helpers/common/clipboard', () => ({ copyText: mocks.copyText }))
-vi.mock('@/b-components/app-toast', () => ({ appToast: { error: mocks.toastError } }))
+vi.mock('@/services/toast/app-toast', () => ({ appToast: { error: mocks.toastError } }))
 
 import UpdateModal from './update-modal.vue'
 import { UI } from '@/components/testing/ui-selectors'

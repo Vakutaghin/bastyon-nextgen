@@ -1,5 +1,5 @@
 <template>
-  <SC_Composer @dragover="onDragOver" @drop="onDrop">
+  <SC_Composer data-draft-guard @dragover="onDragOver" @drop="onDrop">
     <!-- Окно поста, как у современных лент: текст без рамки, вложения под ним,
          внизу панель — фото, видео, опрос, эмодзи, голос — и сводка настроек
          «Все · Русский · Сразу», которая раскрывает сами настройки. Статья —
@@ -287,36 +287,14 @@
       />
     </SC_SettingsPanel>
 
-    <SC_Footer>
-      <SC_Hint v-if="hintText" :danger="showError || audioFailed">
-        {{ hintText }}
-      </SC_Hint>
-      <SC_FooterActions>
-        <!-- Пост ждёт загрузки видео — передумать можно до того, как он уйдёт. -->
-        <Button v-if="waitingForVideo" type="text" @click="cancelWaiting">
-          {{ t('postComposer.cancelWaiting') }}
-        </Button>
-        <!-- Черновик хранится целиком; «Очистить» стирает его вместе с формой. -->
-        <Button v-else-if="canReset" type="text" :disabled="submitting" @click="confirmReset">
-          {{ t('postComposer.reset') }}
-        </Button>
-        <Button
-          type="primary"
-          :loading="submitting || waitingForVideo"
-          :disabled="!canPublish && !waitingForVideo"
-          @click="publish"
-        >
-          {{ publishLabel }}
-        </Button>
-      </SC_FooterActions>
-    </SC_Footer>
+    <ComposerFooter :composer="composer" :hint-text="hintText" :show-error="showError" />
   </SC_Composer>
 </template>
 
 <script setup lang="ts">
-import { computed, defineAsyncComponent, nextTick, onMounted, ref, watch } from 'vue'
+import { defineAsyncComponent, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import Modal from '@/components/modal'
+import ComposerFooter from './composer-footer.vue'
 import Popover from '@/components/popover'
 import {
   CaretDownOutlined,
@@ -327,15 +305,12 @@ import {
   VideoCameraAddOutlined,
 } from '@/components/icons'
 
-import Button from '@/components/button'
 import { FIELD_LIST, vAnchored } from '@/components/ui-core/anchored'
-import { appToast } from '@/b-components/app-toast'
 // Переиспользуем компактный пикер из формы комментария (общий список COMMON_EMOJIS).
 import CommentEmojiPicker from '@/b-components/content/post-card/components/post-card-comments/comment-emoji-picker.vue'
 
 // Редактор статьи (TipTap) — отдельным чанком: нужен, только когда пишут статью.
 const ComposerArticleEditor = defineAsyncComponent(() => import('./composer-article-editor.vue'))
-import { asAudioFile } from './audio-file'
 import ComposerAudios from './composer-audios.vue'
 import ComposerImages from './composer-images.vue'
 import ComposerPoll from './composer-poll.vue'
@@ -351,14 +326,10 @@ import type {
   ComposerSource,
   ComposerSharePrefill,
   ComposerVideoPrefill,
-} from './composer-source'
-import { useComposerMentions } from './use-composer-mentions'
+} from '@/features/posts/composer-source'
 import {
   SC_Composer,
   SC_Divider,
-  SC_Footer,
-  SC_FooterActions,
-  SC_Hint,
   SC_MentionAnchor,
   SC_MentionAvatar,
   SC_MentionDropdown,
@@ -376,9 +347,12 @@ import {
   SC_ToolGroup,
   SC_Toolbar,
 } from './post-composer.styled'
-import { COMPOSER_IMAGE_DRAG, MAX_TAGS, VIDEO_ACCEPT } from './consts'
-import { usePostComposer } from './use-post-composer'
-import { postSettingsSummary } from './post-settings-summary'
+import { MAX_TAGS, VIDEO_ACCEPT } from '@/features/posts/composer-constants'
+import { usePostComposer } from '@/features/posts/composer/use-post-composer'
+
+import { useComposerInput } from '@/features/posts/composer/use-composer-input'
+import { useComposerFiles } from '@/features/posts/composer/use-composer-files'
+import { useComposerLabels } from '@/features/posts/composer/use-composer-labels'
 
 const props = defineProps<{
   mode?: ComposerMode
@@ -394,13 +368,19 @@ const emit = defineEmits<{
   (e: 'busyChange', busy: boolean): void
 }>()
 
-const { t, locale } = useI18n()
+const { t } = useI18n()
+const composer = usePostComposer({
+  onPublished: (txid) => emit('published', txid),
+  mode: props.mode,
+  source: props.source,
+  video: props.video,
+  share: props.share,
+})
 
 const {
   isEdit,
   isRepost,
   repostSource,
-  publishLabel,
   message,
   caption,
   tags,
@@ -420,14 +400,11 @@ const {
   dismissLinkPreview,
   uploadedVideoUrl,
   clearUploadedVideoUrl,
-  videoUploading,
   waitingForVideo,
-  cancelWaiting,
   setVideoUploading,
   setArticleUploading,
   hasUploadedVideo,
   audios,
-  audioFailed,
   isAudioPost,
   onVideoUploaded,
   videoAuth,
@@ -436,11 +413,7 @@ const {
   pollTitle,
   pollOptions,
   scheduledTime,
-  validationError,
-  canPublish,
-  canReset,
   tagsFull,
-  onMessageInput,
   onCaptionInput,
   onArticleChange,
   togglePoll,
@@ -450,24 +423,50 @@ const {
   removePollOption,
   setScheduledTime,
   addTag,
-  addTextTags,
   removeTag,
   onTagBackspace,
   addImageFiles,
   removeImage,
   moveImage,
   rotateImage,
-  replaceImage,
-  reset,
-  publish,
-} = usePostComposer({
-  onPublished: (txid) => emit('published', txid),
-  mode: props.mode,
-  source: props.source,
-  video: props.video,
-  share: props.share,
-})
-
+} = composer
+const {
+  canAttachImages,
+  canAttachVideo,
+  canAttachAudio,
+  canPoll,
+  canAddImages,
+  canAddVideo,
+  audioItems,
+  audioCover,
+  audioFull,
+  audioUploading,
+  imagesInputRef,
+  videoInputRef,
+  onImagesPicked,
+  onPaste,
+  onDragOver,
+  onDrop,
+  onVideoPicked,
+  addAudioFiles,
+  onEditImage,
+} = useComposerFiles(composer)
+const {
+  emojiOpen,
+  getTextareaEl,
+  insertEmoji,
+  mentionShow,
+  mentionResults,
+  mentionSearching,
+  mentionHighlight,
+  updateMentions,
+  selectMention,
+  onMentionKeydown,
+  onComposerInput,
+  onComposerBlur,
+} = useComposerInput(composer)
+const settingsOpen = ref(false)
+const { settingsSummary, titlePlaceholder, showError, hintText } = useComposerLabels(composer)
 // Пока идёт публикация, модалку закрывать нельзя: закрытая посреди отправки
 // она оставляла черновик, и повторная публикация давала дубль поста (S29).
 // Пост ждёт загрузки видео — тоже: закрытое окно прервало бы загрузку, и пост
@@ -476,249 +475,4 @@ watch(
   () => submitting.value || waitingForVideo.value,
   (busy) => emit('busyChange', busy)
 )
-
-function confirmReset(): void {
-  Modal.confirm({
-    title: t('postComposer.resetConfirmTitle'),
-    content: t('postComposer.resetConfirmText'),
-    okText: t('postComposer.reset'),
-    danger: true,
-    cancelText: t('common.cancel'),
-    onOk: reset,
-  })
-}
-
-// ── Панель вложений ─────────────────────────────────────────────────
-// Картинки, своё видео и опрос: статье и репосту — нет, видео и опрос при
-// правке опубликованного поста — тоже нет. Картинки и видео вместе не живут.
-const canAttachImages = computed(() => !isRepost && !articleMode.value)
-const canAttachVideo = computed(() => !isRepost && !isEdit && !articleMode.value)
-/** Записи можно менять и при правке опубликованного поста — если он и был звуком. */
-const canAttachAudio = computed(() => !isRepost && !articleMode.value)
-const { items: audioItems, cover: audioCover, full: audioFull, uploading: audioUploading } = audios
-
-const canPoll = computed(() => !isRepost && !isEdit && !articleMode.value)
-const canAddImages = computed(
-  () =>
-    canAttachImages.value &&
-    !imagesFull.value &&
-    !videoUploading.value &&
-    !hasUploadedVideo.value &&
-    !isAudioPost.value
-)
-const canAddVideo = computed(
-  () =>
-    canAttachVideo.value &&
-    !images.value.length &&
-    !videoUploading.value &&
-    !hasUploadedVideo.value &&
-    !isAudioPost.value
-)
-
-const imagesInputRef = ref<HTMLInputElement | null>(null)
-const videoInputRef = ref<HTMLInputElement | null>(null)
-const videoRef = ref<{ start: (file: File) => Promise<void> } | null>(null)
-
-function onImagesPicked(event: Event): void {
-  const input = event.target as HTMLInputElement
-  if (input.files?.length) addImageFiles(Array.from(input.files))
-  input.value = '' // тот же файл можно выбрать снова
-}
-
-/** Картинки из буфера или перетащенные: в пост, если их сюда можно. */
-function imageFiles(data: DataTransfer | null | undefined): File[] {
-  return Array.from(data?.files ?? []).filter((file) => file.type.startsWith('image/'))
-}
-
-function onPaste(event: Event): void {
-  const files = imageFiles((event as Event & { clipboardData?: DataTransfer | null }).clipboardData)
-  if (!files.length || !canAddImages.value || submitting.value) return
-  event.preventDefault()
-  addImageFiles(files)
-}
-
-/**
- * Своя картинка, которую тянут для смены порядка: файлом она не считается,
- * хотя браузер и кладёт её в dataTransfer как файл.
- */
-function isOwnImageDrag(event: DragEvent): boolean {
-  return !!event.dataTransfer?.types.includes(COMPOSER_IMAGE_DRAG)
-}
-
-// Статья ловит перетаскивание сама (картинка встаёт в текст), пост — здесь.
-// Во время публикации окно бросок не принимает — и курсор это показывает.
-function onDragOver(event: DragEvent): void {
-  if (
-    !articleMode.value &&
-    canAddImages.value &&
-    !submitting.value &&
-    !isOwnImageDrag(event) &&
-    event.dataTransfer?.types.includes('Files')
-  ) {
-    event.preventDefault()
-  }
-}
-
-function onDrop(event: DragEvent): void {
-  if (articleMode.value) return
-  if (isOwnImageDrag(event)) {
-    event.preventDefault()
-    return
-  }
-  const files = imageFiles(event.dataTransfer)
-  if (!files.length) return
-  event.preventDefault()
-  if (canAddImages.value && !submitting.value) addImageFiles(files)
-}
-
-function onVideoPicked(event: Event): void {
-  const input = event.target as HTMLInputElement
-  const picked = Array.from(input.files ?? [])
-  input.value = ''
-  if (!picked.length) return
-  // Звук — списком: файлов бывает несколько. Видео в посте одно.
-  if (picked.some(asAudioFile)) addAudioFiles(picked)
-  else void videoRef.value?.start(picked[0]!)
-}
-
-/** Выбранные записи; не звук пропускаем и говорим об этом. */
-function addAudioFiles(picked: File[]): void {
-  const list = picked.map(asAudioFile).filter((file): file is File => !!file)
-  if (list.length < picked.length) appToast.info({ message: t('postComposer.audioOnly') })
-  if (list.length) audios.add(list)
-}
-
-// ── Настройки публикации: сводка и сами поля ───────────────────────────
-const settingsOpen = ref(false)
-
-/** «Все · Русский · Сразу» — что сейчас выбрано, одной строкой. */
-const settingsSummary = computed<string>(() =>
-  postSettingsSummary(
-    { visibility: visibility.value, language: language.value, scheduledTime: scheduledTime.value },
-    locale.value
-  )
-)
-
-const onEditImage = (payload: { id: string; base64: string }): void => {
-  replaceImage(payload.id, payload.base64)
-}
-
-// ── Эмодзи-пикер для тела поста ─────────────────────────────────────
-const textareaRef = ref<HTMLTextAreaElement | { $el?: HTMLTextAreaElement } | null>(null)
-const emojiOpen = ref(false)
-
-function getTextareaEl(): HTMLTextAreaElement | null {
-  const r = textareaRef.value
-  if (!r) return null
-  if (typeof (r as HTMLTextAreaElement).focus === 'function') return r as HTMLTextAreaElement
-  return (r as { $el?: HTMLTextAreaElement }).$el ?? null
-}
-
-function insertEmoji(emoji: string): void {
-  emojiOpen.value = false
-  const current = message.value || ''
-  const el = getTextareaEl()
-  if (!el) {
-    onMessageInput(current + emoji)
-    return
-  }
-  const start = el.selectionStart ?? current.length
-  const end = el.selectionEnd ?? current.length
-  onMessageInput(current.slice(0, start) + emoji + current.slice(end))
-  void nextTick(() => {
-    el.focus()
-    const pos = start + emoji.length
-    try {
-      el.setSelectionRange(pos, pos)
-    } catch {
-      /* noop */
-    }
-  })
-}
-
-// ── @-меншены в теле поста ──────────────────────────────────────────
-const {
-  show: mentionShow,
-  results: mentionResults,
-  searching: mentionSearching,
-  highlight: mentionHighlight,
-  update: updateMentions,
-  close: closeMentions,
-  select: selectMention,
-  onKeydown: onMentionKeydown,
-} = useComposerMentions({
-  getText: () => message.value || '',
-  getEl: getTextareaEl,
-  setText: onMessageInput,
-})
-
-function onComposerInput(e: Event): void {
-  const el = e.target as HTMLTextAreaElement
-  onMessageInput(el.value, el.selectionStart)
-  updateMentions()
-}
-
-// Пока идёт публикация, форма заблокирована целиком (поля — через :disabled):
-// картинки уже грузятся по списку на момент нажатия, правка на полпути попала
-// бы в пост лишь частично, а после публикации форма всё равно очищается.
-// Пикер эмодзи и подсказки @-имён вставляют текст мимо поля — их закрываем.
-watch(submitting, (busy) => {
-  if (!busy) return
-  emojiOpen.value = false
-  closeMentions()
-})
-
-// Ушли из текста — хэштег, который набирали последним, тоже тег. Подсказки
-// закрываются чуть позже: клик по строке (mousedown.prevent) успевает отработать.
-function onComposerBlur(): void {
-  addTextTags()
-  window.setTimeout(closeMentions, 120)
-}
-
-const titlePlaceholder = computed(() => {
-  if (articleMode.value) return t('postComposer.articleTitlePlaceholder')
-  return isAudioPost.value
-    ? t('postComposer.audioTitlePlaceholder')
-    : t('postComposer.videoTitlePlaceholder')
-})
-
-// Подсказка — почему «Опубликовать» серая, как только в посте что-то есть:
-// раньше её видел только тот, кто написал текст, а ролик с заголовком и без
-// тегов молча не публиковался.
-const hasContent = computed(
-  () =>
-    message.value.trim().length > 0 ||
-    caption.value.trim().length > 0 ||
-    tags.value.length > 0 ||
-    tagInput.value.trim().length > 0 ||
-    images.value.length > 0 ||
-    pollActive.value ||
-    !!uploadedVideoUrl.value ||
-    isAudioPost.value ||
-    videoUploading.value ||
-    (articleMode.value && !!articleContent.value)
-)
-const showError = computed(() => validationError.value !== null && hasContent.value)
-const hintText = computed(() => {
-  if (waitingForVideo.value) {
-    return isAudioPost.value ? t('postComposer.waitingForAudio') : t('postComposer.waitingForVideo')
-  }
-  if (audioFailed.value) return t('postComposer.audioFailedHint')
-  if (showError.value && isAudioPost.value && validationError.value === 'videoCaption')
-    return t('postComposer.audioCaptionHint')
-  return showError.value ? t(`postMsg.validation.${validationError.value}`) : ''
-})
-
-// Поле текста растёт по мере набора, как в ленте: без своей прокрутки.
-function autosize(): void {
-  const el = getTextareaEl()
-  if (!el) return
-  el.style.height = 'auto'
-  el.style.height = `${el.scrollHeight}px`
-}
-watch(message, () => void nextTick(autosize))
-watch(articleMode, (article) => {
-  if (!article) void nextTick(autosize)
-})
-onMounted(autosize)
 </script>

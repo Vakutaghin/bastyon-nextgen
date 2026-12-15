@@ -24,8 +24,8 @@ import type {
 } from '@/db/types'
 import { notifyMessage } from '@/composables/use-browser-notifications'
 import { playSound } from '@/services/app-sounds'
-import { useMessengerUiStore } from '@/b-components/messenger/store/messenger-ui-store'
-import type { Dialog, Message } from '@/b-components/messenger/types'
+import { useMessengerUiStore } from '@/features/messenger/store/messenger-ui-store'
+import type { Dialog, Message } from '@/features/messenger/types'
 import {
   channelDialogId,
   directDialogId,

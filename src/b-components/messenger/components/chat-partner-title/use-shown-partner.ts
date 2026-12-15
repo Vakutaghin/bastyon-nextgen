@@ -4,12 +4,12 @@ import { resolveImageUrl } from '@/helpers/common/url-transformer'
 import { isUserVerified, type VerifiableProfile } from '@/helpers/profile/is-user-verified'
 import { userMark, type UserMark } from '@/helpers/profile/user-mark'
 import { isMeshDialogId } from '@/mesh/ids'
-import { useMessengerStore } from '../../store'
-import { getAddressFromMatrixId } from '../../helpers'
-import type { DialogGroup } from '../../types'
-import { channelAddressOf } from '../../lib/channels'
-import { channelAuthor } from '../../lib/channel-author'
-import { useMessengerChannelsStore } from '../../store/messenger-channels-store'
+import { useMessengerStore } from '@/features/messenger/store'
+import { getAddressFromMatrixId } from '@/features/messenger/helpers'
+import type { DialogGroup } from '@/features/messenger/types'
+import { channelAddressOf } from '@/features/messenger/lib/channels'
+import { channelAuthor } from '@/features/messenger/lib/channel-author'
+import { useMessengerChannelsStore } from '@/features/messenger/store/messenger-channels-store'
 
 /** Собеседник в шапке открытого чата. */
 export interface ShownPartner {

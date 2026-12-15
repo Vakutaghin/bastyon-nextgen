@@ -1,0 +1,169 @@
+/* ═══════════════════════════════════════════════════════════════════════════
+   Тёмная тема — `<html data-theme="dark">`. Переключатель — `use-theme.ts`;
+   режим `auto` резолвится там же в light|dark, поэтому это ЕДИНСТВЕННЫЙ
+   источник тёмной палитры (никаких дублей в @media).
+
+   Меняется только семантика `--ui-*`: старые `--color-*` ссылаются на неё
+   и перекрашиваются сами. Исключение — блики и затемнения `--color-overlay-*`:
+   на тёмном фоне они белые.
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+
+  /* Акцент зелёный Nuxt: на заливке тёмный текст, контраст 9.8:1. */
+  --ui-primary: var(--ui-color-green-400);
+  --ui-primary-rgb: 0 220 130;
+  --ui-primary-strong: var(--ui-color-green-300);
+  --ui-primary-deep: var(--ui-color-green-200);
+  /* green-400 для заливки графика слишком светлый — на шаг темнее. */
+  --ui-chart: var(--ui-color-green-600);
+
+  /* Те же оттенки серий, шаги под тёмный фон (контраст ≥ 3:1). */
+  --ui-series-1: #3987e5;
+  --ui-series-2: #d95926;
+  --ui-series-3: #199e70;
+  --ui-series-4: #c98500;
+  --ui-series-5: #d55181;
+  --ui-series-6: #008300;
+  --ui-series-7: #9085e9;
+  --ui-primary-text: var(--ui-color-green-400);
+  --ui-primary-on-dark: var(--ui-color-green-400);
+
+  --ui-success: var(--ui-color-green-400);
+  --ui-success-rgb: 0 220 130;
+  --ui-success-deep: var(--ui-color-green-200);
+  --ui-info: var(--ui-color-blue-400);
+  --ui-info-rgb: 81 162 255;
+  --ui-warning: var(--ui-color-warning-400);
+  --ui-warning-rgb: 253 199 0;
+  --ui-warning-text: var(--ui-color-warning-300);
+  --ui-error: var(--ui-color-error-400);
+  --ui-error-rgb: 255 100 103;
+  --ui-error-strong: var(--ui-color-error-300);
+  --ui-error-deep: var(--ui-color-error-200);
+  --ui-violet: var(--ui-color-violet-400);
+  --ui-violet-rgb: 166 132 255;
+
+  /* Отметки аккаунтов: на тёмном фоне заливки светлые, иконка на них тёмная
+     — от 7.1:1. Прежняя белая иконка на зелёном акценте давала 1.8:1. */
+  --ui-mark-verified: var(--ui-color-blue-400);
+  --ui-mark-verified-rgb: 81 162 255;
+  --ui-mark-verified-on: var(--ui-color-neutral-950);
+  --ui-mark-verified-text: var(--ui-color-blue-300);
+  --ui-mark-moderator: var(--ui-color-warning-400);
+  --ui-mark-moderator-rgb: 253 199 0;
+  --ui-mark-moderator-on: var(--ui-color-neutral-950);
+  --ui-mark-moderator-text: var(--ui-color-warning-300);
+  --ui-mark-shark: var(--ui-color-violet-400);
+  --ui-mark-shark-rgb: 166 132 255;
+  --ui-mark-shark-on: var(--ui-color-neutral-950);
+  --ui-mark-shark-text: var(--ui-color-violet-300);
+  --ui-mark-established: var(--ui-color-green-400);
+  --ui-mark-established-rgb: 0 220 130;
+  --ui-mark-established-text: var(--ui-color-green-300);
+  --ui-violet-deep: var(--ui-color-violet-300);
+  --ui-pink: var(--ui-color-pink-400);
+  --ui-pink-rgb: 251 100 182;
+  --ui-amber-rgb: 255 185 0;
+
+  --ui-text-dimmed: var(--ui-color-neutral-500);
+  --ui-text-muted: var(--ui-color-neutral-400);
+  --ui-text-toned: var(--ui-color-neutral-300);
+  --ui-text: var(--ui-color-neutral-200);
+  --ui-text-highlighted: #fff;
+  --ui-text-inverted: var(--ui-color-neutral-900);
+
+  --ui-bg: var(--ui-color-neutral-900);
+  --ui-bg-rgb: 15 23 43;
+  --ui-bg-muted: var(--ui-color-neutral-800);
+  --ui-bg-elevated: var(--ui-color-neutral-800);
+  --ui-bg-elevated-rgb: 29 41 61;
+  --ui-bg-accented: var(--ui-color-neutral-700);
+  --ui-bg-inverted: #fff;
+
+  --ui-border: var(--ui-color-neutral-800);
+  --ui-border-muted: var(--ui-color-neutral-700);
+  --ui-border-accented: var(--ui-color-neutral-700);
+  --ui-border-inverted: #fff;
+
+  --ui-avatar-text-l: 78%;
+
+  --color-overlay-2: rgba(255, 255, 255, 0.02);
+  --color-overlay-3: rgba(255, 255, 255, 0.03);
+  --color-overlay-4: rgba(255, 255, 255, 0.04);
+  --color-overlay-5: rgba(255, 255, 255, 0.05);
+  --color-overlay-6: rgba(255, 255, 255, 0.06);
+  --color-overlay-8: rgba(255, 255, 255, 0.08);
+  --color-overlay-10: rgba(255, 255, 255, 0.1);
+  --color-overlay-12: rgba(255, 255, 255, 0.12);
+  --color-overlay-15: rgba(255, 255, 255, 0.15);
+  --color-overlay-20: rgba(255, 255, 255, 0.2);
+  --color-overlay-25: rgba(255, 255, 255, 0.25);
+  --color-overlay-30: rgba(255, 255, 255, 0.3);
+}
+
+/* Авто-следование системной теме (`prefers-color-scheme`) выполняется в JS:
+   `use-theme.ts` резолвит режим `auto` в data-theme="light|dark" и слушает
+   изменения через matchMedia. Поэтому отдельного `@media`-блока здесь НЕТ —
+   тёмная палитра живёт в одном месте (`:root[data-theme="dark"]`), без риска
+   рассинхрона дубля. */
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   Повышенная контрастность — «Настройки → Общие» (data-contrast="more",
+   use-app-preferences-effects) или системная «Повысить контраст»
+   (prefers-contrast: more). Серый текст, рамки и цвета состояний темнее в
+   светлой теме и светлее в тёмной: текст не ниже 4,5:1 к фону, рамки полей —
+   не ниже 3:1. Рамка фокуса — сплошная, цвета акцента. Обычный вид не меняется.
+   ═══════════════════════════════════════════════════════════════════════════ */
+:root:not([data-theme='dark'])[data-contrast='more'] {
+  --ui-text-dimmed: var(--ui-color-neutral-600);
+  --ui-text-muted: var(--ui-color-neutral-600);
+  --ui-text-toned: var(--ui-color-neutral-700);
+  --ui-text: var(--ui-color-neutral-800);
+  --ui-border: var(--ui-color-neutral-400);
+  --ui-border-muted: var(--ui-color-neutral-400);
+  --ui-border-accented: var(--ui-color-neutral-500);
+  --ui-success: var(--ui-color-green-700);
+  --ui-warning: var(--ui-color-warning-700);
+  --ui-error: var(--ui-color-error-600);
+  --ui-focus-outline: 2px solid var(--ui-primary);
+}
+
+:root[data-theme='dark'][data-contrast='more'] {
+  --ui-text-dimmed: var(--ui-color-neutral-400);
+  --ui-text-muted: var(--ui-color-neutral-300);
+  --ui-text-toned: var(--ui-color-neutral-200);
+  --ui-text: var(--ui-color-neutral-100);
+  --ui-border: var(--ui-color-neutral-600);
+  --ui-border-muted: var(--ui-color-neutral-600);
+  --ui-border-accented: var(--ui-color-neutral-500);
+  --ui-focus-outline: 2px solid var(--ui-primary);
+}
+
+@media (prefers-contrast: more) {
+  :root:not([data-theme='dark']) {
+    --ui-text-dimmed: var(--ui-color-neutral-600);
+    --ui-text-muted: var(--ui-color-neutral-600);
+    --ui-text-toned: var(--ui-color-neutral-700);
+    --ui-text: var(--ui-color-neutral-800);
+    --ui-border: var(--ui-color-neutral-400);
+    --ui-border-muted: var(--ui-color-neutral-400);
+    --ui-border-accented: var(--ui-color-neutral-500);
+    --ui-success: var(--ui-color-green-700);
+    --ui-warning: var(--ui-color-warning-700);
+    --ui-error: var(--ui-color-error-600);
+    --ui-focus-outline: 2px solid var(--ui-primary);
+  }
+
+  :root[data-theme='dark'] {
+    --ui-text-dimmed: var(--ui-color-neutral-400);
+    --ui-text-muted: var(--ui-color-neutral-300);
+    --ui-text-toned: var(--ui-color-neutral-200);
+    --ui-text: var(--ui-color-neutral-100);
+    --ui-border: var(--ui-color-neutral-600);
+    --ui-border-muted: var(--ui-color-neutral-600);
+    --ui-border-accented: var(--ui-color-neutral-500);
+    --ui-focus-outline: 2px solid var(--ui-primary);
+  }
+}

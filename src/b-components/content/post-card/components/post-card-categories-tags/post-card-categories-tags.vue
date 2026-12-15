@@ -12,66 +12,16 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
-import { useI18n } from 'vue-i18n'
-import { useFiltersStore } from '@/stores/filters-store'
 import { SC_PostCategoriesAndTags, SC_ClickableTag } from './styled'
-import { decodeUrlEncoded } from '@/b-components/content/post-card/helpers'
-
+import { usePostTopics } from '@/features/feed/use-post-topics'
 export interface PostCategoriesTagsPost {
   tags?: string[]
-}
-
-interface DisplayItem {
-  type: 'category' | 'tag'
-  id?: string
-  name: string
-  icon?: string
+  language?: string
 }
 
 const props = defineProps<{ post: PostCategoriesTagsPost }>()
-const { t } = useI18n()
-const filtersStore = useFiltersStore()
-
-const decodedTags = computed<string[]>(() => {
-  const tags = props.post.tags
-  if (!tags || !Array.isArray(tags)) return []
-  return tags.map(decodeUrlEncoded)
-})
-
-const displayItems = computed<DisplayItem[]>(() => {
-  const tags = decodedTags.value
-  if (tags.length === 0) return []
-
-  const uniqueTags = Array.from(new Set(tags))
-  const categories: DisplayItem[] = []
-  const remainingTags: DisplayItem[] = []
-  const allCategories = filtersStore.allCategories
-
-  for (const cat of allCategories) {
-    const matching = cat.tags.filter((catTag: string) =>
-      uniqueTags.some((postTag) => postTag.toLowerCase() === catTag.toLowerCase())
-    )
-    if (matching.length > 0) {
-      // Статические категории несут labelKey (i18n), кастомные/временные — сырое name.
-      const displayName = cat.labelKey ? t(cat.labelKey) : (cat.name ?? '')
-      categories.push({ type: 'category', id: cat.id, name: displayName, icon: cat.icon })
-    }
-  }
-
-  for (const tag of uniqueTags) {
-    const isCategoryTag = allCategories.some((cat) => cat.tags.includes(tag.toLowerCase()))
-    if (!isCategoryTag) remainingTags.push({ type: 'tag', name: tag })
-  }
-
-  return [...categories, ...remainingTags]
-})
-
-function handleTagClick(item: DisplayItem): void {
-  if (item.type === 'category') {
-    filtersStore.toggleCategorySelection(item.id ?? '')
-  } else {
-    filtersStore.addTemporaryCategory(item.name)
-  }
-}
+const { displayItems, handleTagClick } = usePostTopics(
+  () => props.post.tags,
+  () => props.post.language
+)
 </script>

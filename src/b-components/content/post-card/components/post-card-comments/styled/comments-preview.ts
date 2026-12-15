@@ -10,6 +10,10 @@ export const SC_CommentsPreview = styled.div`
   margin-top: 12px;
   border-top: 1px solid var(--color-border-light);
   padding-top: 12px;
+
+  .comment-spinner {
+    font-size: 14px;
+  }
 `
 
 export const SC_ShowCommentsBtn = styled.button`
@@ -68,6 +72,12 @@ export const SC_CommentsLoading = styled.div`
   align-items: center;
   justify-content: center;
   min-height: 20px;
+  color: var(--ui-primary);
+  font-size: 16px;
+
+  &.initial {
+    font-size: 18px;
+  }
 `
 
 export const SC_CommentsSortRow = styled.div`

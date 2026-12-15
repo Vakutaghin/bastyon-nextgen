@@ -1,3 +1,4 @@
+import { settingsAPI } from './apis/settings-api'
 import Dexie from 'dexie'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
@@ -71,4 +72,12 @@ describe('withDb', () => {
     markDbUnavailable(new Error('second'))
     expect(isDbUnavailable()).toBe(true)
   })
+})
+
+it('хранилище отдельно сообщает о сбое обязательной записи черновика', async () => {
+  markDbUnavailable(new Error('offline'))
+  await expect(settingsAPI.set('theme', 'dark')).resolves.toBe('theme')
+  await expect(settingsAPI.remove('theme')).resolves.toBeUndefined()
+  await expect(settingsAPI.set('draft', 'text', 'required')).rejects.toThrow()
+  await expect(settingsAPI.remove('draft', 'required')).rejects.toThrow()
 })

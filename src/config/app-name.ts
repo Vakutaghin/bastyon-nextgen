@@ -6,3 +6,4 @@
  * и тексты вида «Открыть в Bastyon».
  */
 export const APP_NAME = 'Bastyon NextGen'
+export const APP_ICON = '/img/icon-192.png'

@@ -113,14 +113,8 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted } from 'vue'
-import { useI18n } from 'vue-i18n'
 import Modal from '@/components/modal'
 import Button from '@/components/button'
-import { formatFileSize } from '@/b-components/video-uploader/utils/video-formatter'
-import { spokenCommandHints } from '@/helpers/voice-input/spoken-commands'
-import type { VoicePunctuation } from '@/helpers/voice-input/model-punctuation'
-import { useVoiceInputStore, voiceErrorText, type VoiceModelId } from '@/stores/voice-input-store'
 import ModuleInfo from './module-info.vue'
 import {
   SC_ChoiceRow,
@@ -141,46 +135,18 @@ import {
   SC_VoiceTitle,
 } from './voice-input-section.styled'
 import HelpLink from '@/b-components/help/help-link.vue'
-
-const { t, locale } = useI18n()
-const store = useVoiceInputStore()
-
-/** Кто ставит знаки: человек голосом (по умолчанию) или модель. */
-const PUNCTUATION_MODES: VoicePunctuation[] = ['voice', 'model']
-
-onMounted(() => {
-  void store.subscribe()
-  void store.refresh()
-})
-
-const models = computed(() => store.status?.models ?? [])
-
-const statusLabel = computed<string>(() => {
-  const active = store.activeModel
-  return active
-    ? t('voiceInput.settings.statusReady', { name: t(`voiceInput.models.${active}`) })
-    : t('voiceInput.settings.statusNone')
-})
-
-const commands = computed(() => spokenCommandHints(String(locale.value)))
-
-function modelHint(id: VoiceModelId): string {
-  if (id === 'turbo' && !store.status?.gpu) return t('voiceInput.models.turboHintCpu')
-  return t(`voiceInput.models.${id}Hint`)
-}
-
-function onInstall(id: VoiceModelId): void {
-  void store.installModel(id)
-}
-
-function onRemove(id: VoiceModelId): void {
-  Modal.confirm({
-    title: t('voiceInput.settings.removeTitle', { name: t(`voiceInput.models.${id}`) }),
-    content: t('voiceInput.settings.removeContent'),
-    okText: t('voiceInput.settings.remove'),
-    danger: true,
-    cancelText: t('common.cancel'),
-    onOk: () => store.removeModel(id),
-  })
-}
+import { useVoiceInputSection } from '@/features/settings/use-voice-input-section'
+const {
+  t,
+  store,
+  PUNCTUATION_MODES,
+  models,
+  statusLabel,
+  commands,
+  modelHint,
+  onInstall,
+  onRemove,
+  formatFileSize,
+  voiceErrorText,
+} = useVoiceInputSection((options) => Modal.confirm(options))
 </script>

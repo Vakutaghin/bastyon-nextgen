@@ -2,8 +2,8 @@ import { mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import { expect, it } from 'vitest'
 import { i18n, setI18nLocale } from '@/i18n'
-import type { Dialog } from '../../types'
-import { useMessengerUiStore } from '../../store/messenger-ui-store'
+import type { Dialog } from '@/features/messenger/types'
+import { useMessengerUiStore } from '@/features/messenger/store/messenger-ui-store'
 import ChatList from './chat-list.vue'
 
 it('в приглашениях только ожидающие ответа, в том числе уже просмотренные', async () => {

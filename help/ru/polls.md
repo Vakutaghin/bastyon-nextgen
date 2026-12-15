@@ -2,7 +2,7 @@
 keywords: [опрос, голосование, варианты ответа, голос, итоги]
 code:
   - src/b-components/content/post-composer/composer-poll.vue
-  - src/b-components/content/post-composer/use-post-poll.ts
+  - src/features/posts/composer/use-post-poll.ts
   - src/b-components/content/post-card/components/post-card-poll
   - src/helpers/content/poll.ts
   - src/stores/poll-votes-store.ts

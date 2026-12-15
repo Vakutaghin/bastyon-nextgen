@@ -6,7 +6,7 @@ import {
   DEFAULT_TOP_FEED_DEPTH,
   BLOCKS_PER_DAY,
 } from './filters-store-consts'
-import { filtersData } from '@/b-components/sidebar/filters-data'
+import { filtersData } from '@/features/feed/filters-data'
 
 describe('filters-store-consts', () => {
   it('maps all feed modes to tab IDs', () => {

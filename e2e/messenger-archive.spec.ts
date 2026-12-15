@@ -165,7 +165,8 @@ test('экспорт беседы сохраняет Markdown в ZIP за выб
     stores.get('messenger')!.exportHistory = async () => messages[dm]
     Object.defineProperty(window, 'showSaveFilePicker', { configurable: true, value: undefined })
   }, DM)
-  await page.getByRole('button', { name: 'Экспорт беседы', exact: true }).click()
+  await page.getByTestId('chat-actions').click()
+  await page.getByRole('menuitem', { name: 'Экспорт беседы', exact: true }).click()
   const modal = page.getByRole('dialog', { name: 'Экспорт беседы' })
   await modal.getByLabel('Что сохранить').selectOption('text')
   await modal.getByLabel('С даты', { exact: true }).fill('2025-05-10')

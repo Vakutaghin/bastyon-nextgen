@@ -114,3 +114,10 @@ describe('decodePostBody', () => {
     expect(decodePostBody('{"a":"b%20c"}')).toBe('{"a":"b c"}')
   })
 })
+
+it('массив блоков в старой статье сохраняет кавычки, обычный массив остается текстом', () => {
+  const text = 'Слово "утро"'
+  const blocks = [{ type: 'paragraph', data: { text: encodeURIComponent(text) } }]
+  expect(JSON.parse(decodePostBody(JSON.stringify(blocks))).blocks[0].data.text).toBe(text)
+  expect(decodePostBody('[1,2]')).toBe('[1,2]')
+})

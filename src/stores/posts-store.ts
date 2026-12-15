@@ -1,14 +1,18 @@
 import { defineStore } from 'pinia'
 
-interface Post {
+interface PostFields {
   id?: string | number
   txid?: string
   hash?: string
   likes?: number
   comments?: number
   shares?: number
-  [key: string]: unknown
+  myVal?: number
+  scoreSum?: number
+  scoreCnt?: number
 }
+
+type Post = PostFields & Record<string, unknown>
 
 export const usePostsStore = defineStore('posts', {
   state: () => ({
@@ -83,7 +87,7 @@ export const usePostsStore = defineStore('posts', {
     /**
      * Регистрирует пост в store
      */
-    registerPost(post: Post): void {
+    registerPost(post: PostFields | Post): void {
       if (post.id !== undefined) {
         const existing = this.posts.get(post.id)
         if (existing) {

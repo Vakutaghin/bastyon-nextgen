@@ -66,6 +66,7 @@ export const SC_DrawerTitle = styled.div`
 `
 
 export const SC_DrawerClose = styled.button`
+  font-size: 18px;
   width: 36px;
   height: 36px;
   display: inline-flex;

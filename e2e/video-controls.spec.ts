@@ -156,9 +156,10 @@ test.describe('Плеер мышью', () => {
     await expect.poll(async () => (await state(page)).paused).toBe(true)
     const bar = box.getByRole('slider', { name: 'Перемотка' })
     const b = (await bar.boundingBox())!
-    await page.mouse.move(b.x + b.width * 0.5, b.y + b.height / 2)
+    await page.mouse.move(b.x + b.width * (15.5 / 30), b.y + b.height / 2)
     await expect(bar).toContainText('0:15')
-    await page.mouse.move(b.x + b.width * 0.2, b.y + b.height / 2)
+    // Середина секунды. WebKit округляет координату мыши до целого пикселя.
+    await page.mouse.move(b.x + b.width * (6.5 / 30), b.y + b.height / 2)
     await expect(bar).toContainText('0:06')
 
     // Стрелка на паузе: кадр и счётчик — на новом месте, хотя ролик стоит.

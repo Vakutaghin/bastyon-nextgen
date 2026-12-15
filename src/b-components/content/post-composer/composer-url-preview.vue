@@ -25,7 +25,7 @@ import { PlayCircleOutlined } from '@/components/icons'
 
 import TorBlockedNotice from '@/components/tor-blocked-notice'
 import { useTorMedia } from '@/composables/use-tor-media'
-import type { ParsedVideo } from './parse-video-url'
+import type { ParsedVideo } from '@/helpers/common/video-embed-url'
 import { SC_EmbedWrap, SC_VideoBadge } from './composer-url-preview.styled'
 
 defineProps<{ parsed: ParsedVideo }>()

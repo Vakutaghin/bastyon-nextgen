@@ -10,7 +10,7 @@ import BlockPage from './block-page.vue'
 // Мокаем доменный composable — тест проверяет шаблон страницы и проводку пропсов
 // в под-компоненты (block-nav / block-meta-grid / block-tx-list), а не сеть.
 const mockState = vi.hoisted(() => ({ data: null as unknown as Record<string, unknown> }))
-vi.mock('./use-block-data', () => ({ useBlockData: () => mockState.data }))
+vi.mock('@/features/explorer/use-block-data', () => ({ useBlockData: () => mockState.data }))
 
 // Подсказка следит за размером через ResizeObserver, которого нет в happy-dom, —
 // полифилл + стаб самого InfoTooltip: тест не о подсказках.
