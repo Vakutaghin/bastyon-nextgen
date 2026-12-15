@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Hourglass } from '@lucide/vue'
 import OrbitDialog from '../overlays/orbit-dialog.vue'
@@ -37,6 +37,18 @@ const {
   handleAccountSwitcherRegister,
 } = useSession()!
 const step = ref(1)
+const welcome = computed(() => {
+  if (step.value === 2)
+    return { title: t('auth.welcome.step2Title'), desc: t('auth.welcome.step2Desc') }
+  if (step.value === 3)
+    return { title: t('auth.welcome.step3Title'), desc: t('auth.welcome.step3Desc') }
+  return {
+    title: pendingNickname.value
+      ? t('auth.welcome.step1Titlenamed', { name: pendingNickname.value })
+      : t('auth.welcome.step1Title'),
+    desc: t('auth.welcome.step1Desc'),
+  }
+})
 function finishWelcome() {
   handleWelcomeClose()
   step.value = 1
@@ -99,14 +111,8 @@ function finishWelcome() {
   >
     <SC_Auth>
       <small>{{ step }} / 3</small>
-      <h3>
-        {{
-          step === 1 && pendingNickname
-            ? t('auth.welcome.step1Titlenamed', { name: pendingNickname })
-            : t('auth.welcome.step' + step + 'Title')
-        }}
-      </h3>
-      <p>{{ t('auth.welcome.step' + step + 'Desc') }}</p>
+      <h3>{{ welcome.title }}</h3>
+      <p>{{ welcome.desc }}</p>
     </SC_Auth>
     <template #actions>
       <OrbitButton v-if="step < 3" variant="ghost" @click="finishWelcome">{{
