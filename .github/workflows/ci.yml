@@ -44,6 +44,8 @@ jobs:
         run: pnpm test
 
       - name: Orbit preview isolation
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096
         run: pnpm check:orbit
 
       - name: Build
