@@ -111,7 +111,9 @@ const { groups, account, header, shortcuts, accessible } = useNavigation(
             :icon-label="accessible(item)"
             :title="item.label"
             :aria-haspopup="
-              item.id === 'notifications' || item.id === 'pending' ? 'dialog' : undefined
+              item.id === 'notifications' || item.id === 'pending' || item.id === 'messenger'
+                ? 'dialog'
+                : undefined
             "
             :aria-pressed="
               item.id === 'pageWidth'

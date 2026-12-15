@@ -2385,6 +2385,7 @@ export default {
       'Countries: regional IP address registries (NRO, nro.net, CC BY 4.0) as of {date}. Land on the map: Natural Earth. Cities on the map: DB-IP (db-ip.com, CC BY 4.0); base map: OpenFreeMap, © OpenMapTiles, © OpenStreetMap.',
   },
   videoTraffic: {
+    showSource: 'Show source on video',
     partial: 'Counters cover only the part played through HLS.js.',
     title: 'Playback statistics',
     source: 'Loading now',

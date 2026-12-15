@@ -53,6 +53,11 @@ for (const width of [320, 390, 820, 1024, 1440]) {
     const main = page.getByRole('main')
     await expect(main.getByText('Как свет меняет город')).toBeVisible({ timeout: 20000 })
     await expect(main.locator('article')).toHaveCount(4)
+    // Фон на всю высоту ленты с attachment: fixed вызывает перерисовку на каждом кадре.
+    await expect(page.locator('[data-mode][data-width]')).not.toHaveCSS(
+      'background-attachment',
+      /fixed/
+    )
     await expect(main.getByText(/Закрытый|тайна/)).toHaveCount(0)
     await expect(main.locator('img[src*="private"]')).toHaveCount(0)
     await expect(main.getByText(/только подписчикам/)).toBeVisible()

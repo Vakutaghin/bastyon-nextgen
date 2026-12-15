@@ -11,6 +11,15 @@ const pin = 'b'.repeat(64)
 const txid = 'a'.repeat(64)
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
 const bio = (page: Page) => page.getByTestId('profile-bio')
+
+async function expectBioAbovePosts(page: Page) {
+  const header = (await bio(page).boundingBox())!
+  const tabs = (await page.getByTestId('profile-tabs').boundingBox())!
+  expect(header.y + header.height).toBeLessThanOrEqual(tabs.y)
+  expect(header.x).toBeCloseTo(tabs.x, 0)
+  expect(header.width).toBeCloseTo(tabs.width, 0)
+}
+
 async function prepare(page: Page, width = 1440) {
   await page.setViewportSize({ width, height: 880 })
   await page.addInitScript(() => {
@@ -129,6 +138,7 @@ test('Свой профиль, ожидающий пост и смена акк�
   await expect(bio(page)).toContainText('Маяк')
   await login(page)
   await expect(bio(page).getByRole('button', { name: 'Создать пост' })).toBeVisible()
+  await expectBioAbovePosts(page)
   const pending = {
     address: reader,
     id: 'e'.repeat(64),
@@ -183,6 +193,7 @@ for (const width of [320, 390, 820, 1024, 1440])
     await expect(page.getByTestId('profile-cover')).toBeVisible()
     await expect(bio(page)).toContainText('Заметки о природе')
     await expect(page.getByTestId('post-pinned')).toBeVisible()
+    await expectBioAbovePosts(page)
     await expect(
       page.getByTestId('profile-tabs').getByRole('link', { name: 'Видео' })
     ).toHaveAttribute('href', '#/' + author + '?tab=video')

@@ -2385,6 +2385,7 @@ export default {
       'Земље: регионални регистри IP адреса (NRO, nro.net, CC BY 4.0) на дан {date}. Копно на мапи: Natural Earth. Градови на мапи: DB-IP (db-ip.com, CC BY 4.0); подлога: OpenFreeMap, © OpenMapTiles, © OpenStreetMap.',
   },
   videoTraffic: {
+    showSource: 'Прикажи извор на видеу',
     partial: 'Бројачи обухватају само део репродукован преко HLS.js.',
     title: 'Статистика репродукције',
     source: 'Тренутно преузимање',

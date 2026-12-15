@@ -28,6 +28,7 @@ export const SC_Panel = styled.section`
   padding: var(--orbit-space);
 
   header,
+  .ranking,
   .row {
     display: flex;
     align-items: center;
@@ -81,6 +82,14 @@ export const SC_Panel = styled.section`
     text-overflow: ellipsis;
   }
 
+  .ranking {
+    min-height: var(--orbit-target);
+    justify-content: space-between;
+    color: inherit;
+    text-decoration: none;
+  }
+
+  .ranking:hover,
   .row:hover {
     color: var(--ui-primary);
   }

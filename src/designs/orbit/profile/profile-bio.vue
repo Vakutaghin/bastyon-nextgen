@@ -114,29 +114,47 @@ async function scrollToPosts() {
           @error="($event.target as HTMLImageElement).hidden = true"
         />
       </div>
+      <div class="name">
+        <h2>{{ profile.name || profile.address }}</h2>
+        <div class="metadata">
+          <div class="reputation">
+            <Star :size="16" fill="currentColor" />{{ t('profile.reputation') }}
+            {{ formatReputation(profile.reputation) }}
+          </div>
+          <div v-if="badges.length" class="badges" data-testid="profile-badges">
+            <button
+              v-for="key in badges"
+              :key="key"
+              :aria-expanded="badge === key"
+              @click="badge = badge === key ? undefined : key"
+            >
+              <BadgeCheck v-if="key === 'verified'" :size="16" /><Crown
+                v-else-if="key === 'moderator'"
+                :size="16"
+              /><Flag v-else-if="key === 'shark'" :size="16" /><Award v-else :size="16" />{{
+                t('profile.badges.' + key)
+              }}
+            </button>
+          </div>
+        </div>
+      </div>
       <OrbitMenu compact :label="t('profile.share')" :items="menu" @select="share"
         ><Share2 :size="19"
       /></OrbitMenu>
-    </div>
-    <h2>{{ profile.name || profile.address }}</h2>
-    <div class="reputation">
-      <Star :size="16" fill="currentColor" />{{ t('profile.reputation') }}
-      {{ formatReputation(profile.reputation) }}
-    </div>
-    <div v-if="badges.length" class="badges" data-testid="profile-badges">
-      <button
-        v-for="key in badges"
-        :key="key"
-        :aria-expanded="badge === key"
-        @click="badge = badge === key ? undefined : key"
-      >
-        <BadgeCheck v-if="key === 'verified'" :size="16" /><Crown
-          v-else-if="key === 'moderator'"
-          :size="16"
-        /><Flag v-else-if="key === 'shark'" :size="16" /><Award v-else :size="16" />{{
-          t('profile.badges.' + key)
-        }}
-      </button>
+      <div v-if="!pending" class="stats">
+        <button @click="openList('followers')">
+          <b>{{ profile.subscribers_count || 0 }}</b
+          >{{ t('profile.subscribers') }}
+        </button>
+        <button @click="openList('following')">
+          <b>{{ profile.subscribes_count || 0 }}</b
+          >{{ t('profile.subscriptions') }}
+        </button>
+        <button @click="scrollToPosts" data-testid="profile-publications">
+          <b>{{ publicationsCount(profile) }}</b
+          >{{ t('profile.tabs.posts') }}
+        </button>
+      </div>
     </div>
     <p v-if="badge" class="hint">
       {{ t('profile.badgeHints.' + badge) }}
@@ -148,20 +166,6 @@ async function scrollToPosts() {
         {{ t(expanded ? 'comments.collapse' : 'postCard.showFull') }}
       </button>
     </p>
-    <div v-if="!pending" class="stats">
-      <button @click="openList('followers')">
-        <b>{{ profile.subscribers_count || 0 }}</b
-        >{{ t('profile.subscribers') }}
-      </button>
-      <button @click="openList('following')">
-        <b>{{ profile.subscribes_count || 0 }}</b
-        >{{ t('profile.subscriptions') }}
-      </button>
-      <button @click="scrollToPosts" data-testid="profile-publications">
-        <b>{{ publicationsCount(profile) }}</b
-        >{{ t('profile.tabs.posts') }}
-      </button>
-    </div>
     <div class="actions" v-if="!pending && (isOwnProfile || canShowSubscribe)">
       <template v-if="isOwnProfile"
         ><OrbitButton @click="$emit('compose')"

@@ -1,11 +1,35 @@
 import { test, expect } from '@playwright/test'
 import { patchStore } from './support/orbit-store'
-import { start, rows, win } from './support/orbit-messenger'
+import { start, rows, win, list } from './support/orbit-messenger'
 import { ALICE, ME } from './support/mock-album'
 import { useMockNode } from './support/mock-node'
 
 test.use({ locale: 'ru-RU' })
 import { id, input, history, row, event, entry, message, seed } from './support/orbit-room'
+test('Значок в шапке открывает полный экран и разворачивает виджет с черновиком', async ({
+  page,
+}) => {
+  await seed(page)
+  const chats = page.getByRole('banner').getByRole('button', { name: /^Чаты/ })
+  const close = win(page).getByRole('button', { name: 'Закрыть', exact: true })
+  await expect(win(page)).toHaveAttribute('role', 'region')
+  await row(page).click()
+  await input(page).fill('Черновик')
+  await chats.click()
+  await expect(win(page)).toHaveAttribute('data-split', 'true')
+  await expect(list(page)).toBeVisible()
+  await expect(input(page)).toHaveValue('Черновик')
+  await close.click()
+  await chats.click()
+  await expect(win(page)).toHaveAttribute('role', 'dialog')
+  await expect(win(page)).toHaveAttribute('data-split', 'true')
+  await win(page).getByRole('button', { name: 'Свернуть' }).click()
+  await expect(win(page)).toHaveAttribute('role', 'region')
+  await close.click()
+  await page.getByTestId('chat-launcher').click()
+  await expect(win(page)).toHaveAttribute('role', 'region')
+})
+
 test('Виджет и полный экран. Позиция чтения, догрузка, черновик и отправка', async ({ page }) => {
   await seed(page)
   await row(page).click()
@@ -122,6 +146,8 @@ test('Профиль, старая ссылка и меню поста откр�
   await expect(input(page)).toHaveValue('Уточним маршрут?')
   await win(page).getByRole('button', { name: 'Закрыть', exact: true }).click()
   await page.goto(entry)
+  // Такой же пост есть в профиле до завершения перехода по хешу.
+  await expect(page.getByRole('heading', { name: 'Лента', exact: true })).toBeVisible()
   await page
     .locator('.post-card')
     .first()

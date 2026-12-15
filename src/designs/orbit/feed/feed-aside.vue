@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { UserPlus, ArrowUpRight, ChevronRight } from '@lucide/vue'
 import { useAuthStore } from '@/blockchain'
@@ -16,12 +15,10 @@ import OrbitButton from '../controls/orbit-button.vue'
 import OrbitSkeleton from '../loader/orbit-skeleton.vue'
 import { SC_Panel, SC_Stack } from '../layout/panels.styled'
 import { SC_Chips } from './styled'
-const route = useRoute()
-const onTop = computed(() => route.name === 'top-accounts')
 const emit = defineEmits<{ dismiss: []; tags: []; top: []; filter: [] }>()
 const { t } = useI18n()
 const filters = useFiltersStore()
-const { users, isLoading } = useRecommendedUsers(8)
+const { users, isLoading, showingTop, onTop } = useRecommendedUsers(8)
 const auth = useAuthStore()
 const relations = useUserRelationsStore()
 const { toggleFollow } = useRelationActions()
@@ -30,12 +27,10 @@ function follow(address: string) {
 }
 const { mediaBlocked } = useTorMedia()
 const authors = computed(() =>
-  users.value
-    .filter((user) => !relations.isBlocked(user.address))
-    .map((user) => ({
-      ...user,
-      avatar: mediaBlocked.value ? null : safeHttpImageUrl(user.avatar),
-    }))
+  users.value.map((user) => ({
+    ...user,
+    avatar: mediaBlocked.value ? null : safeHttpImageUrl(user.avatar),
+  }))
 )
 function showTags() {
   emit('dismiss')
@@ -51,7 +46,12 @@ const { tagsData, isLoading: loadingTags } = useTrendingTags()
 <template>
   <SC_Stack>
     <SC_Panel v-if="!onTop || isLoading || authors.length">
-      <header>
+      <h2 v-if="showingTop && (isLoading || authors.length)">
+        <router-link class="ranking" :to="{ name: 'top-accounts' }" @click="emit('dismiss')">
+          {{ t('sidebarData.tabs.topAccounts') }}<ArrowUpRight :size="19" />
+        </router-link>
+      </h2>
+      <header v-else>
         <h2>{{ t('sidebar.recommendedUsers') }}</h2>
         <OrbitButton
           variant="ghost"

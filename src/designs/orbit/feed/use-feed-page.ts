@@ -192,7 +192,13 @@ export function useFeedPage(detail = false) {
     }
     if (id === 'reportBug' && account.value)
       return void import('@/features/messenger/open-support-chat').then((m) => m.openSupportChat())
-    if (id === 'messenger' && account.value) return void messenger.toggleMessenger()
+    if (id === 'messenger' && account.value) {
+      // С телефона чаты и так занимают весь экран. На десктопе разворачиваем
+      // уже открытый виджет без сброса текущей переписки.
+      if (!isMobileOrTablet.value) messenger.isFullScreen = true
+      if (!messenger.isOpen) void messenger.openMessenger()
+      return
+    }
     if (id === 'notifications') return center.onOpenChange(true)
     if (id === 'pending') {
       center.pending.visible.value = true

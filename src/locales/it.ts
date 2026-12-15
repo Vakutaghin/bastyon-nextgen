@@ -2403,6 +2403,7 @@ export default {
       'Paesi: registri regionali degli indirizzi IP (NRO, nro.net, CC BY 4.0) al {date}. Terre emerse sulla mappa: Natural Earth. Città sulla mappa: DB-IP (db-ip.com, CC BY 4.0); mappa di base: OpenFreeMap, © OpenMapTiles, © OpenStreetMap.',
   },
   videoTraffic: {
+    showSource: 'Mostra la fonte sul video',
     partial: 'I contatori includono solo la parte riprodotta tramite HLS.js.',
     title: 'Statistiche di riproduzione',
     source: 'Download attuale',

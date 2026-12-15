@@ -2361,6 +2361,7 @@ export default {
       '국가: 지역 IP 주소 등록 기관(NRO, nro.net, CC BY 4.0), {date} 기준. 지도의 육지: Natural Earth. 지도의 도시: DB-IP(db-ip.com, CC BY 4.0), 바탕 지도: OpenFreeMap, © OpenMapTiles, © OpenStreetMap.',
   },
   videoTraffic: {
+    showSource: '동영상에 다운로드 출처 표시',
     partial: '통계에는 HLS.js로 재생한 구간만 포함됩니다.',
     title: '재생 통계',
     source: '현재 다운로드',

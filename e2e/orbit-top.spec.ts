@@ -55,6 +55,53 @@ async function login(page: Page) {
     userProfile: { ...profiles[2], id: 3 },
   })
 }
+test('Без рекомендаций виджет показывает первые восемь профилей из общего топа', async ({
+  page,
+}) => {
+  const source = await setup(page)
+  const requested: string[] = []
+  page.on('request', (req) => {
+    if (req.method() === 'POST' && req.url().endsWith('/getuserprofile')) {
+      const addresses = req.postDataJSON().parameters[0] as string[]
+      requested.push(...addresses.filter((a) => a.startsWith('POrbitRank')))
+    }
+  })
+  await page.goto(entry)
+  const suggestions = page.locator('aside .suggestion')
+  await expect(suggestions).toHaveCount(8, { timeout: 20000 })
+  await expect(suggestions.first()).toContainText('Маяк')
+  await expect(suggestions.first().getByRole('link')).toHaveAttribute('href', '#/' + address(1))
+  await expect(suggestions.last()).toContainText('Студия 8')
+  expect(requested).toEqual(profiles.slice(0, 8).map((p) => p.address))
+  const calls = source.requests
+  await page.getByRole('link', { name: heading }).click()
+  await expect(rows(page).first()).toContainText('Маяк')
+  await expect(suggestions).toHaveCount(0)
+  expect(source.requests).toBe(calls)
+  expect(requested.filter((a) => a === address(1))).toHaveLength(1)
+})
+
+test('После входа в виджет не попадают свой адрес, подписки и заблокированные', async ({
+  page,
+}) => {
+  const source = await setup(page, 390)
+  await page.route('**/getrecommendedaccountbyaddress', (route) =>
+    route.fulfill({
+      headers: { 'Access-Control-Allow-Origin': '*' },
+      json: { error: { code: -32603, message: 'Recommendations unavailable' } },
+    })
+  )
+  await page.goto(entry)
+  await expect(page.getByRole('heading', { name: 'Лента' })).toBeVisible()
+  await login(page)
+  expect(source.requests).toBe(0)
+  await page.getByRole('button', { name: 'Показать боковую панель' }).click()
+  const suggestions = page.getByRole('dialog').locator('.suggestion')
+  await expect(suggestions.first().getByRole('button', { name: 'Подписаться Маяк' })).toBeVisible()
+  await expect(suggestions.nth(1)).toContainText(profiles[4]!.name)
+  await expect(suggestions.last()).toContainText('Студия 11')
+})
+
 test('Переход из меню, склейка источников, догрузка, возврат из профиля и кеш', async ({
   page,
 }) => {

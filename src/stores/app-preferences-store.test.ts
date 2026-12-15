@@ -34,6 +34,7 @@ describe('app-preferences-store', () => {
     await prefs.load()
     expect(prefs.animations).toBe(true)
     expect(prefs.videoAutoplay).toBe(false)
+    expect(prefs.showVideoSource).toBe(false)
     expect(prefs.commentsOrder).toBe('newest')
     expect(prefs.uiScale).toBe(100)
   })
@@ -68,6 +69,7 @@ describe('app-preferences-store', () => {
   it('чинит мусор в хранилище до дефолтов', async () => {
     store.set(APP_PREFERENCES_KEY, {
       animations: 'да',
+      showVideoSource: 'false',
       commentsOrder: 'самые лучшие',
       uiScale: 4242,
       embeddedVideo: false,
@@ -75,6 +77,7 @@ describe('app-preferences-store', () => {
     const prefs = useAppPreferencesStore()
     await prefs.load()
     expect(prefs.animations).toBe(DEFAULT_APP_PREFERENCES.animations)
+    expect(prefs.showVideoSource).toBe(false)
     expect(prefs.commentsOrder).toBe(DEFAULT_APP_PREFERENCES.commentsOrder)
     expect(prefs.uiScale).toBe(DEFAULT_APP_PREFERENCES.uiScale)
     // Валидное значение рядом с мусором сохраняется.

@@ -2429,6 +2429,7 @@ export default {
       'Pays : registres régionaux d’adresses IP (NRO, nro.net, CC BY 4.0) au {date}. Terres sur la carte : Natural Earth. Villes sur la carte : DB-IP (db-ip.com, CC BY 4.0) ; fond de carte : OpenFreeMap, © OpenMapTiles, © OpenStreetMap.',
   },
   videoTraffic: {
+    showSource: 'Afficher la source sur la vidéo',
     partial: 'Les compteurs couvrent uniquement la partie lue avec HLS.js.',
     title: 'Statistiques de lecture',
     source: 'Chargement actuel',

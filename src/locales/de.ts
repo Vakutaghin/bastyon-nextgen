@@ -2423,6 +2423,7 @@ export default {
       'Länder: regionale IP-Adressregister (NRO, nro.net, CC BY 4.0), Stand {date}. Landflächen auf der Karte: Natural Earth. Städte auf der Karte: DB-IP (db-ip.com, CC BY 4.0); Kartengrundlage: OpenFreeMap, © OpenMapTiles, © OpenStreetMap.',
   },
   videoTraffic: {
+    showSource: 'Quelle im Video anzeigen',
     partial: 'Die Zähler erfassen nur die Wiedergabe über HLS.js.',
     title: 'Wiedergabestatistik',
     source: 'Aktuelle Quelle',

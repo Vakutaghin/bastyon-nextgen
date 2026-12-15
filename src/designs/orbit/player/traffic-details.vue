@@ -1,12 +1,24 @@
 <script setup lang="ts">
+import { Square, SquareCheck } from '@lucide/vue'
 import { useI18n } from 'vue-i18n'
+import { useAppPreferencesStore } from '@/stores/app-preferences-store'
 import { useTrafficStats } from '@/features/media/player/composables/use-traffic-stats'
 import type { VideoTraffic } from '@/features/media/player/services/video-traffic'
 const props = defineProps<{ traffic: VideoTraffic }>()
 const { t } = useI18n()
+const prefs = useAppPreferencesStore()
 const { source, bytes, share } = useTrafficStats(props)
 </script>
 <template>
+  <button
+    type="button"
+    role="menuitemcheckbox"
+    :aria-checked="prefs.showVideoSource"
+    @click="prefs.set('showVideoSource', !prefs.showVideoSource)"
+  >
+    {{ t('videoTraffic.showSource') }}
+    <component :is="prefs.showVideoSource ? SquareCheck : Square" :size="20" aria-hidden="true" />
+  </button>
   <dl>
     <dt>{{ t('videoTraffic.source') }}</dt>
     <dd>{{ t('videoTraffic.' + source) }}</dd>

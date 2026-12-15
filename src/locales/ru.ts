@@ -2386,6 +2386,7 @@ export default {
       'Страны — по данным региональных регистраторов IP-адресов (NRO, nro.net, CC BY 4.0) на {date}. Суша на карте — Natural Earth. Города на карте — DB-IP (db-ip.com, CC BY 4.0), подложка — OpenFreeMap, © OpenMapTiles, © OpenStreetMap.',
   },
   videoTraffic: {
+    showSource: 'Показывать источник на видео',
     partial: 'Счетчики учитывают только часть просмотра через HLS.js.',
     title: 'Статистика воспроизведения',
     source: 'Загрузка сейчас',

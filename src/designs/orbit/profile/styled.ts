@@ -3,7 +3,7 @@ import { BREAKPOINTS } from '@/styles/design-tokens'
 
 export const SC_Profile = styled.div`
   display: grid;
-  grid-template-columns: minmax(305px, 30%) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--gap);
   align-items: start;
 
@@ -18,16 +18,12 @@ export const SC_Profile = styled.div`
     padding-right: 4px;
     gap: 0;
   }
-
-  @media (max-width: ${() => BREAKPOINTS.DESKTOP}) {
-    grid-template-columns: minmax(0, 1fr);
-  }
 `
 export const SC_Cover = styled.div`
-  grid-column: 1/-1;
   overflow: hidden;
-  height: clamp(120px, 17vw, 260px);
-  border-radius: var(--ui-radius-lg);
+  height: clamp(112px, 14vw, 224px);
+  margin-bottom: calc(-1 * var(--gap));
+  border-radius: var(--ui-radius-lg) var(--ui-radius-lg) 0 0;
 
   img {
     width: 100%;
@@ -36,17 +32,31 @@ export const SC_Cover = styled.div`
   }
 `
 export const SC_Bio = styled.section`
-  --face: 94px;
+  --face: 86px;
   min-width: 0;
   border-radius: var(--ui-radius-lg);
   background: var(--ui-bg-panel);
   box-shadow: var(--orbit-shadow);
   padding: var(--orbit-space);
-  display: grid;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   gap: 12px;
-  grid-template-columns: minmax(0, 1fr);
 
-  .identity,
+  .identity {
+    flex: 1 1 100%;
+    display: grid;
+    grid-template-columns: var(--face) minmax(0, 1fr) auto var(--orbit-target);
+    align-items: center;
+    gap: 16px;
+    min-width: 0;
+  }
+
+  .identity > button {
+    grid-area: 1 / -2;
+  }
+
+  .metadata,
   .reputation,
   .badges,
   .actions,
@@ -65,8 +75,10 @@ export const SC_Bio = styled.section`
     flex: none;
   }
 
-  .identity {
-    justify-content: space-between;
+  .metadata {
+    flex-wrap: wrap;
+    margin-top: 4px;
+    column-gap: 12px;
   }
 
   .portrait {
@@ -92,13 +104,25 @@ export const SC_Bio = styled.section`
     border-radius: inherit;
   }
 
+  [data-testid='profile-cover'] + & {
+    border-top-left-radius: 0;
+    border-top-right-radius: 0;
+  }
+
   [data-testid='profile-cover'] + & .portrait {
-    margin-top: calc(-0.5 * var(--face) - var(--gap) - var(--orbit-space));
+    align-self: start;
+    margin-top: calc(-0.25 * var(--face) - var(--orbit-space));
   }
 
   h2,
   p {
     margin: 0;
+  }
+
+  .hint,
+  .about {
+    flex-basis: 100%;
+    min-width: 0;
   }
 
   h2 {
@@ -123,9 +147,10 @@ export const SC_Bio = styled.section`
     flex-wrap: wrap;
   }
 
-  .paid {
-    grid-column: 1 / -1;
+  .paid,
+  .actions {
     min-width: 0;
+    max-width: 100%;
   }
 
   .paid a {
@@ -143,9 +168,7 @@ export const SC_Bio = styled.section`
   }
 
   .actions button:first-child {
-    flex: 1;
-    max-width: 230px;
-    padding-inline: 6px;
+    padding-inline: 16px;
     font-size: var(--orbit-font-sm);
   }
 
@@ -190,10 +213,13 @@ export const SC_Bio = styled.section`
   }
 
   .stats {
-    justify-content: space-around;
     gap: 0;
-    border-block: 1px solid var(--ui-border);
-    padding: 10px 0;
+    width: clamp(300px, 25vw, 380px);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .stats button + button {
+    border-inline-start: 1px solid var(--ui-border);
   }
 
   .stats button {
@@ -231,7 +257,18 @@ export const SC_Bio = styled.section`
     display: none;
   }
 
+  details {
+    margin-inline-start: auto;
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  details[open] {
+    flex-basis: 100%;
+  }
+
   summary {
+    text-align: end;
     cursor: pointer;
     font-weight: 600;
     line-height: var(--orbit-target);
@@ -250,35 +287,45 @@ export const SC_Bio = styled.section`
     text-decoration: underline;
   }
 
-  @media (max-width: ${() => BREAKPOINTS.DESKTOP}) {
-    --face: 74px;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  @media (max-width: ${() => BREAKPOINTS.TABLET}) {
+    --face: 64px;
+    gap: 8px;
 
-    .identity,
-    .about,
-    .actions,
-    .stats,
-    details,
-    .hint {
-      grid-column: 1/-1;
+    .identity {
+      grid-template-columns: var(--face) minmax(0, 1fr) var(--orbit-target);
+      gap: 10px;
     }
 
-    .reputation {
-      justify-content: flex-end;
-    }
-
-    .badges {
-      grid-column: 1/-1;
+    .stats {
+      grid-column: 1 / -1;
+      width: 100%;
+      border-block: 1px solid var(--ui-border);
+      padding: 10px 0;
     }
   }
 
-  @media (max-width: ${() => BREAKPOINTS.TABLET}) {
-    --face: 64px;
-    grid-template-columns: minmax(0, 1fr);
-    gap: 8px;
+  @media (max-width: ${() => BREAKPOINTS.MOBILE}) {
+    .name,
+    .metadata {
+      display: contents;
+    }
 
-    .reputation {
-      justify-content: flex-start;
+    .portrait,
+    .identity > button {
+      grid-row: 1 / 3;
+    }
+
+    .badges {
+      grid-column: 1 / -1;
+    }
+
+    .actions {
+      width: 100%;
+    }
+
+    .actions button:first-child {
+      flex: 1;
+      padding-inline: 6px;
     }
   }
 `

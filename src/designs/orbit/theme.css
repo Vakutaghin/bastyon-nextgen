@@ -122,6 +122,8 @@
 }
 
 :root[data-design='orbit'] body {
+  /* Подложка оболочки с z-index -1 должна оставаться над фоном body. */
+  isolation: isolate;
   margin: 0;
   background: var(--ui-bg);
   color: var(--ui-text);

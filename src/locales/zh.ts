@@ -2287,6 +2287,7 @@ export default {
       '国家/地区：区域 IP 地址注册机构（NRO，nro.net，CC BY 4.0），截至 {date}。地图陆地：Natural Earth。地图城市：DB-IP（db-ip.com，CC BY 4.0）；底图：OpenFreeMap、© OpenMapTiles、© OpenStreetMap。',
   },
   videoTraffic: {
+    showSource: '在视频上显示加载来源',
     partial: '计数仅包含通过 HLS.js 播放的部分。',
     title: '播放统计',
     source: '当前下载来源',

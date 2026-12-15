@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n'
+import { useAppPreferencesStore } from '@/stores/app-preferences-store'
 import {
   Play,
   Maximize,
@@ -23,6 +24,7 @@ import { indicators, usePlayer } from './use-player'
 const props = withDefaults(defineProps<VideoPlayerProps>(), playerDefaults)
 const emit = defineEmits<{ ended: []; play: [] }>()
 const { t } = useI18n()
+const prefs = useAppPreferencesStore()
 const {
   player: p,
   controls,
@@ -135,7 +137,7 @@ defineExpose({ seekTo: p.seekTo })
         t('videoPlayer.seekSeconds', p.seekIndicator.seconds)
       }}</span>
       <div class="panel" :class="{ visible: controls }">
-        <SourceBadge v-if="controls" :traffic="p.traffic" @open="stats" />
+        <SourceBadge v-if="controls && prefs.showVideoSource" :traffic="p.traffic" @open="stats" />
         <button
           v-if="p.touchUi"
           type="button"

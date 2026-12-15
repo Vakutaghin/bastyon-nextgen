@@ -2412,6 +2412,7 @@ export default {
       'Países: registros regionales de direcciones IP (NRO, nro.net, CC BY 4.0) a fecha de {date}. Tierra firme en el mapa: Natural Earth. Ciudades en el mapa: DB-IP (db-ip.com, CC BY 4.0); mapa base: OpenFreeMap, © OpenMapTiles, © OpenStreetMap.',
   },
   videoTraffic: {
+    showSource: 'Mostrar la fuente en el vídeo',
     partial: 'Los contadores solo incluyen la parte reproducida mediante HLS.js.',
     title: 'Estadísticas de reproducción',
     source: 'Descarga actual',

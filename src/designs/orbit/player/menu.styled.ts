@@ -88,7 +88,7 @@ export const SC_Settings = styled.div`
     margin-left: 0;
   }
 
-  [aria-checked='false'] svg {
+  [role='menuitemradio'][aria-checked='false'] svg {
     visibility: hidden;
   }
 

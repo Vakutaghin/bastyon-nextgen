@@ -12,8 +12,17 @@ export const SC_Shell = styled.div`
   --right: clamp(270px, 22vw, 308px);
   --top: calc(var(--safe-top) + var(--bar));
   min-height: 100vh;
-  background: radial-gradient(ellipse at 15% 5%, var(--orbit-glow), transparent 52%), var(--ui-bg);
-  background-attachment: fixed;
+
+  /* Отдельный слой размером с окно. Фиксированный фон длинной страницы
+     заставляет браузер перерисовывать ленту при каждом шаге прокрутки. */
+  &::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background: radial-gradient(ellipse at 15% 5%, var(--orbit-glow), transparent 52%);
+  }
 
   &[data-width='limited'] {
     --bound: 1300px;
