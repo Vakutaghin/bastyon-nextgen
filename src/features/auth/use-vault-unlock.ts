@@ -3,6 +3,7 @@ import { useI18n } from 'vue-i18n'
 import { useModalStore } from '@/stores/modal-store'
 import {
   submitUnlockPassphrase,
+  retryUnlock,
   requestUnlockReset,
   dismissUnlockReset,
   getUnlockAttemptState,
@@ -12,6 +13,15 @@ export function useVaultUnlock() {
   const { t } = useI18n()
   const modalStore = useModalStore()
   const isReset = computed(() => modalStore.vaultUnlock.phase === 'reset')
+
+  const issue = computed(() => modalStore.vaultUnlock.issue)
+  const canReset = computed(
+    () =>
+      !isReset.value ||
+      issue.value === 'V-KEY' ||
+      issue.value === 'V-DECRYPT' ||
+      issue.value === 'V-ENVELOPE'
+  )
 
   const pw = ref('')
   const error = ref('')
@@ -41,11 +51,15 @@ export function useVaultUnlock() {
   // Модалка открывается мостом vault-unlock. При открытии поднимаем сохранённый
   // (переживший перезагрузку) cooldown троттлинга.
   watch(
-    () => modalStore.vaultUnlock.isOpen,
-    (open) => {
+    [() => modalStore.vaultUnlock.isOpen, isReset],
+    ([open, reset]) => {
       if (open) {
         pw.value = ''
         error.value = ''
+        if (reset) {
+          stopTimer()
+          return
+        }
         nowTs.value = Date.now()
         cooldownUntil.value = getUnlockAttemptState().cooldownUntil
         startTimer()
@@ -78,11 +92,23 @@ export function useVaultUnlock() {
     }
   }
 
+  async function onRetry(): Promise<void> {
+    if (submitting.value) return
+    submitting.value = true
+    error.value = ''
+    try {
+      if (!(await retryUnlock())) error.value = t('vault.retryFailed')
+    } finally {
+      submitting.value = false
+    }
+  }
+
   function onLater(): void {
-    dismissUnlockReset()
+    if (!submitting.value) dismissUnlockReset()
   }
 
   function onForgot(): void {
+    if (submitting.value || !canReset.value) return
     dialogs.confirm({
       title: t('vault.resetConfirmTitle'),
       content: t('vault.resetConfirmBody'),
@@ -98,6 +124,9 @@ export function useVaultUnlock() {
     t,
     modalStore,
     isReset,
+    issue,
+    canReset,
+    onRetry,
     pw,
     error,
     submitting,

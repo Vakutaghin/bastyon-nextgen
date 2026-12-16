@@ -6,18 +6,20 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { storeToRefs } from 'pinia'
+import { DELIVERY_MINUTES } from '@/mesh/store/rns-delivery'
 import { useReticulumStore } from '@/mesh/store/reticulum-store'
 import { useMeshAction } from './use-mesh-page'
 
 export function useRnsPropagation() {
   const { t } = useI18n()
   const rns = useReticulumStore()
-  const { config, propagationNodes, syncState, status } = storeToRefs(rns)
+  const { config, propagationNodes, syncState, syncing, choosing, status } = storeToRefs(rns)
   const act = useMeshAction()
 
-  const syncing = computed(
-    () => syncState.value?.state === 'requesting' || syncState.value?.state === 'receiving'
-  )
+  const interval = computed({
+    get: () => config.value.syncMinutes,
+    set: (syncMinutes: number) => void act(() => rns.updateConfig({ syncMinutes })),
+  })
 
   const syncText = computed(() => {
     const s = syncState.value
@@ -38,5 +40,18 @@ export function useRnsPropagation() {
   async function sync(): Promise<void> {
     await act(() => rns.sync())
   }
-  return { t, config, propagationNodes, status, syncing, syncText, heard, choose, sync }
+  return {
+    t,
+    config,
+    interval,
+    DELIVERY_MINUTES,
+    choosing,
+    propagationNodes,
+    status,
+    syncing,
+    syncText,
+    heard,
+    choose,
+    sync,
+  }
 }

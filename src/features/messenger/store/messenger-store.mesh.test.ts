@@ -3,182 +3,11 @@
 // видны без Matrix, а открытие, отправка, повтор и удаление идут в mesh-стор,
 // не трогая Matrix. Выход отключает радио и стирает переписку.
 
-import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { createPinia, setActivePinia } from 'pinia'
-import { reactive } from 'vue'
-
-import type { Dialog, Message } from '../types'
-
-const h = vi.hoisted(() => {
-  const matrix = {
-    client: null as null | { getUserId: () => string },
-    getClient: vi.fn(() => matrix.client),
-    login: vi.fn(async () => false),
-    getRooms: vi.fn(() => []),
-    getRoom: vi.fn(() => null),
-    getBaseUrl: () => '',
-    addressToHex: (a: string) => a,
-    hexToAddress: (hex: string) =>
-      (hex.match(/../g) ?? []).map((b) => String.fromCharCode(parseInt(b, 16))).join(''),
-    stop: vi.fn(),
-    purgeLocalData: vi.fn(async () => {}),
-    setPresenceVisible: vi.fn(async () => {}),
-    leaveAndForgetRoom: vi.fn(async () => {}),
-  }
-  const auth = { isUserAuthenticated: true, address: 'PAlice', keyPair: { privateKey: 'k' } }
-  const chat = {
-    currentUser: { id: 'me', name: 'me', avatar: '' },
-    messages: {} as Record<string, unknown[]>,
-    pcryptoService: null,
-    ensurePcryptoInitialized: vi.fn(),
-    hydrateDecryptedCache: vi.fn(async () => {}),
-    attachOutbox: vi.fn(async () => {}),
-    loadMessages: vi.fn(async () => {}),
-    sendMessage: vi.fn(async () => {}),
-    retryMessage: vi.fn(async () => {}),
-    reset: vi.fn(),
-  }
-  const profiles = { userProfiles: {}, fetchProfiles: vi.fn(async () => {}), reset: vi.fn() }
-  const mesh = null as unknown as MeshFake
-  const connection = {
-    reset: vi.fn(async () => {}),
-    status: 'idle',
-    self: null as null | { publicKey: string },
-    session: null as null | { contacts: Map<string, unknown> },
-  }
-  const meshtastic = {
-    reset: vi.fn(async () => {}),
-    status: 'idle',
-    self: null as null | { nodeNum: number },
-  }
-  const reticulum = {
-    reset: vi.fn(async () => {}),
-    autostart: vi.fn(async () => {}),
-    address: null as string | null,
-    status: 'idle',
-  }
-  type Route = { contact: string; binding: { net: string; dest: string; key?: string } }
-  const routes = {
-    list: [] as Route[],
-    routesFor: vi.fn((c: string | null) => routes.list.filter((r) => r.contact === c)),
-    teachRadios: vi.fn(),
-    reset: vi.fn(),
-  }
-  return { matrix, auth, chat, profiles, mesh, connection, meshtastic, reticulum, routes }
-})
-
-vi.mock('@/i18n', () => ({ t: (k: string) => k }))
-vi.mock('@/services/logger', () => ({ logger: { scope: () => ({ error: vi.fn() }) } }))
-vi.mock('@/blockchain', () => ({ useAuthStore: () => h.auth }))
-vi.mock('../services/matrix-service', () => ({ matrixService: h.matrix }))
-vi.mock('../room-helpers', () => ({
-  findExistingRoomByAddress: vi.fn(),
-  getPartnerMatrixId: () => null,
-}))
-vi.mock('./messenger-chat-store', () => ({ useMessengerChatStore: () => h.chat }))
-vi.mock('./messenger-profile-cache', () => ({ useMessengerProfileCache: () => h.profiles }))
-vi.mock('./messenger-store/use-matrix-listeners', () => ({ registerMatrixListeners: vi.fn() }))
-vi.mock('./messenger-store/use-dialog-mapping', () => ({
-  useDialogMapping: () => ({ mapRoomToDialog: async () => null, refreshUnreadCounts: vi.fn() }),
-}))
-vi.mock('@/mesh/store/mesh-chat-store', () => ({ useMeshChatStore: () => h.mesh }))
-vi.mock('@/mesh/store/mesh-connection-store', () => ({
-  useMeshConnectionStore: () => h.connection,
-}))
-vi.mock('@/mesh/store/meshtastic-connection-store', () => ({
-  useMeshtasticConnectionStore: () => h.meshtastic,
-}))
-vi.mock('@/mesh/store/reticulum-store', () => ({ useReticulumStore: () => h.reticulum }))
-vi.mock('@/mesh/store/mesh-routes-store', () => ({ useMeshRoutesStore: () => h.routes }))
-vi.mock('@/services/toast/app-toast', () => ({ appToast: { error: vi.fn() } }))
-
+import { describe, expect, it, vi } from 'vitest'
+import type { Message } from '../types'
+import { h, MESH_ID, dialog } from './messenger-mesh-fixture'
 import { useMessengerStore } from './messenger-store'
 import { useMessengerUiStore } from './messenger-ui-store'
-
-const MESH_ID = 'mesh:mc:aaaaaaaaaaaa:u:bbbbbbbbbbbb'
-
-type MeshFake = ReturnType<typeof makeMesh>
-
-function makeMesh() {
-  const meshMessage: Message = {
-    id: `${MESH_ID}|1`,
-    chatId: MESH_ID,
-    senderId: 'mesh:mc:u:bbbbbbbbbbbb',
-    senderName: 'Bob',
-    text: 'по радио',
-    type: 'text',
-    timestamp: 3000,
-    read: true,
-    status: 'sent',
-    transport: 'meshcore',
-  }
-  return reactive({
-    dialogs: [{ id: MESH_ID }] as Array<{ id: string }>,
-    messengerDialogs: [dialog(MESH_ID, 3000, 2, 'meshcore')],
-    ensureLoaded: vi.fn(async () => {}),
-    openDialog: vi.fn(async () => {}),
-    messengerMessages: vi.fn(() => [meshMessage]),
-    send: vi.fn(async () => ({ ok: true })),
-    retry: vi.fn(async () => true),
-    deleteDialog: vi.fn(async () => {}),
-    reset: vi.fn(),
-    purgeAccount: vi.fn(async () => {}),
-    ensureLxmfDialog: vi.fn(async (self: string, dest: string) => {
-      const id = `mesh:lx:${self}:u:${dest}`
-      if (!h.mesh.dialogs.some((d) => d.id === id)) h.mesh.dialogs.push({ id })
-      return id
-    }),
-    ensureDirectDialog: vi.fn(async (self: string, contact: { publicKey: string }) => {
-      const id = `mesh:mc:${self.slice(0, 12)}:u:${contact.publicKey.slice(0, 12)}`
-      if (!h.mesh.dialogs.some((d) => d.id === id)) h.mesh.dialogs.push({ id })
-      return id
-    }),
-    ensureMeshtasticDirectDialog: vi.fn(
-      async (self: number, node: { num: number; name: string; publicKey?: string }) => {
-        const key = (n: number) => (n >>> 0).toString(16).padStart(8, '0')
-        const id = `mesh:mt:${key(self)}:u:${key(node.num)}`
-        if (!h.mesh.dialogs.some((d) => d.id === id)) h.mesh.dialogs.push({ id })
-        return id
-      }
-    ),
-    canSend: vi.fn(() => true),
-    markRead: vi.fn(),
-  })
-}
-
-function dialog(id: string, ts: number, unread: number, transport?: 'meshcore'): Dialog {
-  return {
-    id,
-    partner: { id, name: id },
-    unreadCount: unread,
-    lastMessage: {
-      id: `${id}|last`,
-      chatId: id,
-      senderId: 'x',
-      text: 't',
-      type: 'text',
-      timestamp: ts,
-      read: false,
-      status: 'sent',
-      transport,
-    },
-    transport,
-  }
-}
-
-beforeEach(() => {
-  setActivePinia(createPinia())
-  vi.clearAllMocks()
-  h.mesh = makeMesh()
-  h.routes.list = []
-  h.reticulum.address = null
-  h.reticulum.status = 'idle'
-  h.connection.status = 'idle'
-  h.connection.self = null
-  h.connection.session = null
-  h.meshtastic.status = 'idle'
-  h.meshtastic.self = null
-})
 
 describe('mesh chats in the messenger', () => {
   it('lists mesh and Matrix chats together, freshest first, and counts chats with unread', () => {
@@ -238,6 +67,11 @@ describe('mesh chats in the messenger', () => {
     const store = useMessengerStore()
     await store.initMatrix()
     expect(h.mesh.ensureLoaded).toHaveBeenCalled()
+    await store.initMatrix()
+    for (const network of [h.connection, h.meshtastic, h.reticulum]) {
+      expect(network.autostart).toHaveBeenCalledTimes(1)
+    }
+    store.logout()
   })
 
   it('disconnects the radios, stops Reticulum and wipes mesh chats on sign-out', async () => {
@@ -302,6 +136,41 @@ describe('one dialog, several routes', () => {
     return { store: useMessengerStore(), ui }
   }
 
+  it('pins files, photos, voice and answers to the selected LXMF address', async () => {
+    const { store, ui } = setup()
+    ui.syncState = 'ERROR'
+    const target = {
+      id: 'local',
+      chatId: ROUTED,
+      transport: 'lxmf',
+      meshReplyable: true,
+    } as Message
+    for (const kind of ['file', 'audio', 'image'] as const) {
+      const files = [
+        {
+          kind,
+          name: 'file',
+          mime: kind === 'audio' ? 'audio/ogg' : 'image/png',
+          data: new Uint8Array([1]),
+        },
+      ]
+      expect(await store.sendMeshDraft(ROOM, ROUTED, 'hello', files, target)).toBe(true)
+      expect(h.mesh.sendAttachments).toHaveBeenLastCalledWith(ROUTED, files, 'hello', 'local')
+    }
+    expect(await store.sendMeshDraft(ROOM, ROUTED, 'reply', [], target)).toBe(true)
+    expect(await store.sendMeshDraft(ROOM, ROUTED, 'bad', [], { ...target, chatId: 'other' })).toBe(
+      false
+    )
+    expect(await store.replyToMessage(ROOM, 'reply', '$server')).toBe(false)
+    h.chat.messages[ROOM] = [{ id: 'media', type: 'file', status: 'failed', text: 'rejected' }]
+    await store.retryMessage(ROOM, 'media')
+    expect(h.chat.retryMessage).not.toHaveBeenCalled()
+    ui.syncState = 'SYNCING'
+    expect(await store.sendMeshDraft(ROOM, ROUTED, 'late', [], target)).toBe(false)
+    expect(h.chat.sendMessage).not.toHaveBeenCalled()
+    expect(h.mesh.send).toHaveBeenCalledTimes(1)
+  })
+
   it('keeps the Reticulum chat inside the Bastyon dialog', async () => {
     const { store } = setup()
     // Отдельного LXMF-диалога в списке нет; свежее и непрочитанное — у Боба.
@@ -314,7 +183,7 @@ describe('one dialog, several routes', () => {
 
     await store.openChat(ROOM)
     expect(h.mesh.ensureLxmfDialog).toHaveBeenCalledWith(SELF, BOB_LXMF, 'Боб')
-    expect(h.mesh.openDialog).toHaveBeenCalledWith(ROUTED)
+    await vi.waitFor(() => expect(h.mesh.openDialog).toHaveBeenCalledWith(ROUTED, { routed: true }))
     // Лента — по времени, входящее LXMF — от Боба.
     expect(store.activeMessages.map((m) => m.text)).toEqual(['до', 'по Reticulum', 'после'])
     expect(store.activeMessages[1]).toMatchObject({ senderId: BOB_MX, senderName: 'Боб' })
@@ -369,7 +238,34 @@ describe('one dialog, several routes', () => {
       name: 'Боб',
       publicKey: 'ab'.repeat(32),
     })
-    expect(h.mesh.send).toHaveBeenCalledWith('mesh:mt:11223344:u:0a0b0c0d', 'по Meshtastic')
+    expect(h.mesh.send).toHaveBeenCalledWith(
+      'mesh:mt:11223344:u:0a0b0c0d:owner:' + BOB,
+      'по Meshtastic'
+    )
+  })
+
+  it('does not silently fall through to Matrix during a radio key conflict', async () => {
+    const { store, ui } = setup()
+    h.routes.list = [
+      { contact: BOB, binding: { net: 'meshtastic', dest: '01020304', key: 'ab'.repeat(32) } },
+    ]
+    h.meshtastic.self = { nodeNum: 1 }
+    h.meshtastic.status = 'connected'
+    ui.syncState = 'ERROR'
+    const conflict = {
+      id: 'mesh:mt:00000001:u:01020304:owner:' + BOB,
+      pendingPublicKey: 'ac'.repeat(32),
+    }
+    h.mesh.dialogs.push(conflict)
+    h.mesh.canSend.mockReturnValue(false)
+    ui.activeChatId = ROOM
+    expect(store.activeMeshRoute?.blockedByKey).toBe(true)
+    await store.sendMessage(ROOM, 'draft')
+    h.chat.messages[ROOM] = [{ id: 'draft', text: 'draft', status: 'failed', type: 'text' }]
+    await store.retryMessage(ROOM, 'draft')
+    expect(h.chat.retryMessage).not.toHaveBeenCalled()
+    expect(h.mesh.send).not.toHaveBeenCalled()
+    expect(h.chat.sendMessage).not.toHaveBeenCalled()
   })
 
   it('goes over a MeshCore radio when Reticulum is not running', async () => {
@@ -385,7 +281,7 @@ describe('one dialog, several routes', () => {
     h.connection.status = 'connected'
     h.connection.self = { publicKey: OWN_RADIO }
     h.connection.session = { contacts: new Map([[RADIO, { publicKey: RADIO, name: 'Боб' }]]) }
-    const MC = `mesh:mc:${OWN_RADIO.slice(0, 12)}:u:${RADIO.slice(0, 12)}`
+    const MC = `mesh:mc:${OWN_RADIO.slice(0, 12)}:u:${RADIO.slice(0, 12)}:owner:${BOB}`
     ui.syncState = 'ERROR'
     await store.sendMessage(ROOM, 'по радио MeshCore')
     expect(h.mesh.ensureDirectDialog).toHaveBeenCalledWith(OWN_RADIO, {
@@ -395,5 +291,100 @@ describe('one dialog, several routes', () => {
     expect(h.mesh.send).toHaveBeenCalledWith(MC, 'по радио MeshCore')
     ui.activeChatId = ROOM
     expect(store.activeMeshRoute).toMatchObject({ net: 'meshcore', nets: ['lxmf', 'meshcore'] })
+  })
+
+  it('does not wait for a missing Matrix room and opens it on recovery', async () => {
+    const { store, ui } = setup()
+    ui.syncState = 'ERROR'
+    await store.openChat(ROOM)
+    expect(h.chat.loadMessages).not.toHaveBeenCalled()
+    h.matrix.getRoom.mockReturnValueOnce({})
+    ui.syncState = 'PREPARED'
+    await Promise.resolve()
+    expect(store.activeMeshRoute?.viaMesh).toBe(true)
+    expect(h.chat.loadMessages).not.toHaveBeenCalled()
+    ui.syncState = 'SYNCING'
+    await vi.waitFor(() => expect(h.chat.loadMessages).toHaveBeenCalledWith(ROOM, true))
+    expect(h.chat.loadMessages).toHaveBeenCalledTimes(1)
+  })
+
+  it('uses the first available route for each new text without resending earlier ones', async () => {
+    const { store, ui } = setup()
+    const radio = 'c4'.repeat(32)
+    h.routes.list.push(
+      { contact: BOB, binding: { net: 'meshcore', dest: radio, key: radio } },
+      { contact: BOB, binding: { net: 'meshtastic', dest: '01020304' } }
+    )
+    h.connection.self = { publicKey: 'd5'.repeat(32) }
+    h.connection.session = { contacts: new Map([[radio, { publicKey: radio }]]) }
+    h.meshtastic.self = { nodeNum: 1 }
+    ui.syncState = 'ERROR'
+    await store.sendMessage(ROOM, 'first')
+    h.reticulum.address = null
+    await store.sendMessage(ROOM, 'second')
+    h.connection.self = null
+    await store.sendMessage(ROOM, 'third')
+    expect(h.mesh.send.mock.calls).toEqual([
+      [ROUTED, 'first'],
+      ['mesh:mc:d5d5d5d5d5d5:u:c4c4c4c4c4c4:owner:' + BOB, 'second'],
+      ['mesh:mt:00000001:u:01020304:owner:' + BOB, 'third'],
+    ])
+    expect(h.chat.sendMessage).not.toHaveBeenCalled()
+  })
+
+  it('blocks forced mesh after disconnect until the user switches back', async () => {
+    const { store, ui } = setup()
+    ui.activeChatId = ROOM
+    ui.syncState = 'SYNCING'
+    store.toggleMeshRoute(ROOM)
+    h.mesh.canSend.mockReturnValue(false)
+    expect(store.activeMeshRoute).toMatchObject({ blocked: true, forced: true })
+    expect(await store.sendMessage(ROOM, 'keep')).toBe(false)
+    expect(h.mesh.send).not.toHaveBeenCalled()
+    expect(h.chat.sendMessage).not.toHaveBeenCalled()
+    store.toggleMeshRoute(ROOM)
+    await store.sendMessage(ROOM, 'release')
+    expect(h.chat.sendMessage).toHaveBeenCalledWith(ROOM, 'release')
+  })
+
+  it('does not move a pending send to Matrix when connectivity changes', async () => {
+    const { store, ui } = setup()
+    ui.syncState = 'ERROR'
+    const pending = store.sendMessage(ROOM, 'pending')
+    h.reticulum.address = null
+    ui.syncState = 'SYNCING'
+    expect(await pending).toBe(false)
+    expect(h.chat.sendMessage).not.toHaveBeenCalled()
+    expect(h.mesh.send).not.toHaveBeenCalled()
+  })
+
+  it('forgets the Matrix outbox copy only after an explicit retry is queued on mesh', async () => {
+    const { store, ui } = setup()
+    ui.syncState = 'ERROR'
+    h.chat.messages[ROOM] = [{ id: 'failed', type: 'text', status: 'failed', text: 'try' }]
+    h.mesh.send.mockResolvedValueOnce({ ok: false })
+    await store.retryMessage(ROOM, 'failed')
+    expect(h.chat.discardMessage).not.toHaveBeenCalled()
+    await Promise.all([store.retryMessage(ROOM, 'failed'), store.retryMessage(ROOM, 'failed')])
+    expect(h.chat.discardMessage).toHaveBeenCalledExactlyOnceWith(ROOM, 'failed')
+    expect(h.mesh.send).toHaveBeenCalledTimes(2)
+    expect(h.chat.retryMessage).not.toHaveBeenCalled()
+    ui.syncState = 'SYNCING'
+    await store.retryMessage(ROUTED, 'mesh-failure')
+    expect(h.mesh.retry).toHaveBeenCalledWith(ROUTED, 'mesh-failure')
+    expect(h.chat.sendMessage).not.toHaveBeenCalled()
+  })
+
+  it('does not duplicate a Matrix send still pending in the SDK on the radio', async () => {
+    const { store, ui } = setup()
+    ui.syncState = 'ERROR'
+    const id = '~' + ROOM + ':txn'
+    h.chat.messages[ROOM] = [{ id, type: 'text', status: 'failed', text: 'pending' }]
+    h.matrix.getClient.mockReturnValueOnce({ getUserId: () => 'me' })
+    h.matrix.getRoom.mockReturnValueOnce({ getEventForTxnId: () => ({ status: 'sending' }) })
+    await store.retryMessage(ROOM, id)
+    expect(h.mesh.send).not.toHaveBeenCalled()
+    expect(h.chat.retryMessage).not.toHaveBeenCalled()
+    expect(h.chat.discardMessage).not.toHaveBeenCalled()
   })
 })

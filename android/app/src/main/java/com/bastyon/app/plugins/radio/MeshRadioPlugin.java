@@ -2,33 +2,20 @@ package com.bastyon.app.plugins.radio;
 
 import android.Manifest;
 import android.annotation.SuppressLint;
-import android.app.NotificationManager;
-import android.app.PendingIntent;
 import android.bluetooth.BluetoothAdapter;
 import android.bluetooth.BluetoothDevice;
 import android.bluetooth.BluetoothManager;
-import android.bluetooth.le.BluetoothLeScanner;
-import android.bluetooth.le.ScanCallback;
-import android.bluetooth.le.ScanFilter;
-import android.bluetooth.le.ScanResult;
-import android.bluetooth.le.ScanSettings;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
-import android.content.pm.PackageManager;
 import android.hardware.usb.UsbDevice;
 import android.hardware.usb.UsbManager;
 import android.os.Build;
-import android.os.ParcelUuid;
 import android.util.Base64;
 
-import androidx.core.app.NotificationCompat;
-import androidx.core.app.NotificationManagerCompat;
 import androidx.core.content.ContextCompat;
 
-import com.bastyon.app.R;
-import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.PermissionState;
 import com.getcapacitor.Plugin;
@@ -38,21 +25,12 @@ import com.getcapacitor.annotation.CapacitorPlugin;
 import com.getcapacitor.annotation.Permission;
 import com.getcapacitor.annotation.PermissionCallback;
 import com.hoho.android.usbserial.driver.UsbSerialDriver;
-import com.hoho.android.usbserial.driver.UsbSerialProber;
 
-import org.json.JSONArray;
-import org.json.JSONException;
-
-import java.util.ArrayList;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
@@ -75,17 +53,15 @@ import java.util.concurrent.atomic.AtomicInteger;
                 @Permission(strings = {Manifest.permission.POST_NOTIFICATIONS}, alias = "notifications")
         })
 public class MeshRadioPlugin extends Plugin {
-    private static final String ACTION_USB_PERMISSION = "com.bastyon.app.MESH_USB_PERMISSION";
     private static final int MAX_LINKS = 8;
     private static final int MAX_WRITE = 4096;
     private static final int DEFAULT_BAUD = 115_200;
 
+    private boolean destroyed;
     private final ExecutorService executor = Executors.newCachedThreadPool();
     private final Map<Integer, RadioLink> links = new ConcurrentHashMap<>();
     private final AtomicInteger nextId = new AtomicInteger(1);
-    /** Ждут разрешения USB: имя устройства → вызов serialOpen. */
-    private final Map<String, PluginCall> usbPending = new ConcurrentHashMap<>();
-    private final AtomicInteger messageNotificationId = new AtomicInteger(9000);
+    private final MeshUsbPorts ports = new MeshUsbPorts();
 
     private final RadioLink.Sink sink = new RadioLink.Sink() {
         @Override
@@ -117,16 +93,14 @@ public class MeshRadioPlugin extends Plugin {
         @Override
         public void onReceive(Context ctx, Intent intent) {
             String action = intent.getAction();
-            if (ACTION_USB_PERMISSION.equals(action)) {
+            if (MeshUsbPorts.ACTION_USB_PERMISSION.equals(action)) {
                 UsbDevice device = intent.getParcelableExtra(UsbManager.EXTRA_DEVICE);
                 if (device == null) return;
-                PluginCall call = usbPending.remove(device.getDeviceName());
-                if (call == null) return;
-                if (intent.getBooleanExtra(UsbManager.EXTRA_PERMISSION_GRANTED, false)) openSerial(call);
-                else call.reject("port_permission: " + device.getDeviceName(), "port_permission");
+                ports.result(device, intent, MeshRadioPlugin.this::openSerial);
             } else if (UsbManager.ACTION_USB_DEVICE_DETACHED.equals(action)) {
                 UsbDevice device = intent.getParcelableExtra(UsbManager.EXTRA_DEVICE);
                 if (device == null) return;
+                ports.detached(device);
                 for (RadioLink link : links.values()) {
                     if (link instanceof SerialRadioLink
                             && ((SerialRadioLink) link).device.getDeviceName().equals(device.getDeviceName())) {
@@ -148,14 +122,22 @@ public class MeshRadioPlugin extends Plugin {
     public void load() {
         super.load();
         IntentFilter filter = new IntentFilter();
-        filter.addAction(ACTION_USB_PERMISSION);
+        filter.addAction(MeshUsbPorts.ACTION_USB_PERMISSION);
         filter.addAction(UsbManager.ACTION_USB_DEVICE_DETACHED);
         filter.addAction(BluetoothAdapter.ACTION_STATE_CHANGED);
         ContextCompat.registerReceiver(getContext(), receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED);
     }
 
     @Override
-    protected void handleOnDestroy() {
+    protected void handleOnResume() {
+        super.handleOnResume();
+        MeshKeepAlive.resume(getContext());
+    }
+
+    @Override
+    protected synchronized void handleOnDestroy() {
+        destroyed = true;
+        ports.destroy();
         // Приложение закрыто: без JS радио некому слушать — отпускаем всё.
         try {
             getContext().unregisterReceiver(receiver);
@@ -165,7 +147,7 @@ public class MeshRadioPlugin extends Plugin {
         for (RadioLink link : links.values()) link.close();
         links.clear();
         MeshKeepAlive.release(getContext(), MeshKeepAlive.RADIO);
-        executor.shutdownNow();
+        executor.shutdown();
         super.handleOnDestroy();
     }
 
@@ -181,7 +163,11 @@ public class MeshRadioPlugin extends Plugin {
         else call.reject("radio_error: " + e.getMessage(), "radio_error");
     }
 
-    private int register(RadioLink link) {
+    private synchronized int register(RadioLink link) throws RadioException {
+        if (destroyed || link.isClosed()) {
+            link.close();
+            throw new RadioException("device_lost", "closed");
+        }
         links.put(link.id, link);
         updateService();
         return link.id;
@@ -193,7 +179,8 @@ public class MeshRadioPlugin extends Plugin {
     }
 
     /** Служба жива, пока есть соединения (или работает узел Reticulum). */
-    private void updateService() {
+    private synchronized void updateService() {
+        if (destroyed) return;
         Context ctx = getContext();
         if (links.isEmpty()) {
             MeshKeepAlive.release(ctx, MeshKeepAlive.RADIO);
@@ -217,30 +204,14 @@ public class MeshRadioPlugin extends Plugin {
         call.resolve();
     }
 
-    /** Уведомление о сообщении, пришедшем по радио (приложение в фоне). */
+    @PluginMethod
+    public void notificationStatus(PluginCall call) {
+        MeshNotifications.status(getContext(), call);
+    }
+
     @PluginMethod
     public void showMessage(PluginCall call) {
-        Context ctx = getContext();
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
-                && ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS)
-                        != PackageManager.PERMISSION_GRANTED) {
-            call.resolve();
-            return;
-        }
-        MeshRadioService.ensureChannel(ctx, MeshRadioService.MESSAGES_CHANNEL_ID,
-                call.getString("channel", "Mesh"), NotificationManager.IMPORTANCE_HIGH);
-        NotificationCompat.Builder b = new NotificationCompat.Builder(ctx, MeshRadioService.MESSAGES_CHANNEL_ID)
-                .setSmallIcon(R.drawable.ic_stat_bastyon)
-                .setContentTitle(call.getString("title", "Bastyon"))
-                .setContentText(call.getString("body", ""))
-                .setStyle(new NotificationCompat.BigTextStyle().bigText(call.getString("body", "")))
-                .setAutoCancel(true)
-                .setCategory(NotificationCompat.CATEGORY_MESSAGE)
-                .setPriority(NotificationCompat.PRIORITY_HIGH)
-                .setContentIntent(MeshRadioService.openApp(ctx));
-        NotificationManagerCompat.from(ctx).notify(call.getString("tag", "mesh"),
-                messageNotificationId.incrementAndGet(), b.build());
-        call.resolve();
+        MeshNotifications.show(getContext(), call);
     }
 
     /** Разрешение на уведомления (Android 13+): о сообщениях в фоне. */
@@ -248,7 +219,7 @@ public class MeshRadioPlugin extends Plugin {
     public void requestNotifications(PluginCall call) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU
                 || getPermissionState("notifications") == PermissionState.GRANTED) {
-            call.resolve();
+            notificationStatus(call);
             return;
         }
         requestPermissionForAlias("notifications", call, "afterNotificationsPermission");
@@ -256,77 +227,19 @@ public class MeshRadioPlugin extends Plugin {
 
     @PermissionCallback
     private void afterNotificationsPermission(PluginCall call) {
-        call.resolve();
+        notificationStatus(call);
     }
 
     // ─── USB ────────────────────────────────────────────────────────────────
 
-    private UsbManager usb() {
-        return (UsbManager) getContext().getSystemService(Context.USB_SERVICE);
-    }
-
-    private static String safe(ThrowingSupplier s) {
-        try {
-            return s.get();
-        } catch (RuntimeException e) {
-            return null; // имя платы доступно только после разрешения на устройство
-        }
-    }
-
-    private interface ThrowingSupplier {
-        String get();
-    }
-
     @PluginMethod
     public void serialPorts(PluginCall call) {
-        UsbManager usb = usb();
-        if (usb == null) {
-            call.resolve(new JSObject().put("ports", new JSArray()));
-            return;
-        }
-        JSArray ports = new JSArray();
-        for (UsbSerialDriver driver : UsbSerialProber.getDefaultProber().findAllDrivers(usb)) {
-            UsbDevice d = driver.getDevice();
-            JSObject p = new JSObject();
-            p.put("path", d.getDeviceName());
-            p.put("kind", "usb");
-            p.put("vid", d.getVendorId());
-            p.put("pid", d.getProductId());
-            p.put("manufacturer", safe(d::getManufacturerName));
-            p.put("product", safe(d::getProductName));
-            p.put("serialNumber", usb.hasPermission(d) ? safe(d::getSerialNumber) : null);
-            ports.put(p);
-        }
-        call.resolve(new JSObject().put("ports", ports));
+        ports.list(getContext(), call);
     }
 
     @PluginMethod
     public void serialOpen(PluginCall call) {
-        String path = call.getString("path");
-        UsbManager usb = usb();
-        UsbSerialDriver driver = usb == null ? null : findDriver(usb, path);
-        if (driver == null) {
-            call.reject("port_not_found: " + path, "port_not_found");
-            return;
-        }
-        if (usb.hasPermission(driver.getDevice())) {
-            openSerial(call);
-            return;
-        }
-        // Разрешение даёт пользователь в системном окне; ответ — в receiver.
-        call.setKeepAlive(true);
-        usbPending.put(path, call);
-        Intent intent = new Intent(ACTION_USB_PERMISSION).setPackage(getContext().getPackageName());
-        int flags = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ? PendingIntent.FLAG_MUTABLE : 0;
-        usb.requestPermission(driver.getDevice(), PendingIntent.getBroadcast(getContext(), 0, intent, flags));
-    }
-
-    private static UsbSerialDriver findDriver(UsbManager usb, String path) {
-        if (path == null) return null;
-        for (UsbSerialDriver d : UsbSerialProber.getDefaultProber().findAllDrivers(usb)) {
-            if (path.equals(d.getDevice().getDeviceName())) return d;
-        }
-        return null;
+        ports.request(getContext(), call, this::openSerial);
     }
 
     private void openSerial(PluginCall call) {
@@ -335,8 +248,8 @@ public class MeshRadioPlugin extends Plugin {
                 String path = call.getString("path");
                 int baud = call.getInt("baud", DEFAULT_BAUD);
                 if (baud < 1_200 || baud > 3_000_000) baud = DEFAULT_BAUD;
-                UsbManager usb = usb();
-                UsbSerialDriver driver = findDriver(usb, path);
+                UsbManager usb = MeshUsbPorts.manager(getContext());
+                UsbSerialDriver driver = MeshUsbPorts.findDriver(usb, path);
                 if (driver == null) throw new RadioException("port_not_found", path);
                 int id = register(SerialRadioLink.open(newLinkId(), usb, driver, baud, sink));
                 call.setKeepAlive(false);
@@ -402,8 +315,12 @@ public class MeshRadioPlugin extends Plugin {
         Integer id = call.getInt("link");
         RadioLink link = id == null ? null : links.remove(id);
         if (link != null) {
-            executor.execute(link::close);
             updateService();
+            executor.execute(() -> {
+                link.close();
+                call.resolve();
+            });
+            return;
         }
         call.resolve();
     }
@@ -442,79 +359,13 @@ public class MeshRadioPlugin extends Plugin {
     }
 
     private void scan(PluginCall call) {
-        int timeoutMs = Math.max(1_000, Math.min(call.getInt("timeoutMs", 4_000), 30_000));
-        List<ScanFilter> filters = new ArrayList<>();
         try {
-            JSONArray services = call.getArray("services", new JSArray());
-            for (int i = 0; i < services.length(); i++) {
-                filters.add(new ScanFilter.Builder()
-                        .setServiceUuid(ParcelUuid.fromString(services.getString(i)))
-                        .build());
-            }
-        } catch (JSONException | IllegalArgumentException e) {
-            call.reject("scan_failed: bad service uuid", "scan_failed");
-            return;
-        }
-        BluetoothLeScanner scanner;
-        try {
-            scanner = adapter().getBluetoothLeScanner();
-            if (scanner == null) throw new RadioException("ble_off", "");
+            MeshBleScan.start(adapter(), executor, call);
         } catch (RadioException e) {
             reject(call, e);
-            return;
+        } catch (SecurityException e) {
+            call.reject("ble_unavailable: permission denied", "ble_unavailable");
         }
-        boolean all = filters.isEmpty();
-        Map<String, JSObject> found = new LinkedHashMap<>();
-        AtomicBoolean done = new AtomicBoolean(false);
-        ScanCallback cb = new ScanCallback() {
-            @Override
-            public void onScanResult(int type, ScanResult r) {
-                BluetoothDevice d = r.getDevice();
-                String name = r.getScanRecord() != null ? r.getScanRecord().getDeviceName() : null;
-                if (name == null) name = d.getName();
-                // «Все устройства» — только с именем: безымянный шум не нужен.
-                if (all && name == null) return;
-                JSObject o = new JSObject();
-                o.put("id", d.getAddress());
-                o.put("name", name);
-                o.put("rssi", r.getRssi());
-                JSArray uuids = new JSArray();
-                if (r.getScanRecord() != null && r.getScanRecord().getServiceUuids() != null) {
-                    for (ParcelUuid u : r.getScanRecord().getServiceUuids()) {
-                        uuids.put(u.getUuid().toString().toLowerCase(Locale.ROOT));
-                    }
-                }
-                o.put("services", uuids);
-                synchronized (found) {
-                    found.put(d.getAddress(), o);
-                }
-            }
-
-            @Override
-            public void onScanFailed(int errorCode) {
-                if (done.compareAndSet(false, true)) call.reject("scan_failed: " + errorCode, "scan_failed");
-            }
-        };
-        ScanSettings settings = new ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build();
-        scanner.startScan(all ? null : filters, settings, cb);
-        executor.execute(() -> {
-            try {
-                Thread.sleep(timeoutMs);
-            } catch (InterruptedException ignored) {
-                // закрываемся
-            }
-            try {
-                scanner.stopScan(cb);
-            } catch (RuntimeException ignored) {
-                // адаптер выключили во время поиска
-            }
-            if (!done.compareAndSet(false, true)) return;
-            JSArray devices = new JSArray();
-            synchronized (found) {
-                for (JSObject o : found.values()) devices.put(o);
-            }
-            call.resolve(new JSObject().put("devices", devices));
-        });
     }
 
     @PluginMethod

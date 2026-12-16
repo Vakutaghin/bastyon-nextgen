@@ -137,6 +137,11 @@ export interface MeshDialogRecord {
    * радио меньше и вытесняет старые узлы — перед ЛС ключ отдаётся радио.
    */
   peerPublicKey?: string
+  pendingPublicKey?: string
+  /** Старые входящие LXMF без статуса подписи уже отделены. */
+  pkiChecked?: boolean
+  lxmfChecked?: boolean
+  unverified?: boolean
   channelKind?: 'public' | 'hashtag' | 'private'
   name: string
   /** Время последнего сообщения, мс; 0 — сообщений нет. */
@@ -192,6 +197,10 @@ export interface MeshMessageRecord {
   relayed?: boolean
   /** LXMF: id сообщения (хэш), по нему приходят статусы доставки. */
   lxmfId?: string
+  lxmfRelation?: { kind: 'reply' | 'reaction'; target: string }
+  routeSignature?: string
+  routedContact?: string
+  lxmfSignature?: 'verified' | 'unknown'
   /** LXMF: вложения (картинка, файлы, голос). */
   attachments?: MeshAttachment[]
 }

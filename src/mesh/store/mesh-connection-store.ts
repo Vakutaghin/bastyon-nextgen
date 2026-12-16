@@ -9,33 +9,22 @@
  */
 
 import { defineStore } from 'pinia'
-import { computed, markRaw, ref, shallowRef } from 'vue'
+import { computed, ref } from 'vue'
 
-import { useAuthStore } from '@/blockchain'
+import { useRadioConnection } from './radio-connection'
 import type { McBattery, McContact, McDeviceInfo, McSelfInfo } from '../meshcore/codec'
 import { ADV_TYPE } from '../meshcore/constants'
 import { hashtagSecret, normalizeHashtag, randomChannelSecret } from '../meshcore/channels'
 import { MeshCoreSession, type SessionChannel, type SessionOptions } from '../meshcore/session'
-import { openFrameLink, targetLabel, type MeshTarget } from '../radio/open-link'
+import { openFrameLink, targetLabel } from '../radio/open-link'
 import { radioErrorFrom } from '../radio/types'
 import { useMeshChatStore } from './mesh-chat-store'
-import {
-  loadLastDevice,
-  meshErrorCode,
-  RECONNECT_DELAYS,
-  saveLastDevice,
-  type MeshConnectionStatus,
-} from './radio-common'
-
-export { meshErrorCode, RECONNECT_DELAYS, type MeshConnectionStatus }
+export { meshErrorCode, RECONNECT_DELAYS, type MeshConnectionStatus } from './radio-common'
 
 /** Настройки сеанса с радио (повторы, ожидание ACK); тесты их укорачивают. */
 export const MESH_SESSION_OPTIONS: SessionOptions = { appName: 'Bastyon' }
 
 export const useMeshConnectionStore = defineStore('mesh-connection', () => {
-  const status = ref<MeshConnectionStatus>('idle')
-  const error = ref<string | null>(null)
-  const target = ref<MeshTarget | null>(null)
   const self = ref<McSelfInfo | null>(null)
   const device = ref<McDeviceInfo | null>(null)
   const contacts = ref<McContact[]>([])
@@ -45,14 +34,36 @@ export const useMeshConnectionStore = defineStore('mesh-connection', () => {
   const contactsFull = ref(false)
   /** Комнаты, в которые вошли за этот сеанс радио (ключ → администратор ли). */
   const rooms = ref<Record<string, { isAdmin: boolean }>>({})
-  /** Текущий сеанс; сам объект не реактивный. */
-  const session = shallowRef<MeshCoreSession | null>(null)
-  const lastDevice = ref<MeshTarget | null>(null)
-
-  let reconnectTimer: ReturnType<typeof setTimeout> | null = null
-  let reconnectAttempt = 0
-  /** Растёт с каждым подключением: поздние события старого сеанса — мимо. */
-  let generation = 0
+  const {
+    status,
+    error,
+    target,
+    session,
+    lastDevice,
+    refreshLastDevice,
+    autoConnect,
+    autostart,
+    connect,
+    disconnect,
+    resetConnection,
+  } = useRadioConnection<MeshCoreSession>({
+    wire,
+    identity: (s) => s.self.publicKey,
+    network: 'meshcore',
+    async open(to) {
+      return MeshCoreSession.create(await openFrameLink(to), MESH_SESSION_OPTIONS)
+    },
+    ready(s, retry) {
+      syncFromSession(s)
+      contactsFull.value = false
+      if (!retry) rooms.value = {}
+      void useMeshChatStore().syncNames(s.self.publicKey, contacts.value, channels.value)
+      void refreshBattery()
+    },
+    idle() {
+      battery.value = null
+    },
+  })
 
   const selfKey = computed(() => self.value?.publicKey.slice(0, 12) ?? null)
   const label = computed(() => (target.value ? targetLabel(target.value) : ''))
@@ -61,10 +72,6 @@ export const useMeshConnectionStore = defineStore('mesh-connection', () => {
     contacts.value.filter((c) => c.type === ADV_TYPE.CHAT || c.type === ADV_TYPE.ROOM)
   )
 
-  function refreshLastDevice(): void {
-    lastDevice.value = loadLastDevice(useAuthStore().address ?? null, 'meshcore')
-  }
-
   function syncFromSession(s: MeshCoreSession): void {
     self.value = s.self
     device.value = s.device
@@ -72,139 +79,41 @@ export const useMeshConnectionStore = defineStore('mesh-connection', () => {
     channels.value = [...s.channels]
   }
 
-  function wire(s: MeshCoreSession, gen: number): void {
+  function wire(s: MeshCoreSession, live: () => boolean): void {
     const chat = useMeshChatStore()
     s.on('message', (m) => {
-      if (gen !== generation) return
+      if (!live()) return
       void chat.receive(m, s.self.publicKey)
     })
     s.on('contacts', () => {
-      if (gen !== generation || !s.self) return
+      if (!live() || !s.self) return
       contacts.value = [...s.contacts.values()].sort((a, b) => b.lastAdvert - a.lastAdvert)
       discovered.value = discovered.value.filter((d) => !s.contacts.has(d.publicKey))
       void chat.syncNames(s.self.publicKey, contacts.value, channels.value)
     })
     s.on('channels', () => {
-      if (gen !== generation || !s.self) return
+      if (!live() || !s.self) return
       channels.value = [...s.channels]
       void chat.syncNames(s.self.publicKey, contacts.value, channels.value)
     })
     s.on('discovered', (c) => {
-      if (gen !== generation || s.contacts.has(c.publicKey)) return
+      if (!live() || s.contacts.has(c.publicKey)) return
       discovered.value = [c, ...discovered.value.filter((d) => d.publicKey !== c.publicKey)].slice(
         0,
         50
       )
     })
     s.on('contactsFull', () => {
-      if (gen === generation) contactsFull.value = true
+      if (live()) contactsFull.value = true
     })
-    s.on('closed', (reason) => {
-      if (gen !== generation) return
-      session.value = null
-      scheduleReconnect(reason)
-    })
-  }
-
-  /**
-   * Подключиться к радио. Прежнее соединение закрывается. Возвращает код
-   * ошибки или `null`.
-   */
-  async function connect(
-    to: MeshTarget,
-    opts: { reconnecting?: boolean } = {}
-  ): Promise<string | null> {
-    if (!opts.reconnecting) cancelReconnect()
-    await closeSession()
-    const gen = ++generation
-    status.value = opts.reconnecting ? 'reconnecting' : 'connecting'
-    error.value = null
-    target.value = to
-    try {
-      await useMeshChatStore().ensureLoaded()
-      const link = await openFrameLink(to)
-      if (gen !== generation) {
-        await link.close()
-        return 'cancelled'
-      }
-      const s = MeshCoreSession.create(link, MESH_SESSION_OPTIONS)
-      // Подписки до start(): радио отдаёт накопленные сообщения сразу.
-      wire(s, gen)
-      await s.start()
-      if (gen !== generation) {
-        await s.close()
-        return 'cancelled'
-      }
-      session.value = markRaw(s)
-      syncFromSession(s)
-      status.value = 'connected'
-      reconnectAttempt = 0
-      contactsFull.value = false
-      if (!opts.reconnecting) rooms.value = {}
-      const address = useAuthStore().address ?? null
-      saveLastDevice(address, 'meshcore', to)
-      lastDevice.value = to
-      void useMeshChatStore().syncNames(s.self.publicKey, contacts.value, channels.value)
-      void refreshBattery()
-      return null
-    } catch (e) {
-      if (gen !== generation) return 'cancelled'
-      const code = meshErrorCode(e)
-      if (opts.reconnecting) {
-        scheduleReconnect(code)
-      } else {
-        status.value = 'idle'
-        error.value = code
-      }
-      return code
-    }
-  }
-
-  function scheduleReconnect(reason: string | null): void {
-    const to = target.value
-    const delay = RECONNECT_DELAYS[reconnectAttempt]
-    if (!to || delay === undefined) {
-      status.value = 'idle'
-      error.value = 'device_lost'
-      reconnectAttempt = 0
-      return
-    }
-    status.value = 'reconnecting'
-    error.value = reason ? meshErrorCode({ code: reason.split(':')[0]?.trim() }) : null
-    reconnectAttempt++
-    reconnectTimer = setTimeout(() => {
-      reconnectTimer = null
-      void connect(to, { reconnecting: true })
-    }, delay)
-  }
-
-  function cancelReconnect(): void {
-    if (reconnectTimer) clearTimeout(reconnectTimer)
-    reconnectTimer = null
-    reconnectAttempt = 0
-  }
-
-  async function closeSession(): Promise<void> {
-    const s = session.value
-    session.value = null
-    if (s) await s.close().catch(() => {})
-  }
-
-  /** Отключиться по просьбе пользователя: без переподключения. */
-  async function disconnect(): Promise<void> {
-    cancelReconnect()
-    generation++
-    await closeSession()
-    status.value = 'idle'
-    error.value = null
-    battery.value = null
   }
 
   async function refreshBattery(): Promise<void> {
     const s = session.value
     if (!s) return
     try {
-      battery.value = await s.battery()
+      const value = await s.battery()
+      if (session.value === s) battery.value = value
     } catch {
       /* старые прошивки и сбои — просто без заряда */
     }
@@ -265,8 +174,7 @@ export const useMeshConnectionStore = defineStore('mesh-connection', () => {
 
   /** Смена аккаунта или выход: радио отключается, состояние чистится. */
   async function reset(): Promise<void> {
-    await disconnect()
-    target.value = null
+    const closed = resetConnection()
     self.value = null
     device.value = null
     contacts.value = []
@@ -274,7 +182,7 @@ export const useMeshConnectionStore = defineStore('mesh-connection', () => {
     discovered.value = []
     contactsFull.value = false
     rooms.value = {}
-    lastDevice.value = null
+    await closed
   }
 
   return {
@@ -295,6 +203,8 @@ export const useMeshConnectionStore = defineStore('mesh-connection', () => {
     session,
     lastDevice,
     refreshLastDevice,
+    autoConnect,
+    autostart,
     connect,
     disconnect,
     refreshBattery,

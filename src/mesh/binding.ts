@@ -197,6 +197,8 @@ export function verifyBinding(raw: unknown): MeshBinding | null {
     typeof b.bastyon !== 'string' ||
     typeof b.ts !== 'number' ||
     !Number.isSafeInteger(b.ts) ||
+    b.ts < 1 ||
+    b.ts > Math.floor(Date.now() / 1000) + 300 ||
     !HEX(33).test(b.pub ?? '') ||
     !HEX(sizes.dest).test(b.dest ?? '') ||
     !HEX(sizes.key).test(b.key ?? '') ||
@@ -235,5 +237,75 @@ export function verifyBinding(raw: unknown): MeshBinding | null {
     ts: binding.ts,
     sig: binding.sig,
     ...(binding.rsig ? { rsig: binding.rsig } : {}),
+  }
+}
+
+// Отзыв действует только в переписке с указанным получателем.
+// Отдельный префикс исключает повторное использование подписи привязки.
+export interface MeshRevocation {
+  v: 1
+  net: MeshNet
+  bastyon: string
+  recipient: string
+  pub: string
+  ts: number
+  sig: string
+}
+
+function revokeText(r: Omit<MeshRevocation, 'sig'>) {
+  return utf8ToBytes(
+    ['bastyon-mesh-revoke/1', r.net, r.bastyon, r.recipient, r.pub, r.ts].join('\n')
+  )
+}
+
+export function signRevocation(
+  keys: AccountKeys,
+  recipient: string,
+  net: MeshNet,
+  ts: number
+): MeshRevocation {
+  const body = {
+    v: 1 as const,
+    net,
+    bastyon: keys.address,
+    recipient,
+    pub: bytesToHex(keys.publicKey),
+    ts,
+  }
+  return { ...body, sig: accountSig(keys, revokeText(body)) }
+}
+
+export function verifyRevocation(
+  raw: unknown,
+  author: string,
+  recipient: string
+): MeshRevocation | null {
+  if (!raw || typeof raw !== 'object') return null
+  const r = raw as MeshRevocation
+  if (
+    r.v !== 1 ||
+    r.bastyon !== author ||
+    r.recipient !== recipient ||
+    typeof r.net !== 'string' ||
+    !Object.prototype.hasOwnProperty.call(SIZES, r.net) ||
+    !Number.isSafeInteger(r.ts) ||
+    r.ts < 1 ||
+    r.ts > Math.floor(Date.now() / 1000) + 300 ||
+    typeof r.pub !== 'string' ||
+    !HEX(33).test(r.pub) ||
+    typeof r.sig !== 'string' ||
+    !HEX(64).test(r.sig)
+  )
+    return null
+  try {
+    const pub = hexToBytes(r.pub)
+    if (
+      generatePocketnetAddress(Buffer.from(pub)).address !== author ||
+      !ECPair.fromPublicKey(pub).verify(sha256(revokeText(r)), hexToBytes(r.sig))
+    )
+      return null
+    return { v: 1, net: r.net, bastyon: author, recipient, pub: r.pub, ts: r.ts, sig: r.sig }
+  } catch {
+    return null
   }
 }

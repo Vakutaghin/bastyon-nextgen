@@ -15,7 +15,7 @@
  */
 
 import { logger } from '@/services/logger'
-import { getBuiltInIconUrl } from './built-in'
+import { BUILT_IN_APPS, getBuiltInIconUrl } from './built-in'
 
 const log = logger.scope('[mini-apps:remote]')
 
@@ -202,6 +202,7 @@ function normalizeEntry(entry: unknown): RemoteAppEntry | null {
     ''
 
   if (!id || !name || !scope) return null
+  const builtIn = BUILT_IN_APPS.find((b) => b.id === id && b.scope === scope)
 
   // description с фильтром заметного legacy-бага «[object Object]»
   const rawDescription =
@@ -230,7 +231,7 @@ function normalizeEntry(entry: unknown): RemoteAppEntry | null {
   return {
     id,
     publicId: typeof pBlock?.s2 === 'string' ? pBlock.s2.trim() || undefined : undefined,
-    name,
+    name: builtIn?.previousNames?.includes(name) ? builtIn.name : name,
     scope,
     icon: typeof r.icon === 'string' && r.icon ? r.icon : getBuiltInIconUrl(scope),
     description,

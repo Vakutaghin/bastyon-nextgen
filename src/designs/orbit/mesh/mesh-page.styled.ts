@@ -11,7 +11,6 @@ const field = `
    font-size: 1rem;
    width: 100%;
    min-width: 0;
-   &:focus-visible { outline: 3px solid var(--orbit-ring); }
 `
 
 export const SC_MeshPage = styled.div`

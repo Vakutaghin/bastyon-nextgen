@@ -15,6 +15,10 @@
 
     <SC_MeshNote v-if="status === 'reconnecting'">{{ t('mesh.status.reconnecting') }}</SC_MeshNote>
 
+    <Button v-if="status === 'reconnecting' || status === 'connecting'" @click="disconnect()">
+      {{ t('mesh.device.disconnect') }}
+    </Button>
+
     <SC_MeshTabs role="tablist">
       <SC_MeshTab
         v-for="tab in tabs"
@@ -160,6 +164,7 @@ const {
   lastDevice,
   transport,
   busy,
+  disconnect,
   ports,
   portsLoaded,
   usbPorts,

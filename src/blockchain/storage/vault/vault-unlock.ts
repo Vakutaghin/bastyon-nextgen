@@ -15,12 +15,13 @@ import {
 } from './crypto-vault'
 import { clearAllUserData } from '../storage-manager'
 
-/** Что показывает модалка: ввод passphrase или «локальный ключ утерян → 12 слов». */
+/** Что показывает модалка: ввод passphrase или повторная попытка чтения. */
 export type UnlockPhase = 'passphrase' | 'reset'
 
 /** Мост к UI-хосту (модалка). Реализация подключается в main.ts поверх modal-store. */
 export interface UnlockUiBridge {
-  open(phase: UnlockPhase): void
+  open(phase: UnlockPhase, issue?: VaultOutcome['issue']): void
+  onDeviceRecovered?(): void
   close(): void
   /** Есть ли где показать модалку (false в embed/headless — тогда не вешаемся) [A4/H2]. */
   hostAvailable(): boolean
@@ -33,7 +34,7 @@ export function configureUnlockUi(b: UnlockUiBridge | null): void {
   bridge = b
 }
 
-type Choice = 'unlocked' | 'reset' | 'later'
+type Choice = 'unlocked' | 'reset' | 'later' | VaultOutcome
 
 let unlockPromise: Promise<VaultOutcome> | null = null
 let pendingResolve: ((choice: Choice) => void) | null = null
@@ -46,7 +47,7 @@ export function ensureVaultUnlocked(): Promise<VaultOutcome> {
 }
 
 async function drive(): Promise<VaultOutcome> {
-  let out = await ensureVaultReady()
+  const out = await ensureVaultReady()
 
   if (
     out.status === 'unlocked' ||
@@ -55,43 +56,50 @@ async function drive(): Promise<VaultOutcome> {
   ) {
     return out
   }
-  // Транзиентный исход не мемоизируем — дать шанс ретраю.
-  if (out.status === 'storage-unavailable') {
+  const ui = bridge
+  if (!ui || !ui.hostAvailable()) {
     unlockPromise = null
     return out
   }
 
-  // 'needs-passphrase' | 'needs-reset' — нужна модалка.
-  if (!bridge || !bridge.hostAvailable()) {
-    unlockPromise = null
-    return out // некому показать модалку → трактуется как «не аутентифицирован»
-  }
-
-  // needs-reset (вытеснен device-ключ / повреждён конверт): раньше restore-session
-  // молча стирал все локальные данные. Теперь — объяснение и явное подтверждение,
-  // как и предусматривал план сейфа (VP-4/V12); «Позже» ничего не трогает.
-  const phase: UnlockPhase = out.status === 'needs-reset' ? 'reset' : 'passphrase'
   const choice = await new Promise<Choice>((resolve) => {
     pendingResolve = resolve
-    bridge!.open(phase)
+    if (out.status === 'needs-passphrase') ui.open('passphrase')
+    else ui.open('reset', out.issue)
   })
-  bridge.close()
+  ui.close()
   pendingResolve = null
 
   if (choice === 'reset') {
     await destroyVault()
     clearAllUserData()
     unlockPromise = null
-    bridge.openImport()
+    ui.openImport()
     return { status: 'needs-reset', level: 'none' }
   }
   if (choice === 'later') {
     unlockPromise = null
-    return { status: 'needs-reset', level: 'none' }
+    return out
   }
 
-  out = await ensureVaultReady() // submitPassphrase уже разлочил → 'unlocked'
-  return out
+  if (choice === 'unlocked') return ensureVaultReady()
+  if (choice.status === 'unlocked' && choice.level === 'device') ui.onDeviceRecovered?.()
+  return choice
+}
+
+/** Повтор не закрывает окно и не прерывает ожидающее восстановление сессии. */
+export async function retryUnlock(): Promise<boolean> {
+  const resolve = pendingResolve
+  if (!resolve) return false
+  const out = await ensureVaultReady()
+  if (pendingResolve !== resolve) return false
+  if (out.status === 'needs-reset' || out.status === 'storage-unavailable') {
+    bridge?.open('reset', out.issue)
+    return false
+  }
+  if (out.status === 'needs-passphrase') bridge?.open('passphrase')
+  else resolve(out)
+  return true
 }
 
 export interface UnlockAttemptResult {

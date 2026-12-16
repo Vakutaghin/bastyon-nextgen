@@ -45,6 +45,12 @@ import { useProfileStore } from './profile-store'
 import { restoreSessionImpl } from './auth-store/restore-session'
 import { resetAccountScopedStores } from './auth-store/account-scoped'
 
+async function prepareVaultForWrite(): Promise<void> {
+  const { status } = await ensureInitialized()
+  if (status !== 'unlocked' && status !== 'degraded-fingerprint')
+    throw new UserError(t('vault.writeBlocked'))
+}
+
 /** Сессия, активная до «Добавить аккаунт» — для отката при ошибке/отмене (V11). */
 interface PreviousSession {
   address: Address
@@ -343,6 +349,7 @@ export const useAuthStore = defineStore('auth', {
         const addressResult = generateAddressFromKeyPair(keyPair)
         const address = addressResult.addressInfo.address
 
+        if (saveAfterRegistration) await prepareVaultForWrite()
         this.setKeyPair(keyPair)
         this.isAuthenticated = true
         this.authState = 'authenticated'
@@ -350,8 +357,6 @@ export const useAuthStore = defineStore('auth', {
         if (this.address) deriveAndSaveWalletAddresses(mnemonic, this.address)
 
         if (saveAfterRegistration) {
-          // P0-1: создать/поднять сейф ДО первой записи секрета (degrade-not-throw).
-          await ensureInitialized()
           await keys.saveMnemonic(mnemonic)
           if (this.address) keys.addAccountForAddress(this.address, mnemonic)
           this._syncFromKeysStore()
@@ -427,12 +432,9 @@ export const useAuthStore = defineStore('auth', {
 
         const recoveryResult = recoverSecret(trimmedKey)
 
-        this.setKeyPair(recoveryResult.keyPair)
-
-        // P0-1: создать/поднять сейф ДО первой записи секрета (mnemonic/приватника).
-        await ensureInitialized()
-        // Последнее окно чистой отмены: секрет ещё НЕ записан в сейф.
+        await prepareVaultForWrite()
         if (signal?.aborted) return this._cancelSignIn(prev)
+        this.setKeyPair(recoveryResult.keyPair)
 
         if (recoveryResult.format === 'mnemonic') {
           await keys.saveMnemonic(trimmedKey)

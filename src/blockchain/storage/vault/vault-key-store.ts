@@ -32,9 +32,14 @@ const STORE = 'keys'
 const RECORD_ID = 'wrap'
 const OP_TIMEOUT_MS = 2500
 
+export class VaultTimeoutError extends Error {}
+
 function withTimeout<T>(p: Promise<T>, ms: number, label: string): Promise<T> {
   return new Promise<T>((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error(`vault-key-store: ${label} timed out`)), ms)
+    const timer = setTimeout(
+      () => reject(new VaultTimeoutError(`vault-key-store: ${label} timed out`)),
+      ms
+    )
     p.then(
       (v) => {
         clearTimeout(timer)
@@ -148,20 +153,18 @@ export function createPlatformVaultKeyStore(): VaultKeyStore {
   const pick = (): Promise<VaultKeyStore> => {
     if (!backend) {
       backend = (async () => {
-        try {
-          const core = await import('@capacitor/core')
-          if (core.Capacitor?.isNativePlatform?.()) {
-            const [{ Preferences }, { createCapacitorVaultKeyStore }] = await Promise.all([
-              import('@capacitor/preferences'),
-              import('./vault-key-store-capacitor'),
-            ])
-            return createCapacitorVaultKeyStore(Preferences)
-          }
-        } catch {
-          /* не Capacitor — IndexedDB */
-        }
-        return indexedDbVaultKeyStore
-      })()
+        const core = await import('@capacitor/core')
+        if (!core.Capacitor.isNativePlatform()) return indexedDbVaultKeyStore
+        const [{ Preferences }, { createCapacitorVaultKeyStore }] = await Promise.all([
+          import('@capacitor/preferences'),
+          import('./vault-key-store-capacitor'),
+        ])
+        return createCapacitorVaultKeyStore(Preferences)
+      })().catch((error) => {
+        // Сбой моста не означает смену платформы. Повторно определяем её при чтении.
+        backend = null
+        throw error
+      })
     }
     return backend
   }

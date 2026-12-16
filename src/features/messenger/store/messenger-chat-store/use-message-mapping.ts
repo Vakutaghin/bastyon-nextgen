@@ -19,6 +19,9 @@ import {
 import { asEditEvent, editOf } from '../../lib/chat-edits'
 import { redactionOf } from '../../lib/chat-history'
 import { matrixService } from '../../services/matrix-service'
+import { verifyBinding } from '@/mesh/binding'
+import { getPartnerMatrixId } from '../../room-helpers'
+import { isTetatetchat } from '../../helpers'
 import { useMeshRoutesStore } from '@/mesh/store/mesh-routes-store'
 import { resolveMediaUrl } from '../../services/matrix-service/mxc-resolver'
 import { isGroupEncryptedContent } from '../../services/group-encryption'
@@ -265,10 +268,48 @@ export function useMessageMapping(ctx: ChatContext, decryption: MessageDecryptio
     // Собеседник поделился адресом Reticulum: проверенная запись связки даёт
     // mesh-маршрут к нему (use-mesh-routes).
     const binding = (finalContent as Record<string, unknown> | null)?.bastyonMesh
-    if (binding && senderId !== currentUser.value.id && senderId !== 'me') {
-      const contact = getAddressFromMatrixId(senderId)
-      const name = contact ? profileCache.userProfiles[contact]?.name : undefined
-      if (contact) useMeshRoutesStore().learn(binding, 'matrix', { contact, name })
+    const revocation = (finalContent as Record<string, unknown> | null)?.bastyonMeshRevoke
+    if (binding || revocation) {
+      const room = matrixService.getRoom(getEventRoomId(event))
+      const partner =
+        room &&
+        isTetatetchat(room) &&
+        (room.getInvitedAndJoinedMemberCount?.() ?? room.getJoinedMembers?.().length) === 2
+          ? getPartnerMatrixId(room)
+          : null
+      const contact = partner && getAddressFromMatrixId(partner)
+      const own = senderId === currentUser.value.id || senderId === 'me'
+      if (
+        !contact ||
+        (!own && senderId !== partner) ||
+        finalContent === content ||
+        isGroupEncrypted
+      ) {
+        // Do not expose untrusted metadata to the share-back action either.
+        finalContent = { ...finalContent }
+        Reflect.deleteProperty(finalContent, 'bastyonMesh')
+        Reflect.deleteProperty(finalContent, 'bastyonMeshRevoke')
+      } else {
+        const routes = useMeshRoutesStore()
+        if (own) {
+          if (revocation) routes.restoreWithdrawal(revocation, contact)
+          const list = (Array.isArray(binding) ? binding.slice(0, 3) : [binding])
+            .map(verifyBinding)
+            .filter((b) => b !== null && b.bastyon === ctx.authStore.address)
+          if (list.length)
+            routes.markShared(
+              contact,
+              list.filter((b) => b !== null)
+            )
+        } else {
+          if (revocation) routes.receiveRevocation(revocation, contact)
+          if (binding)
+            routes.learn(binding, 'matrix', {
+              contact,
+              name: profileCache.userProfiles[contact]?.name,
+            })
+        }
+      }
     }
     let senderName = senderId
     if (senderId === currentUser.value.id || senderId === 'me') {

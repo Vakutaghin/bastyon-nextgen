@@ -32,7 +32,7 @@ export function meshErrorCode(e: unknown): string {
 // `{ meshcore?: MeshTarget, meshtastic?: MeshTarget }`. Раньше там лежало
 // одно радио MeshCore — такую запись читаем как радио MeshCore.
 
-type LastDevices = Partial<Record<MeshNetwork, MeshTarget>>
+type LastDevices = Partial<Record<MeshNetwork, MeshTarget & { autoKey?: string }>>
 
 function keyOf(address: string): string {
   return `${MESH_LAST_DEVICE_PREFIX}${address}`
@@ -40,8 +40,23 @@ function keyOf(address: string): string {
 
 function isTarget(t: unknown): t is MeshTarget {
   if (!t || typeof t !== 'object') return false
-  const kind = (t as { transport?: unknown }).transport
-  return kind === 'serial' || kind === 'tcp' || kind === 'ble'
+  const v = t as MeshTarget
+  const valid = (s: unknown) => typeof s === 'string' && !!s.trim()
+  if (v.transport === 'serial') return valid(v.path)
+  if (v.transport === 'ble') return valid(v.id)
+  return (
+    v.transport === 'tcp' &&
+    valid(v.host) &&
+    Number.isInteger(v.port) &&
+    v.port > 0 &&
+    v.port <= 65535
+  )
+}
+
+export function sameTarget(a: MeshTarget, b: MeshTarget): boolean {
+  if (a.transport === 'serial') return b.transport === 'serial' && a.path === b.path
+  if (a.transport === 'ble') return b.transport === 'ble' && a.id === b.id
+  return b.transport === 'tcp' && a.host === b.host && a.port === b.port
 }
 
 function readAll(address: string): LastDevices {
@@ -63,20 +78,24 @@ function readAll(address: string): LastDevices {
   }
 }
 
-export function loadLastDevice(address: string | null, network: MeshNetwork): MeshTarget | null {
+export function loadLastDevice(address: string | null, network: MeshNetwork) {
   if (!address) return null
-  return readAll(address)[network] ?? null
+  const saved = readAll(address)[network]
+  if (!saved) return null
+  const { autoKey, ...target } = saved
+  return { target, autoKey: typeof autoKey === 'string' && autoKey ? autoKey : null }
 }
 
 export function saveLastDevice(
   address: string | null,
   network: MeshNetwork,
-  target: MeshTarget
+  target: MeshTarget,
+  autoKey: string | null
 ): void {
   if (!address) return
   try {
     const all = readAll(address)
-    all[network] = target
+    all[network] = autoKey ? { ...target, autoKey } : target
     localStorage.setItem(keyOf(address), JSON.stringify(all))
   } catch {
     /* нет localStorage — просто не запомним */

@@ -1,5 +1,6 @@
 import { preventReloadWhile } from '@/features/navigation/reload-guard'
-import { computed, onBeforeUnmount, ref, type Ref } from 'vue'
+import { withQuote } from './route-capabilities'
+import { computed, watch, onBeforeUnmount, ref, type Ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import { appToast } from '@/services/toast/app-toast'
@@ -50,6 +51,7 @@ export function useMeshComposer(props: { dialogId: string }, reply: Ref<string>)
    */
   const securityText = computed<string>(() => {
     const d = dialog.value
+    if (d?.unverified) return t('mesh.chat.unverified')
     if (network.value === 'lxmf') return t('mesh.chat.lxmfEncryption')
     if (d?.kind === 'room') return t('mesh.chat.room')
     if (!d || d.kind === 'direct') {
@@ -97,6 +99,14 @@ export function useMeshComposer(props: { dialogId: string }, reply: Ref<string>)
     inputRef.value = el as { $el?: HTMLTextAreaElement } | null
   }
 
+  watch(reply, (id) => {
+    const target = messages.value.find((m) => m.id === id)
+    if (target && !target.meshReplyable) {
+      inputValue.value = withQuote(target, inputValue.value)
+      reply.value = ''
+      focusInput()
+    }
+  })
   const usedBytes = computed(() => utf8Length(inputValue.value.trim()))
   const split = computed(() => splitForMesh(inputValue.value, limit.value))
   const tooLong = computed(() => split.value === null)
@@ -149,9 +159,15 @@ export function useMeshComposer(props: { dialogId: string }, reply: Ref<string>)
     try {
       const attachments = await meshAttachments(files)
       if (!active(id) || !canSend.value) return
-      const result = await meshChat.sendAttachments(id, attachments, inputValue.value.trim())
+      const result = await meshChat.sendAttachments(
+        id,
+        attachments,
+        inputValue.value.trim(),
+        reply.value || undefined
+      )
       if (!active(id)) return
       if (result.ok) {
+        reply.value = ''
         inputValue.value = ''
         adjustHeight()
       } else {
@@ -173,10 +189,12 @@ export function useMeshComposer(props: { dialogId: string }, reply: Ref<string>)
       const result = await meshChat.sendAttachments(
         props.dialogId,
         [recorded],
-        tooLong.value ? '' : inputValue.value.trim()
+        tooLong.value ? '' : inputValue.value.trim(),
+        reply.value || undefined
       )
       if (!active(id)) return
       if (result.ok) {
+        reply.value = ''
         if (!tooLong.value) inputValue.value = ''
         adjustHeight()
       } else {
@@ -233,6 +251,7 @@ export function useMeshComposer(props: { dialogId: string }, reply: Ref<string>)
       if (!active(id)) return
       if (result.ok) {
         paperUri.value = result.uri
+        reply.value = ''
         inputValue.value = ''
         adjustHeight()
       } else {
@@ -263,6 +282,7 @@ export function useMeshComposer(props: { dialogId: string }, reply: Ref<string>)
     t,
     networkName,
     network,
+    dialog,
     securityText,
     isOpenChannel,
     canSend,

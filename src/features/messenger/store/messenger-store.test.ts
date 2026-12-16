@@ -260,6 +260,39 @@ describe('messenger-store: повтор входа в Matrix в фоне', () =>
     store.logout()
   })
 
+  it.each([null, '{', '{"v":1,"dialogs":[{}]}'])(
+    'без Matrix и со снимком %j не ждет сервер и не показывает чужие диалоги',
+    async (raw) => {
+      saveSnapshot('PAnother', [dialog('!other:host')])
+      if (raw) localStorage.setItem('BST_MSG_DIALOGS_PAlice', raw)
+      h.matrix.login.mockResolvedValueOnce(false)
+      await store.initMatrix()
+      expect(store.dialogs).toEqual([])
+      expect(store.isDialogsLoading).toBe(false)
+      expect(store.isChatsLoading).toBe(false)
+      expect(snapshotOf('PAnother').map((d) => d.id)).toEqual(['!other:host'])
+    }
+  )
+
+  it('после отказа Matrix повтор не ждет ответа ноды с профилем', async () => {
+    h.matrix.login.mockResolvedValueOnce(false)
+    let release!: () => void
+    const stalled = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    h.profiles.fetchProfiles.mockReturnValueOnce(stalled)
+    const login = store.initMatrix()
+    await vi.advanceTimersByTimeAsync(0)
+    try {
+      window.dispatchEvent(new Event('online'))
+      await vi.advanceTimersByTimeAsync(0)
+      expect(h.matrix.login).toHaveBeenCalledTimes(2)
+    } finally {
+      release()
+      await login
+    }
+  })
+
   it('неудачный вход повторяется сам, без открытия мессенджера', async () => {
     h.matrix.login.mockResolvedValueOnce(false)
 

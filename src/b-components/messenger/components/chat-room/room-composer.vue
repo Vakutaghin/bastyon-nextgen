@@ -1,4 +1,5 @@
 <template>
+  <RouteDraft v-if="!pending && !selecting" :draft="draft" />
   <SC_ChatInputBar v-if="!pending" v-show="!selecting" ref="inputAreaRef">
     <!-- RECORDING STATE: с первого касания, не дожидаясь микрофона. -->
     <template v-if="isRecording">
@@ -39,12 +40,21 @@
       />
 
       <!-- До первого сообщения комнаты нет: файлы, PKOIN и голосовые — после него. -->
-      <SC_InputSlot v-if="!inviteMode">
+      <SC_InputSlot
+        v-if="
+          !inviteMode &&
+          draft.options.media &&
+          !draft.pending &&
+          !draft.busy &&
+          !draft.voice.recording
+        "
+      >
         <AttachmentPanel
-          :can-send-pkoin="canSendPkoin"
-          :can-send-ipfs="canSendIpfs"
-          :can-share-mesh="canShareMesh"
-          @pick-files="handlePickFiles"
+          :can-send-pkoin="canSendPkoin && draft.options.pkoin"
+          :can-send-ipfs="canSendIpfs && draft.options.matrix"
+          :can-share-mesh="!isGroupChat && canShareMesh && draft.options.matrix"
+          @picking="draft.picking"
+          @pick-files="(files, options) => handlePickFiles(files, options, true)"
           @pick-pkoin="openPkoinModal"
           @pick-ipfs="sendViaIpfs"
           @pick-mesh="shareMeshAddress"
@@ -100,7 +110,16 @@
            events; mousedown и touchstart гасим, чтобы поле не теряло фокус и
            клавиатура телефона не пряталась. С клавиатуры — запись с замком. -->
     <SC_VoiceButton
-      v-if="!inviteMode && !inputValue.trim() && !isLocked"
+      v-if="draft.options.net === 'lxmf' && !draft.pending && !draft.busy && !draft.voice.recording"
+      type="button"
+      :aria-label="t('mesh.chat.voice')"
+      :title="t(draft.voice.available ? 'mesh.chat.voice' : 'mesh.chat.voiceUnsupported')"
+      :disabled="draft.voice.busy || !draft.voice.available"
+      @click="draft.record"
+      ><MicIcon
+    /></SC_VoiceButton>
+    <SC_VoiceButton
+      v-if="!draft.handles && !inviteMode && !inputValue.trim() && !isLocked"
       :disabled="!!audioCalls.call || micActivity.dictation || micActivity.mesh"
       :class="{ recording: isRecording }"
       :aria-label="
@@ -123,17 +142,19 @@
 
     <!-- TEXT SEND BUTTON (виден когда есть текст и не идёт запись). -->
     <SC_SendButton
-      v-if="inputValue.trim() && !isRecording && !isLocked"
-      :disabled="!inputValue.trim() || creatingChat"
+      v-if="(draft.pending || inputValue.trim()) && !isRecording && !isLocked"
+      :disabled="creatingChat || draft.disabled"
       :aria-label="t('messenger.sendMessage')"
       :title="t('messenger.sendHint')"
-      @click="handleSend"
+      @click="submit"
     >
       <SendOutlined />
     </SC_SendButton>
   </SC_ChatInputBar>
 </template>
 <script setup lang="ts">
+import RouteDraft from './route-draft.vue'
+import { useRoutedDraft } from '@/features/messenger/room/use-routed-draft'
 import { useMicrophoneActivityStore } from '@/stores/microphone-activity-store'
 import { useAudioCallStore } from '@/features/messenger/store/audio-call-store'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
@@ -163,7 +184,7 @@ import { useChatInput } from '@/features/messenger/room/use-chat-input'
 import { useIpfsSend } from './use-ipfs-send'
 import { useMeshShare } from '@/features/messenger/room/use-mesh-share'
 import { sendAttachments } from '@/features/messenger/room/send-attachments'
-import { useCloseOnBack } from '@/composables/use-back-button'
+import { useComposerPicker } from './use-composer-picker'
 import { useMessengerPrivacyStore } from '@/features/messenger/store/messenger-privacy-store'
 import {
   SC_ChatInputBar,
@@ -210,7 +231,7 @@ const privacy = useMessengerPrivacyStore()
 let lastTypingSent = 0
 function notifyTyping(): void {
   const rid = activeRoomId.value
-  if (!rid || !privacy.prefs.typing) return
+  if (!rid || !draft.options.matrix || !privacy.prefs.typing) return
   const now = Date.now()
   if (now - lastTypingSent > 3000) {
     lastTypingSent = now
@@ -219,7 +240,7 @@ function notifyTyping(): void {
 }
 function stopTyping(): void {
   const rid = activeRoomId.value
-  if (!rid) return
+  if (!rid || !lastTypingSent) return
   lastTypingSent = 0
   void matrixService.sendTyping(rid, false)
 }
@@ -260,6 +281,24 @@ const {
   },
 })
 
+const replyId = computed({
+  get: () => replyingTo.value?.id ?? '',
+  set: (id: string) => {
+    if (!id) replyingTo.value = null
+  },
+})
+const draft = useRoutedDraft(
+  () => (props.inviteMode ? null : activeRoomId.value),
+  inputValue,
+  replyId,
+  focusInput
+)
+function submit() {
+  if (!draft.handles) return handleSend()
+  dictationRef.value?.cancel()
+  void draft.submit()
+}
+
 /** Поле ввода сообщения — для голосового ввода. */
 function getInputEl(): HTMLTextAreaElement | null {
   return inputRef.value?.$el ?? null
@@ -288,6 +327,11 @@ const {
 /** Список участников открыт — стрелки, Enter и Esc его. */
 function onInputKeydown(e: KeyboardEvent): void {
   if (mentionKeydown(e)) return
+  if (draft.handles && e.key === 'Enter' && !e.shiftKey) {
+    e.preventDefault()
+    if (!e.repeat && !e.isComposing && e.keyCode !== 229) submit()
+    return
+  }
   handleKeydown(e)
 }
 function onInput(): void {
@@ -348,7 +392,7 @@ const {
   currentChatId: () => store.activeChatId,
   onAudioRecorded: async (blob, duration, chatId) => {
     // Отправляем ИМЕННО в тот чат, где записывали (V28).
-    if (chatId) {
+    if (chatId && draft.options.matrix) {
       await store.sendAudio(chatId, blob, { duration, name: 'voice-message' })
     }
   },
@@ -366,6 +410,15 @@ watch(
 onBeforeUnmount(() => {
   micActivity.message = false
 })
+watch(
+  () => draft.options.matrix,
+  (matrix) => {
+    if (!matrix) {
+      cancelRecording()
+      stopTyping()
+    }
+  }
+)
 useRecordingBroadcast(activeRoomId, isCapturing, () => privacy.prefs.recording)
 
 /** Первое сообщение новому собеседнику: создаётся комната, потом уходит текст. */
@@ -409,24 +462,19 @@ const {
   () => !!fileRoom && fileRoom === activeRoomId.value && !props.pending
 )
 function sendViaIpfs() {
-  if (publishing.value) return
+  if (publishing.value || !draft.options.matrix) return
   fileRoom = activeRoomId.value
   void publishIpfs()
 }
 const { available: canShareMesh, shareAddress: shareMeshAddress } = useMeshShare(() =>
   activeRoomId.value ? store.shareMeshBinding(activeRoomId.value) : Promise.resolve('failed')
 )
-/**
- * Картинка уходит фото — уменьшенной до 2048 px. Выбранная через «Файл» —
- * файлом, в исходном размере (брошенная на чат и вставленная — фото).
- */
-async function handlePickFiles(files: File[], options?: { asFile: boolean }): Promise<void> {
-  // До принятия приглашения отправлять некуда: файл, брошенный на чат, не вступает за вас.
+async function handlePickFiles(files: File[], options?: { asFile: boolean }, picker = false) {
   const chatId = store.activeChatId
-  if (!chatId || props.pending) return
-  await sendAttachments(chatId, files, canSendIpfs, options)
+  if (!chatId || props.pending || (await draft.stage(files, options?.asFile, picker))) return
+  if (draft.options.matrix && store.activeChatId === chatId)
+    await sendAttachments(chatId, files, canSendIpfs, options)
 }
-
 const { isDragging, bindDropToRef, bindPasteToRef } = usePasteDrop({
   onMediaFiles: handlePickFiles,
   onOtherFiles: handlePickFiles,
@@ -434,39 +482,6 @@ const { isDragging, bindDropToRef, bindPasteToRef } = usePasteDrop({
 bindDropToRef(toRef(props, 'container'))
 bindPasteToRef(inputAreaRef)
 
-// Пикер эмодзи закрывается щелчком мимо полосы ввода и клавишей Esc, а не
-// только своей кнопкой. Esc при открытом пикере не уводит из чата.
-function barEl(): HTMLElement | null {
-  const v = inputAreaRef.value as HTMLElement | { $el?: HTMLElement } | null
-  if (!v) return null
-  return v instanceof HTMLElement ? v : (v.$el ?? null)
-}
-function onPointerOutsideBar(e: PointerEvent): void {
-  const bar = barEl()
-  if (bar && !bar.contains(e.target as Node)) showEmojiPicker.value = false
-}
-function onEmojiEscape(e: KeyboardEvent): void {
-  if (e.key !== 'Escape') return
-  e.preventDefault()
-  e.stopPropagation()
-  showEmojiPicker.value = false
-  focusInput()
-}
-function listenWhilePickerOpen(open: boolean): void {
-  if (open) {
-    document.addEventListener('pointerdown', onPointerOutsideBar, true)
-    window.addEventListener('keydown', onEmojiEscape, true)
-  } else {
-    document.removeEventListener('pointerdown', onPointerOutsideBar, true)
-    window.removeEventListener('keydown', onEmojiEscape, true)
-  }
-}
-watch(showEmojiPicker, listenWhilePickerOpen)
-onBeforeUnmount(() => listenWhilePickerOpen(false))
-// «Назад» на Android закрывает пикер, а не чат — как Esc.
-useCloseOnBack(showEmojiPicker, () => {
-  showEmojiPicker.value = false
-})
-
+useComposerPicker(inputAreaRef, showEmojiPicker, focusInput)
 defineExpose({ focusInput, isDragging })
 </script>

@@ -19,6 +19,8 @@
  * аккаунта (storage-manager).
  */
 
+import { dialogKeyOf, hasRadioCollision } from '../ids'
+import { routeChanges } from './route-changes'
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 
@@ -29,6 +31,7 @@ import {
   signMeshCoreBinding,
   signMeshtasticBinding,
   verifyBinding,
+  verifyRevocation,
   type AccountKeys,
   type MeshBinding,
   type MeshNet,
@@ -47,6 +50,7 @@ export const BINDING_KIND = 'bastyon.binding/1'
 export const ROUTE_ORDER: MeshNet[] = ['lxmf', 'meshcore', 'meshtastic']
 
 export interface MeshRoute {
+  conflict?: boolean
   /** Адрес Bastyon собеседника. */
   contact: string
   binding: MeshBinding
@@ -62,6 +66,7 @@ type Routes = Record<string, Partial<Record<MeshNet, MeshRoute>>>
 
 interface Stored {
   v: 2
+  changes?: unknown
   routes: Routes
   /** Кому свои адреса уже отправлены в чат Bastyon. */
   sharedWith: string[]
@@ -89,6 +94,7 @@ function radioName(route: MeshRoute): string {
 
 export const useMeshRoutesStore = defineStore('mesh-routes', () => {
   const routes = ref<Routes>({})
+  const changes = routeChanges()
   const sharedWith = ref<string[]>([])
   let account: string | null = null
   /** Своя запись Reticulum — подписывается один раз за запуск. */
@@ -105,6 +111,7 @@ export const useMeshRoutesStore = defineStore('mesh-routes', () => {
     ownLxmf = null
     ownMeshCore = null
     sentOverLxmf.clear()
+    changes.entries.value = []
     routes.value = {}
     sharedWith.value = []
     if (!current) return
@@ -112,6 +119,7 @@ export const useMeshRoutesStore = defineStore('mesh-routes', () => {
       const raw = localStorage.getItem(storageKey(current))
       if (!raw) return
       const stored = JSON.parse(raw) as { v?: number; routes?: unknown; sharedWith?: unknown }
+      changes.restore((stored as Stored).changes, current)
       // v1 — одна запись LXMF на человека; v2 — по записи на сеть.
       const lists: unknown[] =
         stored.v === 2
@@ -122,6 +130,7 @@ export const useMeshRoutesStore = defineStore('mesh-routes', () => {
         const r = item as Partial<MeshRoute> | null
         const binding = verifyBinding(r?.binding)
         if (!r || !binding || binding.bastyon !== r.contact) continue
+        if (blocked(binding.bastyon, binding.net, binding.ts)) continue
         routes.value[r.contact] = {
           ...routes.value[r.contact],
           [binding.net]: { ...(r as MeshRoute), binding },
@@ -136,7 +145,12 @@ export const useMeshRoutesStore = defineStore('mesh-routes', () => {
   function save(): void {
     if (!account) return
     try {
-      const stored: Stored = { v: 2, routes: routes.value, sharedWith: sharedWith.value }
+      const stored: Stored = {
+        v: 2,
+        changes: changes.entries.value,
+        routes: routes.value,
+        sharedWith: sharedWith.value,
+      }
       localStorage.setItem(storageKey(account), JSON.stringify(stored))
     } catch {
       /* нет localStorage — маршруты на этот запуск */
@@ -147,7 +161,14 @@ export const useMeshRoutesStore = defineStore('mesh-routes', () => {
   function routesFor(contact: string | null | undefined): MeshRoute[] {
     ensureLoaded()
     const own = contact ? routes.value[contact] : undefined
-    return own ? ROUTE_ORDER.flatMap((net) => (own[net] ? [own[net]!] : [])) : []
+    if (!own) return []
+    return ROUTE_ORDER.flatMap((net) => {
+      const route = own[net]
+      if (!route) return []
+      return [
+        contactForDest(route.binding.dest, net) === contact ? route : { ...route, conflict: true },
+      ]
+    })
   }
 
   function routeFor(contact: string | null | undefined, net: MeshNet = 'lxmf'): MeshRoute | null {
@@ -157,11 +178,14 @@ export const useMeshRoutesStore = defineStore('mesh-routes', () => {
 
   function contactForDest(dest: string, net: MeshNet = 'lxmf'): string | null {
     ensureLoaded()
-    const d = dest.toLowerCase()
-    for (const [contact, byNet] of Object.entries(routes.value)) {
-      if (byNet[net]?.binding.dest === d) return contact
-    }
-    return null
+    if (net === 'meshcore' && hasRadioCollision(useMeshConnectionStore().contacts, dest))
+      return null
+    const key = dialogKeyOf(net, dest)
+    const matches = Object.values(routes.value)
+      .map((byNet) => byNet[net])
+      .filter((r) => r && dialogKeyOf(net, r.binding.dest) === key)
+    const only = matches.length === 1 ? matches[0] : null
+    return only?.binding.dest === dest.toLowerCase() ? only.contact : null
   }
 
   /**
@@ -171,6 +195,7 @@ export const useMeshRoutesStore = defineStore('mesh-routes', () => {
    */
   function teach(route: MeshRoute): void {
     const b = route.binding
+    if (contactForDest(b.dest, b.net) !== route.contact) return
     if (b.net === 'lxmf') {
       if (useReticulumStore().status !== 'running') return
       void rnsLearn(b.dest, b.key).catch(() => {})
@@ -218,6 +243,7 @@ export const useMeshRoutesStore = defineStore('mesh-routes', () => {
       if (expect.contact && binding.bastyon !== expect.contact) continue
       if (expect.net && binding.net !== expect.net) continue
       if (expect.dest && binding.dest !== expect.dest.toLowerCase()) continue
+      if (blocked(binding.bastyon, binding.net, binding.ts)) continue
       const known = routes.value[binding.bastyon]?.[binding.net]
       if (known && known.binding.ts >= binding.ts) {
         learnt.push(known)
@@ -239,6 +265,57 @@ export const useMeshRoutesStore = defineStore('mesh-routes', () => {
     }
     if (learnt.length > 0) save()
     return learnt
+  }
+
+  function blocked(contact: string, net: MeshNet, ts: number) {
+    return (changes.find(contact, net, true)?.ts ?? -1) >= ts
+  }
+  function remove(contact: string, net: MeshNet) {
+    const byNet = routes.value[contact]
+    const previous = byNet?.[net]
+    if (byNet) delete byNet[net]
+    save()
+    if (previous) {
+      const remaining = contactForDest(previous.binding.dest, net)
+      const route = routeFor(remaining, net)
+      if (route) teach(route)
+    }
+  }
+  function forget(contact: string, net: MeshNet) {
+    const b = routeFor(contact, net)?.binding
+    if (!b) return
+    changes.put({ kind: 'forgotten', net, contact, ts: b.ts })
+    remove(contact, net)
+  }
+  function receiveRevocation(raw: unknown, contact: string) {
+    ensureLoaded()
+    if (!account || contact === account) return false
+    const proof = verifyRevocation(raw, contact, account)
+    if (
+      !proof ||
+      blocked(contact, proof.net, proof.ts) ||
+      (routeFor(contact, proof.net)?.binding.ts ?? 0) > proof.ts
+    )
+      return false
+    changes.put({ kind: 'received', contact, net: proof.net, ts: proof.ts, proof })
+    remove(contact, proof.net)
+    return true
+  }
+  function revoke(contact: string, net: MeshNet) {
+    ensureLoaded()
+    const keys = accountKeys()
+    if (!keys || !contact || contact === account) return null
+    const proof = changes.start(keys, contact, net)
+    save()
+    return proof
+  }
+  function changesFor(contact: string) {
+    ensureLoaded()
+    return changes.entries.value.filter(
+      (c) =>
+        c.contact === contact &&
+        (!['received', 'forgotten'].includes(c.kind) || !routeFor(contact, c.net))
+    )
   }
 
   /** После запуска узла Reticulum — все известные ключи собеседников. */
@@ -279,13 +356,24 @@ export const useMeshRoutesStore = defineStore('mesh-routes', () => {
    * Свои записи для чата Bastyon: Reticulum — если узел запущен; MeshCore и
    * Meshtastic — если радио подключено (MeshCore ещё и подписывает её сам).
    */
-  async function ownBindings(): Promise<MeshBinding[]> {
+  async function ownBindings(contact?: string): Promise<MeshBinding[]> {
     ensureLoaded()
     const keys = accountKeys()
     if (!keys) return []
     const out: MeshBinding[] = []
+    const next = (net: MeshNet) =>
+      Math.max(
+        Math.floor(Date.now() / 1000),
+        (contact ? (changes.find(contact, net, false)?.ts ?? 0) : 0) + 1
+      )
+    if (contact) {
+      ownLxmf = null
+      ownMeshCore = null
+    }
     if (useReticulumStore().status === 'running') {
-      const lxmf = await ownBinding()
+      const lxmf = contact
+        ? signBinding({ ...keys, identity: await deriveRnsIdentity(keys.privateKey) }, next('lxmf'))
+        : await ownBinding()
       if (lxmf) out.push(lxmf)
     }
     const mc = useMeshConnectionStore()
@@ -295,7 +383,12 @@ export const useMeshRoutesStore = defineStore('mesh-routes', () => {
       if (ownMeshCore?.key !== key) {
         ownMeshCore = {
           key,
-          binding: signMeshCoreBinding(keys, key, (text) => session.sign(text)).catch(() => null),
+          binding: signMeshCoreBinding(
+            keys,
+            key,
+            (text) => session.sign(text),
+            next('meshcore')
+          ).catch(() => null),
         }
       }
       const b = await ownMeshCore.binding
@@ -303,7 +396,7 @@ export const useMeshRoutesStore = defineStore('mesh-routes', () => {
     }
     const mt = useMeshtasticConnectionStore()
     if (mt.status === 'connected' && mt.self?.publicKey) {
-      out.push(signMeshtasticBinding(keys, mt.self.nodeNum, mt.self.publicKey))
+      out.push(signMeshtasticBinding(keys, mt.self.nodeNum, mt.self.publicKey, next('meshtastic')))
     }
     return out
   }
@@ -314,18 +407,51 @@ export const useMeshRoutesStore = defineStore('mesh-routes', () => {
    * недоступен.
    */
   async function customFor(dest: string): Promise<RnsCustom | undefined> {
-    if (!contactForDest(dest, 'lxmf') || sentOverLxmf.has(dest)) return undefined
+    const contact = contactForDest(dest, 'lxmf')
+    if (
+      !contact ||
+      sentOverLxmf.has(dest) ||
+      changes.find(contact, 'lxmf', false)?.kind === 'pending'
+    )
+      return undefined
     const binding = await ownBinding()
-    if (!binding) return undefined
-    sentOverLxmf.add(dest)
+    if (
+      !binding ||
+      binding.bastyon !== account ||
+      changes.find(contact, 'lxmf', false)?.kind === 'pending'
+    )
+      return undefined
     return { kind: BINDING_KIND, data: JSON.stringify(binding) }
   }
 
-  /** Свои адреса ушли собеседнику в чат Bastyon. */
-  function markShared(contact: string): void {
+  function acceptedBinding(dest: string, custom: RnsCustom) {
+    const contact = contactForDest(dest)
+    if (
+      !contact ||
+      custom.kind !== BINDING_KIND ||
+      changes.find(contact, 'lxmf', false)?.kind === 'pending'
+    )
+      return
+    const binding = verifyBinding(JSON.parse(custom.data))
+    if (!binding || binding.bastyon !== account) return
+    changes.shared(contact, binding)
+    save()
+    sentOverLxmf.add(dest)
+  }
+
+  function restoreWithdrawal(raw: unknown, contact: string) {
     ensureLoaded()
-    if (sharedWith.value.includes(contact)) return
-    sharedWith.value = [...sharedWith.value, contact]
+    const proof = account && verifyRevocation(raw, account, contact)
+    if (!proof) return
+    changes.put({ kind: 'pending', net: proof.net, ts: proof.ts, contact, proof })
+    save()
+  }
+
+  /** Свои адреса ушли собеседнику в чат Bastyon. */
+  function markShared(contact: string, bindings: MeshBinding[] = []): void {
+    ensureLoaded()
+    for (const b of bindings) if (b.bastyon === account) changes.shared(contact, b)
+    if (!sharedWith.value.includes(contact)) sharedWith.value = [...sharedWith.value, contact]
     save()
   }
 
@@ -340,6 +466,7 @@ export const useMeshRoutesStore = defineStore('mesh-routes', () => {
     ownLxmf = null
     ownMeshCore = null
     sentOverLxmf.clear()
+    changes.entries.value = []
     routes.value = {}
     sharedWith.value = []
   }
@@ -348,6 +475,10 @@ export const useMeshRoutesStore = defineStore('mesh-routes', () => {
     routes,
     ensureLoaded,
     routesFor,
+    changesFor,
+    forget,
+    revoke,
+    receiveRevocation,
     routeFor,
     contactForDest,
     learn,
@@ -356,6 +487,8 @@ export const useMeshRoutesStore = defineStore('mesh-routes', () => {
     ownBinding,
     ownBindings,
     customFor,
+    acceptedBinding,
+    restoreWithdrawal,
     markShared,
     hasShared,
     reset,

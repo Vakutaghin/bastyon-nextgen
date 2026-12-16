@@ -209,7 +209,12 @@ export const useAppLockStore = defineStore('appLock', () => {
     // окно сброса сейфа не должно уйти под замок.
     if (locked.value) {
       void ensureVaultReady().then((out) => {
-        if (out.status === 'empty' || out.status === 'needs-reset') locked.value = false
+        if (
+          out.status === 'empty' ||
+          out.status === 'needs-reset' ||
+          out.status === 'storage-unavailable'
+        )
+          locked.value = false
       })
     }
     setHideInRecents(enabled.value)

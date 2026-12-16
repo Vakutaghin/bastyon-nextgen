@@ -19,6 +19,8 @@ export interface BuiltInApp {
   readonly tscope?: string
   /** Имя для UI до того, как загружен манифест. */
   readonly name: string
+  /** Старые имена остаются зарезервированными после переименования. */
+  readonly previousNames?: readonly string[]
   /** Версия для UI до того, как загружен манифест. */
   readonly version: string
   /** Bitcoin-адрес автора. Необязателен — некоторые legacy-приложения шли без поля. */
@@ -58,7 +60,8 @@ export const BUILT_IN_APPS: readonly BuiltInApp[] = [
   {
     id: 'barteron.pocketnet.app',
     scope: 'barteron.club',
-    name: 'Barteron',
+    name: 'Barteron NextGen',
+    previousNames: ['Barteron'],
     version: '1.0.0',
     cantdelete: true,
     grantedPermissions: ['account', 'chat'],
@@ -90,6 +93,16 @@ export const BUILT_IN_APPS: readonly BuiltInApp[] = [
     grantedPermissions: ['account', 'sign', 'chat'],
   },
 ] as const
+
+export function findImpersonatedApp(entry: { id: string; scope: string; name: string }) {
+  const name = (entry.name ?? '').trim().toLowerCase()
+  return BUILT_IN_APPS.find(
+    (b) =>
+      b.id !== entry.id &&
+      (b.scope === entry.scope ||
+        [b.name, ...(b.previousNames ?? [])].some((n) => n.trim().toLowerCase() === name))
+  )
+}
 
 /** Возвращает иконку через scope-соглашение: `https://<scope>/b_icon.png`. */
 export function getBuiltInIconUrl(scope: string): string {

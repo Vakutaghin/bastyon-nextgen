@@ -13,7 +13,7 @@ vi.mock('../encryption', () => ({
   },
 }))
 
-import { migrateLegacyToVault } from './vault-migration'
+import { allReadableWithFingerprint, migrateLegacyToVault } from './vault-migration'
 import { encryptData, decryptData } from '../encryption'
 import { MNEMONIC_STORAGE_KEY, ACCOUNT_STORAGE_PREFIX } from '../../constants/storage'
 import { ACCOUNTS_LIST_KEY } from '../storage-constants'
@@ -120,4 +120,14 @@ describe('migrateLegacyToVault', () => {
   it('пустое хранилище → allOk=true, ничего не мигрировано', () => {
     expect(migrateLegacyToVault(S, FP)).toEqual({ allOk: true, migratedCount: 0 })
   })
+})
+
+it('не заменяет сейф при частично перенесенных аккаунтах', () => {
+  localStorage.setItem(MNEMONIC_STORAGE_KEY, JSON.stringify({ data: encryptData(MNEMONIC, FP) }))
+  expect(allReadableWithFingerprint(FP)).toBe(true)
+  localStorage.setItem(
+    ACCOUNT_STORAGE_PREFIX + 'other',
+    JSON.stringify({ data: encryptData(HEXKEY, S) })
+  )
+  expect(allReadableWithFingerprint(FP)).toBe(false)
 })

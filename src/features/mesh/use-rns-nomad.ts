@@ -5,7 +5,7 @@
  * полями отправляет форму, ссылка на `/file/…` скачивает файл (rns_download:
  * узел отдаёт его ресурсом, дальше системное окно «Сохранить как»).
  */
-import { computed, ref } from 'vue'
+import { computed, ref, onScopeDispose } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { storeToRefs } from 'pinia'
 import { appToast } from '@/services/toast/app-toast'
@@ -112,6 +112,8 @@ export function useRnsNomad() {
     loading.value = false
   }
 
+  onScopeDispose(close)
+
   /** Имя файла из пути `/file/…` — до ответа узла, для подписи. */
   function fileNameOf(path: string): string {
     const last = path.split('/').pop() || 'file'
@@ -124,13 +126,14 @@ export function useRnsNomad() {
 
   async function download(node: string, path: string): Promise<void> {
     if (downloading.value) return
+    const mine = request
     downloading.value = fileNameOf(path)
     rns.transfer = null
     try {
       const got = await rnsDownload(node, path)
       if (got.kind === 'saved') {
         appToast.success({ message: t('mesh.rns.nomad.saved', { name: got.name }) })
-      } else if (got.kind === 'page') {
+      } else if (got.kind === 'page' && mine === request) {
         // Вместо файла узел ответил страницей (обычно отказом) — показать её.
         request++
         if (current.value) history.value = [...history.value, current.value]
@@ -140,10 +143,10 @@ export function useRnsNomad() {
         showPage(got.content, got.binary)
       }
     } catch (e) {
-      appToast.error({ message: errorText(meshErrorCode(e)) })
+      if (mine === request) appToast.error({ message: errorText(meshErrorCode(e)) })
     } finally {
       downloading.value = null
-      rns.transfer = null
+      if (mine === request) rns.transfer = null
     }
   }
 

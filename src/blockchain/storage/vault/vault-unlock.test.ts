@@ -21,6 +21,7 @@ import {
   ensureVaultUnlocked,
   configureUnlockUi,
   submitUnlockPassphrase,
+  retryUnlock,
   requestUnlockReset,
   dismissUnlockReset,
   __resetUnlockForTests,
@@ -113,7 +114,7 @@ describe('vault-unlock orchestrator', () => {
 
     const p = ensureVaultUnlocked()
     await flush()
-    expect(open).toHaveBeenCalledWith('reset')
+    expect(open).toHaveBeenCalledWith('reset', undefined)
     expect(clearAllUserData).not.toHaveBeenCalled() // до подтверждения — ничего не трогаем
 
     requestUnlockReset()
@@ -160,12 +161,50 @@ describe('vault-unlock orchestrator', () => {
     ensureVaultReady
       .mockResolvedValueOnce({ status: 'storage-unavailable', level: 'none' })
       .mockResolvedValueOnce({ status: 'unlocked', level: 'device' })
-    configureUnlockUi(bridge())
+    configureUnlockUi(bridge({ hostAvailable: () => false }))
 
     const out1 = await ensureVaultUnlocked()
     expect(out1.status).toBe('storage-unavailable')
     // не мемоизировано → повторный вызов пробует снова и разлочивает
     const out2 = await ensureVaultUnlocked()
     expect(out2.status).toBe('unlocked')
+  })
+
+  it('сбой, повтор и успешное чтение продолжают тот же вход с PIN', async () => {
+    const ui = bridge({ onDeviceRecovered: vi.fn() })
+    configureUnlockUi(ui)
+    ensureVaultReady
+      .mockResolvedValueOnce({ status: 'storage-unavailable', level: 'device', issue: 'V-STORAGE' })
+      .mockResolvedValueOnce({ status: 'needs-reset', level: 'device', issue: 'V-KEY' })
+      .mockResolvedValueOnce({ status: 'unlocked', level: 'device' })
+    const p = ensureVaultUnlocked()
+    await flush()
+    expect(ui.open).toHaveBeenCalledWith('reset', 'V-STORAGE')
+    expect(await retryUnlock()).toBe(false)
+    expect(ui.open).toHaveBeenLastCalledWith('reset', 'V-KEY')
+    expect(ui.close).not.toHaveBeenCalled()
+    expect(await retryUnlock()).toBe(true)
+    expect((await p).status).toBe('unlocked')
+    expect(ui.onDeviceRecovered).toHaveBeenCalledOnce()
+    expect(ui.close).toHaveBeenCalledOnce()
+    expect(clearAllUserData).not.toHaveBeenCalled()
+    expect(destroyVault).not.toHaveBeenCalled()
+  })
+
+  it('повтор с паролем переключает форму без обхода защиты', async () => {
+    const ui = bridge()
+    configureUnlockUi(ui)
+    ensureVaultReady
+      .mockResolvedValueOnce({ status: 'needs-reset', level: 'none', issue: 'V-ENVELOPE' })
+      .mockResolvedValueOnce({ status: 'needs-passphrase', level: 'passphrase' })
+      .mockResolvedValueOnce({ status: 'unlocked', level: 'passphrase' })
+    const p = ensureVaultUnlocked()
+    await flush()
+    await retryUnlock()
+    expect(ui.open).toHaveBeenLastCalledWith('passphrase')
+    expect(ui.close).not.toHaveBeenCalled()
+    submitPassphrase.mockResolvedValue({ ok: true })
+    await submitUnlockPassphrase('test')
+    expect((await p).level).toBe('passphrase')
   })
 })

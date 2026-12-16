@@ -219,11 +219,28 @@ pub extern "system" fn Java_com_bastyon_app_plugins_radio_RnsNative_setPropagati
 }
 
 #[no_mangle]
+pub extern "system" fn Java_com_bastyon_app_plugins_radio_RnsNative_stored<'l>(
+    mut env: JNIEnv<'l>,
+    _class: JClass<'l>,
+    receipt: JString<'l>,
+) -> jstring {
+    let result = (|| {
+        let id = parse_hash::<32>(&text(&mut env, &receipt)?)?;
+        with_node(|n| {
+            n.stored(id);
+            Ok(String::new())
+        })
+    })();
+    respond(&mut env, result)
+}
+
+#[no_mangle]
 pub extern "system" fn Java_com_bastyon_app_plugins_radio_RnsNative_sync<'l>(
     mut env: JNIEnv<'l>,
     _class: JClass<'l>,
+    request: jni::sys::jint,
 ) -> jstring {
-    let result = with_node(|n| n.sync()).map(|()| String::new());
+    let result = with_node(|n| n.sync(request as u32)).map(|()| String::new());
     respond(&mut env, result)
 }
 

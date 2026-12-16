@@ -5,6 +5,8 @@ import { ArrowUpRight, ArrowDownLeft, X, CircleHelp } from '@lucide/vue'
 import { MAX_OP_RETURN_BYTES } from '@/helpers/common/op-return'
 import { useWalletTransfer } from '@/features/money/transfer/use-wallet-transfer'
 import { useSpendableBalance } from '@/features/money/use-spendable-balance'
+import { useElementRef } from '@/services/layers/trigger'
+import { vFieldList } from '../overlays/field-list'
 import OrbitField from '../controls/orbit-field.vue'
 import OrbitButton from '../controls/orbit-button.vue'
 import ReceiveAddress from './receive-address.vue'
@@ -12,6 +14,7 @@ import PaymentReview from './payment-review.vue'
 import { SC_Panel } from './wallet.styled'
 import { SC_Transfer } from './transfer.styled'
 const { t } = useI18n()
+const { el: receiver, setRef: setReceiver } = useElementRef()
 const {
   mode,
   amount,
@@ -44,6 +47,9 @@ const {
   noResults,
 } = useWalletTransfer(() => void reload())
 const { formattedBalance, failed, reload } = useSpendableBalance(() => mode.value === 'send')
+function closeResults() {
+  showSearchDropdown.value = false
+}
 </script>
 <template>
   <SC_Panel data-testid="wallet-transfer">
@@ -80,6 +86,7 @@ const { formattedBalance, failed, reload } = useSpendableBalance(() => mode.valu
       </div>
       <small v-else role="status">{{ t('wallet.loading') }}</small>
       <OrbitField
+        :ref="setReceiver"
         v-model="receiverSearchQuery"
         :label="t('wallet.receiverLabel')"
         :placeholder="t('wallet.receiverPlaceholder')"
@@ -101,7 +108,7 @@ const { formattedBalance, failed, reload } = useSpendableBalance(() => mode.valu
         "
         @update:model-value="onSearchInput"
         @blur="onReceiverBlur"
-        @keydown.esc="showSearchDropdown = false"
+        @keydown.esc="closeResults"
       >
         <template #suffix
           ><OrbitButton
@@ -116,7 +123,13 @@ const { formattedBalance, failed, reload } = useSpendableBalance(() => mode.valu
       <OrbitButton v-if="searchFailed" variant="soft" @click="onSearchInput">{{
         t('profile.searchRetry')
       }}</OrbitButton>
-      <div v-if="showSearchDropdown" class="results">
+      <div
+        v-if="showSearchDropdown"
+        v-field-list="{ anchor: receiver, dismiss: closeResults }"
+        class="results"
+        @mousedown.prevent
+        @keydown.esc="closeResults"
+      >
         <button
           v-for="user in searchResults"
           type="button"

@@ -58,6 +58,7 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits<{
+  (e: 'picking'): void
   /** `asFile` — выбрано через «Файл»: картинка уходит оригиналом, файлом, а не фото. */
   (e: 'pickFiles', files: File[], options?: { asFile: boolean }): void
   (e: 'pickPkoin'): void
@@ -104,11 +105,13 @@ const closeMenu = () => {
 
 const pickImage = () => {
   closeMenu()
+  emit('picking')
   imageInputRef.value?.click()
 }
 
 const pickFile = () => {
   closeMenu()
+  emit('picking')
   fileInputRef.value?.click()
 }
 

@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import {
+  formatHeaderBalance,
   formatPaymentAmount,
   formatPaymentSatoshis,
   formatPkoinFromSmallestUnits,
@@ -158,5 +159,15 @@ describe('formatPaymentAmount: суммы в уведомлениях и соб�
     expect(formatPaymentSatoshis(50_000_000)).toBe('0.5')
     expect(formatPaymentSatoshis('40000')).toBe('0.0004')
     expect(formatPaymentSatoshis(1_234_567_890)).toBe('12.35')
+  })
+})
+
+describe('formatHeaderBalance', () => {
+  it('округляет вниз только в шапке, сохраняет целые нули', () => {
+    expect(formatHeaderBalance(99_999_999)).toBe('0')
+    expect(formatHeaderBalance('1299999999')).toBe('12')
+    expect(formatHeaderBalance(10_000_000_000)).toBe('100')
+    expect(formatHeaderBalance(null)).toBe('0')
+    expect(formatPkoin(1_299_999_999, 8)).toBe('12.99999999')
   })
 })

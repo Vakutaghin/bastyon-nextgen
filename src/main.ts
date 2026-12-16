@@ -56,6 +56,7 @@ import { startSavedUserNames } from '@/services/user-names-saved'
 import { startAvatarThumbs } from '@/services/avatar-thumbs'
 import { useTorStore, useUIStore } from '@/stores'
 import { useModalStore } from '@/stores/modal-store'
+import { useAppLockStore } from '@/stores/app-lock-store'
 import { configureUnlockUi, ensureVaultUnlocked } from '@/blockchain/storage/vault/vault-unlock'
 // Force-load request module so __torDebug is available in the console at boot.
 import { warmUpProxies } from '@/helpers/api/request'
@@ -115,7 +116,9 @@ warmUpProxies()
 // разлочится (публичный embed и не нуждается в доступе к кошельку).
 const isEmbedRoute = (): boolean => router.currentRoute.value?.meta?.embed === true
 configureUnlockUi({
-  open: (phase) => useModalStore(pinia).openVaultUnlock(phase),
+  open: (phase, issue) => useModalStore(pinia).openVaultUnlock(phase, issue),
+  // При недоступном сейфе PIN временно скрыт. До восстановления сессии вернём его.
+  onDeviceRecovered: () => useAppLockStore(pinia).lock(),
   close: () => useModalStore(pinia).closeVaultUnlock(),
   hostAvailable: () => !isEmbedRoute(),
   // После подтверждённого сброса (ключ утерян / забыта passphrase) — сразу импорт по 12 словам.

@@ -3,9 +3,10 @@ import { memStorage } from './test-mem-storage'
 
 // Миграцию мокаем — её корректность проверяется в vault-migration.test.ts, а
 // реальный crypto-js PBKDF2 медленный. Здесь тестируем стейт-машину сейфа.
-const migrateLegacyToVault = vi.fn(() => ({ allOk: true, migratedCount: 1 }))
+const migrateLegacyToVault = vi.hoisted(() => vi.fn(() => ({ allOk: true, migratedCount: 1 })))
 vi.mock('./vault-migration', () => ({
-  migrateLegacyToVault: (...a: unknown[]) => migrateLegacyToVault(...a),
+  allReadableWithFingerprint: () => true,
+  migrateLegacyToVault,
 }))
 
 import {
@@ -255,7 +256,7 @@ describe('crypto-vault: review fixes', () => {
     expect(getVaultLevel()).toBe('passphrase')
   })
 
-  it('#4 ensureInitialized деградирует (не реджектит) при броске в readEnvelope', async () => {
+  it('ensureInitialized блокирует запись при сбое чтения хранилища', async () => {
     const badLs = {
       getItem: () => {
         throw new Error('boom')
@@ -271,7 +272,8 @@ describe('crypto-vault: review fixes', () => {
     vi.stubGlobal('localStorage', badLs)
 
     const out = await ensureInitialized()
-    expect(out.status).toBe('degraded-fingerprint') // не бросил наружу register/signIn
+    expect(out.status).toBe('storage-unavailable')
+    expect(() => getVaultSecret()).toThrow(VaultLockedError)
   })
 })
 
@@ -317,20 +319,6 @@ describe('crypto-vault: вытесненный ключ при незаверш�
     lockVault()
     await keyStore.deleteKey()
     expect((await ensureVaultReady()).status).toBe('needs-reset')
-  })
-})
-
-describe('crypto-vault: ensureInitialized поверх мёртвого сейфа (вход по 12 словам)', () => {
-  it('needs-reset → сейф сносится и минтится заново, getVaultSecret работает', async () => {
-    await ensureInitialized()
-    lockVault()
-    await keyStore.deleteKey()
-    expect((await ensureVaultReady()).status).toBe('needs-reset')
-
-    const out = await ensureInitialized()
-    expect(out.status).toBe('unlocked')
-    expect(() => getVaultSecret()).not.toThrow()
-    expect(await keyStore.getKey()).not.toBeNull()
   })
 })
 

@@ -68,16 +68,13 @@ import {
 import { appToast } from '@/services/toast/app-toast'
 import { copyText } from '@/helpers/common/clipboard'
 import { downloadMedia } from '@/helpers/common/download-media'
+import { canReactOnRoute } from '@/features/messenger/room/route-capabilities'
 import { useMeshChatStore } from '@/mesh/store/mesh-chat-store'
 import { isMeshTransport, type Message } from '@/features/messenger/types'
 import { useMessengerStore } from '@/features/messenger/store'
 import { QUICK_REACTION_EMOJIS } from '@/features/messenger/store/consts'
 import { chatUserName } from '@/features/messenger/helpers'
-import {
-  canReplyTo,
-  isMeshReplyable,
-  isServerMessage,
-} from '@/features/messenger/lib/message-selection'
+import { canReplyTo, isServerMessage } from '@/features/messenger/lib/message-selection'
 import { messageText } from '@/features/messenger/lib/message-copy'
 import { prepareChatShare } from '@/features/messenger/lib/share-messages'
 import { isAttachment } from '@/features/messenger/lib/chat-export'
@@ -212,7 +209,7 @@ onBeforeUnmount(() => {
 
 const canReact = computed<boolean>(() => {
   if (isMine.value) return false
-  return isMeshReplyable(message.value) || isServerMessage(message.value)
+  return canReactOnRoute(store.activeMeshRoute, store.activeChatId, message.value)
 })
 
 const myReactions = computed<Set<string>>(
@@ -222,7 +219,7 @@ const myReactions = computed<Set<string>>(
 function react(key: string): void {
   const m = message.value
   close()
-  if (!m.chatId || myReactions.value.has(key)) return
+  if (!canReact.value || !m.chatId || myReactions.value.has(key)) return
   if (isMesh.value) void useMeshChatStore().react(m.chatId, m.id, key)
   else store.sendReaction(m.chatId, m.id, key)
 }

@@ -119,10 +119,6 @@ export const SC_Grid = styled.div`
     width: 100%;
   }
 
-  button:focus-visible {
-    outline-offset: -4px;
-  }
-
   button:first-child:nth-last-child(3) {
     grid-row: span 2;
     aspect-ratio: auto;

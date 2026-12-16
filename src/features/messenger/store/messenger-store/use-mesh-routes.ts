@@ -13,10 +13,10 @@
  *   другом устройстве её нет, в Matrix она не попадает.
  */
 
-import { computed, ref, watch } from 'vue'
+import { computed, onScopeDispose, ref, watch } from 'vue'
 
 import type { MeshNet } from '@/mesh/binding'
-import { dialogKeyOf, directDialogId, nodeKey, parseMeshDialogId } from '@/mesh/ids'
+import { radioThread, dialogKeyOf, directDialogId, nodeKey, parseMeshDialogId } from '@/mesh/ids'
 import type { useMeshChatStore } from '@/mesh/store/mesh-chat-store'
 import { useMeshConnectionStore } from '@/mesh/store/mesh-connection-store'
 import { useMeshRoutesStore, type MeshRoute } from '@/mesh/store/mesh-routes-store'
@@ -26,9 +26,6 @@ import { useReticulumStore } from '@/mesh/store/reticulum-store'
 import { getAddressFromMatrixId } from '../../helpers'
 import type { Dialog, Message } from '../../types'
 import type { useMessengerUiStore } from '../messenger-ui-store'
-
-/** Состояния синка Matrix, при которых сервер чатов на связи. */
-const SYNC_OK = new Set(['PREPARED', 'SYNCING', 'CATCHUP'])
 
 export interface ActiveMeshRoute {
   /** Сети, в которых у собеседника есть маршрут, по порядку предпочтения. */
@@ -43,6 +40,9 @@ export interface ActiveMeshRoute {
   forced: boolean
   /** Сообщение сейчас уйдёт через mesh. */
   viaMesh: boolean
+  keyConflictId?: string
+  blockedByKey?: boolean
+  blocked: boolean
 }
 
 export function useMeshRoutes(ctx: {
@@ -58,11 +58,20 @@ export function useMeshRoutes(ctx: {
   // navigator.onLine — сразу, синк Matrix узнаёт о разрыве позже.
   const browserOnline = ref(typeof navigator === 'undefined' || navigator.onLine !== false)
   if (typeof window !== 'undefined') {
-    window.addEventListener('online', () => (browserOnline.value = true))
-    window.addEventListener('offline', () => (browserOnline.value = false))
+    const update = (event: Event) => {
+      browserOnline.value = event.type === 'online'
+    }
+    window.addEventListener('online', update)
+    window.addEventListener('offline', update)
+    onScopeDispose(() => {
+      window.removeEventListener('online', update)
+      window.removeEventListener('offline', update)
+    })
   }
 
-  const matrixOnline = computed(() => browserOnline.value && SYNC_OK.has(uiStore.syncState))
+  // PREPARED бывает из локального кеша SDK, CATCHUP - до ответа /sync.
+  // Только SYNCING подтверждает, что сервер уже синхронизировал комнаты.
+  const matrixOnline = computed(() => browserOnline.value && uiStore.syncState === 'SYNCING')
 
   /** Чаты, где пользователь выбрал «через mesh». */
   const forced = ref<Record<string, boolean>>({})
@@ -92,8 +101,8 @@ export function useMeshRoutes(ctx: {
     if (!chatId || chatId.startsWith('mesh:')) return null
     const dialog = dialogOf(chatId)
     const partnerId = dialog?.partner.id
-    if (!dialog || !partnerId?.startsWith('@')) return null
-    const list = routes.routesFor(getAddressFromMatrixId(partnerId))
+    if (!dialog || dialog.group || !partnerId?.startsWith('@')) return null
+    const list = routes.routesFor(getAddressFromMatrixId(partnerId)).filter((r) => !r.conflict)
     return list.length > 0 ? { dialog, routes: list } : null
   }
 
@@ -103,10 +112,12 @@ export function useMeshRoutes(ctx: {
     if (net === 'lxmf') return rns.address ? directDialogId('lxmf', rns.address, dest) : null
     if (net === 'meshcore') {
       const self = meshcore.self?.publicKey
-      return self ? directDialogId('meshcore', self, dest) : null
+      return self ? radioThread(directDialogId('meshcore', self, dest), route.contact) : null
     }
     const self = meshtastic.self?.nodeNum
-    return self !== undefined ? directDialogId('meshtastic', nodeKey(self), dest) : null
+    return self !== undefined
+      ? radioThread(directDialogId('meshtastic', nodeKey(self), dest), route.contact)
+      : null
   }
 
   /**
@@ -114,15 +125,21 @@ export function useMeshRoutes(ctx: {
    * (радио сегодня одно, вчера другое), в том числе отключённым сейчас.
    */
   function historyIds(list: MeshRoute[]): string[] {
-    const wanted = new Set(
-      list.map((r) => `${r.binding.net}|${dialogKeyOf(r.binding.net, r.binding.dest)}`)
-    )
     return meshChat.dialogs
-      .map((d) => d.id)
-      .filter((id) => {
-        const p = parseMeshDialogId(id)
-        return !!p && p.kind === 'direct' && wanted.has(`${p.network}|${p.key}`)
+      .filter((d) => {
+        const p = parseMeshDialogId(d.id)
+        if (!p || p.kind !== 'direct' || d.unverified) return false
+        return list.some(({ binding: b, contact }) => {
+          if (p.network !== b.net || p.key !== dialogKeyOf(b.net, b.dest)) return false
+          if (b.net === 'lxmf') return true
+          return (
+            d.id === radioThread(directDialogId(b.net, p.selfKey, b.dest), contact) &&
+            d.peerKey === b.dest &&
+            (b.net !== 'meshtastic' || d.peerPublicKey === b.key)
+          )
+        })
       })
+      .map((d) => d.id)
   }
 
   /** Завести mesh-диалоги маршрутов на подключённых сетях (они скрыты в списке). */
@@ -151,24 +168,86 @@ export function useMeshRoutes(ctx: {
   async function openRouted(chatId: string): Promise<void> {
     const r = routeOf(chatId)
     if (!r) return
+    await meshChat.ensureLoaded()
+    if (uiStore.activeChatId !== chatId) return
     await ensureDialogs(chatId)
-    for (const id of historyIds(r.routes)) {
-      uiStore.setChatAlias(id, chatId)
-      await meshChat.openDialog(id)
-      if (uiStore.isChatOnScreen(chatId)) meshChat.markRead(id)
+    if (uiStore.activeChatId !== chatId) return
+    const current = routeOf(chatId)
+    if (!current) return
+    const ids = historyIds(current.routes)
+    for (const id of ids) uiStore.setChatAlias(id, chatId)
+    await Promise.all(ids.map((id) => meshChat.openDialog(id, { routed: true })))
+  }
+
+  // Радио может подключиться уже после открытия чата. В MeshCore добавление
+  // контакта из привязки завершается позже установки связи с радио.
+  watch(
+    () => {
+      const r = routeOf(uiStore.activeChatId)
+      if (!r) return ''
+      return JSON.stringify([
+        r.dialog.id,
+        ...r.routes.map((route) => [
+          route.binding.net,
+          route.binding.dest,
+          liveMeshId(route),
+          route.binding.net === 'meshcore' &&
+            meshcore.contacts?.some((c) => c.publicKey === route.binding.dest),
+        ]),
+      ])
+    },
+    (key) => {
+      if (uiStore.activeChatId) uiStore.clearChatAliases(uiStore.activeChatId)
+      if (key && uiStore.activeChatId) void openRouted(uiStore.activeChatId)
     }
+  )
+
+  function markRoutedRead(chatId: string) {
+    const r = routeOf(chatId)
+    if (!r || !uiStore.isChatOnScreen(chatId)) return
+    for (const id of historyIds(r.routes)) meshChat.markRead(id)
   }
 
   function state(chatId: string | null): ActiveMeshRoute | null {
     const r = routeOf(chatId)
-    if (!r || !chatId) return null
+    if (!chatId) return null
+    if (!r) {
+      const d = dialogOf(chatId)
+      const contact =
+        d && !d.group && d.partner.id.startsWith('@') ? getAddressFromMatrixId(d.partner.id) : null
+      const removed =
+        contact &&
+        !matrixOnline.value &&
+        (routes.routesFor(contact).some((r) => r.conflict) ||
+          routes.changesFor(contact).some((c) => c.kind === 'received' || c.kind === 'forgotten'))
+      if (!forced.value[chatId] && !removed) return null
+      return {
+        blocked: true,
+        nets: [],
+        net: null,
+        meshId: null,
+        online: matrixOnline.value,
+        forced: !!forced.value[chatId],
+        viaMesh: false,
+      }
+    }
     const isForced = !!forced.value[chatId]
     const ready = r.routes.find((route) => {
       const id = liveMeshId(route)
       return !!id && meshChat.canSend(id)
     })
     const meshId = ready ? liveMeshId(ready) : null
+    const radio = r.routes.find((route) => route.binding.net === 'meshtastic')
+    const radioId = radio && liveMeshId(radio)
+    const keyConflictId =
+      radioId && meshChat.dialogs.some((d) => d.id === radioId && d.pendingPublicKey)
+        ? radioId
+        : undefined
+    const blocked = !meshId && (!matrixOnline.value || isForced)
     return {
+      keyConflictId,
+      blockedByKey: !!keyConflictId && blocked,
+      blocked,
       nets: r.routes.map((route) => route.binding.net),
       net: ready?.binding.net ?? null,
       meshId,
@@ -180,11 +259,17 @@ export function useMeshRoutes(ctx: {
 
   const active = computed(() => state(uiStore.activeChatId))
 
-  /** mesh-диалог, через который сейчас уйдёт сообщение в чат; null — через Matrix. */
-  async function sendRoute(chatId: string): Promise<string | null> {
+  // Фиксируем выбор до первого await. Возврат Matrix во время подготовки
+  // радио не должен перенаправить уже набранный текст на сервер.
+  async function sendRoute(chatId: string) {
+    const before = state(chatId)
+    if (!before || (before.online && !before.forced)) return { kind: 'matrix' } as const
     await ensureDialogs(chatId)
-    const s = state(chatId)
-    return s?.viaMesh ? s.meshId : null
+    const after = state(chatId)
+    if (!after?.meshId || (before.meshId && before.meshId !== after.meshId)) {
+      return { kind: 'blocked', conflict: !!after?.keyConflictId } as const
+    }
+    return { kind: 'mesh', id: after.meshId } as const
   }
 
   function toggleForced(chatId: string): void {
@@ -220,13 +305,23 @@ export function useMeshRoutes(ctx: {
     matrixOnline,
     active,
     routeOf,
-    openRouted,
+    state,
+    markRoutedRead,
+    reset: () => {
+      forced.value = {}
+    },
     sendRoute,
     toggleForced,
-    async exportRouted(chatId: string, matrix: Message[]): Promise<Message[]> {
+    async exportRouted(
+      chatId: string,
+      matrix: Message[],
+      range?: import('@/mesh/store/mesh-history').HistoryRange
+    ): Promise<Message[]> {
       const r = routeOf(chatId)
       if (!r) return matrix
-      const mesh = await Promise.all(historyIds(r.routes).map((id) => meshChat.exportMessages(id)))
+      const mesh = await Promise.all(
+        historyIds(r.routes).map((id) => meshChat.exportMessages(id, range))
+      )
       return mergeRoutedMessages(matrix, mesh.flat(), {
         id: r.dialog.partner.id,
         name: r.dialog.partner.name,
@@ -234,6 +329,10 @@ export function useMeshRoutes(ctx: {
     },
     messagesOf,
     dialogsOf,
+    historyFor(id: string) {
+      const r = routeOf(id)
+      return r ? historyIds(r.routes) : []
+    },
     offlineRouted,
   }
 }

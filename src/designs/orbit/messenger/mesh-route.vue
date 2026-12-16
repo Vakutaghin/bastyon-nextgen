@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import MeshKeyWarning from './mesh-key-warning.vue'
 import { useRouter } from 'vue-router'
 import type { ActiveMeshRoute } from '@/features/messenger/store/messenger-store/use-mesh-routes'
 import { useMessengerStore } from '@/features/messenger/store'
@@ -14,7 +15,8 @@ const { text, action } = useMeshRouteLabel(
 )
 </script>
 <template>
-  <div class="notice" role="status">
+  <MeshKeyWarning v-if="route.keyConflictId" :id="route.keyConflictId" />
+  <div class="notice" v-if="!route.keyConflictId || route.meshId || route.online" role="status">
     {{ text
     }}<OrbitButton v-if="action" variant="soft" @click="action.run">{{ action.label }}</OrbitButton>
   </div>

@@ -12,7 +12,7 @@ import {
   StreamDeframer as PacketDeframer,
 } from '../../src/mesh/meshtastic/framing'
 import type { FakeMeshtasticDevice } from '../../src/mesh/meshtastic/testing/fake-device'
-const MNEMONIC =
+export const MNEMONIC =
   'abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about'
 
 const PORT = {
@@ -150,6 +150,7 @@ interface Bridge {
  * страницы, сторов и мессенджера — настоящая. События — из теста.
  */
 export class RnsBridge implements Bridge {
+  syncs = 0
   static readonly ADDRESS = 'a1'.repeat(16)
   private channel: number | null = null
   private index = 0
@@ -249,10 +250,12 @@ export class RnsBridge implements Bridge {
       case 'rns_ingest':
         this.ingested.push(args.uri as string)
         return { value: null }
+      case 'rns_sync':
+        this.syncs++
+        return { value: null }
       case 'rns_stop':
       case 'rns_announce':
       case 'rns_set_propagation_node':
-      case 'rns_sync':
         return { value: null }
       default:
         return { error: `not_mocked: ${cmd}` }

@@ -3,6 +3,7 @@
 import { defineStore } from 'pinia'
 import { ref, computed, shallowRef, watch, onScopeDispose } from 'vue'
 
+import { loadDialogsSnapshot } from './messenger-store/dialogs-snapshot'
 import { isAppHidden, onAppForeground } from '@/helpers/common/app-foreground'
 import type { Dialog, Message } from '../types'
 
@@ -283,6 +284,7 @@ export const useMessengerUiStore = defineStore('messenger-ui', () => {
 
   /** Полный сброс UI при логауте */
   const reset = () => {
+    chatAliases.clear()
     isOpen.value = false
     isFullScreen.value = false
     activeChatId.value = null
@@ -328,6 +330,26 @@ export const useMessengerUiStore = defineStore('messenger-ui', () => {
     closeWidget,
     isChatOnScreen,
     setChatAlias,
+    isMeshMuted(id: string, contact: string | null, account: string) {
+      const room = chatAliases.get(id)
+      const encoded =
+        contact &&
+        Array.from(contact, (c) => c.charCodeAt(0).toString(16).padStart(2, '0')).join('')
+      const matches = (d: Dialog) =>
+        d.id === id ||
+        d.id === room ||
+        (!!encoded &&
+          !d.group &&
+          (d.partner.id.startsWith('@' + encoded + ':') ||
+            d.partner.id.startsWith('@' + contact + ':')))
+      const present = dialogs.value.filter(matches)
+      return (
+        present.length ? present : contact ? loadDialogsSnapshot(account).filter(matches) : []
+      ).some((d) => d.muted)
+    },
+    clearChatAliases: (room: string) => {
+      for (const [key, value] of chatAliases) if (value === room) chatAliases.delete(key)
+    },
     switchToChat,
     showInvite,
     clearInviteTarget,

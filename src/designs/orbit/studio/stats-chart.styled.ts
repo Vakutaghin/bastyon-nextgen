@@ -17,11 +17,6 @@ export const SC_Plot = styled.div`
   outline: none;
   touch-action: pan-y;
 
-  &:focus-visible {
-    outline: 2px solid var(--ui-focus-outline);
-    outline-offset: 2px;
-  }
-
   svg {
     display: block;
     overflow: hidden;

@@ -20,6 +20,7 @@ import { useTorMedia } from '@/composables/use-tor-media'
 import { safeHttpImageUrl } from '@/helpers/common/safe-image-url'
 import { userMarkOf } from '@/services/user-marks'
 import { MAX_TAGS, VIDEO_ACCEPT } from '@/features/posts/composer-constants'
+import { vFieldList } from '../overlays/field-list'
 import OrbitDialog from '../overlays/orbit-dialog.vue'
 import OrbitButton from '../controls/orbit-button.vue'
 import AccountSummary from '../controls/account-summary.vue'
@@ -218,13 +219,18 @@ function keydown(e: KeyboardEvent) {
           @click="updateMentions"
           @blur="input.onComposerBlur"
         />
-        <div v-if="mentionShow" class="suggest">
+        <div
+          v-if="mentionShow"
+          v-field-list="{ anchor: input.getTextareaEl(), active: mentionHighlight }"
+          class="suggest"
+          @mousedown.prevent
+        >
           <button
             type="button"
             v-for="(user, index) in mentionResults"
             :key="user.address"
             :data-active="index === mentionHighlight"
-            @mousedown.prevent
+            tabindex="-1"
             @click="input.selectMention(user)"
           >
             <AccountSummary :title="user.name || user.address" :image="user.avatar" />

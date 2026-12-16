@@ -100,6 +100,7 @@ export type RnsEvent =
     }
   | {
       kind: 'message'
+      receipt?: string
       id: string
       from: string
       title: string
@@ -107,6 +108,8 @@ export type RnsEvent =
       /** Секунды по часам отправителя. */
       timestamp: number
       signed: boolean
+      /** Отсутствует в старых модулях, где false неоднозначно. */
+      signature?: 'verified' | 'invalid' | 'unknown'
       method: string
       attachments?: RnsAttachment[]
       custom?: RnsCustom | null
@@ -120,6 +123,7 @@ export type RnsEvent =
   | { kind: 'interface'; name: string; online: boolean }
   | {
       kind: 'sync'
+      request?: number
       state: 'idle' | 'requesting' | 'receiving' | 'done' | 'failed'
       received: number
     }
@@ -232,8 +236,11 @@ export const rnsSetPropagationNode = async (hash: string | null): Promise<void> 
     ? (await android()).setPropagationNode(hash)
     : invoke('rns_set_propagation_node', { hash })
 
-export const rnsSync = async (): Promise<void> =>
-  onAndroid() ? (await android()).sync() : invoke('rns_sync')
+export const rnsSync = async (request: number): Promise<void> =>
+  onAndroid() ? (await android()).sync(request) : invoke('rns_sync', { request })
+
+export const rnsStored = async (receipt: string): Promise<void> =>
+  onAndroid() ? (await android()).stored(receipt) : invoke('rns_stored', { receipt })
 
 /** Страница NomadNet: запрос `path` у узла по Link; ответ — micron или файл. */
 export const rnsPage = async (

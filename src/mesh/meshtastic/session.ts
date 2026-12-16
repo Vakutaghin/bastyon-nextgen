@@ -156,6 +156,8 @@ export interface MtSessionOptions extends ClientOptions {
 }
 
 interface Pending {
+  expectedKey?: string
+  canTransmit?: () => boolean
   target: MtTarget
   onUpdate: (u: MtSendUpdate) => void
   timer: ReturnType<typeof setTimeout> | null
@@ -347,7 +349,7 @@ export class MeshtasticSession {
   }
 
   /** Рукопожатие; после него приходят накопленные сообщения. */
-  async start(): Promise<void> {
+  async start(checkRadio?: () => void): Promise<void> {
     const snap = await this.client.configure()
     const num = snap.myInfo.nodeNum
     for (const [n, node] of snap.nodes) this.nodes.set(n, node)
@@ -357,6 +359,7 @@ export class MeshtasticSession {
     this.loraRaw = snap.loraRaw
     this.rawChannels = snap.channels
     this.self = this.selfFrom(num)
+    checkRadio?.()
     await this.rebuildChannels(false)
     this.ready = true
     const queued = this.backlog
@@ -614,6 +617,13 @@ export class MeshtasticSession {
   private async transmitText(pend: Pending): Promise<number> {
     await this.waitTextSlot()
     if (this.closedFlag) throw new MeshtasticError('closed')
+    // Recheck after spacing and before every RATE_LIMIT retry.
+    if (
+      pend.target.kind === 'direct' &&
+      ((pend.canTransmit && !pend.canTransmit()) ||
+        (pend.expectedKey && this.node(pend.target.num)?.user?.publicKey !== pend.expectedKey))
+    )
+      throw new MeshtasticError('rejected', 'key_changed')
     const id = randomPacketId()
     this.pending.set(id, pend)
     try {
@@ -634,7 +644,12 @@ export class MeshtasticSession {
     target: MtTarget,
     text: string,
     onUpdate: (u: MtSendUpdate) => void,
-    extra: { replyId?: number; emoji?: boolean; peer?: MtPeer | null } = {}
+    extra: {
+      replyId?: number
+      emoji?: boolean
+      peer?: MtPeer | null
+      canTransmit?: () => boolean
+    } = {}
   ): Promise<number> {
     if (this.closedFlag) throw new MeshtasticError('closed')
     let to = BROADCAST_NUM
@@ -659,6 +674,11 @@ export class MeshtasticSession {
       channel = this.node(to)?.channel ?? 0
     }
     const pend: Pending = {
+      expectedKey:
+        target.kind === 'direct'
+          ? extra.peer?.publicKey || this.node(to)?.user?.publicKey || undefined
+          : undefined,
+      canTransmit: extra.canTransmit,
       target,
       onUpdate,
       timer: null,
@@ -914,7 +934,7 @@ export class MeshtasticSession {
     const prev = this.node(num)
     const longName = peer.longName || prev?.user?.longName || nodeIdOf(num)
     const shortName = peer.shortName || prev?.user?.shortName || nodeIdOf(num).slice(-4)
-    await this.admin({
+    const ack = await this.admin({
       payloadVariant: {
         case: 'addContact',
         value: {
@@ -928,6 +948,11 @@ export class MeshtasticSession {
         },
       },
     })
+    if (!ack) throw new MeshtasticError('timeout')
+    const current = this.node(num)?.user?.publicKey
+    if (current && current !== prev?.user?.publicKey && current !== peer.publicKey) {
+      throw new MeshtasticError('rejected', 'key_changed')
+    }
     const user = {
       id: nodeIdOf(num),
       longName,

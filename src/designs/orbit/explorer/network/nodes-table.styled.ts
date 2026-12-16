@@ -19,11 +19,6 @@ export const SC_TableSearch = styled.input`
   background: var(--ui-bg);
   color: var(--ui-text-highlighted);
   font-size: 14px;
-
-  &:focus {
-    outline: 2px solid var(--ui-primary);
-    outline-offset: -1px;
-  }
 `
 
 export const SC_Chip = styled.button`

@@ -5,7 +5,7 @@
  * список держится полчаса.
  */
 
-import { BUILT_IN_APPS } from '@/mini-apps/registry/built-in'
+import { findImpersonatedApp } from '@/mini-apps/registry/built-in'
 import type { RemoteAppEntry, RemoteAppsLoader } from '@/mini-apps/registry/remote-registry'
 import { isShelfAllowed } from './categories'
 import { getCatalogLoader } from './catalog-loader'
@@ -16,16 +16,9 @@ const TTL_MS = 30 * 60 * 1000
 let cached: { at: number; apps: RemoteAppEntry[] } | null = null
 let pending: Promise<RemoteAppEntry[]> | null = null
 
-function impersonatesBuiltIn(entry: RemoteAppEntry): boolean {
-  const name = entry.name.trim().toLowerCase()
-  return BUILT_IN_APPS.some(
-    (b) => b.id !== entry.id && (b.scope === entry.scope || b.name.toLowerCase() === name)
-  )
-}
-
 export function pickShelfApps(apps: readonly RemoteAppEntry[]): RemoteAppEntry[] {
   return apps
-    .filter((a) => (a.rating ?? 0) > 0 && isShelfAllowed(a.tags ?? []) && !impersonatesBuiltIn(a))
+    .filter((a) => (a.rating ?? 0) > 0 && isShelfAllowed(a.tags ?? []) && !findImpersonatedApp(a))
     .slice(0, SHELF_SIZE)
 }
 

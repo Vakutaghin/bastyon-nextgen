@@ -358,12 +358,15 @@ describe('createPlatformVaultKeyStore', () => {
     expect(open).not.toHaveBeenCalled()
   })
 
-  it('сломанный мост Capacitor — откат на IndexedDB, а не потеря ключа', async () => {
+  it('временный сбой моста Capacitor не переключает хранилище', async () => {
     vi.stubGlobal('indexedDB', new IDBFactory())
     cap.mode = 'throw'
     const ks = createPlatformVaultKeyStore()
+    await expect(ks.getKey()).rejects.toThrow('capacitor bridge missing')
+    cap.mode = 'native'
     await ks.createKey()
-    expect(await indexedDbVaultKeyStore.getKey()).not.toBeNull()
+    expect(cap.prefs.has(CAPACITOR_VAULT_KEY)).toBe(true)
+    expect(await indexedDbVaultKeyStore.getKey()).toBeNull()
   })
 
   it('платформа определяется один раз, даже при параллельных первых вызовах', async () => {

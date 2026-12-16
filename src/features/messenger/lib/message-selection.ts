@@ -41,12 +41,19 @@ export function isServerMessage(message: Message): boolean {
 
 /** Meshtastic передаёт ответы и реакции по радио — если у сообщения есть id пакета. */
 export function isMeshReplyable(message: Message): boolean {
-  return message.transport === 'meshtastic' && !!message.meshReplyable
+  return (
+    (message.transport === 'meshtastic' || message.transport === 'lxmf') && !!message.meshReplyable
+  )
 }
 
 /** Ответить можно на любое сообщение с сервера и на сообщение Meshtastic с id пакета. */
 export function canReplyTo(message: Message): boolean {
-  return isServerMessage(message) || isMeshReplyable(message)
+  return (
+    !message.deleted &&
+    (isServerMessage(message) ||
+      isMeshReplyable(message) ||
+      (isMeshTransport(message.transport) && !!message.text && message.chatId.startsWith('mesh:')))
+  )
 }
 
 /**

@@ -36,6 +36,7 @@ test('Адрес и поиск, лимит сообщения, оба режим
   await recipient.fill(author.slice(0, -1) + 'B')
   await expect(form.getByRole('alert')).toBeVisible()
   await recipient.fill('Пей')
+  await expect(form.locator('.results')).toBeInViewport({ ratio: 1 })
   await form.getByRole('button', { name: /Пейзаж/ }).click()
   await expect(recipient).toHaveValue(author)
   await amount.fill('0.00001699')

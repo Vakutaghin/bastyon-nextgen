@@ -2,6 +2,13 @@ import { describe, it, expect, vi } from 'vitest'
 import { RemoteAppsLoader } from './remote-registry'
 
 describe('RemoteAppsLoader', () => {
+  it('обновляет старое имя только у настоящего встроенного приложения', async () => {
+    const app = { id: 'barteron.pocketnet.app', name: 'Barteron', scope: 'barteron.club' }
+    const loader = new RemoteAppsLoader(async () => [app, { ...app, scope: 'other.example' }])
+    const page = await loader.load()
+    expect(page.apps.map((a) => a.name)).toEqual(['Barteron NextGen', 'Barteron'])
+  })
+
   it('calls rpc("getapps") with default parameters', async () => {
     const rpc = vi.fn(async () => [])
     const loader = new RemoteAppsLoader(rpc)

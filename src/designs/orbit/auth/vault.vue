@@ -4,8 +4,21 @@ import OrbitDialog from '../overlays/orbit-dialog.vue'
 import OrbitButton from '../controls/orbit-button.vue'
 import OrbitField from '../controls/orbit-field.vue'
 import { SC_Auth } from './styled'
-const { t, modalStore, isReset, pw, error, submitting, cooldownLeft, onSubmit, onLater, onForgot } =
-  useVaultUnlock()
+const {
+  t,
+  modalStore,
+  isReset,
+  issue,
+  canReset,
+  onRetry,
+  pw,
+  error,
+  submitting,
+  cooldownLeft,
+  onSubmit,
+  onLater,
+  onForgot,
+} = useVaultUnlock()
 </script>
 <template>
   <OrbitDialog
@@ -17,8 +30,17 @@ const { t, modalStore, isReset, pw, error, submitting, cooldownLeft, onSubmit, o
   >
     <SC_Auth v-if="isReset">
       <p>{{ t('vault.resetBody') }}</p>
-      <OrbitButton @click="onForgot">{{ t('vault.restoreWithMnemonic') }}</OrbitButton>
-      <OrbitButton variant="soft" @click="onLater">{{ t('vault.resetLater') }}</OrbitButton>
+      <small v-if="issue">{{ t('vault.diagnostic', { code: issue }) }}</small>
+      <p v-if="error" role="alert">{{ error }}</p>
+      <OrbitButton :busy="submitting" :disabled="submitting" @click="onRetry">{{
+        t('vault.retry')
+      }}</OrbitButton>
+      <OrbitButton variant="soft" :disabled="submitting" @click="onLater">{{
+        t('vault.resetLater')
+      }}</OrbitButton>
+      <OrbitButton v-if="canReset" variant="ghost" :disabled="submitting" @click="onForgot">{{
+        t('vault.restoreWithMnemonic')
+      }}</OrbitButton>
     </SC_Auth>
     <SC_Auth v-else>
       <OrbitField

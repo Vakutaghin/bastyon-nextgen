@@ -367,15 +367,25 @@ fn message_event(d: &LxmDelivery) -> RnsEvent {
         content.push_str(&marks);
     }
     RnsEvent::Message {
+        receipt: None,
         id: hex::encode(d.message_hash),
         from: hex::encode(d.source_hash),
         title: String::from_utf8_lossy(&d.title).into_owned(),
         content,
         timestamp: d.timestamp,
         signed: d.signature_valid == Some(true),
+        signature: match d.signature_valid {
+            Some(true) => "verified",
+            Some(false) => "invalid",
+            None => "unknown",
+        },
         method: method_name(d.method).to_string(),
         attachments,
-        custom: custom_of(&d.fields),
+        custom: if d.signature_valid == Some(true) {
+            custom_of(&d.fields)
+        } else {
+            None
+        },
     }
 }
 
@@ -475,6 +485,7 @@ struct LinkBook {
     /// установиться раньше, чем его id вернётся из create_link.
     established: HashSet<[u8; 16]>,
     closed: HashSet<[u8; 16]>,
+    transfer_errors: HashMap<[u8; 16], &'static str>,
     /// Ответы на свои запросы: msgpack и метаданные ресурса (имя файла).
     responses: HashMap<[u8; 16], VecDeque<Response>>,
     /// Когда по Link последний раз пришла часть ответа-ресурса: пока файл
@@ -486,6 +497,9 @@ struct LinkBook {
 type Response = (Vec<u8>, Option<Vec<u8>>);
 
 struct Hub {
+    // The router calls the delivery callback synchronously under its lock.
+    receipt: Mutex<Option<[u8; 32]>>,
+    stored: Mutex<HashSet<[u8; 32]>>,
     sink: Sink,
     running: AtomicBool,
     book: Mutex<LinkBook>,
@@ -511,6 +525,7 @@ impl Hub {
         let mut book = self.book();
         book.watched.remove(link);
         book.closed.remove(link);
+        book.transfer_errors.remove(link);
         book.responses.remove(link);
         book.progress.remove(link);
     }
@@ -553,7 +568,11 @@ impl Hub {
     }
 
     /// Ok — ответ (msgpack), Err — Link закрылся, None — не дождались.
-    fn wait_response(&self, link: [u8; 16], timeout: Duration) -> Option<Result<Vec<u8>, ()>> {
+    fn wait_response(
+        &self,
+        link: [u8; 16],
+        timeout: Duration,
+    ) -> Option<Result<Vec<u8>, &'static str>> {
         self.wait_transfer(link, timeout, timeout)
             .map(|r| r.map(|(data, _)| data))
     }
@@ -565,16 +584,19 @@ impl Hub {
         link: [u8; 16],
         idle: Duration,
         max: Duration,
-    ) -> Option<Result<Response, ()>> {
+    ) -> Option<Result<Response, &'static str>> {
         let started = Instant::now();
         let mut active = started;
         let mut book = self.book();
         loop {
+            if let Some(reason) = book.transfer_errors.remove(&link) {
+                return Some(Err(reason));
+            }
             if let Some(r) = book.responses.get_mut(&link).and_then(|q| q.pop_front()) {
                 return Some(Ok(r));
             }
             if book.closed.contains(&link) {
-                return Some(Err(()));
+                return Some(Err("rns_link_closed"));
             }
             if let Some(t) = book.progress.get(&link) {
                 active = active.max(*t);
@@ -754,7 +776,17 @@ impl Callbacks for Bridge {
     }
 
     fn on_resource_failed(&mut self, link_id: LinkId, error: String) {
-        if !self.is_watched(&link_id) {
+        let mut book = self.hub.book();
+        if book.watched.contains(&link_id.0) {
+            let code = if error == rns_core::resource::ResourceError::TooLarge.to_string() {
+                "rns_response_too_large"
+            } else {
+                "rns_bad_response"
+            };
+            book.transfer_errors.insert(link_id.0, code);
+            self.hub.cv.notify_all();
+        } else {
+            drop(book);
             self.forward(Ev::ResourceFailed(link_id, error));
         }
     }
@@ -1465,7 +1497,7 @@ impl Ctx {
         }
         let transient_id = sha256(lxmf_data);
         let mut router = self.router();
-        if router.locally_delivered_transient_ids.contains_key(&transient_id) {
+        if method == DeliveryMethod::Paper && router.locally_delivered_transient_ids.contains_key(&transient_id) {
             return Sealed::Duplicate;
         }
         let Ok(plain) = self.identity.decrypt(&lxmf_data[DESTINATION_LENGTH..]) else {
@@ -1473,6 +1505,20 @@ impl Ctx {
         };
         let mut bytes = self.delivery_hash.to_vec();
         bytes.extend_from_slice(&plain);
+        if method == DeliveryMethod::Propagated {
+            // A previous process may have stopped before committing to IndexedDB.
+            // Let the app deduplicate the replay and acknowledge its durable copy.
+            let Ok(decoded) = message::unpack(&bytes, None) else { return Sealed::NotOurs };
+            router.locally_delivered_transient_ids.remove(&decoded.message_hash);
+            *lock(&self.hub.receipt) = Some(transient_id);
+            router.lxmf_delivery(&bytes, true, ENCRYPTION_DESCRIPTION_EC, method);
+            return if lock(&self.hub.receipt).take().is_none() {
+                Sealed::Delivered
+            } else {
+                router.locally_delivered_transient_ids.remove(&decoded.message_hash);
+                Sealed::NotOurs
+            };
+        }
         router.lxmf_delivery(&bytes, true, ENCRYPTION_DESCRIPTION_EC, method);
         router
             .locally_delivered_transient_ids
@@ -1499,13 +1545,14 @@ impl Ctx {
         self.request(link, MESSAGE_GET_PATH, &Value::Array(request))?;
         match self.hub.wait_response(link, timeout) {
             Some(Ok(bytes)) => msgpack::unpack_exact(&bytes).map_err(|_| err("rns_bad_response")),
-            Some(Err(())) => Err(err("rns_link_closed")),
+            Some(Err(reason)) => Err(err(reason)),
             None => Err(err("rns_timeout")),
         }
     }
 
-    fn run_sync(&self, pn: [u8; 16]) -> Result<u32, String> {
+    fn run_sync(&self, pn: [u8; 16], request: u32) -> Result<u32, String> {
         self.hub.emit(RnsEvent::Sync {
+            request,
             state: "requesting".into(),
             received: 0,
         });
@@ -1526,14 +1573,14 @@ impl Ctx {
                 _ => return Err(err("rns_bad_response")),
             };
             let (haves, wants): (Vec<[u8; 32]>, Vec<[u8; 32]>) = {
-                let router = self.router();
-                ids.into_iter()
-                    .partition(|id| router.locally_delivered_transient_ids.contains_key(id))
+                let stored = lock(&self.hub.stored);
+                ids.into_iter().partition(|id| stored.contains(id))
             };
             let mut received = 0u32;
-            let mut purge = haves;
+            let purge = haves;
             if !wants.is_empty() {
                 self.hub.emit(RnsEvent::Sync {
+                    request,
                     state: "receiving".into(),
                     received: 0,
                 });
@@ -1549,17 +1596,21 @@ impl Ctx {
                         if self.open_sealed(data, DeliveryMethod::Propagated) == Sealed::Delivered {
                             received += 1;
                         }
-                        purge.push(sha256(data));
                     }
                 }
                 self.hub.emit(RnsEvent::Sync {
+                    request,
                     state: "receiving".into(),
                     received,
                 });
             }
-            // Полученное — удалить на узле, как это делает Python LXMF.
+            // Only receipts confirmed by the app before this sync are safe to purge.
             for chunk in purge.chunks(IDS_PER_REQUEST) {
-                let _ = self.get_request(link, None, Some(chunk), Duration::from_secs(15));
+                self.get_request(link, None, Some(chunk), Duration::from_secs(15))?;
+                let mut stored = lock(&self.hub.stored);
+                for id in chunk {
+                    stored.remove(id);
+                }
             }
             Ok(received)
         })();
@@ -1695,6 +1746,8 @@ impl Runtime {
             running: AtomicBool::new(true),
             book: Mutex::new(LinkBook::default()),
             cv: Condvar::new(),
+            receipt: Mutex::new(None),
+            stored: Mutex::new(HashSet::new()),
             pn_costs: Mutex::new(HashMap::new()),
         });
 
@@ -1709,7 +1762,15 @@ impl Runtime {
             let hub = hub.clone();
             router.set_delivery_callback(Box::new(move |d| {
                 if d.destination_hash == delivery_hash {
-                    hub.emit(message_event(d));
+                    if d.signature_valid == Some(false) {
+                        log::warn!("rns: invalid_lxmf_signature");
+                        return;
+                    }
+                    let mut event = message_event(d);
+                    if let RnsEvent::Message { receipt, .. } = &mut event {
+                        *receipt = lock(&hub.receipt).take().map(hex::encode);
+                    }
+                    hub.emit(event);
                 }
             }));
         }
@@ -1942,6 +2003,10 @@ impl Runtime {
             .map_err(not_running)
     }
 
+    pub fn stored(&self, receipt: [u8; 32]) {
+        lock(&self.ctx.hub.stored).insert(receipt);
+    }
+
     pub fn set_propagation_node(&self, node_hash: Option<[u8; 16]>) -> Result<(), String> {
         self.ctx.router().outbound_propagation_node = node_hash;
         if let Some(pn) = node_hash {
@@ -1951,18 +2016,18 @@ impl Runtime {
     }
 
     /// Забрать сообщения с узла доставки (в фоне; ход — событиями `sync`).
-    pub fn sync(&self) -> Result<(), String> {
+    pub fn sync(&self, request: u32) -> Result<(), String> {
         let pn = self
             .ctx
             .router()
             .outbound_propagation_node
             .ok_or_else(|| err("rns_no_propagation_node"))?;
         if self.ctx.sync_busy.swap(true, Ordering::SeqCst) {
-            return Ok(());
+            return Err(err("rns_busy"));
         }
         let ctx = self.ctx.clone();
         thread::spawn(move || {
-            let result = ctx.run_sync(pn);
+            let result = ctx.run_sync(pn, request);
             ctx.sync_busy.store(false, Ordering::SeqCst);
             let (state, received) = match result {
                 Ok(n) => ("done", n),
@@ -1972,6 +2037,7 @@ impl Runtime {
                 }
             };
             ctx.hub.emit(RnsEvent::Sync {
+                request,
                 state: state.into(),
                 received,
             });
@@ -2068,11 +2134,7 @@ impl Handle {
             }
             outcome => {
                 ctx.drop_page_link(node_hash);
-                Err(err(if outcome.is_none() {
-                    "rns_timeout"
-                } else {
-                    "rns_link_closed"
-                }))
+                Err(err(outcome.and_then(Result::err).unwrap_or("rns_timeout")))
             }
         }
     }
@@ -2317,6 +2379,32 @@ mod tests {
         let big = Value::Bin(vec![b'a'; MAX_CUSTOM_BYTES + 1]);
         assert!(custom_of(&fields(Value::Str("t".into()), big)).is_none());
         assert!(custom_of(&fields(Value::Nil, Value::Bin(b"{}".to_vec()))).is_none());
+    }
+
+    #[test]
+    fn lxmf_signature_states() {
+        for (signature_valid, expected) in [
+            (Some(true), "verified"),
+            (Some(false), "invalid"),
+            (None, "unknown"),
+        ] {
+            let event = message_event(&LxmDelivery {
+                destination_hash: [0; 16],
+                source_hash: [1; 16],
+                timestamp: 0.0,
+                title: vec![],
+                content: vec![],
+                fields: vec![],
+                message_hash: [2; 32],
+                signature_valid,
+                stamp: None,
+                transport_encrypted: true,
+                transport_encryption: String::new(),
+                method: DeliveryMethod::Direct,
+            });
+            assert!(matches!(event, RnsEvent::Message { signature, signed, .. }
+                if signature == expected && signed == (expected == "verified")));
+        }
     }
 
     #[test]
@@ -2840,15 +2928,17 @@ mod interop {
         // Синхронизация: сообщение, ждущее нас на узле, скачивается и удаляется там.
         peer.cmd(json!({"store_for": our, "text": "stored for you"}));
         peer.expect("stored", |v| v.get("stored").is_some());
-        runtime.sync().unwrap();
-        expect_all(
-            &rx,
-            vec![
-                ("synced message", Box::new(|ev| is_message(ev, "stored for you", "propagated"))),
-                ("sync done", Box::new(|ev| matches!(ev, RnsEvent::Sync { state, received }
-                    if state == "done" && *received == 1))),
-            ],
-        );
+        runtime.sync(1).unwrap();
+        let event = expect_ev(&rx, "synced message", |ev| is_message(ev, "stored for you", "propagated"));
+        let RnsEvent::Message { receipt: Some(receipt), .. } = event else { panic!("missing receipt") };
+        expect_ev(&rx, "sync done", |ev| matches!(ev, RnsEvent::Sync { state, request: 1, received: 1 }
+            if state == "done"));
+        peer.cmd(json!({"pn_count": true}));
+        peer.expect("retained", |v| v["pn_count"] == json!(1));
+        runtime.stored(parse_hash::<32>(&receipt).unwrap());
+        runtime.sync(2).unwrap();
+        expect_ev(&rx, "purge done", |ev| matches!(ev, RnsEvent::Sync { state, request: 2, received: 0 }
+            if state == "done"));
         peer.cmd(json!({"pn_count": true}));
         peer.expect("purged", |v| v["pn_count"] == json!(0));
 

@@ -2,64 +2,11 @@
 // узла: identity из ключа аккаунта, интерфейсы в режиме Tor, announce →
 // собеседники, сообщения LXMF → диалоги, судьба своих сообщений, настройки на
 // аккаунт.
-
-import 'fake-indexeddb/auto'
-import { createPinia, setActivePinia } from 'pinia'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
-
-const h = vi.hoisted(() => {
-  const auth = {
-    address: 'PAliceAddressXXXXXXXXXXXXXXXXXXXX' as string | null,
-    keyPair: { privateKey: new Uint8Array(32).fill(1) as Uint8Array | null },
-  }
-  const tor = { enabled: false }
-  const rns = {
-    onEvent: null as null | ((ev: unknown) => void),
-    start: vi.fn(async (_o: unknown, cb: (ev: unknown) => void) => {
-      rns.onEvent = cb
-      return { address: 'aa'.repeat(16), identityHash: 'bb'.repeat(16) }
-    }),
-    stop: vi.fn(async () => {}),
-    status: vi.fn(async () => ({ running: true, interfaces: [], paths: 0, propagationNode: null })),
-    send: vi.fn(async (..._args: unknown[]) => ({ id: 'msg-1' })),
-    setPropagationNode: vi.fn(async (_h: string | null) => {}),
-    paper: vi.fn(async (_to: string, _text: string) => ({ uri: 'lxm://cGFwZXI' })),
-  }
-  // Модуль mesh-сетей приложения для компьютера; required: false — Android.
-  const meshModule = {
-    required: false,
-    supported: true,
-    installed: true,
-    refresh: vi.fn(async () => {}),
-    install: vi.fn(async () => {
-      meshModule.installed = meshModule.supported
-      return meshModule.installed
-    }),
-  }
-  return { auth, tor, rns, meshModule }
-})
-
-vi.mock('@/blockchain', () => ({ useAuthStore: () => h.auth }))
-vi.mock('@/stores/tor-store', () => ({ useTorStore: () => h.tor }))
-vi.mock('@/stores/mesh-module-store', () => ({ useMeshModuleStore: () => h.meshModule }))
-vi.mock('@/composables/use-browser-notifications', () => ({ notifyMessage: vi.fn() }))
-vi.mock('@/assets/sounds/glass.mp3', () => ({ default: 'glass.mp3' }))
-vi.mock('../reticulum/rns-api', () => ({
-  isRnsAvailable: () => true,
-  rnsStart: h.rns.start,
-  rnsStop: h.rns.stop,
-  rnsStatus: h.rns.status,
-  rnsSend: h.rns.send,
-  rnsAnnounce: vi.fn(async () => {}),
-  rnsSetPropagationNode: h.rns.setPropagationNode,
-  rnsSync: vi.fn(async () => {}),
-  rnsPaper: h.rns.paper,
-  rnsLearn: vi.fn(async () => {}),
-}))
-
-import { db, resetDbAvailabilityForTests } from '@/db/database'
+import { h, SELF, BOB, trackIncoming } from './reticulum-fixture'
+import { db } from '@/db/database'
+import { describe, it, expect, vi } from 'vitest'
 import { deriveRnsIdentity } from '../reticulum/identity'
-import { LXMF_MAX_ATTACHMENT_BYTES, useMeshChatStore } from './mesh-chat-store'
+import { useMeshChatStore } from './mesh-chat-store'
 import { allowedInterfaces, useReticulumStore } from './reticulum-store'
 import { BINDING_KIND, useMeshRoutesStore } from './mesh-routes-store'
 import { signBinding } from '../binding'
@@ -67,32 +14,6 @@ import * as ecc from 'tiny-secp256k1'
 import { ECPairFactory } from 'ecpair'
 import { Buffer } from 'buffer'
 import { generatePocketnetAddress } from '@/blockchain/core/addresses/address-generator'
-
-const SELF = 'aa'.repeat(16)
-const BOB = 'b0'.repeat(16)
-
-beforeEach(async () => {
-  resetDbAvailabilityForTests()
-  await Promise.all(db.tables.map((t) => t.clear()))
-  localStorage.clear()
-  setActivePinia(createPinia())
-  h.auth.address = 'PAliceAddressXXXXXXXXXXXXXXXXXXXX'
-  h.auth.keyPair.privateKey = new Uint8Array(32).fill(1)
-  h.tor.enabled = false
-  Object.assign(h.meshModule, { required: false, supported: true, installed: true })
-  vi.clearAllMocks()
-})
-
-// onEvent не ждет receiveLxmf. Диалог появляется до записи сообщения,
-// а незавершенная запись может попасть в базу уже после очистки в beforeEach.
-function trackIncoming() {
-  const received = vi.spyOn(useMeshChatStore(), 'receiveLxmf')
-  return async () => {
-    await Promise.all(received.mock.results.map((result) => result.value))
-    received.mockRestore()
-  }
-}
-
 describe('reticulum node', () => {
   it('starts with the identity derived from the account key and the account settings', async () => {
     const rns = useReticulumStore()
@@ -268,14 +189,71 @@ describe('reticulum node', () => {
       custom: { kind: BINDING_KIND, data: JSON.stringify(binding) },
     })
     const saved = trackIncoming()
+    for (const signature of ['invalid', undefined, 'unknown']) {
+      h.rns.onEvent!({ ...message(binding.dest), signed: false, signature })
+      expect(useMeshRoutesStore().routeFor(address)).toBeNull()
+    }
     // Чужая запись в сообщении с другого адреса — не маршрут.
     h.rns.onEvent!(message('cc'.repeat(16)))
     expect(useMeshRoutesStore().routeFor(address)).toBeNull()
     h.rns.onEvent!(message(binding.dest))
     expect(useMeshRoutesStore().routeFor(address)).toMatchObject({ via: 'lxmf' })
-    // Оба сообщения легли в чаты — до следующего теста.
     await saved()
-    expect(useMeshChatStore().dialogs).toHaveLength(2)
+    const chat = useMeshChatStore()
+    expect(chat.dialogs).toHaveLength(3)
+    const separate = chat.dialogs.find((d) => d.unverified)!
+    expect(chat.canSend(separate.id)).toBe(false)
+    expect((await chat.exportMessages(separate.id)).map((m) => m.text)).toEqual(['привет'])
+    chat.reset()
+    await chat.ensureLoaded()
+    expect(chat.dialogs.find((d) => d.unverified)?.unread).toBe(1)
+    expect(await db.meshMessages.count()).toBe(3)
+  })
+
+  it('isolates unsigned legacy history once and keeps outgoing messages and media', async () => {
+    const chat = useMeshChatStore()
+    const id = await chat.ensureLxmfDialog(SELF, BOB, 'Bob')
+    await db.meshDialogs.update(id, {
+      lxmfChecked: undefined,
+      lastText: 'legacy',
+      lastTs: 10,
+      unread: 1,
+    })
+    const record = {
+      account: h.auth.address!,
+      dialogId: id,
+      senderTs: 1,
+      senderName: null,
+      senderId: BOB,
+    }
+    await db.meshMessages.bulkAdd([
+      { ...record, id: 'out', dedupKey: 'out', text: 'mine', status: 'sent', mine: true, ts: 5 },
+      {
+        ...record,
+        id: 'in',
+        dedupKey: id + '|in',
+        text: 'legacy',
+        status: 'received',
+        mine: false,
+        ts: 10,
+        attachments: [
+          { kind: 'file', name: 'data', mime: 'text/plain', data: new Uint8Array([1]) },
+        ],
+      },
+    ])
+    for (let run = 0; run < 2; run++) {
+      chat.reset()
+      await chat.ensureLoaded()
+      const separate = chat.dialogs.find((d) => d.unverified)!
+      expect(separate).toMatchObject({ lastText: 'legacy', unread: 1 })
+      expect(chat.dialogs.find((d) => d.id === id)).toMatchObject({ lastText: 'mine', unread: 0 })
+      expect((await chat.exportMessages(id)).map((m) => m.text)).toEqual(['mine'])
+      expect(await db.meshMessages.get('in')).toMatchObject({
+        dialogId: separate.id,
+        lxmfSignature: 'unknown',
+        attachments: [{ name: 'data' }],
+      })
+    }
   })
 
   it('keeps the settings per account', async () => {
@@ -371,111 +349,5 @@ describe('reticulum chats', () => {
     })
     // Тот же id пришёл вторым путём (узел доставки) — одно сообщение.
     await vi.waitFor(async () => expect(await db.meshMessages.count()).toBe(1))
-  })
-
-  it('keeps LXMF attachments and shows them as pictures and files', async () => {
-    const rns = useReticulumStore()
-    await rns.start()
-    const finishIncoming = trackIncoming()
-    h.rns.onEvent!({
-      kind: 'message',
-      id: 'm-att',
-      from: BOB,
-      title: '',
-      content: 'смотри',
-      timestamp: 1_790_000_000,
-      signed: true,
-      method: 'direct',
-      attachments: [
-        { kind: 'image', name: 'image.webp', mime: 'image/webp', data: 'UklGRg==' },
-        { kind: 'file', name: 'plan.txt', mime: 'application/octet-stream', data: 'cGxhbg==' },
-      ],
-    })
-    const chat = useMeshChatStore()
-    await finishIncoming()
-    expect(chat.dialogs).toHaveLength(1)
-    const id = chat.dialogs[0]!.id
-    expect(chat.dialogs[0]!.lastText).toBe('смотри')
-    await chat.openDialog(id)
-    const shown = chat.messengerMessages(id)
-    expect(shown.map((m) => [m.type, m.text])).toEqual([
-      ['image', 'image.webp'],
-      ['file', 'plan.txt'],
-      ['text', 'смотри'],
-    ])
-    expect(shown[0]!.url).toMatch(/^blob:/)
-    expect(shown[1]!.info).toMatchObject({ name: 'plan.txt', size: 4 })
-    // Байты лежат в базе — после перезапуска картинка на месте.
-    const saved = await db.meshMessages.toArray()
-    expect(Array.from(saved[0]!.attachments![1]!.data)).toEqual(
-      [...'plan'].map((c) => c.charCodeAt(0))
-    )
-  })
-
-  it('sends attachments through the node, within the size limit', async () => {
-    const rns = useReticulumStore()
-    await rns.start()
-    const chat = useMeshChatStore()
-    const id = await chat.ensureLxmfDialog(SELF, BOB, 'Боб')
-    const photo = {
-      kind: 'image' as const,
-      name: 'photo.jpg',
-      mime: 'image/jpeg',
-      data: new Uint8Array([1, 2, 3]),
-    }
-    expect(await chat.sendAttachments(id, [photo], 'подпись')).toEqual({ ok: true })
-    await vi.waitFor(() =>
-      expect(h.rns.send).toHaveBeenCalledWith(
-        BOB,
-        'подпись',
-        'auto',
-        '',
-        [{ kind: 'image', name: 'photo.jpg', mime: 'image/jpeg', data: 'AQID' }],
-        undefined
-      )
-    )
-    expect(chat.dialogs.find((d) => d.id === id)!.lastText).toBe('подпись')
-    const huge = { ...photo, data: new Uint8Array(LXMF_MAX_ATTACHMENT_BYTES + 1) }
-    expect(await chat.sendAttachments(id, [huge])).toEqual({ ok: false, error: 'too_large' })
-
-    // Не ушло — «Повторить» у картинки повторяет всё сообщение.
-    const shown = chat.messengerMessages(id)
-    h.rns.onEvent!({ kind: 'state', id: 'msg-1', state: 'failed' })
-    await vi.waitFor(() => expect(chat.messengerMessages(id)[0]!.status).toBe('failed'))
-    expect(await chat.retry(id, shown[0]!.id)).toBe(true)
-    await vi.waitFor(() => expect(h.rns.send).toHaveBeenCalledTimes(2))
-  })
-
-  it('makes a paper message and keeps it in the chat', async () => {
-    const rns = useReticulumStore()
-    await rns.start()
-    const chat = useMeshChatStore()
-    const id = await chat.ensureLxmfDialog(SELF, BOB, 'Боб')
-    expect(await chat.sendPaper(id, '  на бумаге  ')).toEqual({ ok: true, uri: 'lxm://cGFwZXI' })
-    expect(h.rns.paper).toHaveBeenCalledWith(BOB, 'на бумаге')
-    expect(chat.messengerMessages(id).map((m) => [m.text, m.status])).toEqual([
-      ['на бумаге', 'sent'],
-    ])
-    expect(await chat.sendPaper(id, ' ')).toEqual({ ok: false, error: 'empty' })
-  })
-
-  it('sends through the node and follows the delivery state', async () => {
-    const rns = useReticulumStore()
-    await rns.start()
-    const chat = useMeshChatStore()
-    const id = await chat.ensureLxmfDialog(SELF, BOB, 'Боб')
-    expect(chat.canSend(id)).toBe(true)
-    expect(chat.textLimit(id)).toBe(8000)
-    expect(await chat.send(id, 'как дела?')).toEqual({ ok: true })
-    await vi.waitFor(() =>
-      expect(h.rns.send).toHaveBeenCalledWith(BOB, 'как дела?', 'auto', '', [], undefined)
-    )
-    h.rns.onEvent!({ kind: 'state', id: 'msg-1', state: 'sent' })
-    await vi.waitFor(() => expect(chat.messengerMessages(id)[0]!.status).toBe('sent'))
-    h.rns.onEvent!({ kind: 'state', id: 'msg-1', state: 'delivered' })
-    await vi.waitFor(() => expect(chat.messengerMessages(id)[0]!.status).toBe('delivered'))
-
-    await rns.stop()
-    expect(chat.canSend(id)).toBe(false)
   })
 })

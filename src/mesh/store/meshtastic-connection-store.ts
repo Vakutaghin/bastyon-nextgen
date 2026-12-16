@@ -12,9 +12,9 @@
  */
 
 import { defineStore } from 'pinia'
-import { computed, markRaw, ref, shallowRef } from 'vue'
+import { computed, ref } from 'vue'
 
-import { useAuthStore } from '@/blockchain'
+import { useRadioConnection } from './radio-connection'
 import { nodeKey } from '../ids'
 import type { MtLoRa, MtMetadata, MtNode } from '../meshtastic/codec'
 import type {
@@ -23,24 +23,14 @@ import type {
   MtSessionChannel,
   MtSessionOptions,
 } from '../meshtastic/session'
-import { openPacketLink, targetLabel, type MeshTarget } from '../radio/open-link'
+import { openPacketLink, targetLabel } from '../radio/open-link'
 import { radioErrorFrom } from '../radio/types'
 import { useMeshChatStore } from './mesh-chat-store'
-import {
-  loadLastDevice,
-  meshErrorCode,
-  RECONNECT_DELAYS,
-  saveLastDevice,
-  type MeshConnectionStatus,
-} from './radio-common'
 
 /** Настройки сеанса (ожидания подтверждений); тесты их укорачивают. */
 export const MESHTASTIC_SESSION_OPTIONS: MtSessionOptions = {}
 
 export const useMeshtasticConnectionStore = defineStore('meshtastic-connection', () => {
-  const status = ref<MeshConnectionStatus>('idle')
-  const error = ref<string | null>(null)
-  const target = ref<MeshTarget | null>(null)
   const self = ref<MtSelf | null>(null)
   const metadata = ref<MtMetadata | null>(null)
   const lora = ref<MtLoRa | null>(null)
@@ -51,21 +41,41 @@ export const useMeshtasticConnectionStore = defineStore('meshtastic-connection',
   const notice = ref<string | null>(null)
   /** Радио перезагружается после смены настроек — ждём его обратно. */
   const rebooting = ref(false)
-  const session = shallowRef<MeshtasticSession | null>(null)
-  const lastDevice = ref<MeshTarget | null>(null)
-
-  let reconnectTimer: ReturnType<typeof setTimeout> | null = null
-  let reconnectAttempt = 0
-  /** Растёт с каждым подключением: поздние события старого сеанса — мимо. */
-  let generation = 0
+  const {
+    status,
+    error,
+    target,
+    session,
+    lastDevice,
+    refreshLastDevice,
+    autoConnect,
+    autostart,
+    connect,
+    disconnect,
+    resetConnection,
+  } = useRadioConnection<MeshtasticSession>({
+    wire,
+    identity: (s) => nodeKey(s.self.nodeNum) + (s.self.publicKey ?? ''),
+    network: 'meshtastic',
+    async open(to) {
+      const { MeshtasticSession } = await import('../meshtastic/session')
+      return MeshtasticSession.create(await openPacketLink(to), MESHTASTIC_SESSION_OPTIONS)
+    },
+    ready(s) {
+      syncFromSession(s)
+      rebooting.value = false
+      syncNames(s)
+    },
+    rebooting: () => rebooting.value,
+    idle() {
+      battery.value = null
+      rebooting.value = false
+    },
+  })
 
   const selfKey = computed(() => (self.value ? nodeKey(self.value.nodeNum) : null))
   const label = computed(() => (target.value ? targetLabel(target.value) : ''))
   const regionUnset = computed(() => !!lora.value && lora.value.region === 0)
-
-  function refreshLastDevice(): void {
-    lastDevice.value = loadLastDevice(useAuthStore().address ?? null, 'meshtastic')
-  }
 
   function sortedNodes(s: MeshtasticSession): MtNode[] {
     return [...s.nodes.values()]
@@ -92,9 +102,8 @@ export const useMeshtasticConnectionStore = defineStore('meshtastic-connection',
     )
   }
 
-  function wire(s: MeshtasticSession, gen: number): void {
+  function wire(s: MeshtasticSession, live: () => boolean): void {
     const chat = useMeshChatStore()
-    const live = (): boolean => gen === generation
     s.on('message', (m) => {
       if (live()) void chat.receiveMeshtastic(m, s.self.nodeNum)
     })
@@ -120,107 +129,6 @@ export const useMeshtasticConnectionStore = defineStore('meshtastic-connection',
     s.on('notification', (text) => {
       if (live()) notice.value = text
     })
-    s.on('closed', (reason) => {
-      if (!live()) return
-      session.value = null
-      scheduleReconnect(reason)
-    })
-  }
-
-  /** Подключиться к радио. Прежнее соединение закрывается. Возвращает код ошибки или `null`. */
-  async function connect(
-    to: MeshTarget,
-    opts: { reconnecting?: boolean } = {}
-  ): Promise<string | null> {
-    if (!opts.reconnecting) cancelReconnect()
-    await closeSession()
-    const gen = ++generation
-    status.value = opts.reconnecting ? 'reconnecting' : 'connecting'
-    error.value = null
-    target.value = to
-    try {
-      await useMeshChatStore().ensureLoaded()
-      const { MeshtasticSession } = await import('../meshtastic/session')
-      const link = await openPacketLink(to)
-      if (gen !== generation) {
-        await link.close()
-        return 'cancelled'
-      }
-      const s = MeshtasticSession.create(link, MESHTASTIC_SESSION_OPTIONS)
-      // Подписки до start(): радио отдаёт накопленные сообщения сразу.
-      wire(s, gen)
-      await s.start()
-      if (gen !== generation) {
-        await s.close()
-        return 'cancelled'
-      }
-      session.value = markRaw(s)
-      syncFromSession(s)
-      status.value = 'connected'
-      rebooting.value = false
-      reconnectAttempt = 0
-      const address = useAuthStore().address ?? null
-      saveLastDevice(address, 'meshtastic', to)
-      lastDevice.value = to
-      syncNames(s)
-      return null
-    } catch (e) {
-      if (gen !== generation) return 'cancelled'
-      const code = meshErrorCode(e)
-      if (opts.reconnecting) {
-        scheduleReconnect(code)
-      } else {
-        status.value = 'idle'
-        error.value = code
-      }
-      return code
-    }
-  }
-
-  function scheduleReconnect(reason: string | null): void {
-    const to = target.value
-    const delay = RECONNECT_DELAYS[reconnectAttempt]
-    if (!to || delay === undefined) {
-      status.value = 'idle'
-      error.value = 'device_lost'
-      rebooting.value = false
-      reconnectAttempt = 0
-      return
-    }
-    status.value = 'reconnecting'
-    error.value = rebooting.value
-      ? null
-      : reason
-        ? meshErrorCode({ code: reason.split(':')[0]?.trim() })
-        : null
-    reconnectAttempt++
-    reconnectTimer = setTimeout(() => {
-      reconnectTimer = null
-      void connect(to, { reconnecting: true })
-    }, delay)
-  }
-
-  function cancelReconnect(): void {
-    if (reconnectTimer) clearTimeout(reconnectTimer)
-    reconnectTimer = null
-    reconnectAttempt = 0
-  }
-
-  async function closeSession(): Promise<void> {
-    const s = session.value
-    session.value = null
-    if (s) await s.close().catch(() => {})
-  }
-
-  /** Отключиться по просьбе пользователя: без переподключения. */
-  async function disconnect(): Promise<void> {
-    cancelReconnect()
-    generation++
-    await closeSession()
-    status.value = 'idle'
-    error.value = null
-    battery.value = null
-    rebooting.value = false
   }
 
   function requireSession(): MeshtasticSession {
@@ -298,15 +206,14 @@ export const useMeshtasticConnectionStore = defineStore('meshtastic-connection',
 
   /** Смена аккаунта или выход: радио отключается, состояние чистится. */
   async function reset(): Promise<void> {
-    await disconnect()
-    target.value = null
+    const closed = resetConnection()
     self.value = null
     metadata.value = null
     lora.value = null
     nodes.value = []
     channels.value = []
     notice.value = null
-    lastDevice.value = null
+    await closed
   }
 
   return {
@@ -327,6 +234,8 @@ export const useMeshtasticConnectionStore = defineStore('meshtastic-connection',
     session,
     lastDevice,
     refreshLastDevice,
+    autoConnect,
+    autostart,
     connect,
     disconnect,
     setRadio,

@@ -71,6 +71,23 @@ function collectTargets(): Target[] {
   return targets
 }
 
+/** Во время миграции часть записей уже может быть под новым ключом. */
+export function allReadableWithFingerprint(fp: string): boolean {
+  let found = false
+  for (const { key, storage } of collectTargets()) {
+    const raw = storage.getItem(key)
+    if (raw === null) continue
+    const ciphertext = extractCiphertext(shapeOf(key), raw)
+    try {
+      if (!ciphertext || !isPlausible(key, decryptData(ciphertext, fp))) return false
+    } catch {
+      return false
+    }
+    found = true
+  }
+  return found
+}
+
 /**
  * Перешифровывает все legacy-секреты с fingerprint на S.
  * @param secretB64 base64(S) — ключ сейфа.

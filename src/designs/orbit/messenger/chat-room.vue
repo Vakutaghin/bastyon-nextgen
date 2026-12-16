@@ -2,6 +2,7 @@
 import { archiveBoundaryOf, ARCHIVE_TAIL } from '@/features/messenger/lib/archive-merge'
 import { isMeshDialogId } from '@/mesh/ids'
 import MeshComposer from './mesh-composer.vue'
+import MeshAddresses from './mesh-addresses.vue'
 import MeshRoute from './mesh-route.vue'
 import { computed, ref, watch } from 'vue'
 import { useRoomNavigation } from '@/features/messenger/room/use-room-navigation'
@@ -34,6 +35,8 @@ const { t } = useI18n()
 const { shown, hidden, older, away, scroll, latest, viewport, reveal } = useRoomScroll(props)
 const {
   store,
+  replyId,
+  routed,
   mentions,
   partner,
   focusInput,
@@ -66,7 +69,8 @@ const actions = useRoomActions(
   props.chatId,
   viewport,
   () => (mesh ? radio.value?.focusInput() : focusInput()),
-  allowed
+  allowed,
+  replyId
 )
 const { selection, gestures } = actions
 const navigation = useRoomNavigation(
@@ -121,7 +125,7 @@ const {
   picked,
   isDragging,
   transfer,
-} = useRoomMedia(mesh ? '' : props.chatId, allowed, partner, latest)
+} = useRoomMedia(mesh ? '' : props.chatId, allowed, partner, latest, routed)
 function back() {
   if (radio.value?.back()) return true
   if (isRecording.value) {
@@ -242,6 +246,7 @@ defineExpose({ toggleSearch, back })
         t('messenger.reinvite')
       }}</OrbitButton>
     </div>
+    <MeshAddresses v-if="!mesh && !target && store.meshAddresses?.length" />
     <MeshRoute
       v-if="!mesh && !target && store.activeMeshRoute"
       :route="store.activeMeshRoute"
@@ -271,13 +276,42 @@ defineExpose({ toggleSearch, back })
         {{ member.name }}
       </button>
     </div>
+    <div
+      v-if="
+        !mesh &&
+        !selection.active &&
+        (routed.counter || routed.quote || routed.pending || routed.voice.recording)
+      "
+      class="notice"
+      role="status"
+      data-testid="route-draft"
+    >
+      <span v-if="routed.counter">{{ routed.counter }}</span>
+      <OrbitButton v-if="routed.quote" variant="soft" @click="routed.insertQuote">{{
+        t('mesh.route.quote')
+      }}</OrbitButton>
+      <span v-if="routed.pending"
+        >{{ routed.fileLabel }}
+        <OrbitButton variant="soft" :disabled="routed.busy" @click="routed.clear">{{
+          t('messenger.cancel')
+        }}</OrbitButton></span
+      >
+      <span v-if="routed.voice.recording">
+        <OrbitButton @click="routed.voice.stop"
+          >{{ t('mesh.route.stop') }} ({{ routed.voice.seconds }})</OrbitButton
+        >
+        <OrbitButton variant="soft" @click="routed.voice.cancel">{{
+          t('messenger.cancel')
+        }}</OrbitButton>
+      </span>
+    </div>
     <MeshComposer v-if="mesh" ref="radio" :dialog-id="chatId" :actions="actions" />
     <form
       v-else
       v-show="!selection.active"
       ref="composer"
       class="composer"
-      @submit.prevent="!isRecording && send(actions.replyId)"
+      @submit.prevent="!isRecording && send()"
     >
       <template v-if="isRecording">
         <span class="timer" data-testid="voice-timer" :data-live="isCapturing">{{
@@ -298,7 +332,16 @@ defineExpose({ toggleSearch, back })
       </template>
       <input ref="picker" type="file" hidden multiple @change="picked" />
       <OrbitMenu
-        v-if="!target && !isRecording && allowed && !actions.reply.value"
+        v-if="
+          !target &&
+          !isRecording &&
+          allowed &&
+          (!actions.reply.value || routed.options.net === 'lxmf') &&
+          routed.options.media &&
+          !routed.pending &&
+          !routed.busy &&
+          !routed.voice.recording
+        "
         compact
         :items="attachments"
         :label="t('messenger.attach')"
@@ -314,7 +357,7 @@ defineExpose({ toggleSearch, back })
         data-testid="chat-input"
         :aria-label="t('messenger.inputPlaceholder')"
         :placeholder="t('messenger.inputPlaceholder')"
-        @keydown="keydown($event, actions.replyId)"
+        @keydown="keydown($event)"
         @input="mentions.update"
         @click="mentions.update"
         @keyup.left="mentions.update"
@@ -323,15 +366,30 @@ defineExpose({ toggleSearch, back })
         @keyup.end="mentions.update"
       />
       <OrbitButton
-        v-if="!isRecording && (!!target || !!text.trim() || !!actions.reply.value)"
+        v-if="
+          routed.options.net === 'lxmf' &&
+          !routed.pending &&
+          !routed.busy &&
+          !routed.voice.recording
+        "
+        :icon-label="t('mesh.chat.voice')"
+        :title="t(routed.voice.available ? 'mesh.chat.voice' : 'mesh.chat.voiceUnsupported')"
+        :disabled="!allowed || routed.voice.busy || !routed.voice.available"
+        @click="routed.record"
+        ><Mic :size="19"
+      /></OrbitButton>
+      <OrbitButton
+        v-if="
+          !isRecording && (routed.pending || !!target || !!text.trim() || !!actions.reply.value)
+        "
         type="submit"
         :icon-label="t('messenger.sendMessage')"
-        :disabled="!text.trim() || !allowed"
+        :disabled="routed.disabled || !allowed"
         :busy="creating || replying"
         ><SendHorizontal :size="20"
       /></OrbitButton>
       <OrbitButton
-        v-else-if="!isLocked"
+        v-else-if="!isLocked && !routed.handles"
         class="mic"
         :disabled="blocked"
         :icon-label="
@@ -346,7 +404,7 @@ defineExpose({ toggleSearch, back })
       /></OrbitButton>
     </form>
     <RoomTransfer
-      v-if="partner"
+      v-if="partner && routed.options.pkoin"
       :open="transfer"
       :to-address="partner"
       :chat-id="chatId"

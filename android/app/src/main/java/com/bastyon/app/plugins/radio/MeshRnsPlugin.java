@@ -292,9 +292,17 @@ public class MeshRnsPlugin extends Plugin {
     }
 
     @PluginMethod
+    public void stored(PluginCall call) {
+        onNode(call, () -> {
+            RnsNative.stored(call.getString("receipt", ""));
+            call.resolve();
+        });
+    }
+
+    @PluginMethod
     public void sync(PluginCall call) {
         onNode(call, () -> {
-            RnsNative.sync();
+            RnsNative.sync(call.getInt("request", 0));
             call.resolve();
         });
     }

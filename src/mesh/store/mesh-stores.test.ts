@@ -24,9 +24,12 @@ vi.mock('../radio/open-link', () => ({
     t.path ?? t.host ?? t.transport,
 }))
 
+import { useMeshRoutesStore } from './mesh-routes-store'
+import { meshAPI } from '@/db/apis/mesh-api'
 import { db, resetDbAvailabilityForTests } from '@/db/database'
 import { useMessengerUiStore } from '@/features/messenger/store/messenger-ui-store'
 import { PUBLIC_CHANNEL_SECRET } from '../meshcore/constants'
+import { MeshCoreClient } from '../meshcore/client'
 import { MeshCoreSession } from '../meshcore/session'
 import { FakeAir, FakeCompanion, FakeRoomServer } from '../meshcore/testing/fake-companion'
 import { useMeshChatStore } from './mesh-chat-store'
@@ -65,6 +68,7 @@ beforeEach(async () => {
 afterEach(async () => {
   await useMeshConnectionStore().disconnect()
   await bobSession.close()
+  vi.restoreAllMocks()
 })
 
 async function connected() {
@@ -74,6 +78,19 @@ async function connected() {
 }
 
 describe('mesh connection', () => {
+  it('rejects a different radio at the same saved endpoint before loading its backlog', async () => {
+    const conn = await connected()
+    conn.autoConnect = true
+    await conn.reset()
+    radio.current = new FakeCompanion(air, { name: 'Other', channels: [] })
+    expect(await conn.autostart()).toBe('radio_changed')
+    expect(conn.status).toBe('idle')
+    expect(conn.session).toBeNull()
+    expect(conn.self).toBeNull()
+    expect(await conn.connect(TARGET)).toBeNull()
+    expect(conn.autoConnect).toBe(false)
+  })
+
   it('connects, loads the node and remembers the device', async () => {
     const conn = await connected()
     expect(conn.status).toBe('connected')
@@ -230,6 +247,179 @@ describe('mesh chats', () => {
     await conn.disconnect()
     expect(chat.canSend(id)).toBe(false)
     expect(await chat.send(id, 'нет радио')).toEqual({ ok: false, error: 'not_connected' })
+  })
+
+  function receiveDirect() {
+    return useMeshChatStore().receive(
+      {
+        kind: 'direct',
+        peerKey: bob.publicKey,
+        peerPrefix: bob.publicKey.slice(0, 12),
+        senderName: 'Bob',
+        peerName: 'Bob',
+        text: 'Radio packet',
+        senderTimestamp: 1_750_000_800,
+        room: false,
+        authorPrefix: null,
+        hops: null,
+        snr: null,
+      },
+      alice.publicKey
+    )
+  }
+
+  it('keeps muted incoming messages without a notification', async () => {
+    const conn = await connected()
+    const chat = useMeshChatStore()
+    const id = await chat.ensureDirectDialog(conn.self!.publicKey, conn.chatContacts[0]!)
+    const ui = useMessengerUiStore()
+    ui.setDialogs([{ id: '!room', muted: true, partner: { id: '@bob:example' } } as never])
+    ui.setChatAlias(id, '!room')
+    await receiveDirect()
+    expect(chat.dialogs[0]?.unread).toBe(1)
+    expect(notify).not.toHaveBeenCalled()
+  })
+  it('does not retransmit to a removed route', async () => {
+    const conn = await connected()
+    const chat = useMeshChatStore(),
+      routes = useMeshRoutesStore()
+    routes.ensureLoaded()
+    routes.routes.test = {
+      meshcore: { contact: 'test', binding: { net: 'meshcore', dest: bob.publicKey, ts: 50 } },
+    } as never
+    const id = await chat.ensureDirectDialog(conn.self!.publicKey, conn.chatContacts[0]!)
+    air.dropMessages = 1
+    const cmd = vi.spyOn(MeshCoreClient.prototype, 'sendText')
+    await chat.send(id, 'test')
+    await vi.waitFor(() => expect(chat.messages[id]?.[0]?.status).toBe('sent'), { interval: 2 })
+    routes.forget('test', 'meshcore')
+    await vi.waitFor(() => expect(chat.messages[id]?.[0]?.status).toBe('failed'))
+    expect(cmd).toHaveBeenCalledTimes(1)
+    expect(chat.canSend(id)).toBe(false)
+  })
+  it('distinguishes two new identical sends and keeps their timestamps for retries', async () => {
+    const conn = await connected()
+    const chat = useMeshChatStore()
+    const id = await chat.ensureDirectDialog(conn.self!.publicKey, conn.chatContacts[0]!)
+    const cmd = vi.spyOn(MeshCoreClient.prototype, 'sendText')
+    air.dropAcks = 1
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.now())
+    try {
+      await Promise.all([chat.send(id, 'same'), chat.send(id, 'same')])
+    } finally {
+      clock.mockRestore()
+    }
+    await vi.waitFor(() => expect(cmd).toHaveBeenCalledTimes(3))
+    const [first, second, retry] = cmd.mock.calls.map((c) => c[2])
+    expect([first, second, retry].filter((ts) => ts === first)).toHaveLength(2)
+    expect(new Set([first, second, retry]).size).toBe(2)
+  })
+
+  it('blocks the route when a second key with the same prefix exists only on the radio', async () => {
+    const conn = await connected()
+    const chat = useMeshChatStore(),
+      routes = useMeshRoutesStore()
+    routes.ensureLoaded()
+    routes.routes.test = {
+      meshcore: { contact: 'test', binding: { net: 'meshcore', dest: bob.publicKey, ts: 50 } },
+    } as never
+    const contact = conn.chatContacts[0]!
+    const id = await chat.ensureDirectDialog(conn.self!.publicKey, contact)
+    expect(chat.canSend(id)).toBe(true)
+    const prefix = bob.publicKey.slice(0, 12)
+    const other = { ...contact, publicKey: prefix + 'ff'.repeat(26) }
+    conn.session!.contacts.set(other.publicKey, other)
+    conn.contacts.push(other)
+    expect(conn.session!.findContact(prefix)).toBeNull()
+    expect(routes.routesFor('test')[0]?.conflict).toBe(true)
+    expect(chat.canSend(id)).toBe(false)
+  })
+
+  it('never gives an earlier radio thread to a new owner after a collision', async () => {
+    const conn = await connected()
+    const chat = useMeshChatStore(),
+      r = useMeshRoutesStore()
+    r.ensureLoaded()
+    const route = (contact: string, dest: string) =>
+      ({ contact, binding: { net: 'meshcore', dest, ts: 50 } }) as never
+    r.routes.first = { meshcore: route('first', bob.publicKey) }
+    await receiveDirect()
+    const old = chat.dialogs[0]!.id
+    r.routes.other = { meshcore: route('other', bob.publicKey.slice(0, 12) + 'ff'.repeat(26)) }
+    expect(r.contactForDest(bob.publicKey, 'meshcore')).toBeNull()
+    expect(chat.canSend(old)).toBe(false)
+    r.forget('first', 'meshcore')
+    r.routes.other = { meshcore: route('other', bob.publicKey) }
+    const id = await chat.ensureDirectDialog(conn.self!.publicKey, conn.chatContacts[0]!)
+    expect(id).not.toBe(old)
+    expect(await chat.exportMessages(id)).toEqual([])
+    expect(await chat.exportMessages(old)).toHaveLength(1)
+    expect(chat.canSend(old)).toBe(false)
+  })
+
+  it('does not transfer an in-flight packet when another account opens the same radio pair', async () => {
+    const conn = await connected()
+    const chat = useMeshChatStore()
+    const put = meshAPI.putDialog
+    const spy = vi.spyOn(meshAPI, 'putDialog').mockImplementationOnce(async (dialog) => {
+      await put(dialog)
+      auth.address = 'PSecondAccount'
+      await chat.ensureDirectDialog(conn.self!.publicKey, conn.chatContacts[0]!)
+    })
+    try {
+      await receiveDirect()
+      expect(chat.dialogs[0]).toMatchObject({ account: auth.address, unread: 0, lastText: '' })
+      expect(await db.meshMessages.where('account').equals(auth.address!).count()).toBe(0)
+    } finally {
+      spy.mockRestore()
+    }
+  })
+
+  it('shows an incoming packet once if the chat opens while the write completes', async () => {
+    const chat = useMeshChatStore()
+    const add = meshAPI.addMessage
+    const spy = vi.spyOn(meshAPI, 'addMessage').mockImplementationOnce(async (message) => {
+      const added = await add(message)
+      await chat.openDialog(message.dialogId)
+      return added
+    })
+    try {
+      await receiveDirect()
+      expect(chat.messengerMessages(chat.dialogs[0]!.id).map((m) => m.text)).toEqual([
+        'Radio packet',
+      ])
+    } finally {
+      spy.mockRestore()
+    }
+  })
+
+  it('keeps histories separate when two accounts share the same pair of radios', async () => {
+    const conn = await connected()
+    const chat = useMeshChatStore()
+    const first = auth.address
+    const open = () => chat.ensureDirectDialog(conn.self!.publicKey, conn.chatContacts[0]!)
+    const id = await open()
+    await chat.send(id, 'First account')
+    await vi.waitFor(() => expect(chat.messengerMessages(id)[0]?.status).toBe('delivered'))
+    // A legacy row still has the plain dialog id.
+    const original = chat.dialogs[0]!
+    await db.meshDialogs.clear()
+    await db.meshDialogs.put({ ...original })
+    chat.reset()
+    auth.address = 'PSecondAccount'
+    await chat.ensureLoaded()
+    expect(chat.dialogs).toEqual([])
+    expect(await open()).toBe(id)
+    await chat.openDialog(id)
+    expect(chat.messengerMessages(id)).toEqual([])
+    await chat.send(id, 'Second account')
+    await vi.waitFor(() => expect(chat.messengerMessages(id)[0]?.status).toBe('delivered'))
+    await chat.deleteDialog(id)
+    chat.reset()
+    auth.address = first
+    await chat.openDialog(id)
+    expect(chat.dialogs[0]?.lastText).toBe('First account')
+    expect(chat.messengerMessages(id).map((m) => m.text)).toEqual(['First account'])
   })
 
   it('wipes the account history on sign-out', async () => {

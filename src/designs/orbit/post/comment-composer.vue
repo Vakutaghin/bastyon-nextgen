@@ -5,6 +5,7 @@ import { ImagePlus, Smile, Send, X, CornerDownRight } from '@lucide/vue'
 import { useAutoGrow } from '@/composables/use-auto-grow'
 import { useTorMedia } from '@/composables/use-tor-media'
 import { useCommentActions } from './use-comment-actions'
+import { vFieldList } from '../overlays/field-list'
 import OrbitButton from '../controls/orbit-button.vue'
 import EmojiPicker from '../controls/emoji-picker.vue'
 import { SC_Composer } from './composer.styled'
@@ -49,6 +50,9 @@ onBeforeUnmount(() => {
   if (field.value === inputField.value) field.value = null
 })
 useAutoGrow(() => inputField.value, draft)
+function closeMentions() {
+  showMentionList.value = false
+}
 function focus() {
   if (root.value) form.onRootBarFocus()
   onComposerFocus()
@@ -106,13 +110,15 @@ function emoji(value: string) {
       v-if="showMentionList && users.length"
       :ref="(el) => (mentions = el as HTMLElement | null)"
       class="mentions"
+      v-field-list="{ anchor: inputField, dismiss: closeMentions }"
+      @mousedown.prevent
     >
       <button
         v-for="(user, index) in users"
         type="button"
         :key="user.address"
         :data-current="index === mentionHighlightIndex"
-        @mousedown.prevent
+        tabindex="-1"
         @click="form.selectMentionUser(user)"
       >
         {{ user.name }}

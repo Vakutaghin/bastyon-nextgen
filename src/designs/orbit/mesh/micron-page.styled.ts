@@ -88,11 +88,6 @@ export const SC_MicronLink = styled('button', spanProps)`
   &:hover {
     filter: brightness(1.25);
   }
-
-  &:focus-visible {
-    outline: 1px solid ${() => LINK_FG};
-    outline-offset: 1px;
-  }
 `
 
 export const SC_MicronInput = styled('input', { chars: Number })`
@@ -104,10 +99,6 @@ export const SC_MicronInput = styled('input', { chars: Number })`
   font: inherit;
   color: ${() => PAGE_FG};
   background: ${() => FIELD_BG};
-
-  &:focus {
-    outline: 1px solid ${() => LINK_FG};
-  }
 `
 
 export const SC_MicronCheck = styled.label`

@@ -46,6 +46,10 @@ public class MeshRadioService extends Service {
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
+        if (!MeshKeepAlive.needed()) {
+            stopSelf(startId);
+            return START_NOT_STICKY;
+        }
         String title = intent != null ? intent.getStringExtra(EXTRA_TITLE) : null;
         String text = intent != null ? intent.getStringExtra(EXTRA_TEXT) : null;
         String channelName = intent != null ? intent.getStringExtra(EXTRA_CHANNEL) : null;
@@ -62,8 +66,19 @@ public class MeshRadioService extends Service {
         int type = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
                 ? ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
                 : 0;
-        ServiceCompat.startForeground(this, NOTIFICATION_ID, n, type);
+        try {
+            ServiceCompat.startForeground(this, NOTIFICATION_ID, n, type);
+        } catch (SecurityException | IllegalStateException denied) {
+            MeshKeepAlive.stopped();
+            stopSelf(startId);
+        }
         return START_NOT_STICKY;
+    }
+
+    @Override
+    public void onDestroy() {
+        MeshKeepAlive.stopped();
+        super.onDestroy();
     }
 
     @Override

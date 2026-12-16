@@ -46,9 +46,13 @@ Account menu → **Mesh networks**. Pick the network tab — **Meshtastic** or *
 > [!WARNING]
 > Over Wi-Fi the app and the radio talk without encryption or a password. On a network that is not yours, connect the radio over USB or Bluetooth.
 
-On Android a radio connects the same ways: over Bluetooth, over USB through an OTG adapter (the system asks for permission to use the device) and over Wi-Fi. While a radio is connected, a "Radio connected" notification stays in the shade — this keeps Android from putting the app to sleep, so messages arrive even when it is in the background, and the phone notifies you of new ones. Disconnect the radio and the notification goes away.
+Android supports Bluetooth, USB via OTG and Wi-Fi. If you deny Bluetooth or USB access, grant permission and reconnect manually. Allow message notifications in Android settings to get alerts in the background. Incoming messages are still saved if you decline.
 
-The app remembers the last radio of each network, so next time one **Connect** button is enough. If the connection drops (the cable is pulled, the radio restarts or goes out of Bluetooth range), the app reconnects by itself.
+The radios and Reticulum share one background service. It stops when all radios disconnect and the node stops. Android power restrictions may delay delivery with the screen off. After rebooting your phone, open the app and sign in.
+
+The app remembers the last radio for each network and account. After connecting, you can enable **Connect on sign-in** for this radio. This is off by default. If a different radio answers at the same address, connect manually and enable the setting again if desired.
+
+After a connection drops the app retries up to four times, waiting 2, 5, 15 and 30 seconds. **Disconnect** cancels retries for this session. Clear the checkbox to disable automatic connection on the next sign-in. If the USB port changes after you reconnect the cable, select the new port manually.
 
 ## Meshtastic
 
@@ -71,6 +75,8 @@ Direct messages in Meshtastic are encrypted with the recipient's key, and the ra
 
 > [!NOTE]
 > The firmware answers such requests from the same node at most once every 12 hours. If there is no answer, the key comes with the node's next announcement. The app remembers keys it has already seen and hands them to the radio when the radio has forgotten them.
+
+When a key changes, Bastyon pauses sending and retries to that node. Expand the warning in the chat. Compare the new key with your contact over a separate trusted channel before accepting it. For an address linked to a Bastyon account, you can restore the key from the signed binding on the radio. Sending to that address stays blocked until the radio confirms the key.
 
 ### Meshtastic channels
 
@@ -127,7 +133,7 @@ The node reaches others through interfaces, and several can be on at once:
 
 If the hub was unreachable or the RNode was not plugged in when the node started, the node restarts by itself in a minute, then less often, and picks them up once they appear.
 
-On Android the RNode connects over USB through an OTG adapter. The first time the node starts, the system asks for access to the device: allow it and click **Start** again. While the node runs, a "Reticulum node running" notification stays in the shade: this keeps Android from putting the app to sleep, so messages arrive in the background.
+On Android, connect the RNode over USB using an OTG adapter. On first launch, grant access to the device and tap **Start** again.
 
 > [!NOTE]
 > In Tor mode hubs and the local network are switched off so your address is not exposed: only RNode works.
@@ -136,7 +142,11 @@ On Android the RNode connects over USB through an OTG adapter. The first time th
 
 **Contacts** lists everyone who announced themselves on the network; **Message** opens a chat. You can also write to an address someone gave you.
 
-If the other person is offline, a message can wait for them on a **propagation node** (up to 30 days). Choose a node from the list: messages to offline people go through it, and **Get messages** collects the messages sent to you.
+If the other person is offline, a message can wait for them on a **propagation node** for up to 30 days. Choose a node from the list. Outgoing messages for offline contacts go through it. **Get messages** collects messages addressed to you.
+
+The default is **Manual only**. Choose an interval to check when connectivity returns and then every 5, 15, 30 or 60 minutes while Reticulum is running and connected. Repeated reconnections trigger at most one automatic request per minute. Wait for a transfer to finish before retrying or switching nodes. Select **Manual only** to stop automatic checks.
+
+Only LXMF messages with verified signatures appear in the linked Bastyon chat. Messages from a sender whose key is unknown appear in a separate read-only chat labeled "Unverified sender". Older incoming messages without a saved verification result move there as well. Invalid signatures are rejected. Update the desktop module so it can distinguish an unknown key from an invalid signature.
 
 ### If the internet goes down
 
@@ -148,6 +158,20 @@ From then on it is one chat:
 - With no internet or the server down, messages go over a mesh network by themselves: over Reticulum first (end-to-end encrypted), otherwise over a connected MeshCore or Meshtastic radio. The bottom of the chat says which network, and such messages carry a 📡 mark.
 - Replies over mesh networks arrive in the same chat; there are no separate ones.
 - The **Via the mesh** button at the bottom sends over the mesh even while the internet works.
+
+A single connected radio with a key is enough to exchange addresses. Open "Mesh addresses" in a direct chat to check the network, address, signature time and source. "Forget on this device" removes the local route. History remains in a separate conversation. Replaying the old binding cannot restore the route.
+
+To withdraw your address, select "Revoke via Matrix" while using Matrix and confirm. The signature covers one recipient and one network. Retry from the same panel if sending failed. Pending means there is no confirmation from the receiving device. A compatible client removes the route when it verifies the revocation. This cannot erase copies of your address or prevent direct radio contact. Share addresses manually to reconnect.
+
+The composer shows the network and byte count. MeshCore supports text and quotes. Meshtastic can reference packet IDs for replies and reactions. Reticulum supports photos, files and Ogg Opus voice messages. The combined attachment limit is 900000 bytes, with up to 8000 bytes for the caption. After selecting files or finishing a recording, review your caption and press send. If the network changes, the attachment stays in the open conversation until you return to the original route or cancel it. PKOIN transfers are unavailable over mesh.
+
+LXMF replies and reactions use Bastyon application fields. Other clients may display plain text. If there is no compatible message ID, choose "Insert text quote". Check the text and network before sending, especially after switching back to Matrix.
+
+Before going offline, exchange addresses and open the chat to check that the route was saved. On desktop, install the mesh module in advance. When you launch the app offline, you can open the chat from the saved list and connect your radio afterwards.
+
+If the route is unavailable, the text stays in the input field. Once Matrix reconnects, new messages use the server again. If you selected mesh manually in this chat, switch back using the server button. Restarting the app restores automatic selection.
+
+Retrying a mesh message uses the same node. If the acknowledgement was lost, the recipient may already have the message.
 
 You both need a network in common: a Reticulum node, or radios of the same network within reach. Over a radio a long message goes in parts. Messages sent over the mesh stay on this device only and never reach the server. If the other person has not received your Reticulum address yet, your first message over Reticulum brings it along.
 
@@ -174,6 +198,8 @@ NomadNet nodes publish pages: boards, guides, services. They appear in the **Nom
 A link to a node's file downloads it: while the file comes in, you see how much has arrived below the list, then the system asks where to save it. Over radio, a file of a few hundred kilobytes takes a long time — keep the app open. If the node does not give out the file, its page with the answer opens instead.
 
 A page comes over an encrypted connection straight from the node. Images and tables are not shown yet.
+
+NomadNet responses are limited to 64 MiB, including metadata and all decompressed segments. Larger transfers are cancelled.
 
 ## Writing
 
@@ -206,6 +232,14 @@ Chats over radio are less protected than [ordinary chats](chat-encryption.md):
 - Nobody checks the sender's name in a channel.
 
 That is why these chats have no Bastyon lock: the chat says how the messages are protected. For anything important, use ordinary chats when there is internet.
+
+## Address conflicts and delivery problems
+
+- If two contacts share the same radio address, automatic routing through it pauses. Confirm the address with both people. Open "Mesh addresses" in the chat and forget the incorrect route. Earlier radio history stays separate to preserve authorship.
+- Meshtastic direct messages without confirmed PKI or a node key appear separately with a warning. The sender name is unverified.
+- If saving fails, keep the app open and free up space. The app retries after 15 seconds. Closing the app can lose unsaved radio messages. Reticulum requests removal of stored copies from the propagation node during the next sync after saving.
+- If delivery is unknown, check with the recipient before retrying. A manual retry can send a duplicate.
+- Other MeshCore clients can send two identical texts with the same timestamp in seconds. The radio cannot distinguish them from retries of a single packet.
 
 ## Limitations
 

@@ -1,4 +1,5 @@
 import styled from 'vue3-styled-components'
+import { fieldListStyles } from '../overlays/field-list.styled'
 
 export const SC_Transfer = styled.div`
   display: grid;
@@ -19,15 +20,8 @@ export const SC_Transfer = styled.div`
     font: inherit;
   }
 
-  textarea:focus {
-    outline: 2px solid var(--ui-primary);
-  }
-
   .results {
-    display: grid;
-    gap: 4px;
-    max-height: 14rem;
-    overflow: auto;
+    ${() => fieldListStyles}
   }
 
   .results button {

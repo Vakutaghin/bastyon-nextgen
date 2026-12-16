@@ -6,6 +6,8 @@
 import type { ChatTransport, Dialog, Message, MessageReaction } from '@/features/messenger/types'
 import type { MeshAttachment, MeshDialogRecord, MeshMessageRecord } from '@/db/types'
 import { registerLocalMedia, releaseLocalMedia } from '@/features/messenger/services/local-media'
+import { t } from '@/i18n'
+import { hashId } from '../relations'
 import { parseMeshDialogId } from '../ids'
 import { canPlayOggOpus } from '../voice'
 
@@ -49,7 +51,7 @@ function attachmentMessages(m: MeshMessageRecord, base: Message): Message[] {
       type,
       url: mediaUrl(key, a),
       info: { name: a.name, mimetype: a.mime, size: a.data.length },
-      meshReplyable: undefined,
+      meshReplyable: !m.text && i === 0 ? base.meshReplyable : undefined,
     }
   })
 }
@@ -59,14 +61,21 @@ export function meshMessageToMessenger(m: MeshMessageRecord): Message {
     id: m.id,
     chatId: m.dialogId,
     senderId: m.mine ? 'me' : m.senderId,
-    senderName: m.senderName ?? undefined,
+    senderName:
+      m.dialogId.includes(':u:unverified-') || m.lxmfSignature === 'unknown'
+        ? t('mesh.chat.unverified')
+        : (m.senderName ?? undefined),
     text: m.text,
     type: 'text',
     timestamp: m.ts,
     read: true,
     status: m.status === 'received' ? 'sent' : m.status,
     transport: transportOf(m.dialogId),
-    meshReplyable: m.packetId !== undefined ? true : undefined,
+    deliveryUnknown: m.error === 'delivery_unknown',
+    meshReplyable:
+      m.packetId || (hashId(m.lxmfId) && (m.mine || m.lxmfSignature === 'verified'))
+        ? true
+        : undefined,
   }
 }
 
@@ -76,14 +85,23 @@ export function meshMessageToMessenger(m: MeshMessageRecord): Message {
  * на сообщение, которого здесь нет, показывается обычным сообщением.
  */
 export function meshMessagesToMessenger(list: MeshMessageRecord[]): Message[] {
+  const byHash = new Map<string, string>()
+  for (const m of list)
+    if (hashId(m.lxmfId) && (m.mine || m.lxmfSignature === 'verified'))
+      byHash.set(m.lxmfId, !m.text && m.attachments?.length ? m.id + '#0' : m.id)
   const byPacket = new Map<number, string>()
   for (const m of list) if (m.packetId !== undefined) byPacket.set(m.packetId, m.id)
 
   const reactions = new Map<string, Map<string, MessageReaction>>()
   const out: Message[] = []
   for (const m of list) {
-    const target = m.reactionTo !== undefined ? byPacket.get(m.reactionTo) : undefined
-    if (target) {
+    const target =
+      m.lxmfRelation?.kind === 'reaction'
+        ? byHash.get(m.lxmfRelation.target)
+        : m.reactionTo !== undefined
+          ? byPacket.get(m.reactionTo)
+          : undefined
+    if (target && m.status !== 'failed') {
       const forTarget = reactions.get(target) ?? new Map<string, MessageReaction>()
       const r = forTarget.get(m.text) ?? { key: m.text, count: 0 }
       r.count++
@@ -93,7 +111,12 @@ export function meshMessagesToMessenger(list: MeshMessageRecord[]): Message[] {
       continue
     }
     const msg = meshMessageToMessenger(m)
-    const replyTo = m.replyToPacket !== undefined ? byPacket.get(m.replyToPacket) : undefined
+    const replyTo =
+      m.lxmfRelation?.kind === 'reply'
+        ? byHash.get(m.lxmfRelation.target)
+        : m.replyToPacket !== undefined
+          ? byPacket.get(m.replyToPacket)
+          : undefined
     if (replyTo) msg.replyTo = { id: replyTo }
     if (m.attachments?.length) {
       out.push(...attachmentMessages(m, msg))
@@ -111,7 +134,7 @@ export function meshMessagesToMessenger(list: MeshMessageRecord[]): Message[] {
 export function meshDialogToMessenger(d: MeshDialogRecord): Dialog {
   return {
     id: d.id,
-    partner: { id: d.id, name: d.name },
+    partner: { id: d.id, name: d.unverified ? t('mesh.chat.unverified') + ' - ' + d.name : d.name },
     unreadCount: d.unread,
     lastMessage:
       d.lastTs > 0

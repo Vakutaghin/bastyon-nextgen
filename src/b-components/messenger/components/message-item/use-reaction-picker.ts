@@ -97,6 +97,7 @@ export function useReactionPicker(opts: UseReactionPickerOptions) {
       bottom: 'auto',
       zIndex: 10000,
     }
+    Object.assign(picker.style, pickerStyle.value)
   }
 
   function toggleReactionPicker(): void {
@@ -118,6 +119,9 @@ export function useReactionPicker(opts: UseReactionPickerOptions) {
     pickerStyle.value = null
   }
 
+  watch(opts.canReact, (v) => {
+    if (!v) showReactionPicker.value = false
+  })
   watch(showReactionPicker, (open) => {
     if (open) {
       nextTick(() => {
@@ -158,6 +162,12 @@ export function useReactionPicker(opts: UseReactionPickerOptions) {
   onUnmounted(detachListeners)
 
   return {
+    bindTrigger: (el: unknown) => {
+      reactionTriggerRef.value = asElement(el)
+    },
+    bindPicker: (el: unknown) => {
+      reactionPickerRef.value = asElement(el)
+    },
     showReactionPicker,
     reactionTriggerRef,
     reactionPickerRef,

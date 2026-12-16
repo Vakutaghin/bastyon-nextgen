@@ -3,6 +3,7 @@ import { useShareToChatStore } from '@/stores/share-to-chat-store'
 import { isAttachment } from '@/features/messenger/lib/chat-export'
 import { prepareChatShare } from '@/features/messenger/lib/share-messages'
 import { useAuthStore } from '@/blockchain'
+import { canReactOnRoute } from '@/features/messenger/room/route-capabilities'
 import { useMeshChatStore } from '@/mesh/store/mesh-chat-store'
 import { useI18n } from 'vue-i18n'
 import { useMessengerStore } from '@/features/messenger/store'
@@ -13,8 +14,6 @@ import {
   canDeleteAll,
   canEditText,
   canReplyTo,
-  isServerMessage,
-  isMeshReplyable,
   selectionText,
 } from '@/features/messenger/lib/message-selection'
 import { messageCopyBody, messageText } from '@/features/messenger/lib/message-copy'
@@ -29,7 +28,8 @@ export function useRoomActions(
   room: string,
   viewport: Readonly<Ref<HTMLElement | null>>,
   focus: () => void,
-  allowed: Ref<boolean>
+  allowed: Ref<boolean>,
+  replyId: Ref<string>
 ) {
   const store = useMessengerStore()
   const { t } = useI18n()
@@ -86,7 +86,7 @@ export function useRoomActions(
         : ''
     menuId.value = id
   }
-  const replyId = ref('')
+
   const reply = computed(() => find(replyId.value))
   function respond(m?: Message) {
     if (!allowed.value || !m || !canReplyTo(m) || !find(m.id)) return
@@ -232,9 +232,7 @@ export function useRoomActions(
     }
   }
   const canReact = (m: Message) =>
-    allowed.value &&
-    !mine(m) &&
-    (isMeshTransport(m.transport) ? isMeshReplyable(m) : isServerMessage(m))
+    allowed.value && !mine(m) && canReactOnRoute(store.activeMeshRoute, store.activeChatId, m)
   function react(m: Message, key: string) {
     if (!canReact(m) || !find(m.id) || m.reactions?.some((r) => r.key === key && r.my)) return
     menu.value = false

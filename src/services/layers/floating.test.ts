@@ -16,6 +16,7 @@ const fl = vi.hoisted(() => ({
   paddings: [] as unknown[],
   offset: null as unknown,
   room: 300.7,
+  hidden: false,
 }))
 
 vi.mock('@floating-ui/dom', () => ({
@@ -46,9 +47,10 @@ vi.mock('@floating-ui/dom', () => ({
         })
       }
     }
-    return fl.result
+    return { ...fl.result, middlewareData: { hide: { referenceHidden: fl.hidden } } }
   }),
   offset: (v: unknown) => ({ name: 'offset', options: v }),
+  hide: (o: unknown) => ({ name: 'hide', options: o }),
   flip: (o: unknown) => ({ name: 'flip', options: o }),
   shift: (o: unknown) => ({ name: 'shift', options: o }),
   size: (o: unknown) => ({ name: 'size', options: o }),
@@ -66,6 +68,7 @@ afterEach(() => {
   fl.cleanup.mockClear()
   fl.passes.length = 0
   fl.room = 300.7
+  fl.hidden = false
   fl.height = 200
 })
 
@@ -114,6 +117,30 @@ describe('anchorFloating', () => {
     anchorFloating(reference, floating, { matchWidth: 'exact' })
     await flush()
     expect(fl.passes[1]).toEqual({ crossAxis: false, axis: 'none' })
+  })
+
+  it('вертикальное меню ограничивается по высоте, не перекрывая кнопку', async () => {
+    const { reference, floating } = pair()
+    fl.room = 95
+    const stop = anchorFloating(reference, floating, { verticalOnly: true })
+    await flush()
+    expect(fl.passes).toEqual([{ crossAxis: false, axis: 'none' }])
+    expect(floating.style.getPropertyValue('--ui-floating-available-height')).toBe('95px')
+    stop()
+  })
+
+  it('подсказки в форме обходят панели и скрываются вместе с полем за краем окна', async () => {
+    const { reference, floating } = pair()
+    fl.hidden = true
+    const stop = anchorFloating(reference, floating, { inPlace: true, matchWidth: 'exact' })
+    await flush()
+    expect(fl.paddings[0]).toEqual({ top: 72, right: 8, bottom: 58, left: 8 })
+    expect(floating.style.visibility).toBe('hidden')
+    fl.hidden = false
+    fl.update?.()
+    await flush()
+    expect(floating.style.visibility).toBe('')
+    stop()
   })
 
   it('у кнопки тесно, а на экран помещается — ложится поверх кнопки', async () => {

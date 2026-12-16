@@ -4,6 +4,7 @@ import { RadioTower, Paperclip, Mic, SendHorizontal, Smile, X, Square, QrCode } 
 import { generateQRCode } from '@/blockchain/utils/qr-code'
 import { copyText } from '@/helpers/common/clipboard'
 import { appToast } from '@/services/toast/app-toast'
+import MeshKeyWarning from './mesh-key-warning.vue'
 import { useMeshComposer } from '@/features/messenger/room/use-mesh-composer'
 import type { useRoomActions } from './use-room-actions'
 import OrbitDialog from '../overlays/orbit-dialog.vue'
@@ -16,6 +17,7 @@ const {
   t,
   networkName,
   network,
+  dialog,
   securityText,
   isOpenChannel,
   canSend,
@@ -83,7 +85,7 @@ defineExpose({ back, focusInput })
     <span :role="isOpenChannel ? 'alert' : 'status'"
       ><RadioTower :size="14" /> {{ networkName }} - {{ securityText }}</span
     >
-    <span v-if="!canSend"
+    <span v-if="!canSend && !dialog?.unverified && !dialog?.pendingPublicKey"
       >{{ radioStateText }}
       <RouterLink
         :to="{ path: '/mesh', query: { net: network === 'lxmf' ? 'reticulum' : network } }"
@@ -97,7 +99,8 @@ defineExpose({ back, focusInput })
       counterText
     }}</span>
   </div>
-  <template v-if="!actions.selection.active">
+  <MeshKeyWarning :id="dialogId" />
+  <template v-if="!actions.selection.active && !dialog?.unverified">
     <SC_Tools v-if="network === 'lxmf'">
       <input ref="files" hidden type="file" multiple @change="picked" />
       <template v-if="!recording">

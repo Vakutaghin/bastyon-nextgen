@@ -184,19 +184,22 @@ export function useTextTransport(ctx: ChatContext, chatCrypto: ChatCrypto) {
     room: MxRoom,
     text: string,
     extraContent: Record<string, unknown> | undefined,
-    txnId: string
+    txnId: string,
+    checkPartner?: (members?: string[]) => void
   ) => {
     ensurePcryptoInitialized()
     if (!pcryptoService.value && uiStore.isInitInProgress) await waitForPcrypto()
     if (!pcryptoService.value) throw new Error('PcryptoService not initialized')
 
     const memberIds = getOrderedMemberIds(room, Date.now())
+    checkPartner?.(memberIds)
     const users = await collectRecipients(memberIds)
     assertRecipientsHaveKeys(memberIds, users, isUnresolvedMember)
     const block = await pickRoomBlock(room)
     const version = 2
 
     const secrets = await pcryptoService.value.encryptKey(text, users, block, version)
+    checkPartner?.()
     return matrixService.sendEncryptedDirectMessage(
       chatId,
       { body: secrets.keys, block: secrets.block, version },
@@ -257,10 +260,29 @@ export function useTextTransport(ctx: ChatContext, chatCrypto: ChatCrypto) {
     extraContent?: Record<string, unknown>,
     txnId: string = matrixService.makeTxnId(),
     options: {
+      meshPartner?: string
       requireEncryption?: boolean
       transfer?: { fromAddress: string; toAddress: string }
     } = {}
   ) => {
+    const owner = ctx.authStore.address
+    const checkPartner = (members?: string[]) => {
+      if (!options.meshPartner) return
+      const current = matrixService.getRoom(chatId)
+      const ids: string[] | null = members ?? (current && getOrderedMemberIds(current, Date.now()))
+      if (
+        !owner ||
+        owner !== ctx.authStore.address ||
+        !current ||
+        (current.getInvitedAndJoinedMemberCount?.() ?? current.getJoinedMembers?.().length) !== 2 ||
+        !ids ||
+        ids.length !== 2 ||
+        !ids.includes(matrixService.getClient()?.getUserId() ?? '') ||
+        !ids.some((id) => getAddressFromMatrixId(id) === options.meshPartner) ||
+        getDirectPartnerAddress(chatId) !== options.meshPartner
+      )
+        throw new Error('Mesh exchange participants changed')
+    }
     await roomForSend(chatId)
     // Если нас лишь пригласили в комнату — вступаем перед отправкой, иначе
     // Matrix вернёт M_FORBIDDEN («not in room»). Идемпотентно для joined-комнат.
@@ -275,6 +297,7 @@ export function useTextTransport(ctx: ChatContext, chatCrypto: ChatCrypto) {
     // До выбора транспорта эхо считается приватным, чтобы не запрашивать превью.
     const localId = localEchoId(chatId, txnId)
     const echo = ctx.messages[chatId]?.find((m) => m.id === localId)
+    checkPartner()
     const direct = isTetatetchat(room)
     // За время проведения транзакции или до повтора могла смениться сессия или комната.
     const transfer = options.transfer
@@ -302,7 +325,7 @@ export function useTextTransport(ctx: ChatContext, chatCrypto: ChatCrypto) {
     if (echo) echo.encrypted = true
     decryptionCache.set(localId, text)
     const res = direct
-      ? await sendDirectEncryptedText(chatId, room, text, extraContent, txnId)
+      ? await sendDirectEncryptedText(chatId, room, text, extraContent, txnId, checkPartner)
       : await sendGroupMessage(chatId, room, memberIds, text, extraContent, txnId)
     const eventId = res?.event_id
     if (typeof eventId === 'string' && !decryptionCache.has(eventId)) {

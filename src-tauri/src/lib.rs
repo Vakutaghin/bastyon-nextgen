@@ -1038,6 +1038,7 @@ pub fn run() {
       mesh::commands::rns_request_path,
       mesh::commands::rns_set_propagation_node,
       mesh::commands::rns_sync,
+      mesh::commands::rns_stored,
       mesh::commands::rns_page,
       mesh::commands::rns_download,
       mesh::commands::rns_paper,

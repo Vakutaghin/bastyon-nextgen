@@ -8,6 +8,7 @@ import type {
   ComposerSharePrefill,
   ComposerVideoPrefill,
 } from '@/features/posts/composer-source'
+import type { VaultIssue } from '@/blockchain/storage/vault/vault-open'
 import type { UnlockPhase } from '@/blockchain/storage/vault/vault-unlock'
 
 /** Куда в окне поста перейти сразу: комментарий (с веткой) и, может быть, ответ на него. */
@@ -66,6 +67,7 @@ export const useModalStore = defineStore('modal', {
     vaultUnlock: {
       isOpen: false,
       phase: 'passphrase' as UnlockPhase,
+      issue: undefined as VaultIssue | undefined,
     },
   }),
 
@@ -117,7 +119,8 @@ export const useModalStore = defineStore('modal', {
     },
 
     /** Открывает модалку сейфа (вызывается мостом vault-unlock): ввод passphrase или reset. */
-    openVaultUnlock(phase: UnlockPhase = 'passphrase'): void {
+    openVaultUnlock(phase: UnlockPhase = 'passphrase', issue?: VaultIssue): void {
+      this.vaultUnlock.issue = issue
       this.vaultUnlock.phase = phase
       this.vaultUnlock.isOpen = true
     },

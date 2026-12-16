@@ -98,6 +98,7 @@ permissions = [
   "allow-rns-request-path",
   "allow-rns-set-propagation-node",
   "allow-rns-sync",
+  "allow-rns-stored",
   "allow-rns-page",
   "allow-rns-download",
   "allow-rns-paper",

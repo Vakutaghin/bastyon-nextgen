@@ -31,6 +31,12 @@ const keyIn = (network: MeshNetwork, key: string): string =>
 /** Ключ собеседника, как он стоит в id его личного диалога. */
 export const dialogKeyOf = keyIn
 
+// A companion addresses contacts by six bytes even when its list holds full keys.
+export function hasRadioCollision(contacts: readonly { publicKey: string }[] = [], dest: string) {
+  const key = short(dest)
+  return contacts.some((c) => c.publicKey.startsWith(key) && c.publicKey !== dest.toLowerCase())
+}
+
 /** Номер узла Meshtastic как ключ в id: 8 hex-цифр. */
 export function nodeKey(num: number): string {
   return (num >>> 0).toString(16).padStart(8, '0')
@@ -83,4 +89,9 @@ export function meshSenderId(
   const code = NETWORK_CODE[network]
   if (sender.key) return `${MESH_DIALOG_PREFIX}${code}:u:${keyIn(network, sender.key)}`
   return `${MESH_DIALOG_PREFIX}${code}:n:${sender.name ?? '?'}`
+}
+
+// Radio addresses are reusable. Legacy and unbound traffic stays in its own thread.
+export function radioThread(base: string, owner?: string | null): string {
+  return owner ? base + ':owner:' + owner : base
 }

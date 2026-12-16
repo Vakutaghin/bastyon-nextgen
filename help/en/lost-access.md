@@ -26,12 +26,15 @@ In the **“Unlock your wallet”** window click **“Forgot your passphrase?”
 - **The app is still open on some device.** Right away open **“Settings”** → **“Security”** → **“Reveal private key”**, write the phrase down and check your copy — see [Recovery phrase and private key](recovery-phrase.md).
 - **The phrase is nowhere.** It cannot be recovered: nobody has a copy, including the developers. All that is left is to create a new account.
 
-## "Local wallet key is lost"
+## "Could not open wallet"
 
-This window appears when the app cannot decrypt the saved accounts: the browser cleared its storage or the data is damaged. There are two options:
+The app could not read the wallet on this device. This may be temporary. The app checks a backup of the encrypted record. It requires the same device key or passphrase.
 
-- **“Restore with your 12-word recovery phrase”** → **“Clear and restore”** — the data on this device is cleared, and you sign in again with the phrase.
-- **“Later”** — everything stays as it is, and the app works without signing in. Useful if the phrase is not at hand right now.
+1. Select **"Try again"**. If the wallet opens, check that you have a recovery phrase or key for each account.
+2. If the issue persists, choose **"Later"**. The app keeps your local data and continues signed out. Avoid uninstalling the app or clearing its data.
+3. When contacting support, include the code from the dialog, app version and operating system. Never share your recovery phrase, private key or passphrase.
+
+**"Restore with your 12-word recovery phrase"** opens a confirmation dialog. **"Clear and restore"** erases all accounts saved on this device before you enter a phrase. Continue only if you have a recovery phrase or key for each account.
 
 ## See also
 

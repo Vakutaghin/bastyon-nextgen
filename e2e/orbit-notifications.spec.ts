@@ -194,6 +194,31 @@ test('Подписки, топ, поиск, переход из события �
   await expect(panel(page)).toContainText('Нет новых уведомлений')
   await expect(items(page)).toHaveCount(0)
 })
+for (const width of [320, 1440]) {
+  test('Очистка в шапке охватывает весь выбранный раздел при ширине ' + width, async ({ page }) => {
+    await setup(page, width, 24)
+    await login(page)
+    await open(page, 29)
+    const box = panel(page)
+    const header = box.locator('header').first()
+    const clear = (name: string) => header.getByRole('button', { name, exact: true })
+    await expect(clear('Скрыть все')).toBeInViewport({ ratio: 1 })
+    await box.locator('[data-filter=subscribers]').click()
+    await expect(items(page)).toHaveCount(20)
+    const group = clear('Скрыть подписчиков')
+    await expect(group).toBeInViewport({ ratio: 1 })
+    await items(page).last().scrollIntoViewIfNeeded()
+    await expect(group).toBeInViewport({ ratio: 1 })
+    await group.click()
+    await expect(group).toHaveCount(0)
+    await box.getByRole('button', { name: /^Все/ }).click()
+    await expect(items(page)).toHaveCount(4)
+    await clear('Скрыть все').click()
+    await expect(box).toContainText('Нет новых уведомлений')
+    await expect(clear('Скрыть все')).toHaveCount(0)
+  })
+}
+
 test('Меню с клавиатуры, пагинация, скрытие события, всего раздела и списка', async ({ page }) => {
   await setup(page, 820, 20)
   await login(page)

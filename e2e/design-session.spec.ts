@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
-import { designs, prepareDesign, type Design } from './support/designs'
+import { designs, prepareDesign, signInTestUser, type Design } from './support/designs'
 
 // Публичный вектор BIP39. Сеть блокируется до первого перехода.
 const account = { address: 'PBXC5v3VYuYMCT5nQKNd1VJp2oMqccKtPy', name: 'test_reader' }
@@ -106,6 +106,49 @@ for (const design of designs) {
     expect(await back(page)).toBe(true)
     await expect(page.locator('body')).toHaveAttribute('data-result', 'Captcha cancelled')
     await expect(captcha).toBeHidden()
+    await app.fits()
+  })
+  test(design + ' - в шапке только целые PKOIN', async ({ page }) => {
+    await client(page, design, '/top')
+    const profile = { ...account, reputation: 500, balance: 1_299_999_999 }
+    await signInTestUser(page, profile)
+    await expect(page.getByText('12 PKOIN', { exact: true }).first()).toBeVisible()
+  })
+
+  test(design + ' - повтор открытия кошелька, резервная копия и PIN', async ({ page }) => {
+    const app = await client(page, design, '/top')
+    await page.evaluate(async () => {
+      const vault = await import('/src/blockchain/storage/vault/crypto-vault.ts')
+      const { useAppLockStore } = await import('/src/stores/app-lock-store.ts')
+      await vault.ensureInitialized()
+      await useAppLockStore().enable('pin', '1572')
+      const original = localStorage.getItem('BST_VAULT')!
+      sessionStorage.setItem('test-copy', original)
+      const damaged = JSON.parse(original)
+      damaged.ct = 'corrupt'
+      localStorage.setItem('BST_VAULT', JSON.stringify(damaged))
+      localStorage.setItem('BST_VAULT_BACKUP', JSON.stringify(damaged))
+    })
+    await page.reload()
+    const recovery = dialog(page, 'Не удалось открыть кошелек')
+    await expect(recovery).toBeVisible({ timeout: 30000 })
+    await expect(recovery).toContainText('V-DECRYPT')
+    const retry = recovery.getByRole('button', { name: 'Повторить', exact: true })
+    await retry.click()
+    await expect(recovery.getByRole('alert')).toBeVisible()
+    await page.evaluate(() =>
+      localStorage.setItem('BST_VAULT_BACKUP', sessionStorage.getItem('test-copy')!)
+    )
+    await retry.click()
+    await expect(recovery).toBeHidden()
+    await expect(page.getByText('Забыли пин-код?')).toBeVisible()
+    await page.keyboard.type('1572')
+    await expect(page.getByText('Забыли пин-код?')).toBeHidden()
+    expect(
+      await page.evaluate(
+        () => localStorage.getItem('BST_VAULT') === sessionStorage.getItem('test-copy')
+      )
+    ).toBe(true)
     await app.fits()
   })
   test(design + ' - сейф после перезагрузки и блокировка поверх страницы', async ({ page }) => {

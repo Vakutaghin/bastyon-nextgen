@@ -1,5 +1,7 @@
 import { BREAKPOINTS, VIEWPORT_HEIGHTS } from '@/styles/design-tokens'
 import styled from 'vue3-styled-components'
+import { fieldListStyles } from '../overlays/field-list.styled'
+
 export const SC_Card = styled.section`
   background: var(--ui-bg-panel);
   padding: var(--orbit-space);
@@ -245,14 +247,7 @@ export const SC_Editor = styled.div`
   }
 
   .suggest {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: 3px;
-    padding: 5px;
-    border: 1px solid var(--ui-border);
-    border-radius: var(--ui-radius-md);
-    max-height: 14rem;
-    overflow: auto;
+    ${() => fieldListStyles}
   }
 
   .suggest button {

@@ -61,6 +61,8 @@ import { useDialogMapping } from './messenger-store/use-dialog-mapping'
 import { registerMatrixListeners } from './messenger-store/use-matrix-listeners'
 import { useDirectChats } from './messenger-store/use-direct-chats'
 import { useReadMarkers } from './messenger-store/use-read-markers'
+import { useRoutedSending } from './messenger-store/use-routed-sending'
+import { useRouteExchange } from './messenger-store/use-route-exchange'
 import { useMeshRoutes } from './messenger-store/use-mesh-routes'
 import { appToast } from '@/services/toast/app-toast'
 import { isOfflineNow } from '@/helpers/api/offline'
@@ -377,7 +379,10 @@ export const useMessengerStore = defineStore('messenger', () => {
   // чат был скрыт.
   const markActiveChatRead = () => {
     const id = uiStore.activeChatId
-    if (id) void markRoomRead(id)
+    if (id) {
+      meshRoutes.markRoutedRead(id)
+      void markRoomRead(id)
+    }
   }
   watch(() => [uiStore.isOpen, uiStore.isFullScreen, uiStore.activeChatId], markActiveChatRead)
 
@@ -493,6 +498,7 @@ export const useMessengerStore = defineStore('messenger', () => {
     loginRetryDelay = Math.min(loginRetryDelay * 2, LOGIN_RETRY_MAX_DELAY)
   }
 
+  let meshAccount: string | null = null
   const initMatrix = async () => {
     if (!authStore.isUserAuthenticated || !authStore.address || !authStore.keyPair) return
     // Каналы с прошлого запуска — сразу; серверная копия подтянется после синка.
@@ -505,7 +511,13 @@ export const useMessengerStore = defineStore('messenger', () => {
     void chatStore.attachOutbox(authStore.address, authStore.keyPair.privateKey)
     // Переписка через радио не зависит от Matrix: без интернета она нужнее всего.
     void meshChat.ensureLoaded()
-    void useReticulumStore().autostart()
+    // Matrix may retry login many times in the same account session.
+    if (meshAccount !== authStore.address) {
+      meshAccount = authStore.address
+      void useMeshConnectionStore().autostart()
+      void useMeshtasticConnectionStore().autostart()
+      void useReticulumStore().autostart()
+    }
     if (uiStore.isInitInProgress) return
     uiStore.isInitInProgress = true
     const run = session
@@ -595,7 +607,6 @@ export const useMessengerStore = defineStore('messenger', () => {
           }
           cancelLoginRetry()
           uiStore.syncError = null
-          await syncCurrentUser()
         } catch {
           if (run !== session) return
           log.error('Ошибка инициализации Matrix:', uiStore.syncErrorDetail ?? 'init')
@@ -605,6 +616,9 @@ export const useMessengerStore = defineStore('messenger', () => {
           uiStore.setSyncError(() => t('appMsg.messenger.loginFailed'))
           uiStore.dialogsLoadedOnce = true
           if (!matrixService.getClient()) scheduleLoginRetry()
+          // Пока ждали профиль ноды после неудачного входа, isInitInProgress
+          // блокировал и таймер, и немедленный повтор при возврате сети.
+          return
         } finally {
           if (run === session) uiStore.isLoading = false
         }
@@ -666,13 +680,25 @@ export const useMessengerStore = defineStore('messenger', () => {
     uiStore.switchToChat(chatId)
     const run = session
     if (!uiStore.activeDialog?.invite) uiStore.markDialogRead(chatId)
-    // mesh-маршрут собеседника: его LXMF — в этой же ленте.
-    void meshRoutes.openRouted(chatId)
+    // Историю радио загружает наблюдатель активного маршрута. При отсутствии
+    // комнаты ждать Matrix до тайм-аута и показывать "чат не найден" незачем.
+    if (meshRoutes.offlineRouted(chatId) && !matrixService.getRoom(chatId)) return
 
     await chatStore.loadMessages(chatId, reviewInvite)
     // Read-marker уходит, только если чат действительно на экране (V30).
     if (session === run) await markRoomRead(chatId)
   }
+
+  // Открытая без сервера комната получает историю после первого синка.
+  watch(meshRoutes.matrixOnline, (online) => {
+    const id = uiStore.activeChatId
+    if (online && id && meshRoutes.routeOf(id) && matrixService.getRoom(id)) {
+      const run = session
+      void chatStore.loadMessages(id, true).then(() => {
+        if (run === session) void markRoomRead(id)
+      })
+    }
+  })
 
   const toggleMessenger = async () => {
     if (uiStore.isOpen) {
@@ -860,6 +886,7 @@ export const useMessengerStore = defineStore('messenger', () => {
     // stop() чистит очередь подписок — при следующем входе регистрируем заново.
     listenersRegistered = false
     readMarkers.reset()
+    meshRoutes.reset()
     cancelLoginRetry()
     showingSnapshot = false
     direct.reset()
@@ -876,6 +903,7 @@ export const useMessengerStore = defineStore('messenger', () => {
     archive.reset()
     // Радио отключается, переписка аккаунта уходит из памяти; при выходе —
     // и с диска, как расшифровки Matrix.
+    meshAccount = null
     void useMeshConnectionStore().reset()
     void useMeshtasticConnectionStore().reset()
     void useReticulumStore().reset()
@@ -946,26 +974,12 @@ export const useMessengerStore = defineStore('messenger', () => {
         .length
   )
 
-  /** Отказ mesh-отправки — тостом: в чате Bastyon ошибки рисуются иначе. */
-  function meshSendFailed(result: Awaited<ReturnType<typeof meshChat.send>>): void {
-    if (!result.ok) appToast.error({ message: t(`mesh.chat.errors.${result.error}`) })
-  }
-
-  const sendMessage = async (chatId: string, text: string): Promise<void> => {
-    if (isMeshDialogId(chatId)) {
-      await meshChat.send(chatId, text)
-      return
-    }
-    // Сервер чатов недоступен (или выбран Reticulum), а маршрут есть.
-    const run = session
-    const viaMesh = await meshRoutes.sendRoute(chatId)
-    if (run !== session) return
-    if (viaMesh) {
-      meshSendFailed(await meshChat.send(viaMesh, text))
-      return
-    }
-    await chatStore.sendMessage(chatId, text)
-  }
+  const { sendMessage, retryMessage, sendMeshDraft, replyToMessage } = useRoutedSending({
+    chatStore,
+    meshChat,
+    meshRoutes,
+    session: () => session,
+  })
 
   const direct = useDirectChats(ctx, {
     authStore,
@@ -979,55 +993,7 @@ export const useMessengerStore = defineStore('messenger', () => {
     sendMessage,
   })
 
-  const retryMessage = async (chatId: string, messageId: string): Promise<void> => {
-    if (isMeshDialogId(chatId)) {
-      await meshChat.retry(chatId, messageId)
-      return
-    }
-    // Не ушедшее в Matrix — через Reticulum, если сейчас туда.
-    const failed = chatStore.messages[chatId]?.find((m) => m.id === messageId)
-    const viaMesh = failed?.text ? await meshRoutes.sendRoute(chatId) : null
-    if (failed?.text && viaMesh) {
-      const result = await meshChat.send(viaMesh, failed.text)
-      meshSendFailed(result)
-      if (result.ok) {
-        chatStore.messages[chatId] = chatStore.messages[chatId]!.filter((m) => m.id !== messageId)
-      }
-      return
-    }
-    await chatStore.retryMessage(chatId, messageId)
-  }
-
-  /**
-   * Свои записи связки — собеседнику в чат Bastyon: Reticulum, если узел
-   * запущен, и радио MeshCore и Meshtastic, если подключены.
-   */
-  async function shareMeshBinding(chatId: string): Promise<'sent' | 'no_node' | 'failed'> {
-    const routes = useMeshRoutesStore()
-    const bindings = await routes.ownBindings()
-    if (bindings.length === 0) return 'no_node'
-    const address = bindings
-      .map((b) =>
-        b.net === 'lxmf'
-          ? `Reticulum lxmf@${b.dest}`
-          : b.net === 'meshcore'
-            ? `MeshCore ${b.dest.slice(0, 12)}`
-            : `Meshtastic !${b.dest}`
-      )
-      .join(', ')
-    const body = t('mesh.share.text', { address })
-    try {
-      // Записи — в зашифрованном теле (JSON), сервер их не видит.
-      await chatStore.sendTextContent(chatId, JSON.stringify({ body, bastyonMesh: bindings }))
-    } catch (e) {
-      log.warn('mesh binding not sent', e)
-      return 'failed'
-    }
-    const partner = allDialogs.value.find((d) => d.id === chatId)?.partner.id
-    const contact = partner ? getAddressFromMatrixId(partner) : null
-    if (contact) routes.markShared(contact)
-    return 'sent'
-  }
+  const exchange = useRouteExchange(uiStore, chatStore, meshRoutes, () => session)
 
   // Значок «догружается» в шапке списка и открытого чата (lib/messenger-activity).
   const listActivity = computed(() =>
@@ -1056,7 +1022,9 @@ export const useMessengerStore = defineStore('messenger', () => {
     activeMessages,
     /** Что известно об истории открытого чата (lib/chat-history). */
     activeHistory: computed(() =>
-      uiStore.activeChatId ? (chatStore.history[uiStore.activeChatId] ?? null) : null
+      uiStore.activeChatId && !meshRoutes.offlineRouted(uiStore.activeChatId)
+        ? (chatStore.history[uiStore.activeChatId] ?? null)
+        : null
     ),
     // ВАЖНО: та же проблема, что и с pcryptoService — `activeDialog` initial value
     // (нет активного чата) = null. Голый null ломает storeToRefs.
@@ -1083,7 +1051,7 @@ export const useMessengerStore = defineStore('messenger', () => {
     chatActivity,
     activeMeshRoute: meshRoutes.active,
     toggleMeshRoute: meshRoutes.toggleForced,
-    shareMeshBinding,
+    ...exchange,
     dialogsLoadedOnce: computed(() => uiStore.dialogsLoadedOnce),
     /**
      * Загрузка вместо списка — только пока показать нечего, даже списка с
@@ -1127,12 +1095,27 @@ export const useMessengerStore = defineStore('messenger', () => {
     // Методы
     loadDialogs,
     async exportHistory(id: string, since: number, until: number, check: () => void) {
-      if (isMeshDialogId(id)) return meshChat.exportMessages(id)
-      return meshRoutes.exportRouted(id, await chatStore.exportHistory(id, since, until, check))
+      if (isMeshDialogId(id)) return meshChat.exportMessages(id, { since, until, check })
+      return meshRoutes.exportRouted(id, await chatStore.exportHistory(id, since, until, check), {
+        since,
+        until,
+        check,
+      })
     },
     attachmentBlob: chatStore.attachmentBlob,
     loadMessages: chatStore.loadMessages,
-    loadMoreMessages: chatStore.loadMoreMessages,
+    hasOlderMesh: computed(() => {
+      const id = uiStore.activeChatId
+      if (!id) return false
+      return (isMeshDialogId(id) ? [id] : meshRoutes.historyFor(id)).some((key) =>
+        meshChat.hasOlder?.(key)
+      )
+    }),
+    async loadMoreMessages(id: string) {
+      if (isMeshDialogId(id)) return meshChat.loadOlder(id)
+      await Promise.all(meshRoutes.historyFor(id).map((key) => meshChat.loadOlder(key)))
+      if (!meshRoutes.offlineRouted(id)) await chatStore.loadMoreMessages(id)
+    },
     openChat,
     openChannel,
     toggleMessenger,
@@ -1147,7 +1130,8 @@ export const useMessengerStore = defineStore('messenger', () => {
     discardMessage: (chatId: string, messageId: string): Promise<void> =>
       chatStore.discardMessage(chatId, messageId),
     editMessage: chatStore.editMessage,
-    replyToMessage: chatStore.replyToMessage,
+    replyToMessage,
+    sendMeshDraft,
     deleteMessage: chatStore.deleteMessage,
     sendReaction: chatStore.sendReaction,
     sendAudio: chatStore.sendAudio,

@@ -16,13 +16,18 @@ export default {
     cooldown: 'Trop de tentatives. Réessayez dans {sec} s.',
     forgot: 'Phrase secrète oubliée ?',
     restoreWithMnemonic: 'Restaurer avec la phrase de récupération de 12 mots',
-    resetTitle: 'La clé locale du portefeuille est perdue',
+    resetTitle: 'Impossible d’ouvrir le portefeuille',
     resetBody:
-      'La clé qui chiffre votre seed sur cet appareil est indisponible (le navigateur a vidé son stockage ou les données sont corrompues). Les comptes enregistrés ne peuvent pas être lus. Restaurez le portefeuille à partir de vos 12 mots — les données locales seront effacées. Vous pouvez remettre cela à plus tard : rien n’est modifié et l’application continue de fonctionner sans connexion.',
+      'Le stockage peut être temporairement indisponible. Réessayez ou choisissez "Plus tard" pour continuer sans vous connecter. Les deux options conservent vos données sur cet appareil.',
+    retry: 'Réessayer',
+    retryFailed: 'Le portefeuille reste indisponible. Réessayez plus tard.',
+    diagnostic: 'Code pour le support - {code}',
+    writeBlocked:
+      'Déverrouillez d’abord le portefeuille. Si nécessaire, redémarrez l’application et réessayez.',
     resetLater: 'Plus tard',
     resetConfirmTitle: 'Restaurer avec la phrase de récupération ?',
     resetConfirmBody:
-      'Cela efface les données du portefeuille sur cet appareil. Vous ne pourrez les récupérer qu’avec votre phrase de récupération de 12 mots. Continuer ?',
+      'Tous les comptes enregistrés sur cet appareil seront effacés avant la saisie de la phrase de récupération. Ne continuez que si vous avez la phrase ou la clé de chaque compte. Effacer les données ?',
     resetConfirmYes: 'Effacer et restaurer',
     cancel: 'Annuler',
     security: 'Sécurité du portefeuille',
@@ -1993,7 +1998,7 @@ export default {
     perDayAverage: 'Moyenne par jour',
     allStats: 'Toutes les statistiques',
     activityInfo:
-      "Transactions du réseau par type. Cliquez sur un élément de la légende pour masquer ou réafficher un type. Le nœud ne compte la journée en cours qu'une fois terminée. Les désabonnements, les blocages et la modération ne figurent pas dans les statistiques du nœud. « Autres » : Barteron et la promotion des publications.",
+      "Transactions du réseau par type. Cliquez sur un élément de la légende pour masquer ou réafficher un type. Le nœud ne compte la journée en cours qu'une fois terminée. Les désabonnements, les blocages et la modération ne figurent pas dans les statistiques du nœud. « Autres » : Barteron NextGen et la promotion des publications.",
     activitySubtitle: '{total} transactions · {perDay} par jour',
     publicationsTitle: 'Publications par type',
     publicationsInfo:
@@ -3177,6 +3182,7 @@ export default {
       serviceText:
         "Les messages radio continuent d'arriver quand l'application est en arrière-plan",
       serviceChannel: 'Radio connectée',
+      denied: 'Les notifications de messages sont désactivées dans les paramètres Android.',
       messagesChannel: 'Messages radio',
       rnsServiceTitle: 'Nœud Reticulum actif',
       rnsServiceText:
@@ -3226,6 +3232,7 @@ export default {
         'Adresse IP de la radio sur le réseau local, ou son nom en .local. Port par défaut : {port}.',
       lanWarning:
         "En Wi-Fi, l'application et la radio échangent sans chiffrement ni mot de passe : sur un réseau qui n'est pas le vôtre, préférez l'USB ou le Bluetooth.",
+      auto: 'Se connecter à {name} à la connexion au compte',
       lastDevice: 'Dernière radio : {name}',
     },
     device: {
@@ -3411,6 +3418,24 @@ export default {
       failed: "Impossible d'envoyer les adresses mesh.",
     },
     route: {
+      conflict: 'Plusieurs contacts à cette adresse. Retirez la route en trop',
+      addresses: 'Adresses mesh',
+      matrix: 'Depuis Matrix',
+      lxmf: 'Depuis LXMF',
+      shared: 'Mon adresse',
+      pending: 'Révocation en attente, réception non confirmée',
+      received: 'Révocation reçue',
+      revoke: 'Révoquer via Matrix',
+      resend: 'Réessayer via Matrix',
+      forget: 'Oublier sur cet appareil',
+      confirm: 'Confirmer',
+      withdrawn: 'Je révoque mon adresse {net}.',
+      matrixOnly: 'Matrix requis.',
+      quote: 'Insérer une citation',
+      stop: 'Terminer la capture',
+      lxmfLimits: 'Fichiers et voix jusqu’à {limit} octets. Pas de PKOIN.',
+      radioLimits: 'Texte et réactions Meshtastic. Sans fichiers, voix ni PKOIN.',
+      coreLimits: 'Texte et citations uniquement. Sans fichiers, voix, réactions ni PKOIN.',
       offline: 'Pas de connexion au serveur : les messages passeront par {net}.',
       forced: 'Les messages passent par {net}.',
       available:
@@ -3481,6 +3506,9 @@ export default {
         addressPlaceholder: 'adresse LXMF',
       },
       propagation: {
+        schedule: 'Relever les messages',
+        manual: 'Manuellement uniquement',
+        every: 'À la reconnexion et toutes les {n} min',
         title: 'Nœud de relais',
         sync: 'Récupérer les messages',
         lead: "Garde les messages tant que le destinataire est hors ligne (jusqu'à 30 jours). Choisissez un nœud : les messages aux personnes hors ligne passent par lui, et vous pouvez y récupérer les vôtres.",
@@ -3564,6 +3592,16 @@ export default {
       deviceEncryption: "chiffré dans la radio, pas dans l'application",
       openChannel: 'canal public — tout le monde peut lire',
       privateChannel: 'canal à clé partagée',
+      deliveryUnknown: 'Livraison incertaine. Un nouvel envoi peut créer un doublon',
+      storagePending: 'Message en mémoire. Nouvelle tentative automatique',
+      unverified: 'Expéditeur non vérifié',
+      keyConflict: 'Clé Meshtastic modifiée. Envoi suspendu.',
+      savedKey: 'Clé enregistrée',
+      receivedKey: 'Clé reçue',
+      acceptKey: 'Clés comparées. Accepter la nouvelle',
+      keepKey: 'Garder la clé enregistrée',
+      restoreKey: 'Restaurer la clé signée',
+      keyFailed: 'Clé non confirmée par la radio. Envoi suspendu.',
       noRadio: 'Radio non connectée',
       otherRadio: 'Une autre radio est connectée',
       emptyHint:
@@ -3614,6 +3652,7 @@ export default {
       link_not_found: 'La connexion à la radio est fermée.',
       no_answer:
         "La radio n'a pas répondu. Vérifiez que son firmware correspond au réseau choisi (MeshCore nécessite le firmware companion).",
+      radio_changed: 'Une autre radio utilise cette adresse. Connectez-la manuellement.',
       device_lost: 'Connexion à la radio perdue.',
       unsupported: 'Impossible de connecter une radio ici.',
       too_many_links: 'Trop de connexions. Déconnectez une autre radio.',
@@ -3652,6 +3691,7 @@ export default {
         'Le module réseaux mesh n’a pas démarré. Supprimez-le dans les réglages et téléchargez-le à nouveau.',
       mesh_module_stopped: 'Le module réseaux mesh s’est arrêté. Réessayez.',
       rns_error: 'Erreur Reticulum.',
+      rns_response_too_large: 'Réponse trop grande (64 Mio maximum).',
       rns_timeout: "Le nœud n'a pas répondu à temps.",
       rns_link_closed: 'Le nœud a fermé la connexion.',
       rns_link_failed: 'Impossible de joindre le nœud.',

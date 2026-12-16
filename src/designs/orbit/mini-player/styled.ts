@@ -20,7 +20,7 @@ export const SC_Dock = styled.div`
   padding: 0 12px 10px;
 
   &[data-mode='compact'] {
-    --nav: 62px;
+    --nav: var(--orbit-nav-space);
   }
 
   &[data-mode='rail'] {

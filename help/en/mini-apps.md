@@ -5,7 +5,7 @@ keywords:
   - apps
   - catalog
   - games
-  - Barteron
+  - Barteron NextGen
   - favorites
   - open an app
   - offers
@@ -39,11 +39,11 @@ If you change the theme or the language, an open app learns about it and can swi
 
 ## Favorites
 
-The star on a card is **“Add to favorites”**: the app appears in the left panel, one click away. Barteron is always there. To remove it, press the star again — **“Remove from favorites”**.
+The star on a card is **“Add to favorites”**: the app appears in the left panel, one click away. Barteron NextGen is always there. To remove it, press the star again — **“Remove from favorites”**.
 
-## Barteron
+## Barteron NextGen
 
-In Barteron you can publish, edit and delete offers, save your profile, write reviews and give ratings: all of it goes to the network on your behalf, as in the previous Bastyon. Offers still waiting for the network to confirm them already show in the Barteron profile. Only Barteron can publish this way; other mini apps cannot.
+In Barteron NextGen you can publish, edit and delete offers, save your profile, write reviews and give ratings: all of it goes to the network on your behalf, as in the previous Bastyon. Offers still waiting for the network to confirm them already show in the Barteron NextGen profile. Only Barteron NextGen can publish this way; other mini apps cannot.
 
 An offer can carry a video. The upload window is the same as in the post editor: picking a file, upload progress, cancel, retry and cover. The video uploads to a Bastyon video server, into your channel.
 

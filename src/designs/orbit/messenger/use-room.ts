@@ -1,4 +1,4 @@
-import { type Ref, useTemplateRef, computed, nextTick, onMounted, ref, watch } from 'vue'
+import { useTemplateRef, computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useMentionPicker } from '@/features/messenger/room/use-mention-picker'
 import { useI18n } from 'vue-i18n'
 import { useMessengerStore } from '@/features/messenger/store'
@@ -9,6 +9,7 @@ import { useReadReceipts } from '@/features/messenger/room/use-read-receipts'
 import { usePartnerInfo } from '@/features/messenger/room/use-partner-info'
 import { matrixService } from '@/features/messenger/services/matrix-service'
 import { appToast } from '@/services/toast/app-toast'
+import { useRoutedDraft } from '@/features/messenger/room/use-routed-draft'
 import { isMeshDialogId } from '@/mesh/ids'
 
 export function useRoom(props: { chatId: string; target: string | null }, latest: () => void) {
@@ -57,6 +58,7 @@ export function useRoom(props: { chatId: string; target: string | null }, latest
     },
   })
   const canLoad = computed(() => {
+    if (store.hasOlderMesh) return true
     const h = store.activeHistory
     return !!h && !h.error && (!h.reachedStart || !!h.archiveMore) && !isMeshDialogId(chatId)
   })
@@ -64,6 +66,7 @@ export function useRoom(props: { chatId: string; target: string | null }, latest
     () =>
       !creating.value &&
       !replying.value &&
+      !store.activeMeshRoute?.blockedByKey &&
       !store.activeDialog?.peerLeft &&
       (target
         ? store.inviteViewActive && store.lastTargetAddress === target
@@ -80,17 +83,28 @@ export function useRoom(props: { chatId: string; target: string | null }, latest
   }
   onMounted(resize)
   watch(text, resize, { flush: 'post' })
-  function keydown(event: KeyboardEvent, replyId: Ref<string>) {
+  const replyId = ref('')
+  const routed = useRoutedDraft(
+    () => (!target && !isMeshDialogId(chatId) ? chatId : null),
+    text,
+    replyId,
+    () => {
+      latest()
+      focusInput()
+    }
+  )
+  function keydown(event: KeyboardEvent) {
     if (!event.isComposing && mentions.keydown(event)) return
     if (event.key !== 'Enter' || event.shiftKey || event.isComposing || event.keyCode === 229)
       return
     event.preventDefault()
-    if (!event.repeat) void send(replyId)
+    if (!event.repeat) void send()
   }
-  async function send(replyId: Ref<string>) {
+  async function send() {
+    if (allowed.value && routed.handles) return routed.submit()
     const draft = text.value.trim()
     const body = mentions.encode(draft)
-    if (!body || !allowed.value) return
+    if (!body || !allowed.value || store.activeMeshRoute?.blocked) return
     if (target) {
       creating.value = true
       try {
@@ -105,7 +119,7 @@ export function useRoom(props: { chatId: string; target: string | null }, latest
     if (replyId.value) {
       replying.value = true
       try {
-        await store.replyToMessage(chatId, body, replyId.value)
+        if ((await store.replyToMessage(chatId, body, replyId.value)) === false) return
         if (input.value) {
           replyId.value = ''
           text.value = ''
@@ -125,7 +139,8 @@ export function useRoom(props: { chatId: string; target: string | null }, latest
       latest()
     })
     try {
-      await store.sendMessage(chatId, body)
+      const result = await store.sendMessage(chatId, body)
+      if (result === false && input.value && !text.value) text.value = draft
     } catch {
       if (input.value && !text.value) text.value = draft
       appToast.error({ message: t('messenger.notSent') })
@@ -150,6 +165,8 @@ export function useRoom(props: { chatId: string; target: string | null }, latest
   }
   return {
     store,
+    replyId,
+    routed,
     mentions,
     partner,
     focusInput,

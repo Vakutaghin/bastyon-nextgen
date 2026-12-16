@@ -73,13 +73,6 @@ export const SC_Editor = styled.div`
     resize: vertical;
   }
 
-  textarea:focus,
-  select:focus {
-    border-color: var(--ui-primary);
-    box-shadow: 0 0 0 3px var(--orbit-ring);
-    outline: none;
-  }
-
   textarea[aria-invalid='true'] {
     border-color: var(--orbit-error);
   }

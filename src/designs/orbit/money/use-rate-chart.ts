@@ -1,9 +1,13 @@
 import { computed, ref, watch } from 'vue'
 import { formatDateTimeExact, dateLocale } from '@/helpers/common/date-formatter'
-import { nearestPriceIndex, usePkoinMarket } from '@/features/money/use-pkoin-market'
+import {
+  nearestPriceIndex,
+  usePkoinMarket,
+  type MarketOptions,
+} from '@/features/money/use-pkoin-market'
 
-export function useRateChart() {
-  const market = usePkoinMarket()
+export function useRateChart(options?: MarketOptions) {
+  const market = usePkoinMarket(options)
   const { stats, chartDataRef: data } = market
   const index = ref<number>()
   watch(data, () => {

@@ -329,6 +329,7 @@ describe('useAppsStore', () => {
       const { store } = setupStore()
       await store.init()
       const builtIn = store.byId('barteron.pocketnet.app')!
+      expect(builtIn.manifest.name).toBe('Barteron NextGen')
 
       const result = store.installFromRemoteEntry({
         id: 'barteron.pocketnet.app',
@@ -346,7 +347,7 @@ describe('useAppsStore', () => {
       await store.init()
       const result = store.installFromRemoteEntry({
         id: 'evil.remote.app', // чужой id
-        name: 'Barteron', // имя built-in
+        name: 'Barteron NextGen', // имя built-in
         scope: 'evil.example.com',
       })
       expect(result).toBeNull()

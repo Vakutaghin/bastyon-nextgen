@@ -4,7 +4,6 @@ import android.content.Context;
 
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -19,7 +18,7 @@ final class MeshKeepAlive {
     static final String RNS = "rns";
 
     /** Держатель → подпись в уведомлении (имена радио, «Reticulum»). */
-    private static final Map<String, String> holders = new LinkedHashMap<>();
+    private static final MeshServiceState state = new MeshServiceState();
     /** Держатель → {заголовок, текст, имя канала уведомлений}. */
     private static final Map<String, String[]> texts = new HashMap<>();
 
@@ -27,19 +26,33 @@ final class MeshKeepAlive {
 
     static synchronized void setTexts(Context ctx, String key, String title, String text, String channel) {
         texts.put(key, new String[] {title, text, channel});
-        if (!holders.isEmpty()) refresh(ctx);
+        if (state.needed()) refresh(ctx);
     }
 
     static synchronized void hold(Context ctx, String key, String label) {
-        holders.put(key, label);
+        state.hold(key, label);
         refresh(ctx);
     }
 
     static synchronized void release(Context ctx, String key) {
-        if (holders.remove(key) != null) refresh(ctx);
+        if (state.release(key)) refresh(ctx);
+    }
+
+    // Android can reject a background start or kill a non-sticky service.
+    static synchronized void resume(Context ctx) {
+        if (state.needsStart()) refresh(ctx);
+    }
+
+    static synchronized void stopped() {
+        state.stopped();
+    }
+
+    static synchronized boolean needed() {
+        return state.needed();
     }
 
     private static void refresh(Context ctx) {
+        Map<String, String> holders = state.labels();
         if (holders.isEmpty()) {
             MeshRadioService.stop(ctx);
             return;
@@ -59,8 +72,9 @@ final class MeshKeepAlive {
         try {
             String body = text.isEmpty() ? joined : joined.isEmpty() ? text : text + " · " + joined;
             MeshRadioService.start(ctx, title, body, channel);
+            state.started();
         } catch (RuntimeException ignored) {
-            // Android 12+ не даёт поднять службу из фона — всё работает и без неё.
+            state.stopped();
         }
     }
 }

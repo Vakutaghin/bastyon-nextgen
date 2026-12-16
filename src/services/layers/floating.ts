@@ -23,6 +23,7 @@ import {
   autoUpdate,
   computePosition,
   flip,
+  hide,
   offset,
   shift,
   size,
@@ -76,6 +77,11 @@ export interface FloatingOptions {
   /** Сдвиг вдоль кнопки от выровненного края внутрь, px. */
   alignOffset?: number
   strategy?: Strategy
+  /** Панель внутри формы, без портала. Учитываем шапку и нижнюю навигацию,
+   * а при прокрутке поля за границу контейнера скрываем подсказки. */
+  inPlace?: boolean
+  /** Только сверху или снизу, без перекрытия кнопки. */
+  verticalOnly?: boolean
   /**
    * Ширина панели по кнопке: `true` — не меньше кнопки, `'exact'` — ровно
    * как кнопка (список поля выбора).
@@ -110,11 +116,13 @@ export function anchorFloating(
 
   let stopped = false
   // Список под полем ввода и панель на месте поле не закрывают: в него печатают.
-  const mayCover = strategy === 'fixed' && !options.matchWidth
+  const verticalOnly = options.verticalOnly || !!options.matchWidth
+  const mayCover = strategy === 'fixed' && !verticalOnly
 
   const compute = async (cover: boolean) => {
     let cramped = false
-    const insets = strategy === 'fixed' ? safeInsets() : coveredInsets(reference)
+    const insets =
+      strategy === 'absolute' || options.inPlace ? coveredInsets(reference) : safeInsets()
     const padding = paddedInsets(insets, options.padding ?? 8)
     const viewport = window.visualViewport?.height ?? window.innerHeight
     const screenRoom = viewport - padding.top - padding.bottom
@@ -129,7 +137,7 @@ export function anchorFloating(
         flip({
           padding,
           crossAxis: 'alignment',
-          fallbackAxisSideDirection: options.matchWidth ? 'none' : 'start',
+          fallbackAxisSideDirection: verticalOnly ? 'none' : 'start',
         }),
         shift({ padding, crossAxis: cover }),
         size({
@@ -148,6 +156,7 @@ export function anchorFloating(
             if (options.matchWidth === 'exact') style.width = width
           },
         }),
+        ...(options.inPlace ? [hide({ padding })] : []),
       ],
     })
     return { ...result, cramped }
@@ -160,7 +169,7 @@ export function anchorFloating(
     const { x, y, placement } = result
     floating.style.left = `${Math.round(x)}px`
     floating.style.top = `${Math.round(y)}px`
-    floating.style.visibility = ''
+    floating.style.visibility = result.middlewareData?.hide?.referenceHidden ? 'hidden' : ''
     floating.dataset.placement = placement
   }
 

@@ -16,7 +16,7 @@
 import { defineStore } from 'pinia'
 import { logger } from '@/services/logger'
 import type { InstalledApp, AppId } from '../types/app'
-import { BUILT_IN_APPS } from '../registry/built-in'
+import { BUILT_IN_APPS, findImpersonatedApp } from '../registry/built-in'
 import { manifestLoader, type ManifestLoader } from '../registry/manifest-loader'
 import {
   localOverrides,
@@ -234,12 +234,7 @@ export const useAppsStore = defineStore('mini-apps:apps', {
       // id-коллизия уже отсечена выше (built-in предустановлен → existing). Здесь
       // ловим remote-запись с ЧУЖИМ id, но именем/scope built-in — иначе пиксель-
       // в-пиксель импресонация built-in в гриде. Такие записи отклоняем.
-      const impersonated = BUILT_IN_APPS.find(
-        (b) =>
-          b.id !== entry.id &&
-          (b.scope === entry.scope ||
-            b.name.trim().toLowerCase() === (entry.name ?? '').trim().toLowerCase())
-      )
+      const impersonated = findImpersonatedApp(entry)
       if (impersonated) {
         log.warn('remote entry impersonates built-in — rejected', entry.id, '~', impersonated.id)
         return null

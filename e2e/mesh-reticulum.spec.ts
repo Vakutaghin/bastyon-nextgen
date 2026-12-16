@@ -1,3 +1,5 @@
+import { checkDeliverySchedule } from './support/mesh-resume'
+import { checkUntrustedLxmf } from './support/mesh-trust'
 import { test, expect } from '@playwright/test'
 import { useMockNode } from './support/mock-node'
 import { DATA, signIn, goTo, installTauriMock, RnsBridge } from './support/mock-mesh'
@@ -92,6 +94,7 @@ test.describe('reticulum', () => {
     await expect(rows.first()).toContainText('Боб')
     await expect(rows.first()).toContainText('собеседник · напрямую · LAN')
     await expect(card.getByText('узел NomadNet · 3 хопа · через Доска района · LAN')).toBeVisible()
+    await checkDeliverySchedule(page, rns)
   })
 
   test('a Bastyon contact over Reticulum in the same chat when the server is down', async ({
@@ -179,6 +182,9 @@ test.describe('reticulum', () => {
     expect(verifyBinding(JSON.parse(custom.data))).toMatchObject({ net: 'lxmf' })
     await expect(page.getByText('Интернета нет, пишу через mesh')).toBeVisible()
     await expect(page.getByTitle('Через Reticulum').first()).toBeVisible()
+
+    await checkUntrustedLxmf(page, rns, binding.dest)
+    await expect(page.getByText('Unknown signature', { exact: true })).toBeHidden()
 
     // Ответ Боба по Reticulum — в том же чате.
     rns.emit({

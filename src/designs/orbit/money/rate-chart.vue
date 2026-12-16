@@ -1,12 +1,13 @@
 <script setup lang="ts">
-import { watch, useId } from 'vue'
+import { watch } from 'vue'
 import { ChartNoAxesCombined } from '@lucide/vue'
 import OrbitSkeleton from '../loader/orbit-skeleton.vue'
 import OrbitButton from '../controls/orbit-button.vue'
 import { SC_Panel, SC_Chart } from './wallet.styled'
+import RateLine from './rate-line.vue'
 import { useRateChart } from './use-rate-chart'
 const emit = defineEmits<{ price: [value: number | null] }>()
-const gradient = useId()
+const props = defineProps<{ embedded?: boolean }>()
 const {
   t,
   loading,
@@ -27,13 +28,14 @@ const {
   locate,
   move,
   percent,
-} = useRateChart()
+} = useRateChart({ initialDays: props.embedded ? 1 : 30 })
 watch(currentPrice, (p) => emit('price', p), { immediate: true })
 </script>
 <template>
-  <SC_Panel data-testid="pkoin-rate" :aria-busy="loading">
+  <SC_Panel data-testid="pkoin-rate" :class="{ embedded }" :aria-busy="loading">
     <div class="heading">
-      <h2><ChartNoAxesCombined :size="20" />{{ t('wallet.pkoinRateTitle') }}</h2>
+      <span v-if="embedded">{{ t('wallet.currentRate') }}</span>
+      <h2 v-else><ChartNoAxesCombined :size="20" />{{ t('wallet.pkoinRateTitle') }}</h2>
       <strong v-if="currentPrice" class="price" :title="t('wallet.currentRate')"
         >${{ currentPrice.toFixed(4) }}</strong
       >
@@ -74,45 +76,14 @@ watch(currentPrice, (p) => emit('price', p), { immediate: true })
         @keydown.home.prevent="index = 0"
         @keydown.end.prevent="index = undefined"
       >
-        <svg viewBox="0 0 600 160" preserveAspectRatio="none" aria-hidden="true">
-          <defs>
-            <linearGradient :id="gradient" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stop-color="currentColor" stop-opacity=".23" />
-              <stop offset="100%" stop-color="currentColor" stop-opacity="0" />
-            </linearGradient>
-          </defs>
-          <path :d="path + ' L600 160 H0 Z'" :fill="'url(#' + gradient + ')'" />
-          <path
-            :d="path"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2.5"
-            vector-effect="non-scaling-stroke"
-          />
-          <line
-            :x1="selected.x"
-            :x2="selected.x"
-            y1="0"
-            y2="160"
-            stroke="currentColor"
-            stroke-dasharray="4 4"
-          />
-          <circle
-            :cx="selected.x"
-            :cy="selected.y"
-            r="5"
-            fill="currentColor"
-            stroke="var(--ui-bg-panel)"
-            stroke-width="2"
-          />
-        </svg>
+        <RateLine :path="path" :selected="selected" />
         <div class="dates" v-if="dates.length" aria-hidden="true">
           <small v-for="(label, i) in dates" :key="i">{{ label }}</small>
         </div>
         <output>{{ quote }}</output>
       </SC_Chart>
       <div class="split stats">
-        <div v-if="stats.period != null">
+        <div v-if="stats.period != null && periodDays !== 1">
           <small>{{ t('wallet.statFor', { period: chartDaysLabel }) }}</small
           ><b :class="{ loss: stats.period < 0 }">{{ percent(stats.period) }}</b>
         </div>

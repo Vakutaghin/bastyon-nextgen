@@ -1,7 +1,7 @@
 import { usePinnedApps } from '@/features/mini-apps/use-pinned-apps'
 import { useNetworkControls } from '../settings/use-network-controls'
 import { useAppLockStore } from '@/stores/app-lock-store'
-import { formatPkoin } from '@/helpers/common/pkoin-formatter'
+import { formatHeaderBalance } from '@/helpers/common/pkoin-formatter'
 import { useMessengerStore } from '@/features/messenger/store'
 import { useViewport } from '@/composables/use-viewport'
 import { useModalStore } from '@/stores/modal-store'
@@ -104,7 +104,8 @@ export function useFeedPage(detail = false) {
     return {
       name: profile?.name || session?.pendingNickname.value || auth.getCachedAccountName || address,
       avatar: mediaBlocked.value ? undefined : safeHttpImageUrl(profile?.i) || undefined,
-      balance: profile?.balance != null ? formatPkoin(profile.balance, 8) + ' PKOIN' : undefined,
+      balance:
+        profile?.balance != null ? formatHeaderBalance(profile.balance) + ' PKOIN' : undefined,
       lock: appLock.enabled && appLock.available(),
       sessionActions: !!session,
       unfinished: session?.registrationUnfinished.value,

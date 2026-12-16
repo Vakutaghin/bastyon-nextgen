@@ -37,7 +37,7 @@ A single report removes nothing. When an author collects enough reports within 3
 
 ## Reporting in a mini app <!-- #mini-apps -->
 
-Something inside a mini app — an offer in Barteron, for example — is reported with the app’s own button. Bastyon opens its own report window — with the app’s name in the title and six reasons, as in the previous Bastyon: the same five as for a post, plus **“Copyright infringement”**. Choose a reason and click **“Submit report”**; once the report is sent, **“Report submitted”** appears.
+Something inside a mini app — an offer in Barteron NextGen, for example — is reported with the app’s own button. Bastyon opens its own report window — with the app’s name in the title and six reasons, as in the previous Bastyon: the same five as for a post, plus **“Copyright infringement”**. Choose a reason and click **“Submit report”**; once the report is sent, **“Report submitted”** appears.
 
 Such a report is not a transaction: it goes to the Pocketnet team’s report server, without your address, and it is not in the blockchain. That is why it does not need the “Shark” badge — being signed in is enough. If the report server does not answer, the report is not sent, and the window says so: **“Could not send the report: the Pocketnet report server is not responding. Try again later.”** The window stays open — you can try again.
 

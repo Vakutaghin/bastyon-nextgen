@@ -7,7 +7,7 @@
         <SC_MeshOpenWarning v-if="isOpenChannel">{{ securityText }}</SC_MeshOpenWarning>
         <template v-else>{{ securityText }}</template>
       </SC_MeshInfoText>
-      <SC_MeshRadioState v-if="!canSend">
+      <SC_MeshRadioState v-if="!canSend && !dialog?.unverified && !dialog?.pendingPublicKey">
         {{ radioStateText }}
         <SC_MeshConnectButton type="button" @click="goToMesh">
           {{ t('mesh.chat.connect') }}
@@ -16,11 +16,17 @@
       <ChatExport :key="dialogId" :room-id="dialogId" />
     </SC_MeshInfoBar>
 
+    <MeshKeyWarning :id="dialogId" />
     <SC_ChatRoomEmptyHint v-if="messages.length === 0">
       {{ t('mesh.chat.emptyHint', { limit }) }}
     </SC_ChatRoomEmptyHint>
 
-    <MessageList :messages="messages" :selection="selection" @reply="onReplyTo" />
+    <MessageList
+      @load-more="meshChat.loadOlder(dialogId)"
+      :messages="messages"
+      :selection="selection"
+      @reply="onReplyTo"
+    />
 
     <SC_ReplyBanner v-if="replyingTo && !selection.active">
       <SC_ReplyBannerBar />
@@ -43,7 +49,7 @@
       @reply="onReplyTo"
     />
 
-    <SC_MessageInputArea v-show="!selection.active">
+    <SC_MessageInputArea v-show="!selection.active && !dialog?.unverified">
       <EmojiPicker v-if="showEmojiPicker" @select="onEmojiSelect" />
 
       <!-- Вложения — только LXMF: у радио-сетей на них нет места в пакете. -->
@@ -169,6 +175,7 @@ import {
 
 const props = defineProps<{ dialogId: string }>()
 
+import MeshKeyWarning from './mesh-key-warning.vue'
 import { useMeshComposer } from '@/features/messenger/room/use-mesh-composer'
 const router = useRouter()
 const ui = useMessengerUiStore()
@@ -184,6 +191,7 @@ const {
   t,
   networkName,
   network,
+  dialog,
   securityText,
   isOpenChannel,
   canSend,

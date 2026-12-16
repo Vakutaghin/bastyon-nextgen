@@ -29,7 +29,7 @@ export const SC_Shell = styled.div`
   }
 
   &[data-mode='compact'] {
-    --bottom: 62px;
+    --bottom: var(--orbit-nav-space);
   }
 
   &[data-mode='rail'] {

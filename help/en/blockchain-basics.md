@@ -48,7 +48,7 @@ That's why a post can't be swapped: a changed text won't match the fingerprint a
 | Relations | subscriptions, unsubscriptions, blocks |
 | Moderation | reports and jury votes |
 | Promotion | post [boosts](glossary.md#boost) |
-| Other | the [mini app](glossary.md#mini-app) catalog, Barteron offers |
+| Other | the [mini app](glossary.md#mini-app) catalog, Barteron NextGen offers |
 
 The blockchain doesn't hold chats (they are on [Matrix](glossary.md#matrix) servers), the videos and pictures themselves (on [PeerTube](glossary.md#peertube) servers) or your account keys — those are only on your device.
 

@@ -270,7 +270,8 @@ async fn handle(mesh: &Mesh, cmd: &str, a: Value) -> Result<Value, String> {
             let a: PropagationNode = args(a)?;
             mesh.rns.set_propagation_node(a.hash.as_deref()).map(ok)
         }
-        "rns_sync" => mesh.rns.sync().map(ok),
+        "rns_sync_confirmed" => mesh.rns.sync(args(a)?).map(ok),
+        "rns_stored" => mesh.rns.stored(&args::<String>(a)?).map(ok),
         "rns_page" => {
             let a: NomadPage = args(a)?;
             to_value(mesh.rns.page(&a.node, a.path, a.data).await?)

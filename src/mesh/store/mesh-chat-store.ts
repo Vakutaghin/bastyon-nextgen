@@ -15,113 +15,35 @@ import { defineStore } from 'pinia'
 import { computed, reactive, ref, toRaw } from 'vue'
 
 import { useAuthStore } from '@/blockchain'
+import { historyPages, readHistory, type HistoryRange } from './mesh-history'
+import { meshReceipts } from './mesh-receipts'
 import { meshAPI } from '@/db/apis/mesh-api'
-import type {
-  MeshAttachment,
-  MeshDialogRecord,
-  MeshMessageRecord,
-  MeshMessageStatus,
-} from '@/db/types'
-import { notifyMessage } from '@/composables/use-browser-notifications'
-import { playSound } from '@/services/app-sounds'
+import type { MeshDialogRecord, MeshMessageRecord } from '@/db/types'
 import { useMessengerUiStore } from '@/features/messenger/store/messenger-ui-store'
 import type { Dialog, Message } from '@/features/messenger/types'
-import {
-  channelDialogId,
-  directDialogId,
-  roomDialogId,
-  meshSenderId,
-  nodeKey,
-  nodeNumOf,
-  parseMeshDialogId,
-  type MeshNetwork,
-} from '../ids'
-import { fromBase64, toBase64 } from '../bytes'
+import { useMeshRoutesStore } from './mesh-routes-store'
+import { radioThread, nodeKey, nodeNumOf, directDialogId, parseMeshDialogId } from '../ids'
+import { unverifiedId } from '../reticulum/signature'
+import type { SessionChannel } from '../meshcore/session'
+import type { MtSessionChannel } from '../meshtastic/session'
+import { meshOutbox } from './mesh-outbox'
+import { notifyIncoming, incomingRecord, meshReceive, type Incoming } from './mesh-receive'
+import { attachmentsLabel, shortKey, directFields, channelFields, roomFields } from './mesh-records'
 import type { McContact } from '../meshcore/codec'
-import { MAX_TEXT_LEN } from '../meshcore/constants'
-import type { SessionChannel, SessionMessage } from '../meshcore/session'
-import { MAX_TEXT_BYTES as MT_MAX_TEXT_BYTES } from '../meshtastic/constants'
-import type { MtIncoming, MtSessionChannel } from '../meshtastic/session'
-import { rnsPaper, rnsSend, type RnsEvent } from '../reticulum/rns-api'
-import { showRadioNotification } from '../radio/platform'
-import { splitForMesh } from '../text'
 import {
   forgetMeshMedia,
   meshDialogToMessenger,
   meshMessagesToMessenger,
 } from './messenger-mapping'
-import { useMeshConnectionStore } from './mesh-connection-store'
 import { useMeshtasticConnectionStore } from './meshtastic-connection-store'
-import { useMeshRoutesStore } from './mesh-routes-store'
-import { useReticulumStore } from './reticulum-store'
+import { observePeer, peerBlocked, resolvePeer } from './meshtastic-trust'
 
 /** Сколько ключей недавних сообщений помнить в памяти — на случай, если база недоступна. */
 const RECENT_KEYS = 1000
 
-/**
- * Текст одного сообщения LXMF. Короткое уходит одним пакетом, длинное —
- * через Link частями (Resource), так что предел — разумный, а не эфирный.
- */
-const LXMF_MAX_TEXT_BYTES = 8_000
-/** Вложения в одном сообщении LXMF (узел примет до 900 КБ; Python — до 1000 КБ). */
-export const LXMF_MAX_ATTACHMENT_BYTES = 900_000
-
-export type MeshSendError =
-  | 'not_connected'
-  | 'too_long'
-  | 'empty'
-  | 'no_dialog'
-  | 'too_large'
-  | 'not_supported'
-
-/** Вложения в строке списка диалогов и в уведомлении: значки и имена файлов. */
-export function attachmentsLabel(list: MeshAttachment[] | undefined): string {
-  return (list ?? [])
-    .map((a) => (a.kind === 'image' ? '🖼' : a.kind === 'audio' ? '🎤' : `📎 ${a.name}`))
-    .join(' ')
-}
-
-type ChannelKind = 'public' | 'hashtag' | 'private'
-
-/** Входящее сообщение любой сети — в том виде, в каком его пишет стор. */
-interface Incoming {
-  network: MeshNetwork
-  selfKey: string
-  kind: 'direct' | 'channel' | 'room'
-  /** ЛС и комната: собеседник (MeshCore — префикс ключа, Meshtastic — номер узла hex). */
-  peerKey?: string
-  /** ЛС: полный ключ собеседника, если известен (MeshCore). */
-  peerFullKey?: string | null
-  /** ЛС Meshtastic: открытый ключ собеседника — запомнить в диалоге. */
-  peerPublicKey?: string | null
-  channel?: { id: string; name: string; kind: ChannelKind }
-  senderKey: string | null
-  senderName: string | null
-  /** Имя диалога, если его ещё нет. */
-  dialogName: string
-  senderTs: number
-  text: string
-  /** Уникальность сообщения в диалоге (повторы от радио — те же). */
-  uniq: string
-  hops: number | null
-  snr: number | null
-  packetId?: number
-  replyToPacket?: number
-  reactionTo?: number
-  pki?: boolean
-  attachments?: MeshAttachment[]
-}
-
-function newId(dialogId: string): string {
-  const c = globalThis.crypto
-  const uid =
-    typeof c?.randomUUID === 'function' ? c.randomUUID() : `${Date.now()}-${Math.random()}`
-  return `${dialogId}|${uid}`
-}
-
-function shortKey(key: string): string {
-  return key.slice(0, 8)
-}
+export { attachmentsLabel } from './mesh-records'
+export { LXMF_FILES as LXMF_MAX_ATTACHMENT_BYTES } from '../relations'
+export type { MeshSendError } from './mesh-outbox'
 
 export const useMeshChatStore = defineStore('mesh-chat', () => {
   const account = ref<string | null>(null)
@@ -129,7 +51,6 @@ export const useMeshChatStore = defineStore('mesh-chat', () => {
   /** Загруженные сообщения открытых диалогов. */
   const messages = reactive<Record<string, MeshMessageRecord[]>>({})
   const recentKeys = new Set<string>()
-  const sendChains = new Map<string, Promise<void>>()
   let loading: Promise<void> | null = null
 
   const messengerDialogs = computed<Dialog[]>(() => dialogs.value.map(meshDialogToMessenger))
@@ -141,18 +62,20 @@ export const useMeshChatStore = defineStore('mesh-chat', () => {
   /** Диалоги текущего аккаунта (после входа и смены аккаунта — заново). */
   async function ensureLoaded(): Promise<void> {
     const address = useAuthStore().address ?? null
+    if (account.value && address !== account.value) reset()
     if (!address) return
-    if (account.value === address && !loading) return
-    if (loading && account.value === address) return loading
+    if (account.value === address) return loading ?? undefined
     account.value = address
-    loading = (async () => {
-      const list = await meshAPI.dialogs(address)
-      if (account.value !== address) return
-      dialogs.value = list
-    })().finally(() => {
-      loading = null
-    })
-    return loading
+    const pending = meshAPI
+      .dialogs(address)
+      .then((list) => {
+        if (loading === pending) dialogs.value = list
+      })
+      .finally(() => {
+        if (loading === pending) loading = null
+      })
+    loading = pending
+    return pending
   }
 
   function rememberKey(key: string): boolean {
@@ -175,6 +98,16 @@ export const useMeshChatStore = defineStore('mesh-chat', () => {
       'account' | 'lastTs' | 'lastText' | 'lastMine' | 'unread' | 'createdAt'
     >
   ): Promise<MeshDialogRecord> {
+    if (
+      fields.kind === 'direct' &&
+      fields.network !== 'lxmf' &&
+      fields.peerKey &&
+      !fields.unverified
+    ) {
+      const routes = useMeshRoutesStore()
+      const owner = routes.contactForDest(fields.peerKey, fields.network)
+      fields.id = radioThread(fields.id, owner)
+    }
     const existing = find(fields.id)
     if (existing) return existing
     const record: MeshDialogRecord = {
@@ -187,50 +120,10 @@ export const useMeshChatStore = defineStore('mesh-chat', () => {
       createdAt: Date.now(),
     }
     dialogs.value = [...dialogs.value, record]
+    // Тот же id радио может уже принадлежать другому аккаунту после await.
+    const created = dialogs.value[dialogs.value.length - 1]!
     await saveDialog(record)
-    return find(record.id) ?? record
-  }
-
-  function selfKeyOf(network: MeshNetwork, selfKey: string): string {
-    return (network === 'lxmf' ? selfKey.slice(0, 32) : selfKey.slice(0, 12)).toLowerCase()
-  }
-
-  function directFields(network: MeshNetwork, selfKey: string, peer: string, name: string) {
-    return {
-      id: directDialogId(network, selfKey, peer),
-      network,
-      selfKey: selfKeyOf(network, selfKey),
-      kind: 'direct' as const,
-      peerKey: null as string | null,
-      name,
-    }
-  }
-
-  function roomFields(network: MeshNetwork, selfKey: string, room: string, name: string) {
-    return {
-      id: roomDialogId(network, selfKey, room),
-      network,
-      selfKey: selfKey.slice(0, 12).toLowerCase(),
-      kind: 'room' as const,
-      peerKey: null as string | null,
-      name,
-    }
-  }
-
-  function channelFields(
-    network: MeshNetwork,
-    selfKey: string,
-    channel: { id: string; name: string; kind: ChannelKind }
-  ) {
-    return {
-      id: channelDialogId(network, selfKey, channel.id),
-      network,
-      selfKey: selfKey.slice(0, 12).toLowerCase(),
-      kind: 'channel' as const,
-      peerKey: null,
-      channelKind: channel.kind,
-      name: channel.name,
-    }
+    return created
   }
 
   // ─── Диалоги со страницы Mesh ─────────────────────────────────────────────
@@ -280,10 +173,11 @@ export const useMeshChatStore = defineStore('mesh-chat', () => {
       ...directFields('meshtastic', nodeKey(selfNum), peer, node.name),
       peerKey: peer,
     })
-    if (node.publicKey && d.peerPublicKey !== node.publicKey) {
-      d.peerPublicKey = node.publicKey
-      await saveDialog(d)
-    }
+    const conn = useMeshtasticConnectionStore()
+    const current =
+      conn.selfKey === d.selfKey ? conn.session?.node(node.num)?.user?.publicKey : null
+    const changed = observePeer(d, node.publicKey)
+    if (observePeer(d, current) || changed) await saveDialog(d)
     return d.id
   }
 
@@ -295,6 +189,13 @@ export const useMeshChatStore = defineStore('mesh-chat', () => {
     return (await createDialog(channelFields('meshtastic', nodeKey(selfNum), channel))).id
   }
 
+  function formerOwner(d: MeshDialogRecord) {
+    const owner = d.id.split(':owner:')[1]
+    return (
+      !!owner && (!d.peerKey || useMeshRoutesStore().contactForDest(d.peerKey, d.network) !== owner)
+    )
+  }
+
   /** Имена контактов и каналов поменялись на радио MeshCore — обновить диалоги. */
   async function syncNames(
     selfKey: string,
@@ -303,14 +204,15 @@ export const useMeshChatStore = defineStore('mesh-chat', () => {
   ): Promise<void> {
     const self = selfKey.slice(0, 12)
     for (const d of dialogs.value) {
-      if (d.selfKey !== self || d.network !== 'meshcore') continue
+      if (d.unverified || formerOwner(d) || d.selfKey !== self || d.network !== 'meshcore') continue
       const parsed = parseMeshDialogId(d.id)
       if (!parsed) continue
       let name = d.name
       let peerKey = d.peerKey
       if (parsed.kind === 'direct' || parsed.kind === 'room') {
-        const c = contacts.find((x) => x.publicKey.startsWith(parsed.key))
-        if (c) {
+        const matches = contacts.filter((x) => x.publicKey.startsWith(parsed.key))
+        const c = matches.length === 1 ? matches[0] : undefined
+        if (c && (!peerKey || peerKey === c.publicKey)) {
           name = c.name || name
           peerKey = c.publicKey
         }
@@ -336,22 +238,22 @@ export const useMeshChatStore = defineStore('mesh-chat', () => {
     channels: MtSessionChannel[]
   ): Promise<void> {
     for (const d of dialogs.value) {
-      if (d.selfKey !== selfKey || d.network !== 'meshtastic') continue
+      if (d.unverified || formerOwner(d) || d.selfKey !== selfKey || d.network !== 'meshtastic')
+        continue
       const parsed = parseMeshDialogId(d.id)
       if (!parsed) continue
       let name = d.name
-      let publicKey = d.peerPublicKey
+      let changed = false
       if (parsed.kind === 'direct') {
         const num = nodeNumOf(parsed.key)
         const peer = num !== null ? peerOf(num) : null
-        name = peer?.name || name
-        publicKey = peer?.publicKey || publicKey
+        changed = observePeer(d, peer?.publicKey)
+        if (!d.pendingPublicKey) name = peer?.name || name
       } else {
         name = channels.find((x) => x.id === parsed.key)?.name || name
       }
-      if (name !== d.name || publicKey !== d.peerPublicKey) {
+      if (name !== d.name || changed) {
         d.name = name
-        if (publicKey) d.peerPublicKey = publicKey
         await saveDialog(d)
       }
     }
@@ -382,133 +284,26 @@ export const useMeshChatStore = defineStore('mesh-chat', () => {
 
   // ─── Приём ────────────────────────────────────────────────────────────────
 
-  /** Сообщение от радио MeshCore. */
-  async function receive(m: SessionMessage, selfKey: string): Promise<void> {
-    if (m.kind === 'direct' && m.room) {
-      // Пост комнаты: диалог — комната, отправитель — автор (4 байта ключа).
-      const author = m.authorPrefix
-      await ingest({
-        network: 'meshcore',
-        selfKey,
-        kind: 'room',
-        peerKey: m.peerPrefix,
-        peerFullKey: m.peerKey,
-        senderKey: author,
-        senderName: author ? m.senderName : m.peerName,
-        dialogName: m.peerName || shortKey(m.peerPrefix),
-        senderTs: m.senderTimestamp,
-        text: m.text,
-        uniq: `${author ?? m.peerPrefix}|${m.senderTimestamp}|${m.text}`,
-        hops: m.hops,
-        snr: m.snr,
-      })
-      return
-    }
-    const senderKey = m.kind === 'direct' ? m.peerPrefix : null
-    await ingest({
-      network: 'meshcore',
-      selfKey,
-      kind: m.kind,
-      peerKey: m.kind === 'direct' ? m.peerPrefix : undefined,
-      peerFullKey: m.kind === 'direct' ? m.peerKey : undefined,
-      channel: m.kind === 'channel' ? m.channel : undefined,
-      senderKey,
-      senderName: m.senderName,
-      dialogName: m.kind === 'direct' ? m.senderName || shortKey(m.peerPrefix) : m.channel.name,
-      senderTs: m.senderTimestamp,
-      text: m.text,
-      // Радио повторяет ЛС, пока нет ACK: отправитель, его время и текст — те же.
-      uniq: `${senderKey ?? m.senderName ?? '?'}|${m.senderTimestamp}|${m.text}`,
-      hops: m.hops,
-      snr: m.snr,
-    })
-  }
-
-  /** Сообщение от радио Meshtastic. */
-  async function receiveMeshtastic(m: MtIncoming, selfNum: number): Promise<void> {
-    const peer = nodeKey(m.from)
-    await ingest({
-      network: 'meshtastic',
-      selfKey: nodeKey(selfNum),
-      kind: m.kind,
-      peerKey: m.kind === 'direct' ? peer : undefined,
-      channel: m.kind === 'channel' ? m.channel : undefined,
-      senderKey: peer,
-      senderName: m.fromName,
-      dialogName: m.kind === 'direct' ? m.fromName || `!${peer}` : m.channel.name,
-      senderTs: m.rxTime,
-      text: m.text,
-      // У пакета Meshtastic id уникален для отправителя.
-      uniq: `${peer}|${m.packetId}`,
-      hops: m.hops,
-      snr: m.snr,
-      packetId: m.packetId,
-      replyToPacket: !m.reaction && m.replyId ? m.replyId : undefined,
-      reactionTo: m.reaction && m.replyId ? m.replyId : undefined,
-      pki: m.kind === 'direct' ? m.pki : undefined,
-      peerPublicKey: m.kind === 'direct' ? m.fromKey : undefined,
-    })
-  }
-
-  /** Сообщение LXMF (Reticulum). */
-  async function receiveLxmf(
-    m: Extract<RnsEvent, { kind: 'message' }>,
-    self: string,
-    fromName: string | null
-  ): Promise<void> {
-    const text = m.title && m.content ? `${m.title}\n${m.content}` : m.content || m.title
-    const attachments: MeshAttachment[] = (m.attachments ?? []).map((a) => ({
-      kind: a.kind,
-      name: a.name,
-      mime: a.mime,
-      data: fromBase64(a.data),
-    }))
-    if (!text && attachments.length === 0) return
-    await ingest({
-      network: 'lxmf',
-      selfKey: self,
-      kind: 'direct',
-      peerKey: m.from,
-      peerFullKey: m.from,
-      senderKey: m.from,
-      senderName: fromName,
-      dialogName: fromName || shortKey(m.from),
-      senderTs: Math.floor(m.timestamp),
-      text,
-      // id сообщения LXMF — хэш содержимого: повтор через другой путь тот же.
-      uniq: m.id,
-      hops: null,
-      snr: null,
-      attachments: attachments.length > 0 ? attachments : undefined,
-    })
-  }
-
-  /** Судьба своего сообщения LXMF — по его id. */
-  const lxmfRecords = new Map<string, MeshMessageRecord>()
-
-  function updateLxmfState(
-    id: string,
-    state: 'sending' | 'sent' | 'delivered' | 'failed',
-    reason?: string
-  ): void {
-    const record = lxmfRecords.get(id)
-    if (!record) return
-    // Поздний «ушло» не отменяет «доставлено».
-    if (record.status === 'delivered' && state !== 'failed') return
-    update(record, {
-      status: state,
-      error: state === 'failed' ? reason || 'send_failed' : undefined,
-    })
-    if (state === 'delivered' || state === 'failed') lxmfRecords.delete(id)
-  }
-
+  const receipts = meshReceipts((d) => find(d.id) === d && useAuthStore().address === d.account)
+  const processing = new Map<string, Promise<boolean | null | undefined>>()
+  const incoming = meshReceive(ingest)
   async function ingest(m: Incoming): Promise<void> {
+    const owner = useAuthStore().address
+    if (!owner) return
     await ensureLoaded()
-    if (!account.value) return
+    if (account.value !== owner) return
     const dialog =
       m.kind === 'direct'
         ? await createDialog({
             ...directFields(m.network, m.selfKey, m.peerKey!, m.dialogName),
+            ...(m.lxmfSignature === 'unknown' ||
+            (m.network === 'meshtastic' && (!m.pki || !m.peerPublicKey))
+              ? {
+                  id: unverifiedId(directDialogId(m.network, m.selfKey, m.peerKey!)),
+                  name: shortKey(m.peerKey!),
+                  unverified: true,
+                }
+              : {}),
             peerKey: m.peerFullKey ?? (m.network === 'meshtastic' ? m.peerKey! : null),
           })
         : m.kind === 'room'
@@ -517,72 +312,65 @@ export const useMeshChatStore = defineStore('mesh-chat', () => {
               peerKey: m.peerFullKey ?? null,
             })
           : await createDialog(channelFields(m.network, m.selfKey, m.channel!))
-    if (m.peerPublicKey && dialog.peerPublicKey !== m.peerPublicKey) {
-      dialog.peerPublicKey = m.peerPublicKey
-      await saveDialog(dialog)
+    if (dialog.account !== owner || find(dialog.id) !== dialog) return
+    if (!dialog.unverified && m.network === 'meshtastic' && m.kind === 'direct') {
+      if (observePeer(dialog, m.peerPublicKey)) await saveDialog(dialog)
+      if (find(dialog.id) !== dialog || peerBlocked(dialog)) return
     }
     const dedupKey = `${dialog.id}|${m.uniq}`
-    if (!rememberKey(dedupKey)) return
-    const senderName = m.kind === 'direct' ? m.senderName || dialog.name : m.senderName
-    const record: MeshMessageRecord = {
-      id: newId(dialog.id),
-      dialogId: dialog.id,
-      account: account.value,
-      dedupKey,
-      ts: Date.now(),
-      senderTs: m.senderTs,
-      mine: false,
-      senderId: meshSenderId(m.network, { key: m.senderKey, name: m.senderName }),
-      senderName,
-      text: m.text,
-      status: 'received',
-      hops: m.hops,
-      snr: m.snr,
-      packetId: m.packetId,
-      replyToPacket: m.replyToPacket,
-      reactionTo: m.reactionTo,
-      pki: m.pki,
-      attachments: m.attachments,
+    const inflight = processing.get(dedupKey)
+    if (inflight) {
+      await inflight
+      if (find(dialog.id) !== dialog) return
     }
+    if (recentKeys.has(dedupKey) || receipts.has(dedupKey))
+      return receipts.repeat(dedupKey, m.receipt)
+    const record = incomingRecord(dialog, m, dedupKey)
     // Повтор ЛС (радио шлёт копию, пока нет ACK) база не примет второй раз.
-    if (!(await meshAPI.addMessage(record))) return
-    messages[dialog.id]?.push(record)
+    const beforeWrite = messages[dialog.id]
+    const writing = receipts.store(dialog, record, m.receipt)
+    processing.set(dedupKey, writing)
+    const result = await writing
+    if (processing.get(dedupKey) === writing) processing.delete(dedupKey)
+    if (find(dialog.id) !== dialog) return
+    rememberKey(dedupKey)
+    if (result === false) return
+    // При открытии во время записи история с диска уже может содержать пакет.
+    const live = messages[dialog.id]
+    if (live && (beforeWrite === live || !live.some((m) => m.id === record.id))) live.push(record)
     // Реакция не новое сообщение: без непрочитанного и звука.
-    if (m.reactionTo !== undefined) return
+    if (record.reactionTo !== undefined || m.lxmfRelation?.kind === 'reaction') return
     dialog.lastTs = record.ts
     const shown = m.text || attachmentsLabel(m.attachments)
     dialog.lastText = m.kind !== 'direct' && m.senderName ? `${m.senderName}: ${shown}` : shown
     dialog.lastMine = false
-    const ui = useMessengerUiStore()
-    if (!ui.isChatOnScreen(dialog.id)) {
-      dialog.unread += 1
-      playSound('message')
-      // На Android — системное уведомление (Web Notification в WebView нет).
-      const title = record.senderName || dialog.name
-      if (!showRadioNotification(title, shown)) notifyMessage(title, shown)
-    }
+    notifyIncoming(dialog, record, shown)
     await saveDialog(dialog)
   }
 
   // ─── Открытие ─────────────────────────────────────────────────────────────
 
-  async function openDialog(id: string): Promise<void> {
+  const pages = historyPages(find, messages)
+  async function openDialog(id: string, opts: { routed?: boolean } = {}): Promise<void> {
     await ensureLoaded()
     const d = find(id)
     if (!d) return
     if (!messages[id]) {
-      const list = await meshAPI.messages(id)
+      const list = await readHistory(d, receipts)
+      // Параллельное открытие или смена аккаунта во время чтения.
+      if (find(id) !== d || messages[id]) return
       // Приложение закрыли посреди отправки: судьба неизвестна.
       for (const m of list) {
         if (m.status === 'sending') {
           m.status = 'failed'
-          void meshAPI.updateMessage(m.id, { status: 'failed' })
+          if (d.network === 'lxmf') m.error = 'delivery_unknown'
+          void meshAPI.updateMessage(m.id, { status: 'failed', error: m.error })
         }
         rememberKey(m.dedupKey)
       }
       messages[id] = list
     }
-    markRead(id)
+    if (!opts.routed || useMessengerUiStore().isChatOnScreen(id)) markRead(id)
   }
 
   function markRead(id: string): void {
@@ -599,388 +387,25 @@ export const useMeshChatStore = defineStore('mesh-chat', () => {
 
   // ─── Отправка ─────────────────────────────────────────────────────────────
 
-  /** Предел текста одного сообщения в байтах UTF-8. */
-  function textLimit(dialogId: string): number {
-    const parsed = parseMeshDialogId(dialogId)
-    if (parsed?.network === 'lxmf') return LXMF_MAX_TEXT_BYTES
-    if (parsed?.network === 'meshtastic') return MT_MAX_TEXT_BYTES
-    // Комната пересылает пост с 4 байтами ключа автора — они съедают место.
-    if (parsed?.kind === 'room') return MAX_TEXT_LEN - 4
-    if (parsed?.kind !== 'channel') return MAX_TEXT_LEN
-    const conn = useMeshConnectionStore()
-    // Радио MeshCore допишет «имя: » перед текстом.
-    const name = conn.self?.name ?? ''
-    return Math.max(0, MAX_TEXT_LEN - new TextEncoder().encode(`${name}: `).length)
-  }
-
-  /** Отправить в этот диалог можно прямо сейчас: подключено то самое радио. */
-  function canSend(dialogId: string): boolean {
-    const d = find(dialogId)
-    if (!d) return false
-    if (d.network === 'meshtastic') {
-      const conn = useMeshtasticConnectionStore()
-      return conn.status === 'connected' && conn.selfKey === d.selfKey && !conn.regionUnset
-    }
-    if (d.network === 'lxmf') {
-      const rns = useReticulumStore()
-      return rns.status === 'running' && rns.address?.toLowerCase() === d.selfKey
-    }
-    const conn = useMeshConnectionStore()
-    return conn.status === 'connected' && conn.selfKey === d.selfKey
-  }
-
-  function update(record: MeshMessageRecord, patch: Partial<MeshMessageRecord>): void {
-    Object.assign(record, patch)
-    void meshAPI.updateMessage(record.id, patch)
-  }
-
-  /**
-   * Отправить текст. `replyTo` — id сообщения, на которое это ответ (Meshtastic
-   * передаёт ответ по радио; в MeshCore ответов нет — уйдёт просто текст).
-   */
-  async function send(
-    dialogId: string,
-    text: string,
-    opts: { replyTo?: string } = {}
-  ): Promise<{ ok: true } | { ok: false; error: MeshSendError }> {
-    await ensureLoaded()
-    const dialog = find(dialogId)
-    if (!dialog || !account.value) return { ok: false, error: 'no_dialog' }
-    if (!canSend(dialogId)) return { ok: false, error: 'not_connected' }
-    const parts = splitForMesh(text, textLimit(dialogId))
-    if (parts === null) return { ok: false, error: 'too_long' }
-    if (parts.length === 0) return { ok: false, error: 'empty' }
-    if (!messages[dialogId]) await openDialog(dialogId)
-    const replyToPacket =
-      dialog.network === 'meshtastic' && opts.replyTo
-        ? messages[dialogId]!.find((m) => m.id === opts.replyTo)?.packetId
-        : undefined
-    for (const [i, part] of parts.entries()) {
-      const now = Date.now()
-      const id = newId(dialogId)
-      const record: MeshMessageRecord = {
-        id,
-        dialogId,
-        account: account.value,
-        dedupKey: id,
-        ts: now,
-        senderTs: Math.floor(now / 1000),
-        mine: true,
-        senderId: 'me',
-        senderName: null,
-        text: part,
-        status: 'sending',
-        // Ответом помечается первая часть — с неё начинается сообщение.
-        replyToPacket: i === 0 ? replyToPacket : undefined,
-      }
-      await meshAPI.addMessage(record)
-      messages[dialogId]!.push(record)
-      const live = messages[dialogId]![messages[dialogId]!.length - 1]!
-      dialog.lastTs = now
-      dialog.lastText = part
-      dialog.lastMine = true
-      enqueue(dialog, live)
-    }
-    await saveDialog(dialog)
-    return { ok: true }
-  }
-
-  /**
-   * Отправить вложения (картинки уже уменьшены) с подписью — только LXMF: у
-   * радио-сетей на это нет места в пакете.
-   */
-  async function sendAttachments(
-    dialogId: string,
-    attachments: MeshAttachment[],
-    caption = ''
-  ): Promise<{ ok: true } | { ok: false; error: MeshSendError }> {
-    await ensureLoaded()
-    const dialog = find(dialogId)
-    if (!dialog || !account.value) return { ok: false, error: 'no_dialog' }
-    if (dialog.network !== 'lxmf') return { ok: false, error: 'not_supported' }
-    if (!canSend(dialogId)) return { ok: false, error: 'not_connected' }
-    if (attachments.length === 0) return { ok: false, error: 'empty' }
-    const size = attachments.reduce((n, a) => n + a.data.length, 0)
-    if (size > LXMF_MAX_ATTACHMENT_BYTES) return { ok: false, error: 'too_large' }
-    if (new TextEncoder().encode(caption).length > LXMF_MAX_TEXT_BYTES) {
-      return { ok: false, error: 'too_long' }
-    }
-    if (!messages[dialogId]) await openDialog(dialogId)
-    const now = Date.now()
-    const id = newId(dialogId)
-    const record: MeshMessageRecord = {
-      id,
-      dialogId,
-      account: account.value,
-      dedupKey: id,
-      ts: now,
-      senderTs: Math.floor(now / 1000),
-      mine: true,
-      senderId: 'me',
-      senderName: null,
-      text: caption,
-      status: 'sending',
-      attachments,
-    }
-    await meshAPI.addMessage(record)
-    messages[dialogId]!.push(record)
-    const live = messages[dialogId]![messages[dialogId]!.length - 1]!
-    dialog.lastTs = now
-    dialog.lastText = caption || attachmentsLabel(attachments)
-    dialog.lastMine = true
-    enqueue(dialog, live)
-    await saveDialog(dialog)
-    return { ok: true }
-  }
-
-  /**
-   * Бумажное сообщение LXMF: узел шифрует текст собеседнику и отдаёт ссылку
-   * `lxm://` — её передают как угодно (QR, текст). В чате оно остаётся своим
-   * сообщением. Возвращает ссылку.
-   */
-  async function sendPaper(
-    dialogId: string,
-    text: string
-  ): Promise<{ ok: true; uri: string } | { ok: false; error: MeshSendError | string }> {
-    await ensureLoaded()
-    const dialog = find(dialogId)
-    const body = text.trim()
-    if (!dialog || !account.value || !dialog.peerKey) return { ok: false, error: 'no_dialog' }
-    if (dialog.network !== 'lxmf') return { ok: false, error: 'not_supported' }
-    if (!canSend(dialogId)) return { ok: false, error: 'not_connected' }
-    if (!body) return { ok: false, error: 'empty' }
-    let uri: string
-    try {
-      uri = (await rnsPaper(dialog.peerKey, body)).uri
-    } catch (e) {
-      return { ok: false, error: errorCode(e) }
-    }
-    if (!messages[dialogId]) await openDialog(dialogId)
-    const now = Date.now()
-    const id = newId(dialogId)
-    const record: MeshMessageRecord = {
-      id,
-      dialogId,
-      account: account.value,
-      dedupKey: id,
-      ts: now,
-      senderTs: Math.floor(now / 1000),
-      mine: true,
-      senderId: 'me',
-      senderName: null,
-      text: body,
-      status: 'sent',
-    }
-    await meshAPI.addMessage(record)
-    messages[dialogId]!.push(record)
-    dialog.lastTs = now
-    dialog.lastText = body
-    dialog.lastMine = true
-    await saveDialog(dialog)
-    return { ok: true, uri }
-  }
-
-  /**
-   * Реакция эмодзи на сообщение (Meshtastic: текст-эмодзи со ссылкой на пакет,
-   * как в официальных приложениях). Своя реакция видна сразу.
-   */
-  async function react(dialogId: string, messageId: string, emoji: string): Promise<boolean> {
-    await ensureLoaded()
-    const dialog = find(dialogId)
-    const target = messages[dialogId]?.find((m) => m.id === messageId)
-    if (!dialog || dialog.network !== 'meshtastic' || !account.value) return false
-    if (target?.packetId === undefined || !canSend(dialogId)) return false
-    const now = Date.now()
-    const id = newId(dialogId)
-    const record: MeshMessageRecord = {
-      id,
-      dialogId,
-      account: account.value,
-      dedupKey: id,
-      ts: now,
-      senderTs: Math.floor(now / 1000),
-      mine: true,
-      senderId: 'me',
-      senderName: null,
-      text: emoji,
-      status: 'sending',
-      reactionTo: target.packetId,
-    }
-    await meshAPI.addMessage(record)
-    messages[dialogId]!.push(record)
-    enqueue(dialog, messages[dialogId]![messages[dialogId]!.length - 1]!)
-    return true
-  }
-
-  /** Повторить своё недоставленное сообщение. */
-  async function retry(dialogId: string, messageId: string): Promise<boolean> {
-    const dialog = find(dialogId)
-    // Вложение показано своим сообщением «<запись>#<номер>» — повторяется запись.
-    const recordId = messageId.replace(/#\d+$/, '')
-    const record = messages[dialogId]?.find((m) => m.id === recordId)
-    if (!dialog || !record || !record.mine || record.status !== 'failed') return false
-    if (!canSend(dialogId)) return false
-    update(record, { status: 'sending', error: undefined, relayed: undefined })
-    enqueue(dialog, record)
-    return true
-  }
-
-  function enqueue(dialog: MeshDialogRecord, record: MeshMessageRecord): void {
-    const prev = sendChains.get(dialog.id) ?? Promise.resolve()
-    const next = prev.then(() => transmit(dialog, record)).catch(() => {})
-    sendChains.set(dialog.id, next)
-  }
-
-  /** Отдать радио одно сообщение; промис — когда радио его приняло или отказало. */
-  function transmit(dialog: MeshDialogRecord, record: MeshMessageRecord): Promise<void> {
-    if (!canSend(dialog.id)) {
-      update(record, { status: 'failed', error: 'not_connected' })
-      return Promise.resolve()
-    }
-    if (dialog.network === 'lxmf') return transmitLxmf(dialog, record)
-    return dialog.network === 'meshtastic'
-      ? transmitMeshtastic(dialog, record)
-      : transmitMeshcore(dialog, record)
-  }
-
-  /** Ждать, пока радио возьмёт сообщение; дальше статусы приходят сами. */
-  function untilAccepted(
-    start: (onUpdate: (patch: Partial<MeshMessageRecord>) => void) => Promise<unknown>,
-    record: MeshMessageRecord
-  ): Promise<void> {
-    return new Promise<void>((resolve) => {
-      let released = false
-      const release = (): void => {
-        if (!released) {
-          released = true
-          resolve()
-        }
-      }
-      start((patch) => {
-        update(record, patch)
-        release()
-      }).catch((e: unknown) => {
-        update(record, { status: 'failed', error: errorCode(e) })
-        release()
-      })
-    })
-  }
-
-  function transmitMeshcore(dialog: MeshDialogRecord, record: MeshMessageRecord): Promise<void> {
-    const session = useMeshConnectionStore().session
-    const parsed = parseMeshDialogId(dialog.id)
-    if (!session || !parsed) {
-      update(record, { status: 'failed', error: 'not_connected' })
-      return Promise.resolve()
-    }
-    if (parsed.kind === 'channel') {
-      const channel = session.channels.find((c) => c.id === parsed.key)
-      if (!channel) {
-        update(record, { status: 'failed', error: 'channel_not_found' })
-        return Promise.resolve()
-      }
-      return session
-        .sendChannel(channel, record.text, record.senderTs)
-        .then(() => update(record, { status: 'sent' }))
-        .catch((e: unknown) => update(record, { status: 'failed', error: errorCode(e) }))
-    }
-    const peerKey = dialog.peerKey ?? session.findContact(parsed.key)?.publicKey ?? null
-    if (!peerKey) {
-      update(record, { status: 'failed', error: 'not_in_contacts' })
-      return Promise.resolve()
-    }
-    return untilAccepted(
-      (onUpdate) =>
-        session.sendDirect(peerKey, record.text, record.senderTs, (u) => {
-          const status: MeshMessageStatus = u.status
-          onUpdate({ status, attempt: u.attempt, flood: u.flood, error: u.error })
-        }),
-      record
-    )
-  }
-
-  function transmitMeshtastic(dialog: MeshDialogRecord, record: MeshMessageRecord): Promise<void> {
-    const session = useMeshtasticConnectionStore().session
-    const parsed = parseMeshDialogId(dialog.id)
-    if (!session || !parsed) {
-      update(record, { status: 'failed', error: 'not_connected' })
-      return Promise.resolve()
-    }
-    let target: { kind: 'direct'; num: number } | { kind: 'channel'; index: number }
-    if (parsed.kind === 'channel') {
-      const channel = session.channels.find((c) => c.id === parsed.key)
-      if (!channel) {
-        update(record, { status: 'failed', error: 'channel_not_found' })
-        return Promise.resolve()
-      }
-      target = { kind: 'channel', index: channel.index }
-    } else {
-      const num = nodeNumOf(parsed.key)
-      if (num === null) {
-        update(record, { status: 'failed', error: 'no_dialog' })
-        return Promise.resolve()
-      }
-      target = { kind: 'direct', num }
-    }
-    const reaction = record.reactionTo !== undefined
-    const extra = {
-      replyId: reaction ? record.reactionTo : record.replyToPacket,
-      emoji: reaction,
-      peer: dialog.peerPublicKey
-        ? { publicKey: dialog.peerPublicKey, longName: dialog.name }
-        : null,
-    }
-    return untilAccepted(async (onUpdate) => {
-      const packetId = await session.sendText(
-        target,
-        record.text,
-        (u) =>
-          onUpdate({
-            status: u.status,
-            error: u.error,
-            relayed: u.relayed,
-            // Прошивка могла отбросить текст по лимиту — он ушёл под новым id.
-            ...(u.packetId !== undefined ? { packetId: u.packetId } : {}),
-          }),
-        extra
-      )
-      if (record.packetId === undefined) update(record, { packetId })
-    }, record)
-  }
-
-  /**
-   * LXMF: узел сам выбирает способ (один пакет, Link или узел доставки) и
-   * сообщает судьбу событием `state` — здесь только «узел взял».
-   */
-  async function transmitLxmf(dialog: MeshDialogRecord, record: MeshMessageRecord): Promise<void> {
-    const to = dialog.peerKey
-    if (!to) {
-      update(record, { status: 'failed', error: 'no_dialog' })
-      return
-    }
-    try {
-      const attachments = (record.attachments ?? []).map((a) => ({
-        kind: a.kind,
-        name: a.name,
-        mime: a.mime,
-        data: toBase64(a.data),
-      }))
-      // Собеседнику по mesh-маршруту — своя запись связки к первому сообщению.
-      const custom = await useMeshRoutesStore().customFor(to)
-      const { id } = await rnsSend(to, record.text, 'auto', '', attachments, custom)
-      update(record, { lxmfId: id })
-      lxmfRecords.set(id, record)
-    } catch (e) {
-      update(record, { status: 'failed', error: errorCode(e) })
-    }
-  }
-
+  const { resetTransmission, ...outgoing } = meshOutbox({
+    account,
+    messages,
+    find,
+    ensureLoaded,
+    openDialog,
+    saveDialog,
+  })
   // ─── Удаление и сброс ─────────────────────────────────────────────────────
 
   async function deleteDialog(id: string): Promise<void> {
+    const owner = account.value
+    if (!owner || find(id)?.account !== owner) return
     dialogs.value = dialogs.value.filter((d) => d.id !== id)
+    pages.exhausted.delete(id)
+    for (const key of recentKeys) if (key.startsWith(id + '|')) recentKeys.delete(key)
+    receipts.clear(id)
     delete messages[id]
-    await meshAPI.deleteDialog(id)
+    await meshAPI.deleteDialog(owner, id)
   }
 
   /**
@@ -990,12 +415,15 @@ export const useMeshChatStore = defineStore('mesh-chat', () => {
   function reset(opts: { purge?: boolean } = {}): void {
     const previous = account.value
     account.value = null
+    loading = null
     forgetMeshMedia()
     dialogs.value = []
     for (const key of Object.keys(messages)) delete messages[key]
+    pages.exhausted.clear()
+    receipts.clear()
+    processing.clear()
     recentKeys.clear()
-    sendChains.clear()
-    lxmfRecords.clear()
+    resetTransmission()
     if (opts.purge && previous) void meshAPI.purgeAccount(previous)
   }
 
@@ -1017,40 +445,32 @@ export const useMeshChatStore = defineStore('mesh-chat', () => {
     ensureMeshtasticChannelDialog,
     syncNames,
     syncMeshtasticPeers,
-    receive,
-    receiveMeshtastic,
-    receiveLxmf,
-    sendAttachments,
-    sendPaper,
-    updateLxmfState,
+    async resolveKey(id: string, candidate: string, keepSaved = false): Promise<boolean> {
+      const d = find(id)
+      if (!d || formerOwner(d) || !(await resolvePeer(d, candidate, keepSaved)) || find(id) !== d)
+        return false
+      await saveDialog(d)
+      return true
+    },
+    ...incoming,
+    ...outgoing,
     ensureLxmfDialog,
     syncLxmfPeer,
     openDialog,
+    loadOlder: pages.loadOlder,
+    hasOlder: pages.hasOlder,
     markRead,
     messengerMessages,
-    async exportMessages(id: string): Promise<Message[]> {
+    async exportMessages(id: string, range: HistoryRange = {}): Promise<Message[]> {
       await ensureLoaded()
-      if (!find(id)) throw new Error('Unknown mesh dialog')
-      return meshMessagesToMessenger(messages[id] ?? (await meshAPI.messages(id)))
+      const d = find(id)
+      if (!d) throw new Error('Unknown mesh dialog')
+      const all = await readHistory(d, receipts, range)
+      if (find(id) !== d) throw new Error('Mesh account changed')
+      return meshMessagesToMessenger(all)
     },
-    textLimit,
-    canSend,
-    send,
-    react,
-    retry,
     deleteDialog,
     reset,
     purgeAccount,
   }
 })
-
-function errorCode(e: unknown): string {
-  if (e && typeof e === 'object' && 'code' in e) {
-    const code = (e as { code: unknown }).code
-    // Отказ с причиной (channel_not_found) — по причине.
-    const message = e instanceof Error ? e.message : ''
-    if (code === 'rejected' && /^[a-z_]+$/.test(message) && message !== 'rejected') return message
-    if (typeof code === 'string') return code
-  }
-  return 'send_failed'
-}

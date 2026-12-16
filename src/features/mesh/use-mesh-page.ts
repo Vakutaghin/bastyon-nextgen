@@ -131,6 +131,7 @@ export function useMeshConnect(network: RadioNetwork) {
 
   return {
     availability,
+    disconnect: connection.disconnect,
     status,
     lastDevice,
     transport,

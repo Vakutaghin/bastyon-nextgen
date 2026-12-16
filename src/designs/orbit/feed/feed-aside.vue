@@ -98,6 +98,7 @@ const { tagsData, isLoading: loadingTags } = useTrendingTags()
         >{{ t('sidebarData.tabs.topAccounts') }}<ChevronRight :size="17"
       /></router-link>
     </SC_Panel>
+    <slot name="market" />
     <SC_Panel>
       <header>
         <h2>{{ t('sidebar.trendingTags') }}</h2>

@@ -93,7 +93,7 @@ export const SC_Catalog = styled.div`
   }
 
   .launch:hover {
-    box-shadow: inset 0 0 0 2px var(--orbit-ring);
+    background: var(--ui-bg-control);
   }
 
   img,

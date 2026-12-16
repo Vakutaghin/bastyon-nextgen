@@ -61,16 +61,22 @@ export const SC_Links = styled.nav`
   }
 `
 export const SC_Shortcuts = styled.nav`
+  --inset: 8px;
   position: fixed;
-  bottom: 0;
-  left: 0;
-  right: 0;
-  height: calc(var(--bottom) + var(--safe-bottom));
+  bottom: calc(var(--inset) + var(--safe-bottom));
+  left: calc(var(--inset) + var(--safe-left));
+  right: calc(var(--inset) + var(--safe-right));
+  height: calc(var(--bottom) - var(--inset));
+  max-width: 32rem;
+  margin-inline: auto;
   background: var(--ui-bg-panel);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-lg);
+  box-shadow: var(--orbit-floating-shadow);
   z-index: ${() => Z_INDEX.DROPDOWN - 1};
   display: flex;
-  padding: 0 var(--safe-right) var(--safe-bottom) var(--safe-left);
-  border-top: 1px solid var(--ui-border);
+  padding: 5px;
+  gap: 2px;
 
   button {
     display: flex;
@@ -82,12 +88,15 @@ export const SC_Shortcuts = styled.nav`
     min-height: var(--orbit-target);
     position: relative;
     border: 0;
+    border-radius: var(--orbit-nav-radius);
     background: transparent;
     color: var(--ui-text-muted);
     padding: 0 2px;
     gap: 3px;
     cursor: pointer;
     font-size: 0.6875rem;
+    font-weight: 540;
+    line-height: 1.2;
   }
 
   span {
@@ -97,20 +106,42 @@ export const SC_Shortcuts = styled.nav`
     overflow: hidden;
   }
 
+  @media (hover: hover) {
+    button:hover {
+      color: var(--ui-primary);
+      background: var(--ui-bg-control);
+    }
+  }
+
   button[aria-current] {
-    color: var(--ui-primary);
+    color: var(--orbit-white);
+    background: var(--orbit-cta);
     font-weight: 650;
   }
 
+  button b {
+    top: 0;
+    left: calc(50% + 4px);
+    border: 2px solid var(--ui-bg-panel);
+    line-height: 1.15;
+    padding-inline: 3px;
+    min-width: 19px;
+  }
+
+  button[aria-current] b {
+    background: var(--ui-bg-panel);
+    color: var(--ui-primary);
+  }
+
   ${() => SHELL.RAIL} & {
-    top: var(--top);
+    top: calc(var(--top) + var(--inset));
+    left: calc(4px + var(--safe-left));
     right: auto;
     height: auto;
-    width: calc(var(--rail) + var(--safe-left));
+    width: var(--rail);
     flex-direction: column;
     overflow: auto;
-    padding-right: 0;
-    border-top: 0;
+    padding-inline: 3px;
   }
 
   ${() => SHELL.COMPACT}[data-keyboard='open'] & {

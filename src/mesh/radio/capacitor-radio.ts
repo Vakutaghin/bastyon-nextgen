@@ -12,6 +12,7 @@
  * показывает системными уведомлениями.
  */
 
+import { meshNotificationsDenied } from './notification-state'
 import { App } from '@capacitor/app'
 import { Capacitor, registerPlugin, type PluginListenerHandle } from '@capacitor/core'
 import { t } from '@/i18n'
@@ -52,7 +53,8 @@ interface MeshRadioPlugin {
   bleRead(o: { link: number; characteristic: string }): Promise<{ data: string }>
   setNotice(o: { title: string; text: string; channel: string }): Promise<void>
   showMessage(o: { title: string; body: string; tag: string; channel: string }): Promise<void>
-  requestNotifications(): Promise<void>
+  requestNotifications(): Promise<{ enabled: boolean }>
+  notificationStatus(): Promise<{ enabled: boolean }>
   addListener(event: 'radio', cb: (ev: RadioEvent) => void): Promise<PluginListenerHandle>
 }
 
@@ -103,21 +105,38 @@ function attach(id: number, handler: Handler): void {
 // ─── Уведомления ──────────────────────────────────────────────────────────
 
 let appActive = true
-let appStateWatched = false
 let noticeSet = false
-let notificationsAsked = false
+let prepared: Promise<void> | null = null
+let revision = 0
 
-function watchAppState(): void {
-  if (appStateWatched) return
-  appStateWatched = true
-  void App.addListener('appStateChange', ({ isActive }) => {
-    appActive = isActive
-  })
+async function permissions(ask: boolean) {
+  const version = ++revision
+  try {
+    const result = await (ask ? MeshRadio.requestNotifications() : MeshRadio.notificationStatus())
+    if (version === revision) meshNotificationsDenied.value = result?.enabled === false
+  } catch {
+    // Older versions of the plugin still check permissions before posting.
+  }
+}
+
+export function prepareMessageNotifications(): Promise<void> {
+  prepared ??= (async () => {
+    let changed = false
+    await App.addListener('appStateChange', ({ isActive }) => {
+      changed = true
+      appActive = isActive
+      if (isActive) void permissions(false)
+    }).catch(() => {})
+    const initial = await App.getState().catch(() => null)
+    if (!changed && initial) appActive = initial.isActive
+    await permissions(true)
+  })()
+  return prepared
 }
 
 /** Тексты постоянного уведомления службы — на языке интерфейса. */
 async function prepareForeground(): Promise<void> {
-  watchAppState()
+  await prepareMessageNotifications()
   if (!noticeSet) {
     noticeSet = true
     await MeshRadio.setNotice({
@@ -126,16 +145,11 @@ async function prepareForeground(): Promise<void> {
       channel: t('mesh.android.serviceChannel'),
     }).catch(() => {})
   }
-  if (!notificationsAsked) {
-    notificationsAsked = true
-    // Android 13+: без разрешения не будет уведомлений о сообщениях в фоне.
-    await MeshRadio.requestNotifications().catch(() => {})
-  }
 }
 
 /** Уведомление о сообщении по радио — если приложение сейчас в фоне. */
 export function showMessageNotification(title: string, body: string): void {
-  if (appActive) return
+  if (appActive || meshNotificationsDenied.value) return
   void MeshRadio.showMessage({
     title,
     body,

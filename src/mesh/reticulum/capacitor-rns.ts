@@ -10,6 +10,7 @@
  */
 
 import { Capacitor, registerPlugin, type PluginListenerHandle } from '@capacitor/core'
+import { prepareMessageNotifications } from '../radio/capacitor-radio'
 import { t } from '@/i18n'
 import { radioErrorFrom } from '../radio/types'
 import type {
@@ -44,7 +45,8 @@ interface MeshRnsPlugin {
   ingest(o: { uri: string }): Promise<void>
   requestPath(o: { to: string }): Promise<void>
   setPropagationNode(o: { hash: string | null }): Promise<void>
-  sync(): Promise<void>
+  sync(o: { request: number }): Promise<void>
+  stored(o: { receipt: string }): Promise<void>
   page(o: {
     node: string
     path: string
@@ -76,6 +78,7 @@ export async function start(
   options: RnsStartOptions,
   onEvent: (ev: RnsEvent) => void
 ): Promise<RnsStarted> {
+  await prepareMessageNotifications()
   await listener?.remove()
   listener = await MeshRns.addListener('rns', onEvent)
   await MeshRns.setNotice({
@@ -83,22 +86,31 @@ export async function start(
     text: t('mesh.android.rnsServiceText'),
     channel: t('mesh.android.serviceChannel'),
   }).catch(() => {})
-  return call(() =>
-    MeshRns.start({
-      options: {
-        identity: Array.from(options.identity),
-        displayName: options.displayName,
-        interfaces: options.interfaces,
-        propagationNode: options.propagationNode,
-      },
-    })
-  )
+  try {
+    return await call(() =>
+      MeshRns.start({
+        options: {
+          identity: Array.from(options.identity),
+          displayName: options.displayName,
+          interfaces: options.interfaces,
+          propagationNode: options.propagationNode,
+        },
+      })
+    )
+  } catch (e) {
+    await listener?.remove()
+    listener = null
+    throw e
+  }
 }
 
 export async function stop(): Promise<void> {
-  await call(() => MeshRns.stop())
-  await listener?.remove()
-  listener = null
+  try {
+    await call(() => MeshRns.stop())
+  } finally {
+    await listener?.remove()
+    listener = null
+  }
 }
 
 export const status = (): Promise<RnsStatus> => call(() => MeshRns.status())
@@ -125,7 +137,8 @@ export const requestPath = (to: string): Promise<void> => call(() => MeshRns.req
 export const setPropagationNode = (hash: string | null): Promise<void> =>
   call(() => MeshRns.setPropagationNode({ hash }))
 
-export const sync = (): Promise<void> => call(() => MeshRns.sync())
+export const sync = (request: number): Promise<void> => call(() => MeshRns.sync({ request }))
+export const stored = (receipt: string): Promise<void> => call(() => MeshRns.stored({ receipt }))
 
 export const page = (node: string, path: string, data: Record<string, string>) =>
   call(() => MeshRns.page({ node, path, data }))

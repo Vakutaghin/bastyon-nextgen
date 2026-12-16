@@ -59,6 +59,7 @@ export class MeshCoreError extends Error {
 type Verdict = 'done' | 'more' | 'skip'
 
 interface Pending {
+  allowed?: () => boolean
   frame: Uint8Array
   expect: (code: number) => Verdict
   collected: Uint8Array[]
@@ -183,11 +184,21 @@ export class MeshCoreClient {
   private request(
     frame: Uint8Array,
     expect: (code: number) => Verdict,
-    timeoutMs = this.timeoutMs
+    timeoutMs = this.timeoutMs,
+    allowed?: () => boolean
   ): Promise<Uint8Array[]> {
     if (this.closed) return Promise.reject(new MeshCoreError('closed'))
     return new Promise((resolve, reject) => {
-      this.queue.push({ frame, expect, collected: [], timeoutMs, resolve, reject, timer: null })
+      this.queue.push({
+        allowed,
+        frame,
+        expect,
+        collected: [],
+        timeoutMs,
+        resolve,
+        reject,
+        timer: null,
+      })
       this.pump()
     })
   }
@@ -203,6 +214,10 @@ export class MeshCoreClient {
     const next = this.queue.shift()
     if (!next) return
     this.current = next
+    if (next.allowed && !next.allowed()) {
+      this.finish(next, new MeshCoreError('rejected', null, 'not_connected'))
+      return
+    }
     this.armTimer(next)
     this.link.send(next.frame).catch((e: unknown) => {
       if (this.current !== next) return
@@ -396,10 +411,18 @@ export class MeshCoreClient {
   }
 
   /** Личное сообщение. `attempt` 0–3 входит в хэш ACK, у каждой попытки свой. */
-  async sendText(publicKey: string, text: string, timestamp: number, attempt = 0): Promise<McSent> {
+  async sendText(
+    publicKey: string,
+    text: string,
+    timestamp: number,
+    attempt = 0,
+    allowed?: () => boolean
+  ): Promise<McSent> {
     const [frame] = await this.request(
       encode.sendText(publicKey, text, timestamp, attempt),
-      this.expectOne(RESP.SENT)
+      this.expectOne(RESP.SENT),
+      this.timeoutMs,
+      allowed
     )
     return decodeSent(frame!)
   }

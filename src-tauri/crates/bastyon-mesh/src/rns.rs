@@ -158,8 +158,16 @@ impl RnsManager {
         self.with_node(|n| n.set_propagation_node(node_hash))
     }
 
-    pub fn sync(&self) -> Result<(), String> {
-        self.with_node(|n| n.sync())
+    pub fn stored(&self, receipt: &str) -> Result<(), String> {
+        let id = types::parse_hash::<32>(receipt)?;
+        self.with_node(|n| {
+            n.stored(id);
+            Ok(())
+        })
+    }
+
+    pub fn sync(&self, request: u32) -> Result<(), String> {
+        self.with_node(|n| n.sync(request))
     }
 
     /// Страница узла NomadNet. Запрос идёт через Link и может ждать десятки

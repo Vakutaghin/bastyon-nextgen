@@ -1,6 +1,42 @@
 import styled from 'vue3-styled-components'
 import { BREAKPOINTS } from '@/styles/design-tokens'
 
+export const SC_Clear = styled.button`
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  flex: 0 0 auto;
+  gap: 8px;
+  margin-inline-start: auto;
+  min-height: var(--orbit-target);
+  min-width: var(--orbit-target);
+  max-width: 50%;
+  border: 0;
+  border-radius: var(--ui-radius-full);
+  padding: 6px 14px;
+  background: var(--ui-bg-control);
+  color: var(--ui-primary);
+  font-size: var(--orbit-font-sm);
+  font-weight: 600;
+  cursor: pointer;
+
+  svg {
+    flex: none;
+  }
+
+  &:hover {
+    background: var(--orbit-soft);
+  }
+
+  @media (max-width: ${() => BREAKPOINTS.MOBILE}) {
+    padding: 0;
+
+    span {
+      display: none;
+    }
+  }
+`
+
 export const SC_Filters = styled.div`
   position: sticky;
   top: -6px;

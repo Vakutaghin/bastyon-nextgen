@@ -7,6 +7,7 @@
 import { computed, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
+import { meshNotificationsDenied } from '@/mesh/radio/notification-state'
 import { radioAvailability } from '@/mesh/radio/open-link'
 import { useMeshConnectionStore } from '@/mesh/store/mesh-connection-store'
 import { useMeshtasticConnectionStore } from '@/mesh/store/meshtastic-connection-store'
@@ -57,6 +58,21 @@ export function useMeshNetworks() {
       : []),
   ])
 
+  const selected = computed(() => (network.value === 'meshtastic' ? mt : mc))
+  const savedRadio = computed(() =>
+    network.value !== 'reticulum' &&
+    selected.value.lastDevice &&
+    (status.value === 'connected' || (status.value === 'idle' && selected.value.autoConnect))
+      ? selected.value.lastDevice
+      : null
+  )
+  const autoConnect = computed({
+    get: () => selected.value.autoConnect,
+    set: (enabled: boolean) => {
+      selected.value.autoConnect = enabled
+    },
+  })
+
   const status = computed(() => {
     if (network.value === 'reticulum') {
       return rns.status === 'running' ? 'connected' : rns.status === 'idle' ? 'idle' : 'connecting'
@@ -79,5 +95,20 @@ export function useMeshNetworks() {
     mc.refreshLastDevice()
     rns.ensureConfig()
   })
-  return { t, mt, mc, rns, meshModule, availability, network, select, networks, status, statusText }
+  return {
+    t,
+    mt,
+    mc,
+    rns,
+    savedRadio,
+    autoConnect,
+    meshNotificationsDenied,
+    meshModule,
+    availability,
+    network,
+    select,
+    networks,
+    status,
+    statusText,
+  }
 }

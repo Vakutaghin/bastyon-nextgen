@@ -10,7 +10,7 @@ const button = (scope: Page | Locator, name: string) =>
   scope.getByRole('button', { name, exact: true })
 const composer = (page: Page) => page.getByTestId('orbit-composer')
 const create = (page: Page) => button(page, 'Создать пост').first()
-async function setup(page: Page, width = 1440, route = '') {
+async function setup(page: Page, width = 1440, route = '', tags: string[] = []) {
   await page.setViewportSize({ width, height: 880 })
   await page.addInitScript(() => localStorage.setItem('bastyon_locale', 'ru'))
   await useMockNode(page, {
@@ -23,6 +23,7 @@ async function setup(page: Page, width = 1440, route = '') {
       { address: other, txid: 'b'.repeat(64), message: 'Привал у озера', ago: 30 },
     ],
     comments: [],
+    tags,
   })
   await page.route(/\/features\/posts\/post-sender\.ts(\?.*)?$/, (route) =>
     route.fulfill({
@@ -51,6 +52,64 @@ async function fits(editor: Locator) {
     .poll(() => editor.evaluate((el) => el.scrollWidth - el.clientWidth))
     .toBeLessThanOrEqual(1)
 }
+const cloud = Array.from({ length: 40 }, (_, i) => 'метка' + i)
+
+test('В окне поста подсказки тегов открываются над полем и не сдвигают форму', async ({ page }) => {
+  const editor = await setup(page, 1100, '', cloud)
+  await page.setViewportSize({ width: 1100, height: 620 })
+  await create(page).click()
+  const field = editor.getByPlaceholder(/Добавьте теги/)
+  await expect(field).toBeVisible()
+  const before = (await field.boundingBox())!
+  await field.click()
+  const list = editor.locator('.tags .suggest')
+  await expect(list).toBeVisible()
+  await expect(list).toHaveAttribute('data-placement', /^top/)
+  const box = (await list.boundingBox())!
+  expect(box.y + box.height).toBeLessThanOrEqual(before.y)
+  expect((await field.boundingBox())!.y).toBeCloseTo(before.y, 0)
+  await expect(list).toBeInViewport({ ratio: 1 })
+  for (let i = 0; i < 10; i++) await field.press('ArrowDown')
+  await expect(list.getByText('#метка9', { exact: true })).toBeInViewport({ ratio: 1 })
+  await field.press('Enter')
+  await expect(button(editor, 'Удалить тег метка9')).toBeVisible()
+  await expect(field).toBeFocused()
+  await list.getByText('#метка8', { exact: true }).click()
+  await expect(button(editor, 'Удалить тег метка8')).toBeVisible()
+  await field.press('Escape')
+  await expect(list).toHaveCount(0)
+  await expect(editor).toBeVisible()
+})
+
+test('На телефоне теги меняют сторону при открытии клавиатуры и прокрутке', async ({ page }) => {
+  const editor = await setup(page, 390, '', cloud)
+  await create(page).click()
+  await expect(page).toHaveURL(/#\/compose$/)
+  const field = editor.getByPlaceholder(/Добавьте теги/)
+  const list = editor.getByRole('listbox')
+  await options(editor).click()
+  await field.click()
+  await expect(list).toHaveAttribute('data-placement', /^bottom/)
+  const nav = page.locator('nav[data-screen-edge="bottom"]')
+  const first = (await list.boundingBox())!
+  expect(first.y + first.height).toBeLessThanOrEqual((await nav.boundingBox())!.y)
+  await page.setViewportSize({ width: 390, height: 400 })
+  await expect(nav).toBeHidden()
+  const move = (top: number) =>
+    field.evaluate((el, y) => window.scrollBy(0, el.getBoundingClientRect().top - y), top)
+  await move(290)
+  await expect(list).toHaveAttribute('data-placement', /^top/)
+  await expect(list).toBeInViewport({ ratio: 1 })
+  await move(160)
+  await expect(list).toHaveAttribute('data-placement', /^bottom/)
+  await expect(field).toBeFocused()
+  await expect(list).toBeInViewport({ ratio: 1 })
+  await expect(list.getByRole('option').first()).toBeInViewport({ ratio: 1 })
+  await expect(list.getByRole('option')).toHaveCount(cloud.length)
+  await list.getByRole('option').last().click()
+  await expect(button(editor, 'Удалить тег метка39')).toBeVisible()
+})
+
 test('Черновик, упоминания, теги из категории и опрос', async ({ page }) => {
   const editor = await setup(page)
   await create(page).click()
@@ -58,6 +117,7 @@ test('Черновик, упоминания, теги из категории �
   const text = editor.locator('textarea')
   await text.fill('Привет @OrbitA')
   await expect(editor.getByText('OrbitArtist')).toBeVisible()
+  await expect(editor.locator('.suggest')).toHaveAttribute('data-placement', /^(top|bottom)/)
   await text.press('Enter')
   await expect(text).toHaveValue('Привет @OrbitArtist ')
   await editor.getByPlaceholder(/Добавьте теги/).fill('поход')
@@ -182,7 +242,8 @@ test('Статья, блоки и восстановление после зак
   const body = editor.locator('.tiptap')
   await body.click()
   await page.keyboard.type('/')
-  await expect(editor.locator('.suggest')).toBeVisible()
+  await expect(editor.locator('.suggest')).toBeInViewport({ ratio: 1 })
+  await expect(editor.locator('.suggest')).toHaveAttribute('data-placement', /^(top|bottom)/)
   await page.keyboard.press('Enter')
   await page.keyboard.insertText('День первый')
   await expect(body.locator('h2')).toHaveText('День первый')

@@ -31,7 +31,7 @@ The **“Overview”** tab shows:
 
 Above the charts is the period: **“48 h”**, **“7 d”**, **“30 d”**, **“6 mo”**, **“1 year”**, **“2 years”**, **“3 years”**, **“All time”** or **“Custom”** — “from” and “to” dates. Next to it is the chart step: hours, days, weeks or months, only those that suit the period. Weeks and months show the daily average, so an incomplete week does not dip. The app remembers the period you chose.
 
-- **“Network activity”** — transactions by kind: publications, comments, ratings, subscriptions, profiles, transfers and other (Barteron and post boosts).
+- **“Network activity”** — transactions by kind: publications, comments, ratings, subscriptions, profiles, transfers and other (Barteron NextGen and post boosts).
 - **“Publications by kind”** — posts, videos, articles, audio, streams and collections.
 - **“Engagement”** — how many comments, post ratings and subscriptions there are per publication.
 - **“PKOIN transfers”** — coin transfers between wallets, without staking rewards.

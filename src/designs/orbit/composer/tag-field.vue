@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, ref, useId, useTemplateRef } from 'vue'
+import { vFieldList } from '../overlays/field-list'
 import { useI18n } from 'vue-i18n'
 import { Hash, Layers, X } from '@lucide/vue'
 import {
@@ -15,6 +16,8 @@ const props = defineProps<TagFieldProps>()
 const emit = defineEmits<TagFieldEvents>()
 const { t } = useI18n()
 const categories = ref(false)
+const anchor = useTemplateRef<HTMLElement>('tagField')
+const listId = useId()
 const {
   open,
   onInput,
@@ -27,6 +30,9 @@ const {
   choices,
   addCategory,
 } = useTagField(props, emit)
+const visible = computed(
+  () => open.value && !props.full && !props.disabled && suggestions.value.length > 0
+)
 function choose(id: string) {
   addCategory(id)
   categories.value = false
@@ -44,9 +50,16 @@ function choose(id: string) {
         @click="emit('remove', tag)"
         >#{{ tag }}<X :size="14"
       /></OrbitButton>
-      <label
+      <label ref="tagField"
         ><Hash :size="18" /><input
           ref="inputRef"
+          role="combobox"
+          aria-autocomplete="list"
+          :aria-expanded="visible"
+          :aria-controls="visible ? listId : undefined"
+          :aria-activedescendant="
+            visible && activeIndex >= 0 ? listId + '-' + activeIndex : undefined
+          "
           :value="inputValue"
           :disabled="full || disabled"
           :placeholder="full ? '' : t('postComposer.tagsPlaceholder')"
@@ -68,13 +81,24 @@ function choose(id: string) {
         ><Layers :size="17" />{{ t('sidebar.categories') }}</OrbitButton
       >
     </div>
-    <div class="suggest" v-if="open && !full && suggestions.length">
+    <div
+      v-if="visible"
+      v-field-list="{ anchor, active: activeIndex }"
+      :id="listId"
+      class="suggest"
+      role="listbox"
+      :aria-label="t('postComposer.tagsPlaceholder')"
+      @mousedown.prevent
+    >
       <button
         type="button"
         v-for="(s, i) in suggestions"
         :key="s"
         :data-active="activeIndex === i"
-        @mousedown.prevent
+        :id="listId + '-' + i"
+        role="option"
+        tabindex="-1"
+        :aria-selected="activeIndex === i"
         @click="select(s)"
       >
         #{{ s }}

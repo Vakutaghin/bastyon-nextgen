@@ -146,6 +146,7 @@
       {{ typingName ? t('messenger.typingNamed', { name: typingName }) : t('messenger.typing') }}
     </SC_TypingIndicator>
 
+    <MeshAddresses v-if="!inviteMode && !pendingInvite && store.meshAddresses?.length" />
     <MeshRouteBar
       v-if="meshRoute && !inviteMode"
       :route="meshRoute"
@@ -181,7 +182,7 @@
       @send="emit('send', $event)"
     />
     <PkoinTransferModal
-      v-if="pkoinPartnerAddress"
+      v-if="canSendPkoin && pkoinPartnerAddress"
       :key="activeChatIdForPkoin"
       :open="pkoinModalOpen"
       :chat-id="activeChatIdForPkoin"
@@ -216,6 +217,7 @@ import { useMessengerStore } from '@/features/messenger/store'
 import { chatUserName } from '@/features/messenger/helpers'
 import { useMessengerProfileCache } from '@/features/messenger/store/messenger-profile-cache'
 import { usePartnerInfo } from '@/features/messenger/room/use-partner-info'
+import MeshAddresses from './mesh-addresses.vue'
 import MeshRouteBar from './mesh-route-bar.vue'
 import SupportReportBar from '../support-report/support-report-bar.vue'
 import { useSupportChat } from '../support-report/use-support-chat'
@@ -413,7 +415,9 @@ const pkoinPartnerAddress = computed<string | null>(() => {
   if (!store.activeChatId) return null
   return store.getDirectPartnerAddress(store.activeChatId)
 })
-const canSendPkoin = computed<boolean>(() => !!pkoinPartnerAddress.value)
+const canSendPkoin = computed<boolean>(
+  () => !!pkoinPartnerAddress.value && !meshRoute.value?.viaMesh && !meshRoute.value?.blocked
+)
 const { isSupportChat } = useSupportChat(() => pkoinPartnerAddress.value)
 
 // === Смена ключей собеседника (TOFU, P3-3). ===
@@ -426,7 +430,7 @@ function acceptPartnerKeys(): void {
   if (pkoinPartnerAddress.value) profileCache.acceptChangedKeys(pkoinPartnerAddress.value)
 }
 const pkoinModalOpen = ref(false)
-watch([activeChatIdForPkoin, pkoinPartnerAddress], closePkoinModal)
+watch([activeChatIdForPkoin, pkoinPartnerAddress, canSendPkoin], closePkoinModal)
 
 function openPkoinModal(): void {
   pkoinModalOpen.value = true

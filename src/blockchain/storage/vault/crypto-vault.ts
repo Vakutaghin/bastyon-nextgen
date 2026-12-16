@@ -8,18 +8,14 @@
 // Разворачивается один раз на буте (async, ensureVaultReady). Дальше getVaultSecret()
 // синхронно отдаёт кэш base64(S) — весь storage-слой остаётся синхронным.
 //
-// Никогда не «кирпичит»: любой инфра-сбой → нестрогий статус (degraded/storage-
-// unavailable/needs-reset), из которого есть восстановление через 12 слов. Гонки
-// таб-в-таб сериализуются navigator.locks; в JS-контексте — мемоизацией readyPromise.
+// Гонки вкладок сериализует navigator.locks. Параллельные запросы ждут
+// readyPromise, повторная попытка после сбоя заново читает хранилище.
 // framework-free (без pinia); UI-оркестровка — в vault-unlock.ts.
 
-import {
-  DEVICE_FINGERPRINT_KEY,
-  VAULT_MIGRATION_KEY,
-  VAULT_ATTEMPTS_KEY,
-} from '../../constants/storage'
+import { DEVICE_FINGERPRINT_KEY, VAULT_ATTEMPTS_KEY } from '../../constants/storage'
 import { getDeviceFingerprint, readStoredFingerprint } from '../device-fingerprint'
-import { migrateLegacyToVault } from './vault-migration'
+import { openDevice, openPassphrase, readCopies, type VaultIssue } from './vault-open'
+import { allReadableWithFingerprint, migrateLegacyToVault } from './vault-migration'
 import {
   isSubtleAvailable,
   generateSecret,
@@ -33,8 +29,11 @@ import {
   SALT_BYTES,
 } from './vault-crypto'
 import { createPlatformVaultKeyStore, type VaultKeyStore } from './vault-key-store'
-import { ls, lsRemove } from './vault-ls'
+import { lsRemove } from './vault-ls'
 import {
+  readMigrationMarker,
+  writeMigrationMarker,
+  clearMigrationMarker,
   readEnvelope,
   writeEnvelope,
   clearEnvelope,
@@ -63,6 +62,7 @@ export type VaultLevel = 'none' | 'device' | 'passphrase'
 export interface VaultOutcome {
   status: VaultStatus
   level: VaultLevel
+  issue?: VaultIssue
 }
 
 export class VaultLockedError extends Error {
@@ -204,58 +204,52 @@ export function ensureVaultReady(): Promise<VaultOutcome> {
   if (readyPromise) return readyPromise
   readyPromise = withLock(runReadyInner)
     .then(async (out) => {
-      if (out.status === 'storage-unavailable') readyPromise = null // ретрай на следующем вызове [A2/B3]
+      if (out.status !== 'unlocked') readyPromise = null
       if (out.status === 'unlocked' || out.status === 'degraded-fingerprint')
         await prewarmPayloadKeys().catch(() => {})
       return out
     })
     .catch(() => {
       readyPromise = null
-      status = 'storage-unavailable'
-      return { status: 'storage-unavailable' as VaultStatus, level: 'none' as VaultLevel }
+      return failed('V-STORAGE', 'none')
     })
   return readyPromise
 }
 
+function failed(issue: VaultIssue, lvl: VaultLevel): VaultOutcome {
+  degraded = false
+  level = lvl
+  status = issue === 'V-STORAGE' || issue === 'V-CRYPTO' ? 'storage-unavailable' : 'needs-reset'
+  return { status, level, issue }
+}
+
 async function runReadyInner(): Promise<VaultOutcome> {
   if (isUnlocked()) return outcome()
+  const copies = readCopies()
+  const env = copies.primary ?? copies.backup
+  if (!env && copies.present) return failed('V-ENVELOPE', 'none')
   if (!isSubtleAvailable()) {
-    degraded = true
-    status = 'degraded-fingerprint'
-    level = 'none'
-    return outcome()
+    if (env) return failed('V-CRYPTO', env.mode)
+    if (hasAnyEncryptedPayload()) {
+      const fp = readStoredFingerprint()
+      if (!fp || !allReadableWithFingerprint(fp)) return failed('V-ENVELOPE', 'none')
+    }
+    return useFingerprint()
   }
 
-  const env = readEnvelope()
-
   if (env?.mode === 'device') {
-    let key: CryptoKey | null
-    try {
-      key = await deps.keyStore.getKey()
-    } catch {
-      status = 'storage-unavailable'
-      return { status, level: 'device' }
-    }
-    if (!key) {
-      // Ключ вытеснен (iOS ITP / очистка site data). Если payload'ы ещё не
-      // перешли под S (миграция отложена/упала) и fingerprint на месте — они
-      // читаются под ним: заводим device-сейф заново вместо стирания (VP-4).
-      const fp = readStoredFingerprint()
-      if (!env.migrated && fp) {
-        clearEnvelope()
-        return bootstrapFromLegacy(fp)
+    const opened = await openDevice(copies, deps.keyStore)
+    if ('issue' in opened) {
+      // migrated:false не гарантирует, что все записи ещё под fingerprint.
+      // Только полностью читаемые legacy-данные можно переносить заново.
+      if (opened.issue === 'V-KEY' && !env.migrated) {
+        const fp = readStoredFingerprint()
+        if (fp && allReadableWithFingerprint(fp)) return createDeviceVault(false)
       }
-      status = 'needs-reset'
-      return { status, level: 'device' }
+      return failed(opened.issue, 'device')
     }
-    try {
-      const s = await unwrapSecret(key, env)
-      setUnlocked(s, 'device')
-      return outcome()
-    } catch {
-      status = 'needs-reset' // конверт есть, ключ есть, но не разворачивается → повреждение
-      return { status, level: 'device' }
-    }
+    setUnlocked(opened.secret, 'device')
+    return outcome()
   }
 
   if (env?.mode === 'passphrase') {
@@ -264,7 +258,7 @@ async function runReadyInner(): Promise<VaultOutcome> {
     // конкурентный disablePassphrase в другой табе только что создал → needs-reset
     // и полное локальное стирание (cross-tab race). [P1-E]
     if (readMigrationMarker() === 'enable') {
-      void deps.keyStore.deleteKey().catch(() => {})
+      await deps.keyStore.deleteKey().catch(() => {})
       clearMigrationMarker()
     }
     status = 'needs-passphrase'
@@ -275,115 +269,49 @@ async function runReadyInner(): Promise<VaultOutcome> {
   // Конверта нет/повреждён.
   const fp = readStoredFingerprint()
   if (hasAnyEncryptedPayload()) {
-    if (fp) return bootstrapFromLegacy(fp)
-    status = 'needs-reset' // payload'ы под S, но ни ключа, ни fingerprint → восстановление
-    level = 'none'
-    return outcome()
+    if (!fp) return failed('V-ENVELOPE', 'none')
+    await prewarmPayloadKeys().catch(() => {})
+    if (!copies.current()) return failed('V-STORAGE', 'none')
+    return allReadableWithFingerprint(fp) ? createDeviceVault(false) : failed('V-ENVELOPE', 'none')
   }
   status = 'empty'
   level = 'none'
   return outcome()
 }
 
-/** Существующий fingerprint-кошелёк: создаём device-сейф; payload'ы мигрируют лениво. */
-async function bootstrapFromLegacy(_fp: string): Promise<VaultOutcome> {
-  const s = generateSecret()
-  let key: CryptoKey
-  try {
-    key = await deps.keyStore.createKey()
-  } catch {
-    // Не смогли создать/сохранить ключ → остаёмся на fingerprint (payload'ы целы), ретрай позже [D2].
-    degraded = true
-    status = 'degraded-fingerprint'
-    level = 'none'
-    return outcome()
-  }
-
-  requestPersistentStorage()
-
-  let env: DeviceEnvelope
-  try {
-    const wrap = await wrapSecret(key, s)
-    env = { v: 1, mode: 'device', iv: wrap.iv, ct: wrap.ct, migrated: false }
-  } catch {
-    degraded = true
-    status = 'degraded-fingerprint'
-    level = 'none'
-    return outcome()
-  }
-  writeEnvelope(env)
-
-  // round-trip verify: ключ durable и конверт корректен [C3].
-  try {
-    const k2 = await deps.keyStore.getKey()
-    if (!k2) throw new Error('key vanished')
-    const s2 = await unwrapSecret(k2, env)
-    if (bytesToB64(s2) !== bytesToB64(s)) throw new Error('verify mismatch')
-  } catch {
-    clearEnvelope()
-    await deps.keyStore.deleteKey().catch(() => {})
-    degraded = true
-    status = 'degraded-fingerprint'
-    level = 'none'
-    return outcome()
-  }
-
-  setUnlocked(s, 'device')
-  // Миграцию payload'ов НЕ гоним синхронно (crypto-js PBKDF2 медленный) — не морозим бут.
-  // Чтение идёт через heal-ветку; finalizeMigration() (defer, Stage 4) добьёт и удалит fingerprint.
+function useFingerprint(): VaultOutcome {
+  degraded = true
+  status = 'degraded-fingerprint'
+  level = 'none'
   return outcome()
 }
 
-// ─── first-persist (register/signIn) ──────────────────────────────────────────
-
-/** Гарантирует наличие сейфа перед первой записью секрета. Идемпотентна; degrade-not-throw. */
+/** Вход и регистрация не дают согласия на сброс уже существующего сейфа. */
 export function ensureInitialized(): Promise<VaultOutcome> {
   return withLock(async () => {
     const out = await runReadyInner()
-    if (out.status === 'empty') return mintDeviceVault()
-    // Вход по 12 словам поверх мёртвого сейфа (ключ вытеснен, конверт повреждён):
-    // старые payload'ы всё равно нечитаемы — сносим сейф и минтим свежий, иначе
-    // getVaultSecret() бросал бы и свежий сид не сохранился бы (V8-подобная ловушка).
-    if (out.status === 'needs-reset') {
-      await destroyVault()
-      return mintDeviceVault()
-    }
-    return out
-  }).catch(() => {
-    // Инфра-сбой (navigator.locks reject / бросок в readEnvelope) НЕ должен ронять
-    // register/signIn: деградируем на fingerprint, свежий сид сохранится (level 0).
-    degraded = true
-    status = 'degraded-fingerprint'
-    level = 'none'
-    return outcome()
-  })
+    return out.status === 'empty' ? createDeviceVault(true) : out
+  }).catch(() => failed('V-STORAGE', 'none'))
 }
 
-async function mintDeviceVault(): Promise<VaultOutcome> {
+/** Первый вход или перенос legacy-данных. Проверяем ключ до публикации конверта. */
+async function createDeviceVault(migrated: boolean): Promise<VaultOutcome> {
   const s = generateSecret()
+  let env: DeviceEnvelope
   try {
     const key = await deps.keyStore.createKey()
     requestPersistentStorage()
     const wrap = await wrapSecret(key, s)
-    const env: DeviceEnvelope = { v: 1, mode: 'device', iv: wrap.iv, ct: wrap.ct, migrated: true }
-    writeEnvelope(env)
-    // round-trip verify, как в bootstrapFromLegacy: ключ реально долежал до IDB и
-    // конверт разворачивается — иначе первый же перезапуск дал бы needs-reset (V12).
+    env = { v: 1, mode: 'device', iv: wrap.iv, ct: wrap.ct, migrated }
     const k2 = await deps.keyStore.getKey()
-    if (!k2) throw new Error('key vanished')
-    const s2 = await unwrapSecret(k2, env)
-    if (bytesToB64(s2) !== bytesToB64(s)) throw new Error('verify mismatch')
+    if (!k2 || bytesToB64(await unwrapSecret(k2, env)) !== bytesToB64(s))
+      throw new Error('vault key verification failed')
   } catch {
-    // Нет subtle/IDB → фоллбек на fingerprint (level 0). Свежий секрет НЕ теряем: getVaultSecret→fingerprint.
-    clearEnvelope()
-    await deps.keyStore.deleteKey().catch(() => {})
-    degraded = true
-    status = 'degraded-fingerprint'
-    level = 'none'
-    return outcome()
+    return useFingerprint()
   }
+  // Ошибка записи в localStorage не даёт права очищать ни одну из копий.
+  writeEnvelope(env)
   setUnlocked(s, 'device')
-  readyPromise = Promise.resolve(outcome())
   return outcome()
 }
 
@@ -418,12 +346,12 @@ export interface SubmitResult {
 }
 
 export async function submitPassphrase(pw: string): Promise<SubmitResult> {
-  const env = readEnvelope()
+  const copies = readCopies()
+  const env = copies.primary ?? copies.backup
   if (env?.mode !== 'passphrase') return { ok: false, reason: 'no-vault' }
   let s: Uint8Array
   try {
-    const key = await derivePassphraseKey(pw, b64ToBytes(env.salt), env.iter, env.hash)
-    s = await unwrapSecret(key, env) // throws на неверном пароле (AES-GCM auth)
+    s = await openPassphrase(copies, pw, env)
   } catch {
     recordFailedAttempt()
     return { ok: false, reason: 'bad-passphrase' }
@@ -463,7 +391,7 @@ async function buildPassphraseEnvelope(pw: string, s: Uint8Array): Promise<Passp
 }
 
 /**
- * Включает passphrase (требует разлоченного сейфа). Crash-atomic: commit → verify →
+ * Включает passphrase (требует разлоченного сейфа). Crash-atomic: verify → commit →
  * удалить device-ключ. Под withLock — сериализация с бутом других таб (cross-tab race).
  */
 export async function enablePassphrase(pw: string): Promise<void> {
@@ -481,10 +409,10 @@ export async function enablePassphrase(pw: string): Promise<void> {
     writeMigrationMarker('enable')
     try {
       const env = await buildPassphraseEnvelope(pw, s)
-      writeEnvelope(env) // commit
       const vkey = await derivePassphraseKey(pw, b64ToBytes(env.salt), env.iter, env.hash)
       const s2 = await unwrapSecret(vkey, env)
       if (bytesToB64(s2) !== bytesToB64(s)) throw new Error('enablePassphrase verify failed')
+      writeEnvelope(env)
       await deps.keyStore.deleteKey().catch(() => {}) // только после verify
       level = 'passphrase'
     } finally {
@@ -502,10 +430,11 @@ export async function disablePassphrase(pw: string): Promise<void> {
   if (!secret) throw new VaultLockedError()
   const s = secret
   await withLock(async () => {
-    const env = readEnvelope()
+    const copies = readCopies()
+    const env = copies.primary ?? copies.backup
     if (env?.mode !== 'passphrase') return
-    const cur = await derivePassphraseKey(pw, b64ToBytes(env.salt), env.iter, env.hash)
-    await unwrapSecret(cur, env) // throws при неверном пароле
+    const verified = await openPassphrase(copies, pw, env)
+    if (bytesToB64(verified) !== bytesToB64(s)) throw new VaultLockedError()
     writeMigrationMarker('disable')
     try {
       const key = await deps.keyStore.createKey() // durable до commit
@@ -517,11 +446,11 @@ export async function disablePassphrase(pw: string): Promise<void> {
         ct: wrap.ct,
         migrated: true,
       }
-      writeEnvelope(devEnv) // commit
       const k2 = await deps.keyStore.getKey()
       if (!k2) throw new Error('key vanished')
       const s2 = await unwrapSecret(k2, devEnv)
       if (bytesToB64(s2) !== bytesToB64(s)) throw new Error('disablePassphrase verify failed')
+      writeEnvelope(devEnv)
       level = 'device'
     } finally {
       clearMigrationMarker()
@@ -553,27 +482,6 @@ export async function destroyVault(): Promise<void> {
     /* ignore */
   }
   lockVault()
-}
-
-function writeMigrationMarker(phase: 'enable' | 'disable'): void {
-  try {
-    ls()?.setItem(VAULT_MIGRATION_KEY, JSON.stringify({ phase }))
-  } catch {
-    /* ignore */
-  }
-}
-function readMigrationMarker(): 'enable' | 'disable' | null {
-  try {
-    const raw = ls()?.getItem(VAULT_MIGRATION_KEY)
-    if (!raw) return null
-    const o = JSON.parse(raw) as { phase?: unknown }
-    return o.phase === 'enable' || o.phase === 'disable' ? o.phase : null
-  } catch {
-    return null
-  }
-}
-function clearMigrationMarker(): void {
-  lsRemove(VAULT_MIGRATION_KEY)
 }
 
 /** Тест-хелпер: полный сброс in-memory состояния между кейсами. */

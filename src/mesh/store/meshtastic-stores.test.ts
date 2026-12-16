@@ -28,6 +28,7 @@ vi.mock('../radio/open-link', () => ({
 }))
 
 import { db, resetDbAvailabilityForTests } from '@/db/database'
+import { useMeshRoutesStore } from './mesh-routes-store'
 import { nodeKey } from '../ids'
 import { MeshtasticSession, type MtIncoming } from '../meshtastic/session'
 import { FakeMeshAir, FakeMeshtasticDevice } from '../meshtastic/testing/fake-device'
@@ -79,6 +80,19 @@ async function connected() {
 }
 
 describe('meshtastic connection', () => {
+  it('rejects a different radio at the same saved endpoint before loading its backlog', async () => {
+    const conn = await connected()
+    conn.autoConnect = true
+    await conn.reset()
+    radio.current = new FakeMeshtasticDevice(air, { longName: 'Other' })
+    expect(await conn.autostart()).toBe('radio_changed')
+    expect(conn.status).toBe('idle')
+    expect(conn.session).toBeNull()
+    expect(conn.self).toBeNull()
+    expect(await conn.connect(TARGET)).toBeNull()
+    expect(conn.autoConnect).toBe(false)
+  })
+
   it('connects, loads the node, the nodes and the channels, and remembers the device', async () => {
     const conn = await connected()
     expect(conn.status).toBe('connected')
@@ -140,6 +154,99 @@ describe('meshtastic chats', () => {
         Array.from(bob.user.publicKey, (b) => b.toString(16).padStart(2, '0')).join('')
       )
     )
+  })
+
+  it('pins the first key, blocks a change across restarts and requires the exact candidate', async () => {
+    const conn = await connected()
+    const chat = useMeshChatStore()
+    const id = await chat.ensureMeshtasticDirectDialog(alice.nodeNum, {
+      num: bob.nodeNum,
+      name: 'Bob',
+    })
+    const old = chat.dialogs[0]!.peerPublicKey
+    expect(old).toBeTruthy()
+    const user = conn.session!.node(bob.nodeNum)!.user!
+    const peer = () => ({ name: 'Renamed', publicKey: user.publicKey })
+    await chat.syncMeshtasticPeers(conn.selfKey!, peer, [])
+    expect(chat.canSend(id)).toBe(true)
+    const key = 'a2'.repeat(32)
+    user.publicKey = key
+    await chat.syncMeshtasticPeers(conn.selfKey!, peer, [])
+    expect(chat.dialogs[0]).toMatchObject({ peerPublicKey: old, pendingPublicKey: key })
+    chat.reset()
+    await chat.ensureLoaded()
+    expect(chat.canSend(id)).toBe(false)
+    expect(await chat.send(id, 'blocked')).toMatchObject({ ok: false })
+    expect(await chat.resolveKey(id, 'a3'.repeat(32))).toBe(false)
+    expect(bobInbox).toHaveLength(0)
+    expect(await chat.resolveKey(id, key)).toBe(true)
+    chat.reset()
+    await chat.ensureLoaded()
+    expect(chat.dialogs[0]!.peerPublicKey).toBe(key)
+    expect(chat.canSend(id)).toBe(true)
+  })
+
+  it('never trusts a conflicting key over a binding, including after a radio write failure', async () => {
+    const conn = await connected()
+    const chat = useMeshChatStore()
+    const key = conn.session!.node(bob.nodeNum)!.user!.publicKey!
+    const route = useMeshRoutesStore()
+    vi.spyOn(route, 'routeFor').mockReturnValue({
+      binding: { key },
+    } as NonNullable<ReturnType<typeof route.routeFor>>)
+    const candidate = 'bc'.repeat(32)
+    conn.session!.node(bob.nodeNum)!.user!.publicKey = candidate
+    const id = await chat.ensureMeshtasticDirectDialog(alice.nodeNum, {
+      num: bob.nodeNum,
+      name: 'Bob',
+    })
+    expect(chat.dialogs[0]).toMatchObject({ peerPublicKey: key, pendingPublicKey: candidate })
+    const write = vi.spyOn(conn.session!, 'addContact').mockRejectedValueOnce(new Error('rejected'))
+    expect(await chat.resolveKey(id, candidate)).toBe(false)
+    expect(chat.canSend(id)).toBe(false)
+    expect(await chat.resolveKey(id, candidate)).toBe(true)
+    expect(write).toHaveBeenCalledWith(bob.nodeNum, expect.objectContaining({ publicKey: key }))
+    expect(chat.canSend(id)).toBe(true)
+  })
+
+  it('rejects an incoming conflicting key without replacing the pinned contact or preview', async () => {
+    await connected()
+    const chat = useMeshChatStore()
+    const id = await chat.ensureMeshtasticDirectDialog(alice.nodeNum, {
+      num: bob.nodeNum,
+      name: 'Bob',
+    })
+    const old = chat.dialogs[0]!.peerPublicKey
+    await chat.receiveMeshtastic(
+      {
+        kind: 'direct',
+        from: bob.nodeNum,
+        fromKey: 'bc'.repeat(32),
+        fromName: 'Other',
+        text: 'blocked',
+        packetId: 123,
+        pki: true,
+        rxTime: 2,
+        snr: null,
+        rssi: null,
+        hops: null,
+        viaMqtt: false,
+        replyId: null,
+        reaction: false,
+      },
+      alice.nodeNum
+    )
+    expect(chat.canSend(id)).toBe(false)
+    expect(chat.dialogs[0]).toMatchObject({
+      name: 'Bob',
+      peerPublicKey: old,
+      unread: 0,
+      lastText: '',
+    })
+    expect(notify).not.toHaveBeenCalled()
+    expect(await chat.resolveKey(id, 'bc'.repeat(32), true)).toBe(true)
+    expect(chat.dialogs[0]!.peerPublicKey).toBe(old)
+    expect(chat.canSend(id)).toBe(true)
   })
 
   it('sends a direct message and shows the recipient ACK', async () => {
@@ -259,4 +366,28 @@ describe('meshtastic chats', () => {
     chat.reset({ purge: true })
     await vi.waitFor(async () => expect(await db.meshDialogs.count()).toBe(0))
   })
+})
+
+it.each([false, undefined])('isolates direct packets without PKI (%s)', async (pki) => {
+  await connected()
+  const chat = useMeshChatStore()
+  const id = await chat.ensureMeshtasticDirectDialog(alice.nodeNum, { num: bob.nodeNum, name: 'B' })
+  await chat.receiveMeshtastic(
+    {
+      kind: 'direct',
+      from: bob.nodeNum,
+      fromKey: chat.dialogs[0]!.peerPublicKey,
+      fromName: 'B',
+      text: 'test',
+      packetId: 12,
+      pki,
+      rxTime: 1,
+    } as never,
+    alice.nodeNum
+  )
+  const other = chat.dialogs.find((d) => d.unverified)!
+  expect(chat.canSend(other.id)).toBe(false)
+  expect(await chat.exportMessages(id)).toEqual([])
+  expect((await chat.exportMessages(other.id))[0]?.text).toBe('test')
+  expect(notify).not.toHaveBeenCalled()
 })

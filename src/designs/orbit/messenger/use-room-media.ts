@@ -13,6 +13,7 @@ import {
 import { useIpfsSend } from '@/features/messenger/room/use-ipfs-send'
 import { usePasteDrop } from '@/features/messenger/room/use-paste-drop'
 import { sendAttachments } from '@/features/messenger/room/send-attachments'
+import type { RoutedDraft } from '@/features/messenger/room/use-routed-draft'
 import { useMeshShare } from '@/features/messenger/room/use-mesh-share'
 import { useIpfsWindows } from '../media/use-open-ipfs'
 
@@ -20,7 +21,8 @@ export function useRoomMedia(
   room: string,
   allowed: Ref<boolean>,
   partner: Ref<string | null>,
-  latest: () => void
+  latest: () => void,
+  routed: RoutedDraft
 ) {
   const store = useMessengerStore()
   const { t } = useI18n()
@@ -35,7 +37,7 @@ export function useRoomMedia(
   const voice = useVoiceRecording({
     currentChatId: () => room,
     onAudioRecorded: async (blob, duration, id) => {
-      if (id && auth.accountEpoch === epoch) {
+      if (id && routed.options.matrix && auth.accountEpoch === epoch) {
         await store.sendAudio(id, blob, { duration, name: 'voice-message' })
         if (store.activeChatId === room) latest()
       }
@@ -79,19 +81,32 @@ export function useRoomMedia(
   const container = useTemplateRef<HTMLElement>('roomEl')
   const composer = useTemplateRef<HTMLFormElement>('composer')
   const transfer = ref(false)
+  watch(
+    () => routed.options.matrix,
+    (v) => {
+      if (!v) {
+        transfer.value = false
+        voice.cancelRecording()
+      }
+    }
+  )
   const asFile = ref(false)
   const mesh = useMeshShare(() => store.shareMeshBinding(room))
   const attachments = computed(() => [
     { id: 'photo', label: t('messenger.photo') },
     { id: 'file', label: t('messenger.file') },
-    ...(partner.value && mesh.available ? [{ id: 'mesh', label: t('mesh.share.menu') }] : []),
-    ...(ipfs.available
+    ...(routed.options.matrix && partner.value && mesh.available.value
+      ? [{ id: 'mesh', label: t('mesh.share.menu') }]
+      : []),
+    ...(routed.options.matrix && ipfs.available
       ? [{ id: 'ipfs', label: t('messenger.ipfsFile'), disabled: ipfs.sending.value }]
       : []),
-    ...(partner.value ? [{ id: 'pkoin', label: t('messenger.sendPkoin') }] : []),
+    ...(routed.options.pkoin && partner.value
+      ? [{ id: 'pkoin', label: t('messenger.sendPkoin') }]
+      : []),
   ])
   function attach(id: string) {
-    if (!active()) return
+    if (!active() || (!routed.options.matrix && !['photo', 'file'].includes(id))) return
     if (id === 'mesh' && partner.value) {
       void mesh.shareAddress()
       return
@@ -108,17 +123,19 @@ export function useRoomMedia(
     if (!el) return
     asFile.value = id === 'file'
     el.accept = asFile.value ? '' : 'image/*'
+    routed.picking()
     el.click()
   }
-  function files(list: File[], original = false) {
+  async function files(list: File[], original = false, picker = false) {
     if (!active() || voice.isRecording.value || !list.length) return
+    if ((await routed.stage(list, original, picker)) || !active() || !routed.options.matrix) return
     void sendAttachments(room, list, ipfs.available, { asFile: original })
     latest()
   }
   function picked() {
     const el = picker.value
     if (!el) return
-    files(Array.from(el.files ?? []), asFile.value)
+    files(Array.from(el.files ?? []), asFile.value, true)
     el.value = ''
   }
   const { isDragging, bindDropToRef, bindPasteToRef } = usePasteDrop({

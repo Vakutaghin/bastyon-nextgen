@@ -128,12 +128,15 @@ pub enum RnsEvent {
         heard: Option<f64>,
     },
     Message {
+        #[serde(skip_serializing_if = "Option::is_none")]
+        receipt: Option<String>,
         id: String,
         from: String,
         title: String,
         content: String,
         timestamp: f64,
         signed: bool,
+        signature: &'static str,
         method: String,
         attachments: Vec<Attachment>,
         /// Данные приложения (поля FIELD_CUSTOM_TYPE/DATA): у Bastyon — запись
@@ -150,6 +153,7 @@ pub enum RnsEvent {
         online: bool,
     },
     Sync {
+        request: u32,
         state: String,
         received: u32,
     },

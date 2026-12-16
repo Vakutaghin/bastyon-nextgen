@@ -6,7 +6,7 @@
         variant="soft"
         v-if="config.propagationNode"
         :busy="syncing"
-        :disabled="status !== 'running'"
+        :disabled="choosing || syncing || status !== 'running'"
         @click="sync"
       >
         {{ t('mesh.rns.propagation.sync') }}
@@ -14,7 +14,16 @@
     </SC_MeshCardHead>
 
     <SC_MeshNote>{{ t('mesh.rns.propagation.lead') }}</SC_MeshNote>
-    <SC_MeshNote v-if="syncText">{{ syncText }}</SC_MeshNote>
+    <SC_MeshField v-if="config.propagationNode">
+      {{ t('mesh.rns.propagation.schedule') }}
+      <SC_MeshSelect v-model.number="interval" :disabled="choosing">
+        <option :value="0">{{ t('mesh.rns.propagation.manual') }}</option>
+        <option v-for="n in DELIVERY_MINUTES" :key="n" :value="n">
+          {{ t('mesh.rns.propagation.every', { n }) }}
+        </option>
+      </SC_MeshSelect>
+    </SC_MeshField>
+    <SC_MeshNote v-if="syncText" role="status">{{ syncText }}</SC_MeshNote>
 
     <SC_MeshNote v-if="propagationNodes.length === 0 && !config.propagationNode">
       {{ t('mesh.rns.propagation.empty') }}
@@ -25,7 +34,9 @@
           <SC_MeshItemName>{{ config.propagationNode.slice(0, 12) }}</SC_MeshItemName>
           <SC_MeshItemMeta>{{ t('mesh.rns.propagation.chosen') }}</SC_MeshItemMeta>
         </SC_MeshItemMain>
-        <Button variant="soft" @click="choose(null)">{{ t('mesh.channels.remove') }}</Button>
+        <Button variant="soft" :disabled="choosing || syncing" @click="choose(null)">{{
+          t('mesh.channels.remove')
+        }}</Button>
       </SC_MeshItem>
       <SC_MeshItem v-for="p in propagationNodes" :key="p.dest">
         <SC_MeshItemMain>
@@ -37,10 +48,17 @@
           </SC_MeshItemName>
           <SC_MeshItemMeta>{{ p.dest.slice(0, 12) }}</SC_MeshItemMeta>
         </SC_MeshItemMain>
-        <Button variant="soft" v-if="p.dest !== config.propagationNode" @click="choose(p.dest)">
+        <Button
+          variant="soft"
+          v-if="p.dest !== config.propagationNode"
+          :disabled="choosing || syncing"
+          @click="choose(p.dest)"
+        >
           {{ t('mesh.rns.propagation.use') }}
         </Button>
-        <Button variant="soft" v-else @click="choose(null)">{{ t('mesh.channels.remove') }}</Button>
+        <Button variant="soft" v-else :disabled="choosing || syncing" @click="choose(null)">{{
+          t('mesh.channels.remove')
+        }}</Button>
       </SC_MeshItem>
     </SC_MeshList>
   </SC_MeshCard>
@@ -50,6 +68,8 @@
 import Button from '../controls/orbit-button.vue'
 import {
   SC_MeshBadge,
+  SC_MeshField,
+  SC_MeshSelect,
   SC_MeshCard,
   SC_MeshCardHead,
   SC_MeshCardTitle,
@@ -61,6 +81,18 @@ import {
   SC_MeshNote,
 } from './mesh-page.styled'
 import { useRnsPropagation } from '@/features/mesh/use-rns-propagation'
-const { t, config, propagationNodes, status, syncing, syncText, heard, choose, sync } =
-  useRnsPropagation()
+const {
+  t,
+  config,
+  interval,
+  DELIVERY_MINUTES,
+  choosing,
+  propagationNodes,
+  status,
+  syncing,
+  syncText,
+  heard,
+  choose,
+  sync,
+} = useRnsPropagation()
 </script>

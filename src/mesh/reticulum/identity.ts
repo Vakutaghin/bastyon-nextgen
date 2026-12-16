@@ -1,3 +1,4 @@
+import { fromHex } from '../bytes'
 /**
  * Identity Reticulum из ключа аккаунта Bastyon.
  *
@@ -30,4 +31,11 @@ export async function deriveRnsIdentity(accountPrivateKey: Uint8Array): Promise<
     512
   )
   return new Uint8Array(bits)
+}
+
+export function accountKeyBytes(key: unknown): Uint8Array | null {
+  if (key instanceof Uint8Array) return key.length === 32 ? key : null
+  if (typeof key === 'string' && /^(0x)?[0-9a-f]{64}$/i.test(key))
+    return fromHex(key.replace(/^0x/i, ''))
+  return null
 }

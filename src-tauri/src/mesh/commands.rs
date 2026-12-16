@@ -250,8 +250,13 @@ pub async fn rns_set_propagation_node(
 }
 
 #[tauri::command]
-pub async fn rns_sync(mesh: State<'_, MeshManager>) -> Result<Value, String> {
-    mesh.call("rns_sync", json!({})).await
+pub async fn rns_sync(mesh: State<'_, MeshManager>, request: u32) -> Result<Value, String> {
+    mesh.call("rns_sync_confirmed", json!(request)).await
+}
+
+#[tauri::command]
+pub async fn rns_stored(mesh: State<'_, MeshManager>, receipt: String) -> Result<Value, String> {
+    mesh.call("rns_stored", json!(receipt)).await
 }
 
 /// Страница узла NomadNet.

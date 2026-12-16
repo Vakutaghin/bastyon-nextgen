@@ -86,12 +86,6 @@ export const SC_Tools = styled.div`
     width: 100%;
   }
 
-  input:focus,
-  select:focus,
-  textarea:focus {
-    outline: 2px solid var(--ui-primary);
-  }
-
   .calendar {
     display: grid;
     place-items: center;
@@ -102,7 +96,7 @@ export const SC_Tools = styled.div`
   }
 
   .calendar:focus-within {
-    outline: 2px solid var(--ui-primary);
+    background: var(--orbit-soft);
     border-radius: 50%;
   }
 

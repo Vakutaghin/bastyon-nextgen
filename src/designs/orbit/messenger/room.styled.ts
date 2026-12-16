@@ -1,4 +1,5 @@
 import styled from 'vue3-styled-components'
+import { roomComposerStyles } from './room-composer.styled'
 
 export const SC_Room = styled.div`
   flex: 1;
@@ -67,6 +68,34 @@ export const SC_Room = styled.div`
 
   dt,
   .start p,
+  details[data-testid='mesh-addresses'] {
+    min-width: 0;
+    width: 100%;
+    overflow-wrap: anywhere;
+    max-height: 25vh;
+    overflow: auto;
+
+    summary {
+      cursor: pointer;
+      color: var(--ui-primary);
+    }
+
+    > div {
+      padding: 6px 0;
+      line-height: 1.6;
+    }
+
+    button {
+      margin: 4px 6px 0 0;
+    }
+  }
+
+  .mesh-addresses {
+    padding: 4px 12px;
+    font-size: var(--orbit-font-sm);
+    color: var(--ui-text-muted);
+  }
+
   .notice,
   .note,
   .day {
@@ -202,75 +231,7 @@ export const SC_Room = styled.div`
     box-shadow: var(--orbit-floating-shadow);
   }
 
-  .mentions {
-    display: grid;
-    max-height: 32%;
-    overflow: auto;
-    background: var(--ui-bg-panel);
-  }
-
-  .mentions button {
-    font: inherit;
-    color: inherit;
-    background: none;
-    text-align: start;
-    padding: 10px 16px;
-    border: 0;
-    cursor: pointer;
-    overflow-wrap: anywhere;
-  }
-
-  .mentions button[data-active='true'],
-  .mentions button:hover {
-    background: var(--orbit-soft);
-  }
-
-  .composer {
-    display: flex;
-    align-items: flex-end;
-    padding: 10px 12px;
-    gap: 8px;
-    border-top: 1px solid var(--ui-border);
-    background: var(--ui-bg-panel);
-  }
-
-  textarea {
-    resize: none;
-    min-width: 0;
-    flex: 1;
-    min-height: 44px;
-    max-height: min(8rem, 24vh);
-    padding: 10px 14px;
-    background: var(--ui-bg-control);
-    border-radius: var(--ui-radius-lg);
-    font-size: 1rem;
-    line-height: 1.4;
-    font-family: inherit;
-    border: 1px solid transparent;
-    color: var(--ui-text);
-  }
-
-  textarea:focus {
-    outline: none;
-    border-color: var(--ui-primary);
-  }
-
-  textarea:placeholder-shown,
-  textarea::placeholder {
-    white-space: nowrap;
-    text-overflow: ellipsis;
-  }
-
-  textarea::placeholder {
-    color: var(--ui-text-muted);
-  }
-
-  .composer button,
-  .latest {
-    width: 44px;
-    height: 44px;
-    border-radius: 50%;
-  }
+  ${() => roomComposerStyles}
 
   &[data-drag='true'] {
     outline: 2px dashed var(--ui-primary);
@@ -470,30 +431,5 @@ export const SC_Room = styled.div`
   .wave canvas {
     display: block;
     max-width: 100%;
-  }
-
-  .mic {
-    touch-action: none;
-    user-select: none;
-    transform: translate(var(--voice-dx, 0), var(--voice-dy, 0));
-  }
-
-  .timer,
-  .slide {
-    align-self: center;
-    font-size: var(--orbit-font-sm);
-  }
-
-  .timer {
-    flex: 1;
-    font-variant-numeric: tabular-nums;
-  }
-
-  .timer[data-live='true'] {
-    color: var(--orbit-danger);
-  }
-
-  .slide {
-    color: var(--ui-text-muted);
   }
 `

@@ -840,6 +840,24 @@ describe('auth-store', () => {
       }))
     }
 
+    it('регистрация не заменяет ключи, пока хранилище недоступно', async () => {
+      await mockNewKeys()
+      const { ensureInitialized } = await import('../storage')
+      vi.mocked(ensureInitialized).mockResolvedValueOnce({
+        status: 'storage-unavailable',
+        level: 'device',
+      })
+      const store = useAuthStore()
+      const setKeyPair = vi.spyOn(store, 'setKeyPair')
+      await expect(store.register({ saveAfterRegistration: true })).rejects.toThrow(
+        t('vault.writeBlocked')
+      )
+      expect(setKeyPair).not.toHaveBeenCalled()
+      expect(_saveMnemonic).not.toHaveBeenCalled()
+      expect(_addAccountForAddress).not.toHaveBeenCalled()
+      expect(store.isAuthenticated).toBe(false)
+    })
+
     it('регистрация второго аккаунта сбрасывает данные первого, мессенджер только останавливает', async () => {
       await mockNewKeys()
       const store = useAuthStore()
@@ -1043,6 +1061,27 @@ describe('auth-store', () => {
       expect(store.isLoading).toBe(false)
       expect(_saveMnemonic).not.toHaveBeenCalled()
     })
+
+    it.each(['needs-reset', 'storage-unavailable', 'needs-passphrase'] as const)(
+      'blocks sign-in before changing keys when vault reports %s',
+      async (status) => {
+        const { recoverKeyPair } = await import('../core/keys')
+        const { ensureInitialized } = await import('../storage')
+        vi.mocked(ensureInitialized).mockResolvedValueOnce({ status, level: 'device' })
+        vi.mocked(recoverKeyPair).mockReturnValueOnce({
+          keyPair: fakeKeyPair(),
+          format: 'mnemonic',
+        })
+        const store = useAuthStore()
+        const setKeyPair = vi.spyOn(store, 'setKeyPair')
+        const result = await store.signIn({ privateKey: 'test' })
+        expect(result.success).toBe(false)
+        expect(store.isAuthenticated).toBe(false)
+        expect(setKeyPair).not.toHaveBeenCalled()
+        expect(_saveMnemonic).not.toHaveBeenCalled()
+        expect(_addAccountForAddress).not.toHaveBeenCalled()
+      }
+    )
 
     it('aborts before writing the secret when cancelled during vault init', async () => {
       const { recoverKeyPair } = await import('../core/keys')

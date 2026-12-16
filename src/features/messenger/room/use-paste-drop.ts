@@ -25,6 +25,10 @@ export const usePasteDrop = (options: UsePasteDropOptions) => {
   const classifyAndRoute = (fileList: FileList | File[]) => {
     const files = Array.from(fileList)
     if (files.length === 0) return
+    if (options.onMediaFiles === options.onOtherFiles) {
+      options.onMediaFiles(files)
+      return
+    }
     const media = files.filter(isMediaFile)
     const other = files.filter((f) => !isMediaFile(f))
     if (media.length > 0) options.onMediaFiles(media)

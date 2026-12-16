@@ -131,7 +131,9 @@
 
       <!-- Не ушло в сеть: текст остаётся на экране с кнопкой повтора (S35). -->
       <SC_SendFailed v-if="message.status === 'failed'">
-        <span>{{ t('messenger.notSent') }}</span>
+        <span>{{
+          t(message.deliveryUnknown ? 'mesh.chat.deliveryUnknown' : 'messenger.notSent')
+        }}</span>
         <SC_RetryButton type="button" data-testid="retry-send" @click.stop="onRetry">
           {{ t('messenger.retrySend') }}
         </SC_RetryButton>
@@ -175,7 +177,7 @@
         </SC_SeenTick>
         <SC_ReactionButton
           v-if="canReact && !selecting"
-          ref="reactionTriggerRef"
+          :ref="bindTrigger"
           type="button"
           :title="t('messenger.reaction')"
           @click="toggleReactionPicker"
@@ -200,12 +202,7 @@
       </SC_MessageTime>
 
       <Teleport to="body">
-        <SC_ReactionPicker
-          v-if="showReactionPicker"
-          ref="reactionPickerRef"
-          class="reaction-picker"
-          :style="pickerStyle || undefined"
-        >
+        <SC_ReactionPicker v-if="showReactionPicker" :ref="bindPicker" class="reaction-picker">
           <SC_ReactionPickerEmoji
             v-for="emoji in QUICK_REACTION_EMOJIS"
             :key="emoji"
@@ -235,6 +232,7 @@ import Modal from '@/components/modal'
 import { CheckOutlined, MoreOutlined, DeviceCopyIcon } from '@/components/icons'
 import { isKeyboardClick } from '@/helpers/a11y/key-activate'
 import { parseMeshDialogId } from '@/mesh/ids'
+import { canReactOnRoute } from '@/features/messenger/room/route-capabilities'
 import { useMeshChatStore } from '@/mesh/store/mesh-chat-store'
 import { isMeshTransport, type Message } from '@/features/messenger/types'
 import { deliveryMark } from '@/features/messenger/list/delivery-mark'
@@ -265,11 +263,7 @@ import LinkPreviewList from '@/components/link-preview-list/link-preview-list.vu
 import LinkPreview from '../link-preview/link-preview.vue'
 import { useMessageContent } from '@/features/messenger/room/use-message-content'
 import { useReactionPicker } from './use-reaction-picker'
-import {
-  canReplyTo,
-  isMeshReplyable as meshReplyable,
-  isServerMessage,
-} from '@/features/messenger/lib/message-selection'
+import { canReplyTo, isServerMessage } from '@/features/messenger/lib/message-selection'
 import type { MessageMenuRequest } from '../message-menu/types'
 import {
   SC_MessageItem,
@@ -442,27 +436,21 @@ const supportReport = computed(() =>
 const { meshBinding, viaMesh, canShareBack, shareBack, lxmfAddress, writeViaReticulum } =
   useMeshActions(props, isMine, isMesh, displayName)
 const canReact = computed<boolean>(() => {
-  return !isMine.value && (meshReplyable(props.message) || isServerMessage(props.message))
+  return !isMine.value && canReactOnRoute(store.activeMeshRoute, store.activeChatId, props.message)
 })
 
 // Плавающий пикер реакций вынесен в use-reaction-picker (состояние, позиционирование,
 // закрытие по клику-вне/скроллу, lifecycle). Отправку делает вызывающий компонент.
-const {
-  showReactionPicker,
-  reactionTriggerRef,
-  reactionPickerRef,
-  pickerStyle,
-  toggleReactionPicker,
-  onReactionClick,
-} = useReactionPicker({
-  canReact,
-  onReact: (key) => {
-    const chatId = props.message.chatId
-    if (!chatId) return
-    if (isMesh.value) void useMeshChatStore().react(chatId, props.message.id, key)
-    else store.sendReaction(chatId, props.message.id, key)
-  },
-})
+const { showReactionPicker, bindTrigger, bindPicker, toggleReactionPicker, onReactionClick } =
+  useReactionPicker({
+    canReact,
+    onReact: (key) => {
+      const chatId = props.message.chatId
+      if (!chatId || !canReact.value) return
+      if (isMesh.value) void useMeshChatStore().react(chatId, props.message.id, key)
+      else store.sendReaction(chatId, props.message.id, key)
+    },
+  })
 
 // --- Меню сообщения (message-menu) ---
 

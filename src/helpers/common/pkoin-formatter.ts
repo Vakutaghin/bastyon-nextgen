@@ -40,6 +40,12 @@ export function formatPkoinFromSmallestUnits(
   return balance / PKOIN_DIVISOR
 }
 
+/** В шапке показываем только целые доступные PKOIN. */
+export function formatHeaderBalance(balance: number | string | null | undefined): string {
+  const amount = formatPkoinFromSmallestUnits(balance)
+  return Number.isFinite(amount) ? String(Math.floor(amount)) : '0'
+}
+
 /**
  * Форматирует баланс PKOIN для отображения
  *

@@ -25,7 +25,7 @@ const sidebar = visible(DEFAULT_SIDEBAR_LAYOUT)
 const blocks = visible(DEFAULT_SIDEBAR_BLOCKS)
 const menu = visible(DEFAULT_MENU_LAYOUT).filter((id) => id !== 'myFiles' && id !== 'mesh')
 const header = visible(DEFAULT_HEADER_LAYOUT).filter((id) => id !== 'tor' && id !== 'ipfs')
-const pinned = [{ id: 'barteron.pocketnet.app', name: 'Barteron' }]
+const pinned = [{ id: 'barteron.pocketnet.app', name: 'Barteron NextGen' }]
 const profiles = ['Orbit Studio', 'Atlas', 'Nova', 'Pixel']
 const commands = [...new Set([...sidebar, ...blocks, ...menu, ...header, 'search'] as const)]
 const paths = new Map<Command, string>()

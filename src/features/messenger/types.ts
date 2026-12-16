@@ -76,6 +76,7 @@ export interface Message {
   transport?: ChatTransport
   /** Meshtastic: у сообщения есть id пакета — на него можно ответить и отреагировать по радио. */
   meshReplyable?: boolean
+  deliveryUnknown?: boolean
   /** Удалено (redaction): в ленте — отметка, кто и когда удалил. */
   deleted?: { by: string; at: number }
   /** Когда исправлено (последняя правка): в тексте — исправленное (lib/chat-edits). */

@@ -16,6 +16,7 @@ describe('полка популярных сервисов', () => {
       entry('vpn', 90, ['vpn']),
       entry('meh', 0),
       entry('bad', -3),
+      { ...entry('fake-new', 55), name: ' Barteron NextGen ' },
       { ...entry('fake', 50), name: 'Barteron' },
       { ...entry('fake2', 40), scope: 'barteron.club' },
       entry('tetris', 29, ['игры']),

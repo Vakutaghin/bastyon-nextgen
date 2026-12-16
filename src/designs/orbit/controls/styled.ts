@@ -18,7 +18,7 @@ export const SC_Button = styled.button`
   line-height: 1.3;
   cursor: pointer;
   overflow-wrap: anywhere;
-  transition: box-shadow ${() => TRANSITIONS.QUICK};
+  transition: background-color ${() => TRANSITIONS.QUICK};
 
   svg {
     flex: none;
@@ -39,6 +39,11 @@ export const SC_Button = styled.button`
     background: transparent;
   }
 
+  &[data-variant='primary'],
+  &[data-variant='danger'] {
+    --orbit-focus-fill: var(--orbit-track);
+  }
+
   &[data-variant='danger'] {
     background: var(--orbit-danger);
   }
@@ -48,8 +53,19 @@ export const SC_Button = styled.button`
     cursor: default;
   }
 
-  &:enabled:hover {
-    box-shadow: inset 0 0 0 2px var(--orbit-ring);
+  @media (hover: hover) {
+    &[data-variant='ghost']:enabled:hover {
+      background-color: var(--ui-bg-control);
+    }
+
+    &[data-variant='soft']:enabled:hover {
+      background-color: var(--orbit-soft);
+    }
+
+    &[data-variant='primary']:enabled:hover,
+    &[data-variant='danger']:enabled:hover {
+      filter: brightness(1.08);
+    }
   }
 
   &:enabled:active {
@@ -95,8 +111,7 @@ export const SC_Field = styled.div`
   }
 
   > div:focus-within {
-    border-color: var(--ui-primary);
-    box-shadow: 0 0 0 3px var(--orbit-ring);
+    background: var(--orbit-soft);
   }
 
   > div:has([aria-invalid='true']) {
@@ -104,6 +119,7 @@ export const SC_Field = styled.div`
   }
 
   input {
+    --orbit-focus-shadow: none;
     flex: 1;
     min-height: var(--orbit-target);
     min-width: 0;

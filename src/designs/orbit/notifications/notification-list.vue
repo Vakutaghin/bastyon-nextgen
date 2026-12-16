@@ -2,7 +2,7 @@
 import { watch } from 'vue'
 import { useElementRef } from '@/services/layers/trigger'
 import { useI18n } from 'vue-i18n'
-import { Settings, Hourglass, BellOff, RefreshCw } from '@lucide/vue'
+import { Settings, Hourglass, BellOff, RefreshCw, Trash2 } from '@lucide/vue'
 import {
   CATEGORY_LABELS,
   HIDE_LABELS,
@@ -12,7 +12,7 @@ import OrbitDialog from '../overlays/orbit-dialog.vue'
 import OrbitButton from '../controls/orbit-button.vue'
 import OrbitSkeleton from '../loader/orbit-skeleton.vue'
 import { SC_Chips } from '../feed/styled'
-import { SC_Events, SC_Filters, SC_Links } from './styled'
+import { SC_Clear, SC_Events, SC_Filters, SC_Links } from './styled'
 import { provideNotices } from './use-notices'
 import { useCenter } from './use-center'
 import NotificationItem from './notification-item.vue'
@@ -49,6 +49,18 @@ function showPending() {
     :title="t('header.notifications')"
     @update:open="onOpenChange"
   >
+    <template #context>
+      <SC_Clear
+        v-if="source.length"
+        type="button"
+        :aria-label="t(HIDE_LABELS[filter])"
+        :title="t(HIDE_LABELS[filter])"
+        @click="onClearAll"
+      >
+        <Trash2 :size="20" aria-hidden="true" />
+        <span>{{ t(HIDE_LABELS[filter]) }}</span>
+      </SC_Clear>
+    </template>
     <SC_Filters v-if="store.list.length" :ref="setFilters">
       <SC_Chips role="group" :aria-label="t('header.filterLabel')">
         <button type="button" :aria-pressed="filter === 'all'" @click="setFilter('all')">
@@ -88,13 +100,8 @@ function showPending() {
         )
       }}</SC_Links
     >
-    <SC_Links>
-      <OrbitButton v-if="source.length > list.length" variant="soft" @click="showMore">{{
-        t('header.showMore')
-      }}</OrbitButton>
-      <OrbitButton v-if="source.length" variant="ghost" @click="onClearAll">{{
-        t(HIDE_LABELS[filter])
-      }}</OrbitButton>
+    <SC_Links v-if="source.length > list.length">
+      <OrbitButton variant="soft" @click="showMore">{{ t('header.showMore') }}</OrbitButton>
     </SC_Links>
     <template #actions>
       <SC_Links>

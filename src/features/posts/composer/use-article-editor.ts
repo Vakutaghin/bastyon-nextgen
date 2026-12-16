@@ -302,6 +302,11 @@ export function useArticleEditor(
     slashActive.value = false
   }
 
+  function closeBlockList() {
+    blockMenuOpen.value = false
+    slashDismissed.value = slashActive.value
+  }
+
   /** Стрелки и Enter по открытому меню блоков, Escape — закрыть его. */
   function onEditorKeydown(event: KeyboardEvent): boolean {
     if (!blockListOpen.value) return false
@@ -317,8 +322,7 @@ export function useArticleEditor(
     if (event.key === 'Escape') {
       // Закрываем меню, а не окно поста вокруг.
       event.stopPropagation()
-      blockMenuOpen.value = false
-      slashDismissed.value = true
+      closeBlockList()
       return true
     }
     return false
@@ -334,6 +338,7 @@ export function useArticleEditor(
     showBubble,
     showFloating,
     blockListOpen,
+    closeBlockList,
     blockMenuOpen,
     blockItems,
     blockIndex,

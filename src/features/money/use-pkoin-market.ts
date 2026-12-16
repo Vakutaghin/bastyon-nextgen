@@ -32,7 +32,12 @@ export function nearestPriceIndex(points: RatePoint[], time: number) {
   return low
 }
 
-export function usePkoinMarket() {
+export interface MarketOptions {
+  initialDays?: number
+  refreshMs?: number
+}
+
+export function usePkoinMarket({ initialDays = 30, refreshMs }: MarketOptions = {}) {
   const { t } = useI18n()
 
   const PERIOD_OPTIONS = computed(() => [
@@ -44,7 +49,7 @@ export function usePkoinMarket() {
     { value: 365, label: t('wallet.period12m') },
   ])
 
-  const periodDays = ref(30)
+  const periodDays = ref(initialDays)
   const chartDaysLabel = computed<string>(() => {
     const p = periodDays.value
     if (p === 1) return t('wallet.days1')
@@ -72,7 +77,9 @@ export function usePkoinMarket() {
   const query = useQuery({
     queryKey: computed(() => ['pkoin-market', periodDays.value] as const),
     queryFn: ({ queryKey }) => fetchFromCoinGecko(queryKey[1]),
-    staleTime: 60000,
+    staleTime: refreshMs ?? 60000,
+    refetchInterval: refreshMs ?? false,
+    refetchOnWindowFocus: !!refreshMs,
     retry: false,
   })
   const error = computed(() =>

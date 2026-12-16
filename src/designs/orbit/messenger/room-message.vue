@@ -156,7 +156,9 @@ defineEmits<{ quote: [message: Message] }>()
         </button>
       </span>
       <div v-if="mine && message.status === 'failed'" class="failed">
-        <TriangleAlert :size="14" />{{ t('messenger.notSent') }}
+        <TriangleAlert :size="14" />{{
+          t(message.deliveryUnknown ? 'mesh.chat.deliveryUnknown' : 'messenger.notSent')
+        }}
         <button type="button" @click="store.retryMessage(message.chatId, message.id)">
           {{ t('messenger.retrySend') }}
         </button>

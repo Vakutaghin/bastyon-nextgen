@@ -199,11 +199,6 @@ export const SC_TopoLegendItem = styled.button`
     background: var(--ui-bg-elevated);
   }
 
-  &:focus-visible {
-    outline: 2px solid var(--ui-primary);
-    outline-offset: 1px;
-  }
-
   &.off {
     color: var(--ui-text-dimmed);
   }

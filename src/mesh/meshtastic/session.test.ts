@@ -196,6 +196,21 @@ describe('meshtastic session: firmware limits', () => {
     await vi.waitFor(() => expect(bobSession.inbox.map((m) => m.text)).toEqual(['раз', 'два']))
   })
 
+  it('checks trust again before handing a rate-limited direct message back to the radio', async () => {
+    const { alice, bob } = world()
+    alice.learn(bob)
+    alice.rateLimitMs = 10_000
+    const { s } = await open(alice, { textSpacingMs: 20 })
+    const target = { kind: 'direct' as const, num: bob.nodeNum }
+    await s.sendText(target, 'first', tracker().onUpdate)
+    const second = tracker()
+    const canTransmit = vi.fn().mockReturnValueOnce(true).mockReturnValue(false)
+    await s.sendText(target, 'second', second.onUpdate, { canTransmit })
+    await vi.waitFor(() => expect(second.last()?.status).toBe('failed'))
+    expect(canTransmit).toHaveBeenCalledTimes(2)
+    await s.close()
+  })
+
   it('gives up on the rate limit after three resends', async () => {
     const { alice } = world()
     alice.rateLimitMs = 10_000

@@ -44,7 +44,13 @@ vi.mock('./meshtastic-connection-store', () => ({ useMeshtasticConnectionStore: 
 vi.mock('../reticulum/rns-api', () => ({ rnsLearn: h.learn }))
 
 import { generatePocketnetAddress } from '@/blockchain/core/addresses/address-generator'
-import { signBinding, signMeshCoreBinding, signMeshtasticBinding, verifyBinding } from '../binding'
+import {
+  signRevocation,
+  signBinding,
+  signMeshCoreBinding,
+  signMeshtasticBinding,
+  verifyBinding,
+} from '../binding'
 import { deriveRnsIdentity } from '../reticulum/identity'
 import { BINDING_KIND, useMeshRoutesStore } from './mesh-routes-store'
 
@@ -202,7 +208,117 @@ describe('mesh routes', () => {
     routes.learn(b, 'matrix')
     const custom = (await routes.customFor(b.dest))!
     expect(custom.kind).toBe(BINDING_KIND)
+    expect(await routes.customFor(b.dest)).toEqual(custom)
+    routes.acceptedBinding(b.dest, custom)
     expect(JSON.parse(custom.data)).toMatchObject({ bastyon: alice.address })
     expect(await routes.customFor(b.dest)).toBeUndefined()
   })
+})
+
+describe('per-contact address changes', () => {
+  it('rejects forged, wrong recipient and stale withdrawals and blocks replay even after restart', () => {
+    const routes = useMeshRoutesStore()
+    const b = signBinding(bob, 100)
+    const revoke = signRevocation(bob, alice.address, 'lxmf', 101)
+    routes.learn([b, signMeshtasticBinding(bob, 2, 'ab'.repeat(32), 90)], 'matrix')
+    for (const proof of [
+      { ...revoke, net: 'meshtastic' },
+      { ...revoke, ts: 110 },
+      signRevocation(bob, carol.address, 'lxmf', 101),
+      signRevocation(carol, alice.address, 'lxmf', 101),
+      signRevocation(bob, alice.address, 'lxmf', 99),
+    ]) {
+      expect(routes.receiveRevocation(proof, bob.address)).toBe(false)
+    }
+    expect(routes.routeFor(bob.address)?.binding).toEqual(b)
+    expect(routes.receiveRevocation(revoke, bob.address)).toBe(true)
+    setActivePinia(createPinia())
+    const fresh = useMeshRoutesStore()
+    expect(fresh.learn(b, 'lxmf')).toEqual([])
+    expect(fresh.changesFor(bob.address)).toMatchObject([{ kind: 'received', net: 'lxmf' }])
+    expect(fresh.routesFor(bob.address).map((r) => r.binding.net)).toEqual(['meshtastic'])
+    expect(fresh.learn(signBinding(bob, 102), 'matrix')).toHaveLength(1)
+    expect(fresh.receiveRevocation(revoke, bob.address)).toBe(false)
+  })
+  it('accepts withdrawal before a first binding, and locally forgets only the selected route', () => {
+    const routes = useMeshRoutesStore()
+    const b = signBinding(bob, 100)
+    routes.receiveRevocation(signRevocation(bob, alice.address, 'lxmf', 100), bob.address)
+    expect(routes.learn(b, 'lxmf')).toHaveLength(0)
+    const radio = signMeshtasticBinding(bob, 1, 'ab'.repeat(32), 101)
+    routes.learn(radio, 'matrix')
+    routes.forget(bob.address, 'meshtastic')
+    routes.reset()
+    expect(routes.learn(radio, 'matrix')).toHaveLength(0)
+    expect(
+      routes.learn(signMeshtasticBinding(bob, 1, 'ab'.repeat(32), 102), 'matrix')
+    ).toHaveLength(1)
+  })
+  it('prevents automatic reshare until a newer manual binding and permits retry of pending proof', async () => {
+    const routes = useMeshRoutesStore()
+    const b = signBinding(bob)
+    routes.learn(b, 'matrix')
+    const own = await routes.ownBindings(bob.address)
+    routes.markShared(bob.address, own)
+    const proof = routes.revoke(bob.address, 'lxmf')!
+    expect(proof.ts).toBeGreaterThan(own[0]!.ts)
+    routes.reset()
+    expect(routes.changesFor(bob.address)).toMatchObject([{ kind: 'pending' }])
+    expect(routes.revoke(bob.address, 'lxmf')).toEqual(proof)
+    expect(await routes.customFor(b.dest)).toBeUndefined()
+    const again = await routes.ownBindings(bob.address)
+    expect(again[0]!.ts).toBeGreaterThan(proof.ts)
+    routes.markShared(bob.address, again)
+    expect(routes.changesFor(bob.address)).toMatchObject([{ kind: 'shared' }])
+  })
+  it('shares just the connected radio without a running Reticulum node', async () => {
+    h.rns.status = 'idle'
+    h.mt.status = 'connected'
+    h.mt.self = { nodeNum: 20, publicKey: 'aa'.repeat(32) }
+    const bindings = await useMeshRoutesStore().ownBindings(bob.address)
+    expect(bindings.map((b) => verifyBinding(b)?.net)).toEqual(['meshtastic'])
+  })
+})
+
+it.each([false, true])(
+  'blocks both contacts sharing a node across restart, same key %s',
+  (same) => {
+    const r = useMeshRoutesStore()
+    const a = signMeshtasticBinding(bob, 10, 'ab'.repeat(32), 1)
+    const b = signMeshtasticBinding(carol, 10, (same ? 'ab' : 'cd').repeat(32), 2)
+    for (const item of same ? [b, a] : [a, b]) r.learn(item, 'matrix')
+    r.reset()
+    expect(r.contactForDest(a.dest, 'meshtastic')).toBeNull()
+    for (const peer of [bob, carol]) expect(r.routesFor(peer.address)[0]?.conflict).toBe(true)
+    r.forget(bob.address, 'meshtastic')
+    expect(r.contactForDest(a.dest, 'meshtastic')).toBe(carol.address)
+  }
+)
+
+it.each([false, true])('restores a withdrawal regardless of timeline order %s', async (reverse) => {
+  const r = useMeshRoutesStore()
+  const theirs = signBinding(bob, 4)
+  r.learn(theirs, 'matrix')
+  const old = signBinding(alice, 10)
+  const revoke = signRevocation(alice, bob.address, 'lxmf', 11)
+  if (reverse) r.markShared(bob.address, [old])
+  r.restoreWithdrawal(revoke, bob.address)
+  if (!reverse) r.markShared(bob.address, [old])
+  r.reset()
+  expect(await r.customFor(theirs.dest)).toBeUndefined()
+  r.markShared(bob.address, [signBinding(alice, 12)])
+  expect(await r.customFor(theirs.dest)).toBeDefined()
+})
+it('rejects a future binding and a future withdrawal without poisoning subsequent updates', () => {
+  const r = useMeshRoutesStore()
+  const now = Math.floor(Date.now() / 1000)
+  expect(r.learn(signBinding(bob, now + 3600), 'matrix')).toEqual([])
+  expect(
+    r.receiveRevocation(signRevocation(bob, alice.address, 'lxmf', now + 3600), bob.address)
+  ).toBe(false)
+  expect(r.receiveRevocation(signRevocation(bob, alice.address, 'lxmf', now), bob.address)).toBe(
+    true
+  )
+  expect(r.learn(signBinding(bob, now), 'matrix')).toEqual([])
+  expect(r.learn(signBinding(bob, now + 1), 'matrix')).toHaveLength(1)
 })

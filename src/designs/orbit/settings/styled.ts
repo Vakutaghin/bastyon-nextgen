@@ -219,10 +219,10 @@ export const SC_Panel = styled.div`
     opacity: 0.6;
   }
 
-  .choice:enabled:hover,
+  .choice:enabled:not([aria-pressed='true'], [aria-checked='true']):hover,
   .handle:hover,
   .person:hover {
-    box-shadow: inset 0 0 0 2px var(--orbit-ring);
+    background: var(--orbit-soft);
   }
 
   .warning,

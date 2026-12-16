@@ -1,3 +1,5 @@
+import { checkRadioAutostart } from './support/mesh-resume'
+import { checkRadioKeyChange } from './support/mesh-trust'
 import { test, expect } from '@playwright/test'
 import { useMockNode } from './support/mock-node'
 import { FakeAir, FakeCompanion } from '../src/mesh/meshcore/testing/fake-companion'
@@ -65,6 +67,7 @@ test('mesh: connect a radio, chat with a node and write to a channel', async ({ 
   // Подключено: узел, контакт Боб, канал Public.
   await expect(page.getByText('Подключено · Silicon Labs CP2102 USB to UART')).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Alice' })).toBeVisible()
+  await checkRadioAutostart(page)
   const bobRow = page.getByRole('listitem').filter({ hasText: 'Bob' })
   await expect(bobRow).toContainText('собеседник')
   await expect(page.getByRole('listitem').filter({ hasText: 'Public' })).toContainText(
@@ -311,6 +314,9 @@ test('meshtastic: set up a new radio, chat with a node, get a reply and a reacti
   })
   await expect(page.getByText('Слышу тебя')).toBeVisible()
   await expect(page.getByText('👍')).toBeVisible()
+
+  await checkRadioKeyChange(page, input)
+  expect(bobInbox).toHaveLength(1)
 
   // Канал LongFast: ретрансляцию видно отметкой.
   await goTo(page, '/mesh')

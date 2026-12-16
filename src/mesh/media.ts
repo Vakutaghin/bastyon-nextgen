@@ -46,10 +46,10 @@ export async function shrinkImage(file: File): Promise<MeshAttachment> {
 }
 
 /** Выбранные пользователем файлы → вложения LXMF. */
-export async function meshAttachments(files: File[]): Promise<MeshAttachment[]> {
+export async function meshAttachments(files: File[], asFile = false): Promise<MeshAttachment[]> {
   return Promise.all(
     files.map(async (f) =>
-      f.type.startsWith('image/')
+      !asFile && f.type.startsWith('image/')
         ? shrinkImage(f)
         : {
             kind: 'file' as const,

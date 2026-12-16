@@ -100,7 +100,9 @@ export function saveDialogsSnapshot(address: string, dialogs: Dialog[]): void {
     }
     const json = JSON.stringify({
       v: VERSION,
-      dialogs: dialogs.filter((d, index) => index < MAX_DIALOGS || d.invite).map(trimDialog),
+      dialogs: dialogs
+        .filter((d, index) => index < MAX_DIALOGS || d.invite || d.muted)
+        .map(trimDialog),
     })
     // Список перестраивается на каждое новое сообщение, а меняется реже.
     if (s.getItem(keyFor(address)) !== json) s.setItem(keyFor(address), json)

@@ -182,18 +182,19 @@ export class MeshCoreSession {
   }
 
   /** Знакомство с радио, контакты, каналы и выгрузка накопленных сообщений. */
-  async start(): Promise<void> {
+  async start(checkRadio?: () => void): Promise<void> {
     try {
-      await this.init()
+      await this.init(checkRadio)
     } catch (e) {
       await this.close()
       throw e
     }
   }
 
-  private async init(): Promise<void> {
+  private async init(checkRadio?: () => void): Promise<void> {
     const { self, device } = await this.client.start()
     this.self = self
+    checkRadio?.()
     this.device = device
     await this.reloadContacts()
     await this.reloadChannels()
@@ -263,8 +264,13 @@ export class MeshCoreSession {
   /** Контакт по началу ключа (6 байт у ЛС, 4 байта у автора в комнате). */
   findContact(prefix: string): McContact | null {
     const p = prefix.toLowerCase()
-    for (const c of this.contacts.values()) if (c.publicKey.startsWith(p)) return c
-    return null
+    let match: McContact | null = null
+    for (const c of this.contacts.values()) {
+      if (!c.publicKey.startsWith(p)) continue
+      if (match) return null
+      match = c
+    }
+    return match
   }
 
   /** Добавить на радио узел, который объявился, но в контакты не попал. */
@@ -462,7 +468,8 @@ export class MeshCoreSession {
     peerKey: string,
     text: string,
     timestamp: number,
-    onUpdate: (u: DeliveryUpdate) => void
+    onUpdate: (u: DeliveryUpdate) => void,
+    allowed: () => boolean = () => true
   ): Promise<DeliveryStatus> {
     const delivery: Delivery = {
       onUpdate,
@@ -476,7 +483,7 @@ export class MeshCoreSession {
     let lastFlood = false
     let busyRetries = 0
     for (let attempt = 0; attempt < this.opts.maxAttempts && !delivery.delivered; attempt++) {
-      if (this.closed) break
+      if (this.closed || !allowed()) break
       // Последняя попытка — по всей сети: выученный путь мог устареть.
       if (attempt === this.opts.maxAttempts - 1 && attempt > 0 && !lastFlood) {
         try {
@@ -487,8 +494,16 @@ export class MeshCoreSession {
       }
       let sent: McSent
       try {
-        sent = await this.client.sendText(peerKey, text, timestamp, attempt)
+        if (!allowed() || delivery.delivered) break
+        sent = await this.client.sendText(
+          peerKey,
+          text,
+          timestamp,
+          attempt,
+          () => !delivery.delivered && allowed()
+        )
       } catch (e) {
+        if (delivery.delivered || !allowed()) break
         if (
           e instanceof MeshCoreError &&
           e.tableFull &&

@@ -11,17 +11,24 @@
   >
     <template #title>{{ isReset ? t('vault.resetTitle') : t('vault.unlockTitle') }}</template>
 
-    <!-- Фаза reset: device-ключ вытеснен / конверт повреждён — локальные секреты
-         нечитаемы. Объясняем и просим явное подтверждение перед стиранием;
-         «Позже» ничего не трогает (модалка вернётся на следующем запуске). -->
     <SC_VaultBody v-if="isReset">
       <SC_VaultPrompt>{{ t('vault.resetBody') }}</SC_VaultPrompt>
+      <SC_VaultPrompt v-if="issue">{{ t('vault.diagnostic', { code: issue }) }}</SC_VaultPrompt>
+      <SC_VaultError v-if="error" role="alert">{{ error }}</SC_VaultError>
       <SC_ModalActions>
-        <Button type="primary" block @click="onForgot">
-          {{ t('vault.restoreWithMnemonic') }}
-        </Button>
-        <Button block @click="onLater">{{ t('vault.resetLater') }}</Button>
+        <Button
+          type="primary"
+          block
+          :loading="submitting"
+          :disabled="submitting"
+          @click="onRetry"
+          >{{ t('vault.retry') }}</Button
+        >
+        <Button block :disabled="submitting" @click="onLater">{{ t('vault.resetLater') }}</Button>
       </SC_ModalActions>
+      <SC_VaultForgot v-if="canReset" type="button" :disabled="submitting" @click="onForgot">{{
+        t('vault.restoreWithMnemonic')
+      }}</SC_VaultForgot>
     </SC_VaultBody>
 
     <SC_VaultBody v-else>
@@ -53,7 +60,9 @@
         </Button>
       </SC_ModalActions>
 
-      <SC_VaultForgot type="button" @click="onForgot">{{ t('vault.forgot') }}</SC_VaultForgot>
+      <SC_VaultForgot type="button" :disabled="submitting" @click="onForgot">{{
+        t('vault.forgot')
+      }}</SC_VaultForgot>
     </SC_VaultBody>
   </Modal>
 </template>
@@ -65,6 +74,19 @@ import Modal, { SC_ModalActions } from '@/components/modal'
 import { SC_VaultBody, SC_VaultPrompt, SC_VaultError, SC_VaultForgot } from './styled'
 import { useVaultUnlock } from '@/features/auth/use-vault-unlock'
 
-const { t, modalStore, isReset, pw, error, submitting, cooldownLeft, onSubmit, onLater, onForgot } =
-  useVaultUnlock()
+const {
+  t,
+  modalStore,
+  isReset,
+  issue,
+  canReset,
+  onRetry,
+  pw,
+  error,
+  submitting,
+  cooldownLeft,
+  onSubmit,
+  onLater,
+  onForgot,
+} = useVaultUnlock()
 </script>

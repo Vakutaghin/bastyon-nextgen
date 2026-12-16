@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 const h = vi.hoisted(() => {
   const listeners: Array<(ev: unknown) => void> = []
   const plugin = {
+    requestNotifications: vi.fn(async () => ({ enabled: true })),
     setNotice: vi.fn(async () => {}),
     start: vi.fn(async (_o: unknown) => ({
       address: 'aa'.repeat(16),
@@ -32,6 +33,12 @@ const h = vi.hoisted(() => {
 vi.mock('@capacitor/core', () => ({
   Capacitor: { getPlatform: () => 'android', isPluginAvailable: () => true },
   registerPlugin: () => h.plugin,
+}))
+vi.mock('@capacitor/app', () => ({
+  App: {
+    getState: async () => ({ isActive: true }),
+    addListener: vi.fn(async () => ({ remove: vi.fn() })),
+  },
 }))
 vi.mock('@/i18n', () => ({ t: (key: string) => key }))
 
@@ -75,6 +82,7 @@ describe('capacitor-rns', () => {
       { identity: new Uint8Array(64), displayName: '', interfaces: [], propagationNode: null },
       () => {}
     )
+    expect(h.plugin.requestNotifications).toHaveBeenCalledTimes(1)
     expect(h.listeners).toHaveLength(1)
     await stop()
     expect(h.listeners).toHaveLength(0)

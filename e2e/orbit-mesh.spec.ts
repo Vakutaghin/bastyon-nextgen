@@ -1,3 +1,5 @@
+import { checkDeliverySchedule, checkRadioAutostart } from './support/mesh-resume'
+import { checkUntrustedLxmf, checkRadioKeyChange } from './support/mesh-trust'
 import { test, expect } from '@playwright/test'
 import {
   DATA,
@@ -61,12 +63,14 @@ for (const net of ['meshcore', 'meshtastic']) {
       .getByRole('button', { name: 'Подключить' })
       .click()
     await expect(page.getByRole('heading', { name: 'Radio Test' })).toBeVisible({ timeout: 20000 })
+    await checkRadioAutostart(page)
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360)
     await page.getByRole('button', { name: 'Отключить', exact: true }).click()
   })
 }
 test('Reticulum - запуск узла и смена вкладки', async ({ page }) => {
-  await installTauriMock(page, new RnsBridge(page))
+  const rns = new RnsBridge(page)
+  await installTauriMock(page, rns)
   await goTo(page, '/mesh?net=reticulum')
   await page.getByRole('button', { name: 'Запустить' }).click()
   await expect(page.getByText(/Нет ключа аккаунта/)).toBeVisible()
@@ -74,6 +78,28 @@ test('Reticulum - запуск узла и смена вкладки', async ({ 
   await page.getByRole('button', { name: 'Запустить' }).click()
   await expect(page.getByText(RnsBridge.ADDRESS)).toBeVisible()
   await expect(page.getByText('на связи 1 из 1')).toBeVisible()
+  await checkDeliverySchedule(page, rns)
+  await checkUntrustedLxmf(page, rns, 'b1'.repeat(16))
   await page.getByRole('tab', { name: 'MeshCore' }).click()
   await expect(page).toHaveURL(/#\/mesh\?net=meshcore$/)
+})
+
+test('Meshtastic - смена ключа сохраняет черновик', async ({ page }) => {
+  const air = new FakeMeshAir()
+  const radio = new FakeMeshtasticDevice(air, { longName: 'Radio Test' })
+  radio.learn(new FakeMeshtasticDevice(air, { longName: 'Peer Test' }))
+  await installTauriMock(page, new RadioBridge(page, () => meshtasticPort(radio)))
+  await goTo(page, '/mesh?net=meshtastic')
+  await page.getByRole('tab', { name: /USB/ }).click()
+  await page
+    .getByRole('listitem')
+    .filter({ hasText: 'CP2102 USB to UART' })
+    .getByRole('button', { name: 'Подключить' })
+    .click()
+  await page
+    .getByRole('listitem')
+    .filter({ hasText: 'Peer Test' })
+    .getByRole('button', { name: 'Написать' })
+    .click()
+  await checkRadioKeyChange(page, page.getByTestId('chat-input'))
 })

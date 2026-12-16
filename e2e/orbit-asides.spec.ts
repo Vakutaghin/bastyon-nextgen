@@ -297,3 +297,92 @@ test('Ссылка с произвольным адресом за предел�
   })
   await expect(page.locator('iframe')).toHaveCount(0)
 })
+
+for (const width of [320, 1440]) {
+  test('Курс PKOIN в ленте и подробный график без входа, ширина ' + width, async ({ page }) => {
+    const periods: string[] = []
+    await page.route('**/market_chart?*', (route) => {
+      const query = new URL(route.request().url()).searchParams
+      const days = query.get('days')!
+      periods.push(days)
+      const end = Date.now()
+      return route.fulfill({
+        json: {
+          prices: [
+            [end, 0.25],
+            [end - Number(days) * 86400000, 0.2],
+            [end - 43200000, 0.18],
+          ],
+        },
+      })
+    })
+    await prepare(page, width)
+    const widget = page.getByTestId('pkoin-widget')
+    if (width === 320) {
+      await expect(widget).toHaveCount(0)
+      expect(periods).toEqual([])
+      await button(page, 'Показать боковую панель').click()
+    }
+    await expect(widget).toContainText('$0.2500')
+    await expect(widget).toContainText('+25.00% За 24 ч')
+    await expect(widget.locator('svg[viewBox="0 0 600 160"]')).toBeVisible()
+    expect(await widget.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+    await widget.getByText('$0.2500').click()
+    const chart = page.getByTestId('pkoin-rate')
+    await expect(chart.getByRole('slider')).toBeVisible()
+    await expect(chart.getByRole('button', { name: '1 день' })).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    )
+    expect(periods).toEqual(['1'])
+    await chart.getByRole('button', { name: '7 дней' }).click()
+    await expect(chart.getByRole('slider')).toBeVisible()
+    expect(periods).toEqual(['1', '7'])
+    await page.keyboard.press('Escape')
+    await expect(chart).toHaveCount(0)
+    await expect(widget).toBeVisible()
+    await expect(widget).toContainText('+25.00%')
+    await expect(page).toHaveURL(/feed\.html#\/$/)
+  })
+}
+
+test('Курс PKOIN можно перезагрузить, по одной точке нет графика или процента', async ({
+  page,
+}) => {
+  let calls = 0
+  await page.route('**/market_chart?*', (route) =>
+    route.fulfill({ json: { prices: ++calls === 1 ? [] : [[Date.now(), 0.14]] } })
+  )
+  await prepare(page)
+  const widget = page.getByTestId('pkoin-widget')
+  await expect(widget).toContainText('Нет данных по курсу')
+  await widget.getByRole('button', { name: 'Повторить' }).click()
+  await expect(widget).toContainText('$0.1400')
+  await expect(widget).not.toContainText('%')
+  await expect(widget.locator('svg[viewBox="0 0 600 160"]')).toHaveCount(0)
+})
+
+test('Курс PKOIN обновляется через пять минут и показывает снижение', async ({ page }) => {
+  await page.clock.install()
+  let calls = 0
+  await page.route('**/market_chart?*', (route) => {
+    const end = Date.now()
+    return route.fulfill({
+      json: {
+        prices: [
+          [end - 86400000, 0.2],
+          [end, ++calls === 1 ? 0.21 : 0.18],
+        ],
+      },
+    })
+  })
+  await prepare(page)
+  const widget = page.getByTestId('pkoin-widget')
+  await expect(widget).toContainText('+5.00%')
+  await page.clock.fastForward(4 * 60 * 1000)
+  expect(calls).toBe(1)
+  await page.clock.fastForward(60 * 1000)
+  await expect(widget).toContainText('-10.00%')
+  await expect(widget).toContainText('$0.1800')
+  expect(calls).toBe(2)
+})

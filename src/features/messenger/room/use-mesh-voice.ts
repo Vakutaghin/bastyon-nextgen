@@ -50,8 +50,11 @@ export function useMeshVoice(opts: {
   }
 
   async function finish(type: string): Promise<void> {
-    const data = new Uint8Array(await new Blob(chunks, { type }).arrayBuffer())
+    const run = generation
+    const blob = new Blob(chunks, { type })
     chunks = []
+    const data = new Uint8Array(await blob.arrayBuffer())
+    if (run !== generation) return
     const voice = voiceAttachment(data)
     if (voice) opts.onRecorded(voice)
     else opts.onError('not_opus')

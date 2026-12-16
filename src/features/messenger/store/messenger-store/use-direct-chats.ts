@@ -23,7 +23,7 @@ interface DirectChatActions {
   waitForFirstSync: () => Promise<void>
   openChat: (chatId: string, reviewInvite: boolean) => Promise<void>
   loadDialogs: (silent: boolean) => Promise<void>
-  sendMessage: (chatId: string, text: string) => Promise<void>
+  sendMessage: (chatId: string, text: string) => Promise<void | false>
 }
 
 export function useDirectChats(
@@ -189,8 +189,7 @@ export function useDirectChats(
       return false
     }
     switchToChatAndLoad(roomId)
-    await sendMessage(roomId, text)
-    return true
+    return (await sendMessage(roomId, text)) !== false
   }
 
   const switchToChatAndLoad = (roomId: string, reviewInvite = false): void => {

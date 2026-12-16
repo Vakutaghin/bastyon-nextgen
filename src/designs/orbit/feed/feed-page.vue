@@ -18,6 +18,7 @@ import { useFeedPage } from './use-feed-page'
 import { SC_Create } from '../layout/panels.styled'
 import ServicesShelf from './services-shelf.vue'
 import FeedAside from './feed-aside.vue'
+import PkoinWidget from './pkoin-widget.vue'
 import { SC_Stream, SC_Filters, SC_Chips, SC_Notice } from './styled'
 
 const { t } = useI18n()
@@ -77,8 +78,10 @@ const {
       ></template
     >
     <template #right="{ close }"
-      ><FeedAside @dismiss="close" @top="command('topAccounts')" @tags="dialog = 'tags'"
-    /></template>
+      ><FeedAside @dismiss="close" @top="command('topAccounts')" @tags="dialog = 'tags'">
+        <template #market><PkoinWidget /></template>
+      </FeedAside>
+    </template>
     <template #search="{ close }"><GlobalSearch @close="close" /></template>
     <SC_Stream :ref="setFeedRoot">
       <OfflineBanner />

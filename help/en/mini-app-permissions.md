@@ -25,7 +25,7 @@ The answer is remembered: next time the app does not ask but gets the same decis
 - **“Notifications”** — sending notifications to the device.
 - **“Messages”** and **“Camera”** are granted without asking, as in the previous Bastyon app. Access to the device camera itself is still asked by the system.
 
-Some apps that come with Bastyon get part of their permissions right away: Barteron and PKOIN Exchange get **“Account”** and **“Chat”**. These can be revoked too.
+Some apps that come with Bastyon get part of their permissions right away: Barteron NextGen and PKOIN Exchange get **“Account”** and **“Chat”**. These can be revoked too.
 
 ## Revoking
 

@@ -46,6 +46,11 @@ export const SC_Panel = styled.section`
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
 
+  &.embedded {
+    box-shadow: none;
+    padding: 0;
+  }
+
   &.overview {
     background:
       radial-gradient(ellipse at top right, var(--orbit-soft), transparent 75%), var(--ui-bg-panel);

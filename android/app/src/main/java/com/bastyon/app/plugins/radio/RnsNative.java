@@ -58,7 +58,8 @@ final class RnsNative {
     /** Пустая строка — без узла доставки. */
     static native String setPropagationNode(String hash);
 
-    static native String sync();
+    static native String sync(int request);
+    static native String stored(String receipt);
 
     /** Страница NomadNet: {content, binary}; блокирует до ответа узла. */
     static native String page(String node, String path, String dataJson);

@@ -51,6 +51,7 @@ async function login(page: Page) {
 test('Черновик, упоминания, эмодзи, лимит и смена аккаунта', async ({ page }) => {
   const { field } = await setup(page)
   await field.fill('@Ст')
+  await expect(page.locator('.mentions')).toBeInViewport({ ratio: 1 })
   await field.press('Enter')
   await expect(field).toHaveValue('@Студия ')
   await page.reload()

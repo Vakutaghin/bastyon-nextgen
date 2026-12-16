@@ -19,7 +19,7 @@ export function useMenu() {
     kind: 'dropdown',
     trigger: () => trigger.value,
     panel: () => panel.value,
-    floating: () => ({ placement: 'bottomRight', offset: 8 }),
+    floating: () => ({ placement: 'bottomRight', offset: 8, verticalOnly: true }),
     onDismiss: (reason) => close(reason !== 'outside'),
   })
 

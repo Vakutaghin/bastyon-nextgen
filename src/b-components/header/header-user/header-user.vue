@@ -48,7 +48,7 @@
           <SC_UserName>{{ userName }}</SC_UserName>
 
           <SC_UserBalance v-if="typeof userBalance === 'number'">
-            {{ formatBalance(userBalance) }} PKOIN
+            {{ formatHeaderBalance(userBalance) }} PKOIN
           </SC_UserBalance>
 
           <SC_UserLoading v-else-if="authStore.isLoading || authStore.isFetchingUserState">
@@ -59,7 +59,7 @@
         <!-- Узкая шапка: имени нет места, а баланс — у аватара, как у
              кошелька. Те же две строки: сумма сверху, монета под ней. -->
         <SC_PhoneBalance v-if="typeof userBalance === 'number'">
-          <SC_PhoneBalanceAmount>{{ formatBalance(userBalance) }}</SC_PhoneBalanceAmount>
+          <SC_PhoneBalanceAmount>{{ formatHeaderBalance(userBalance) }}</SC_PhoneBalanceAmount>
           <SC_PhoneBalanceUnit>PKOIN</SC_PhoneBalanceUnit>
         </SC_PhoneBalance>
       </SC_UserInfoTrigger>
@@ -136,7 +136,7 @@ import RegistrationValidationModal from '@/b-components/header/registration-vali
 import { useAuthStore } from '@/blockchain'
 import { useModalStore } from '@/stores/modal-store'
 import { useViewport } from '@/composables/use-viewport'
-import { formatPkoin } from '@/helpers/common/pkoin-formatter'
+import { formatHeaderBalance } from '@/helpers/common/pkoin-formatter'
 import { resolveAvatarUrl } from '@/helpers/common/avatar-resolver'
 import { useRegistrationFlow } from '@/features/auth/use-registration-flow'
 import { useAccountMenu } from './use-account-menu'
@@ -271,9 +271,4 @@ const userInitial = computed<string>(() => {
 })
 
 const userMark = computed(() => userMarkOf(userAddress.value, userProfile.value))
-
-function formatBalance(balance: number | null | undefined): string {
-  // Хелпер конвертирует из минимальных единиц (аналог сатоши) в PKOIN.
-  return formatPkoin(balance, 2, false)
-}
 </script>

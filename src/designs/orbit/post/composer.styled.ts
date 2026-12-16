@@ -1,4 +1,5 @@
 import styled from 'vue3-styled-components'
+import { fieldListStyles } from '../overlays/field-list.styled'
 
 export const SC_Composer = styled.form`
   display: grid;
@@ -14,11 +15,11 @@ export const SC_Composer = styled.form`
   color: var(--ui-text);
 
   &:focus-within {
-    border-color: var(--ui-primary);
-    box-shadow: 0 0 0 3px var(--orbit-soft);
+    background: var(--orbit-soft);
   }
 
   textarea {
+    --orbit-focus-shadow: none;
     font: inherit;
     color: inherit;
     font-size: 1rem;
@@ -70,12 +71,7 @@ export const SC_Composer = styled.form`
   }
 
   .mentions {
-    display: grid;
-    max-height: min(30vh, 12rem);
-    overflow: auto;
-    overscroll-behavior: contain;
-    border-radius: var(--ui-radius-md);
-    background: var(--ui-bg-panel);
+    ${() => fieldListStyles}
   }
 
   .mentions button {

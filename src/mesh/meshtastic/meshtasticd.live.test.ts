@@ -6,12 +6,12 @@
  * раздел «Mesh-радио»):
  *   docker network create bst-mesh
  *   docker run -d --name bst-mt1 --network bst-mesh -p 127.0.0.1:44031:4403 \
- *     meshtastic/meshtasticd:2.7.26-alpine meshtasticd -s -d /tmp/mt -h 02:11:22:33:44:01
+ *     meshtastic/meshtasticd:2.7.26-alpine meshtasticd -d /tmp/mt -h 02:11:22:33:44:01
  *   (так же bst-mt2 на 44032 с -h …:02)
  *   MESHTASTICD=127.0.0.1:44031,127.0.0.1:44032 npx vitest run meshtasticd.live
  *
- * Прошивка отвечает на обмен NodeInfo не чаще раза в 10 минут после старта —
- * узлам нужно проработать 10 минут, иначе ЛС упрётся в no_key.
+ * Не включать -s, он отключает PKI. Для первого ЛС тест передает ключ
+ * через add_contact, не дожидаясь обмена NodeInfo.
  */
 
 import net from 'node:net'

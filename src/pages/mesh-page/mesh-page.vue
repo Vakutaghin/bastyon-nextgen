@@ -35,6 +35,14 @@
           </SC_MeshNetwork>
         </SC_MeshNetworks>
 
+        <SC_MeshWarn v-if="meshNotificationsDenied" role="status">{{
+          t('mesh.android.denied')
+        }}</SC_MeshWarn>
+        <label v-if="savedRadio">
+          <input v-model="autoConnect" type="checkbox" />
+          {{ t('mesh.connect.auto', { name: targetLabel(savedRadio) }) }}
+        </label>
+
         <template v-if="network === 'meshtastic'">
           <SC_MeshNote>{{ t('mesh.networks.meshtasticLead') }}</SC_MeshNote>
           <MtDeviceCard v-if="mt.status === 'connected'" />
@@ -88,6 +96,7 @@ import MtNodes from './mt-nodes.vue'
 import MeshModuleSection from '@/pages/settings-page/tabs/mesh-module-section.vue'
 import {
   SC_MeshDot,
+  SC_MeshWarn,
   SC_MeshHead,
   SC_MeshLead,
   SC_MeshNetwork,
@@ -98,7 +107,22 @@ import {
   SC_MeshTitle,
   SC_MeshWork,
 } from './mesh-page.styled'
+import { targetLabel } from '@/mesh/radio/open-link'
 import { useMeshNetworks } from '@/features/mesh/use-mesh-networks'
-const { t, mt, mc, rns, meshModule, availability, network, select, networks, status, statusText } =
-  useMeshNetworks()
+const {
+  t,
+  mt,
+  mc,
+  rns,
+  savedRadio,
+  autoConnect,
+  meshNotificationsDenied,
+  meshModule,
+  availability,
+  network,
+  select,
+  networks,
+  status,
+  statusText,
+} = useMeshNetworks()
 </script>

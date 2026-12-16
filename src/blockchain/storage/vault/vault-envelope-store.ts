@@ -39,27 +39,29 @@ export function isEnvelope(e: unknown): e is VaultEnvelope {
   return false
 }
 
-/** Читает конверт: сначала первичный, затем backup — устойчиво к повреждению [A4/C5]. */
+export function parseEnvelope(raw: string | null): VaultEnvelope | null {
+  if (!raw) return null
+  try {
+    const parsed: unknown = JSON.parse(raw)
+    return isEnvelope(parsed) ? parsed : null
+  } catch {
+    return null
+  }
+}
+
 export function readEnvelope(): VaultEnvelope | null {
   const store = ls()
   if (!store) return null
-  for (const key of [VAULT_ENVELOPE_KEY, VAULT_ENVELOPE_BACKUP_KEY]) {
-    const raw = store.getItem(key)
-    if (!raw) continue
-    try {
-      const parsed = JSON.parse(raw)
-      if (isEnvelope(parsed)) return parsed
-    } catch {
-      /* пробуем backup */
-    }
-  }
-  return null
+  return (
+    parseEnvelope(store.getItem(VAULT_ENVELOPE_KEY)) ??
+    parseEnvelope(store.getItem(VAULT_ENVELOPE_BACKUP_KEY))
+  )
 }
 
 /** Пишет конверт: backup первым (валидная копия), затем первичный = commit. */
 export function writeEnvelope(env: VaultEnvelope): void {
   const store = ls()
-  if (!store) return
+  if (!store) throw new Error('vault storage unavailable')
   const raw = JSON.stringify(env)
   store.setItem(VAULT_ENVELOPE_BACKUP_KEY, raw)
   store.setItem(VAULT_ENVELOPE_KEY, raw)
@@ -113,6 +115,8 @@ export function listEncryptedPayloads(): string[] {
 export function hasAnyEncryptedPayload(): boolean {
   const store = ls()
   if (!store) return false
+  if (typeof sessionStorage !== 'undefined' && sessionStorage.getItem(MNEMONIC_STORAGE_KEY))
+    return true
   if (store.getItem(MNEMONIC_STORAGE_KEY)) return true
   if (store.getItem(ACCOUNTS_LIST_KEY)) return true
   for (let i = 0; i < store.length; i++) {
@@ -120,4 +124,25 @@ export function hasAnyEncryptedPayload(): boolean {
     if (k && k.startsWith(ACCOUNT_STORAGE_PREFIX)) return true
   }
   return false
+}
+
+export function writeMigrationMarker(phase: 'enable' | 'disable'): void {
+  try {
+    ls()?.setItem(VAULT_MIGRATION_KEY, JSON.stringify({ phase }))
+  } catch {
+    /* ignore */
+  }
+}
+export function readMigrationMarker(): 'enable' | 'disable' | null {
+  try {
+    const raw = ls()?.getItem(VAULT_MIGRATION_KEY)
+    if (!raw) return null
+    const o = JSON.parse(raw) as { phase?: unknown }
+    return o.phase === 'enable' || o.phase === 'disable' ? o.phase : null
+  } catch {
+    return null
+  }
+}
+export function clearMigrationMarker(): void {
+  lsRemove(VAULT_MIGRATION_KEY)
 }

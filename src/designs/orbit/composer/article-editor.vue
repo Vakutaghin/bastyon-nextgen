@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { Component } from 'vue'
+import { useTemplateRef, type Component } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { EditorContent } from '@tiptap/vue-3'
 import {
@@ -22,6 +22,7 @@ import {
   type ArticleEditorEvents,
 } from '@/features/posts/composer/use-article-editor'
 import { articleExtensions } from '@/features/posts/composer/article-extensions'
+import { vFieldList } from '../overlays/field-list'
 import OrbitButton from '../controls/orbit-button.vue'
 import ArticleNode from './article-node.vue'
 import { SC_Article } from './article.styled'
@@ -49,6 +50,7 @@ const {
   applyLink,
   cancelLink,
   blockListOpen,
+  closeBlockList,
   blockMenuOpen,
   blockItems,
   blockIndex,
@@ -56,6 +58,16 @@ const {
   onImagesPicked,
   uploading,
 } = useArticleEditor(props, emit, articleExtensions(ArticleNode, ArticleNode))
+const toolbar = useTemplateRef<HTMLElement>('toolbar')
+// В длинной статье панель инструментов может быть за экраном.
+// Для команды "/" привязываем список к текущему абзацу.
+function blockAnchor() {
+  const current = editor.value
+  if (!current || blockMenuOpen.value) return toolbar.value
+  const { $from } = current.state.selection
+  const node = $from.depth ? current.view.nodeDOM($from.before(1)) : null
+  return node instanceof HTMLElement ? node : toolbar.value
+}
 // ProseMirror обрабатывает Escape даже без открытого меню.
 function escape(event: KeyboardEvent) {
   if (blockListOpen.value || event.isComposing || linkEditing.value) return
@@ -65,7 +77,7 @@ function escape(event: KeyboardEvent) {
 </script>
 <template>
   <SC_Article>
-    <div role="toolbar" :aria-label="t('articleEditor.format')" class="row">
+    <div ref="toolbar" role="toolbar" :aria-label="t('articleEditor.format')" class="row">
       <OrbitButton
         :variant="blockListOpen ? 'primary' : 'soft'"
         :disabled="disabled"
@@ -100,14 +112,19 @@ function escape(event: KeyboardEvent) {
       @keydown.esc.prevent.stop="cancelLink"
       @blur="applyLink"
     />
-    <div v-if="blockListOpen" ref="blockListRef" class="suggest">
+    <div
+      v-if="blockListOpen"
+      ref="blockListRef"
+      v-field-list="{ anchor: blockAnchor(), dismiss: closeBlockList }"
+      class="suggest"
+      @mousedown.prevent
+    >
       <button
         type="button"
         v-for="(item, i) in blockItems"
         :key="item.key"
         :data-active="i === blockIndex"
         :disabled="disabled"
-        @mousedown.prevent
         @click="runBlock(item)"
       >
         <component :is="icons[item.key]" :size="18" />{{ t(item.label) }}

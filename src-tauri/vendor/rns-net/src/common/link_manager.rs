@@ -20,6 +20,8 @@ use rns_crypto::Rng;
 
 use super::time;
 
+mod response_limit;
+
 /// Resource acceptance strategy.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ResourceStrategy {
@@ -2034,7 +2036,35 @@ impl LinkManager {
         let resource_sdu = Self::resource_sdu_for_link(link);
         let now = time::now();
 
-        let receiver = match ResourceReceiver::from_advertisement(
+        // A split resource advertises the logical size on every segment.
+        // Inspect it before allocating the part table in rns-core.
+        let adv = match rns_core::resource::ResourceAdvertisement::unpack(adv_plaintext) {
+            Ok(adv) => adv,
+            Err(_) => return Vec::new(),
+        };
+        let key = match Self::resource_hash_key(&adv.original_hash) {
+            Some(key) => key,
+            None => return Vec::new(),
+        };
+        let split = link.incoming_splits.get(&key);
+        if split.is_some_and(|s| s.is_response != adv.flags.is_response) {
+            return Vec::new();
+        }
+        let mut remaining = constants::RESOURCE_AUTO_COMPRESS_MAX_SIZE;
+        if adv.flags.is_response {
+            let used = split.map_or(0, |s| response_limit::size(&s.data, &s.metadata));
+            let Some(budget) = response_limit::remaining(&adv, used, resource_sdu) else {
+                link.incoming_splits.remove(&key);
+                return self.process_resource_actions(
+                    link_id,
+                    response_limit::reject(adv.resource_hash),
+                    rng,
+                );
+            };
+            remaining = budget;
+        }
+
+        let mut receiver = match ResourceReceiver::from_advertisement(
             adv_plaintext,
             resource_sdu,
             link_rtt,
@@ -2049,6 +2079,7 @@ impl LinkManager {
             }
         };
 
+        receiver.max_decompressed_size = remaining;
         let strategy = link.resource_strategy;
         let resource_hash = receiver.resource_hash.clone();
         let transfer_size = receiver.transfer_size;
@@ -2373,6 +2404,28 @@ impl LinkManager {
             };
             let mut assemble_actions =
                 link.incoming_resources[idx].assemble(&decrypt_fn, &Bzip2Compressor);
+            if split_is_response {
+                let receiver = &link.incoming_resources[idx];
+                let used = split_key
+                    .and_then(|k| link.incoming_splits.get(&k))
+                    .map_or(0, |s| response_limit::size(&s.data, &s.metadata));
+                if assemble_actions.iter().any(|action| {
+                    matches!(action,
+                        ResourceAction::DataReceived { data, metadata }
+                        if !response_limit::fits(used, data, metadata, receiver.data_size)
+                    )
+                }) {
+                    assemble_actions = response_limit::reject(receiver.resource_hash.clone());
+                }
+                if assemble_actions
+                    .iter()
+                    .any(|a| matches!(a, ResourceAction::Failed(_)))
+                {
+                    if let Some(key) = split_key {
+                        link.incoming_splits.remove(&key);
+                    }
+                }
+            }
             assembled_is_response = split_is_response;
 
             if let Some(key) = split_key {
@@ -2392,6 +2445,10 @@ impl LinkManager {
 
                 if let Some(data) = segment_data {
                     if let Some(split) = link.incoming_splits.get_mut(&key) {
+                        // Avoid doubling the entire buffer at the last segment.
+                        if split.is_response {
+                            split.data.reserve_exact(data.len());
+                        }
                         split.data.extend_from_slice(&data);
                         if segment_metadata.is_some() {
                             split.metadata = segment_metadata;
@@ -4441,6 +4498,40 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn response_limit_rejects_before_allocating_and_accepts_next_request() {
+        use rns_core::resource::{AdvFlags, ResourceAdvertisement};
+        let (_, mut manager, id) = setup_active_link();
+        let mut rng = OsRng;
+        let mut adv = ResourceAdvertisement {
+            transfer_size: 32,
+            data_size: constants::RESOURCE_AUTO_COMPRESS_MAX_SIZE as u64 + 1,
+            num_parts: 1,
+            resource_hash: vec![1; 32],
+            random_hash: vec![2; 4],
+            original_hash: vec![1; 32],
+            hashmap: vec![0; 4],
+            flags: AdvFlags::from_byte(0x11),
+            segment_index: 1,
+            total_segments: 1,
+            request_id: Some(vec![3; 16]),
+        };
+        let actions = manager.handle_resource_adv(&id, &adv.pack(0), &mut rng);
+        assert!(actions.iter().any(|a| matches!(a, LinkManagerAction::ResourceFailed { error, .. } if error == "Resource too large")));
+        assert!(actions
+            .iter()
+            .any(|a| matches!(a, LinkManagerAction::SendPacket { .. })));
+        assert!(manager.links[&id].incoming_resources.is_empty());
+        adv.data_size = 16;
+        manager.handle_resource_adv(&id, &adv.pack(0), &mut rng);
+        assert_eq!(
+            manager.links[&id].incoming_resources[0].max_decompressed_size,
+            16
+        );
+        manager.handle_resource_icl(&id);
+        assert!(manager.links[&id].incoming_resources.is_empty());
     }
 
     #[test]

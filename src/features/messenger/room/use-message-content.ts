@@ -41,12 +41,17 @@ export function useMessageContent(props: { message: Message }) {
     const chatId = props.message.chatId
     if (isMesh.value && chatId) {
       // Mesh-переписка лежит в своём сторе, не среди сообщений Matrix.
-      const rec = useMeshChatStore().messages[chatId]?.find((m) => m.id === rid)
+      const rec = useMeshChatStore().messages[chatId]?.find(
+        (m) => m.id === rid.replace(/#\d+$/, '')
+      )
       if (!rec) return { name: '', text: t('messenger.reply') }
       const name = rec.mine
         ? store.currentUser.name || t('messenger.you')
         : rec.senderName || t('mesh.chat.unknownSender')
-      return { name, text: rec.text.slice(0, 80) }
+      return {
+        name,
+        text: (rec.text || rec.attachments?.[0]?.name || t('messenger.reply')).slice(0, 80),
+      }
     }
     const list = chatId ? store.messages[chatId] : null
     const ref = list?.find((m) => m.id === rid)

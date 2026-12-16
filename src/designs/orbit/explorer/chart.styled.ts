@@ -180,7 +180,6 @@ export const SC_Heat = styled.div`
   }
 
   button:focus-visible {
-    outline: 2px solid var(--ui-text);
     opacity: 1;
   }
 `

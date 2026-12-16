@@ -17,7 +17,8 @@ const h = vi.hoisted(() => {
       return { remove: async () => {} }
     }),
     setNotice: vi.fn(async () => {}),
-    requestNotifications: vi.fn(async () => {}),
+    requestNotifications: vi.fn(async () => ({ enabled: true })),
+    notificationStatus: vi.fn(async () => ({ enabled: true })),
     tcpOpen: vi.fn(async (_o: { host: string; port: number }) => ({ link: 7 })),
     serialOpen: vi.fn(async (_o: { path: string; baud?: number }) => ({ link: 8 })),
     bleConnect: vi.fn(async (_o: { id: string }) => ({ link: 9 })),
@@ -39,6 +40,7 @@ vi.mock('@capacitor/core', () => ({
 }))
 vi.mock('@capacitor/app', () => ({
   App: {
+    getState: async () => ({ isActive: true }),
     addListener: vi.fn(async (_e: string, cb: (s: { isActive: boolean }) => void) => {
       h.state.appListener = cb
       return { remove: async () => {} }
@@ -47,6 +49,7 @@ vi.mock('@capacitor/app', () => ({
 }))
 vi.mock('@/i18n', () => ({ t: (k: string) => k }))
 
+import { meshNotificationsDenied } from './notification-state'
 import { connectBle, openTcp, showMessageNotification } from './capacitor-radio'
 
 function emit(ev: unknown): void {
@@ -125,5 +128,25 @@ describe('android radio bridge', () => {
       tag: 'mesh',
       channel: 'mesh.android.messagesChannel',
     })
+  })
+
+  it('respects a revoked permission and rechecks on resume without prompting again', async () => {
+    await openTcp('10.0.2.2', 4403)
+    h.plugin.notificationStatus.mockResolvedValueOnce({ enabled: false })
+    h.state.appListener?.({ isActive: true })
+    await Promise.resolve()
+    expect(meshNotificationsDenied.value).toBe(true)
+    h.state.appListener?.({ isActive: false })
+    showMessageNotification('Test', 'silent')
+    expect(h.plugin.showMessage).not.toHaveBeenCalled()
+    h.state.appListener?.({ isActive: true })
+    await Promise.resolve()
+    expect(meshNotificationsDenied.value).toBe(false)
+    h.state.appListener?.({ isActive: false })
+    showMessageNotification('Test', 'one')
+    expect(h.plugin.showMessage).toHaveBeenCalledTimes(1)
+    h.state.appListener?.({ isActive: true })
+    showMessageNotification('Test', 'back')
+    expect(h.plugin.showMessage).toHaveBeenCalledTimes(1)
   })
 })
