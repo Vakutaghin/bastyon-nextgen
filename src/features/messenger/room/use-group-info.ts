@@ -1,6 +1,7 @@
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useMessengerStore } from '@/features/messenger/store'
+import { useDialogNotifications } from './use-dialog-notifications'
 import { useGroupMembers, type GroupMemberView } from '@/features/messenger/room/use-group-members'
 
 export function useGroupInfo() {
@@ -38,11 +39,6 @@ export function useGroupInfo() {
     return parts.join(' · ')
   }
 
-  function toggleMuted(): void {
-    const d = dialog.value
-    if (d) void store.setDialogMuted(d.id, !d.muted)
-  }
-
   function leave(): void {
     const d = dialog.value
     if (!d) return
@@ -67,7 +63,7 @@ export function useGroupInfo() {
     query,
     shown,
     memberSub,
-    toggleMuted,
+    ...useDialogNotifications(() => dialog.value),
     leave,
     writeTo,
     SEARCH_FROM,

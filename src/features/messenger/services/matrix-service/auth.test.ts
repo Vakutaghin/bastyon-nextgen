@@ -172,10 +172,10 @@ describe('performMatrixLogin', () => {
   })
 
   it.each([
-    [{ httpStatus: 429, errcode: 'M_LIMIT_EXCEEDED' }, 'login HTTP 429 M_LIMIT_EXCEEDED'],
-    [{ httpStatus: 503, errcode: 'M_PRIVATE_DETAIL' }, 'login HTTP 503'],
-    [{ name: 'ConnectionError', message: 'fetch failed: private data' }, 'login network'],
-    [{ name: 'TimeoutError', message: 'private data' }, 'login timeout'],
+    [{ httpStatus: 429, errcode: 'M_LIMIT_EXCEEDED' }, 'HTTP 429 M_LIMIT_EXCEEDED'],
+    [{ httpStatus: 503, errcode: 'M_PRIVATE_DETAIL' }, 'HTTP 503'],
+    [{ name: 'ConnectionError', message: 'fetch failed: private data' }, 'network'],
+    [{ name: 'TimeoutError', message: 'private data' }, 'timeout'],
   ])(
     'сбой входа %j не вызывает регистрацию и не раскрывает текст ошибки',
     async (error, detail) => {
@@ -183,7 +183,8 @@ describe('performMatrixLogin', () => {
       sdk.login.mockRejectedValueOnce(error)
       const onFailure = vi.fn()
       await performMatrixLogin(asSdk(sdk), { userHex: USER, password: '', keyPair, onFailure })
-      expect(onFailure).toHaveBeenCalledWith(detail)
+      expect(onFailure).toHaveBeenCalledWith(expect.objectContaining({ stage: 'login', detail }))
+      expect(JSON.stringify(onFailure.mock.calls)).not.toMatch(/private data|M_PRIVATE_DETAIL/)
       expect(sdk.isUsernameAvailable).not.toHaveBeenCalled()
       expect(sdk.register).not.toHaveBeenCalled()
     }
@@ -196,7 +197,9 @@ describe('performMatrixLogin', () => {
     sdk.register.mockRejectedValueOnce({ httpStatus: 502, message: 'private data' })
     const onFailure = vi.fn()
     await performMatrixLogin(asSdk(sdk), { userHex: USER, password: '', keyPair, onFailure })
-    expect(onFailure).toHaveBeenCalledWith('register HTTP 502')
+    expect(onFailure).toHaveBeenCalledWith(
+      expect.objectContaining({ stage: 'register', detail: 'HTTP 502' })
+    )
   })
 
   it('по готовому паролю — m.login.password как есть, без регистрации', async () => {

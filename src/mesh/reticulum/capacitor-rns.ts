@@ -13,6 +13,7 @@ import { Capacitor, registerPlugin, type PluginListenerHandle } from '@capacitor
 import { prepareMessageNotifications } from '../radio/capacitor-radio'
 import { t } from '@/i18n'
 import { radioErrorFrom } from '../radio/types'
+import { confirmedCommand } from './confirmed-command'
 import type {
   RnsAttachment,
   RnsCustom,
@@ -45,7 +46,7 @@ interface MeshRnsPlugin {
   ingest(o: { uri: string }): Promise<void>
   requestPath(o: { to: string }): Promise<void>
   setPropagationNode(o: { hash: string | null }): Promise<void>
-  sync(o: { request: number }): Promise<void>
+  syncConfirmed(o: { request: number }): Promise<void>
   stored(o: { receipt: string }): Promise<void>
   page(o: {
     node: string
@@ -137,8 +138,10 @@ export const requestPath = (to: string): Promise<void> => call(() => MeshRns.req
 export const setPropagationNode = (hash: string | null): Promise<void> =>
   call(() => MeshRns.setPropagationNode({ hash }))
 
-export const sync = (request: number): Promise<void> => call(() => MeshRns.sync({ request }))
-export const stored = (receipt: string): Promise<void> => call(() => MeshRns.stored({ receipt }))
+export const syncConfirmed = (request: number): Promise<void> =>
+  confirmedCommand(() => MeshRns.syncConfirmed({ request }))
+export const stored = (receipt: string): Promise<void> =>
+  confirmedCommand(() => MeshRns.stored({ receipt }))
 
 export const page = (node: string, path: string, data: Record<string, string>) =>
   call(() => MeshRns.page({ node, path, data }))

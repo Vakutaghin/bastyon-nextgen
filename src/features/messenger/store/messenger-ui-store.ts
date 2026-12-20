@@ -24,7 +24,7 @@ export const CHAT_KINDS: readonly ChatKind[] = ['direct', 'groups', 'channels']
  * Что показывает список: виды строк в порядке CHAT_KINDS. Пусто — «Все»; все
  * три вида сразу тоже сводятся к «Все».
  */
-export type ChatFilter = readonly (ChatKind | 'invites')[]
+export type ChatFilter = readonly (ChatKind | 'invites' | 'unread')[]
 
 /**
  * Выбранный фильтр помнится на устройстве: один и тот же у виджета и
@@ -47,6 +47,7 @@ export const SYNC_ERROR_GRACE_MS = 12_000
 /** Виды по порядку, без повторов; все три — это «Все». */
 function normalizeChatFilter(kinds: readonly string[]): ChatFilter {
   if (kinds.includes('invites')) return ['invites']
+  if (kinds.includes('unread')) return ['unread']
   const out = CHAT_KINDS.filter((k) => kinds.includes(k))
   return out.length === CHAT_KINDS.length ? [] : out
 }
@@ -83,6 +84,12 @@ export const useMessengerUiStore = defineStore('messenger-ui', () => {
    */
   const searchJump = shallowRef<SearchJump | null>(null)
 
+  // Открытие чата сразу обнуляет непрочитанное, поэтому цель сохраняем до загрузки истории.
+  const mentionJump = shallowRef<{ chatId: string; id: string } | null>(null)
+  watch(activeChatId, (id) => {
+    if (mentionJump.value?.chatId !== id) mentionJump.value = null
+  })
+
   const chatFilter = ref<ChatFilter>(readChatFilter())
   /** Группа, чьё окно с участниками сейчас открыто. */
   const groupInfoChatId = ref<string | null>(null)
@@ -101,7 +108,7 @@ export const useMessengerUiStore = defineStore('messenger-ui', () => {
   function setSyncError(text: () => string): void {
     syncErrorText.value = text
   }
-  /** Техническая причина ошибки синка (HTTP-код, «fetch failed…») — для поддержки. */
+  /** Безопасная подпись для поддержки с этапом, кодом и временем сбоя. */
   const syncErrorDetail = ref<string | null>(null)
   /** Ошибка держится дольше SYNC_ERROR_GRACE_MS — её показывает полоса. */
   const syncErrorSettled = ref(false)
@@ -220,16 +227,19 @@ export const useMessengerUiStore = defineStore('messenger-ui', () => {
   /** Пометить прочтённым конкретный диалог */
   const markDialogRead = (chatId: string): void => {
     const dialog = dialogs.value.find((d) => d.id === chatId)
-    if (dialog) dialog.unreadCount = 0
+    if (!dialog) return
+    dialog.unreadCount = 0
+    delete dialog.hasUnread
+    delete dialog.unreadMentionId
   }
 
-  /** «Без звука» в списке — сразу, не дожидаясь сервера. */
-  const setDialogMuted = (chatId: string, muted: boolean): void => {
+  const setDialogNotifications = (chatId: string, muted: boolean, mentionsOnly: boolean): void => {
     const dialog = dialogs.value.find((d) => d.id === chatId)
     if (!dialog) return
     if (muted) dialog.muted = true
     else delete dialog.muted
-    delete dialog.hasUnread
+    if (mentionsOnly) dialog.mentionsOnly = true
+    else delete dialog.mentionsOnly
   }
 
   /** Закрепление в списке — сразу, не дожидаясь сервера; `undefined` — открепить. */
@@ -252,7 +262,7 @@ export const useMessengerUiStore = defineStore('messenger-ui', () => {
   /** Вид включается и выключается, как флажок; из «Все» — остаётся только он. */
   const toggleChatKind = (kind: ChatKind): void => {
     const on = chatFilter.value
-    if (on.length === 0 || on.includes('invites')) setChatFilter([kind])
+    if (on.length === 0 || on.includes('invites') || on.includes('unread')) setChatFilter([kind])
     else setChatFilter(on.includes(kind) ? on.filter((k) => k !== kind) : [...on, kind])
   }
 
@@ -302,6 +312,7 @@ export const useMessengerUiStore = defineStore('messenger-ui', () => {
     isInitInProgress.value = false
     groupInfoChatId.value = null
     searchJump.value = null
+    mentionJump.value = null
   }
 
   return {
@@ -324,6 +335,7 @@ export const useMessengerUiStore = defineStore('messenger-ui', () => {
     chatFilter,
     groupInfoChatId,
     searchJump,
+    mentionJump,
     activeDialog,
     setDialogs,
     setActiveChatId,
@@ -355,7 +367,7 @@ export const useMessengerUiStore = defineStore('messenger-ui', () => {
     clearInviteTarget,
     closeFullScreen,
     markDialogRead,
-    setDialogMuted,
+    setDialogNotifications,
     setDialogPinned,
     setChatFilter,
     toggleChatKind,

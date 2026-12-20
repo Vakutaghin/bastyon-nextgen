@@ -288,7 +288,19 @@ export default {
     designReload:
       '페이지를 새로 고칩니다. 선택한 디자인은 이 기기에 저장되며 상단 메뉴에서 다시 전환할 수 있습니다.',
     designConfirm: '전환',
-    designBusy: '먼저 변경 사항을 저장하고 진행 중인 통화, 전송 또는 작업을 완료하세요.',
+    designPending:
+      '네트워크 확인 대기 중({total}건). 상단의 모래시계 아이콘을 눌러 상태를 확인하세요.',
+    designLocked: '먼저 앱 잠금을 해제하세요.',
+    designRestoring: '세션이 복원될 때까지 기다리세요.',
+    designCall: '디자인을 변경하기 전에 통화를 종료하세요.',
+    designRecording: '녹음이나 받아쓰기를 중지하세요.',
+    designDraft:
+      '채팅 임시 메시지를 보내거나 삭제하세요. 디자인을 변경하면 임시 메시지가 사라집니다.',
+    designUpload: '대기 중인 동영상 업로드를 완료하거나 취소하세요.',
+    designDownload: '동영상 다운로드 또는 이동이 완료될 때까지 기다리세요.',
+    designIpfs: 'IPFS가 시작될 때까지 기다리세요.',
+    designOperation: '현재 작업이 완료된 후 다시 시도하세요.',
+    designEdits: '변경 사항을 저장하거나 열려 있는 양식의 처리가 완료될 때까지 기다리세요.',
     designError: '디자인 설정을 저장할 수 없습니다.',
     menu: '메뉴',
     back: '뒤로',
@@ -927,6 +939,7 @@ export default {
     },
   },
   monetization: {
+    latestPayout: '최근 지급액',
     payouts: '크리에이터 수익금',
     loaded: '불러온 지급액 합계 ({count})',
     marker: 'a:monetization 표시가 있는 입금입니다. 거래를 열어 보낸 사람을 확인하세요.',
@@ -1586,6 +1599,10 @@ export default {
     unpinFailed: '채팅 고정을 해제하지 못했습니다',
     filterLabel: '목록에 표시할 항목',
     filterAll: '전체',
+    filterUnread: '읽지 않음',
+    filterUnreadEmpty: '읽지 않은 메시지나 새 게시물이 없습니다',
+    notifyMentions: '멘션만',
+    notifyAllMessages: '모든 메시지',
     filterInvites: '초대',
     filterInvitesEmpty: '대기 중인 초대가 없습니다',
     filterDirect: '개인',
@@ -1665,6 +1682,7 @@ export default {
       leaveConfirmTitle: '그룹에서 나갈까요?',
       leaveConfirmText:
         '“{name}”에서 나가며 더 이상 메시지를 받지 않습니다. 비공개 그룹에는 새 초대가 있어야 돌아올 수 있습니다.',
+      unreadMention: '나를 언급한 메시지',
       unread: '새 메시지',
       unencrypted: '암호화되지 않음',
       unencryptedLarge:
@@ -2703,6 +2721,7 @@ export default {
     feedEmptyLanguage: '이 언어로 된 게시물이 없습니다',
     feedEmptyLanguages: '이 언어들로 된 게시물이 없습니다',
     feedEmptyReputation: '평판 {n} 이상인 작성자의 게시물이 없습니다',
+    noMatchingTags: '아직 일치하는 게시물이 없습니다',
     reputationPaused: '한동안 평판 {n} 이상인 작성자의 게시물이 없습니다',
     reputationContinue: '계속 찾기',
     newPosts: '새 게시물 보기({n})',
@@ -2764,6 +2783,8 @@ export default {
     deleteCategoryTitle: '카테고리를 삭제할까요?',
     deleteCategoryConfirm: '이 카테고리를 정말 삭제할까요?',
     trendingTags: '인기 태그',
+    anyTag: '태그 중 하나',
+    allTags: '모든 태그',
     resetTags: '태그 초기화',
     lastComments: '최근 댓글',
     noComments: '댓글이 없습니다',
@@ -3490,8 +3511,13 @@ export default {
       deviceEncryption: '앱이 아닌 무전기에서 암호화',
       openChannel: '공개 채널 — 누구나 읽을 수 있음',
       privateChannel: '공유 키 채널',
+      retryBlocked: '재전송이 취소되었습니다. 원래 경로가 변경되었거나 사용할 수 없습니다.',
+      retryOriginal: '같은 노드를 통해 다시 보낼까요?',
       deliveryUnknown: '전송 미확인. 재시도 시 중복될 수 있습니다',
-      storagePending: '메모리에 보관 중입니다. 저장을 자동으로 재시도합니다',
+      storagePending: '임시 사본이 있습니다. 저장 공간을 확보하세요. 15초 후에 다시 저장합니다.',
+      storageRisk:
+        '메시지가 메모리에만 있습니다. 앱을 닫으면 메시지가 사라질 수 있습니다. 저장 공간을 확보하세요. 15초 후에 다시 저장합니다.',
+      storageUnreadable: '임시 무선 메시지를 읽을 수 없습니다. 다음 실행까지 사본을 보관합니다.',
       unverified: '확인되지 않은 발신자',
       keyConflict: 'Meshtastic 키가 변경되어 전송이 일시 중지되었습니다.',
       savedKey: '저장된 키',
@@ -3600,6 +3626,8 @@ export default {
       rns_no_propagation_node: '먼저 전달 노드를 선택하세요.',
       rns_stamp_too_expensive:
         '받는 사람이 너무 오래 걸리는 스탬프 계산을 요구해 메시지를 보내지 않았습니다.',
+      rns_update_required:
+        '저장 확인과 함께 메시지를 받으려면 앱을 업데이트하세요. 컴퓨터에서는 메시 네트워크 모듈도 업데이트하세요.',
       rns_sync_refused: '전달 노드가 메시지 전달을 거부했습니다.',
       bad_interface: '인터페이스 설정이 잘못되었습니다.',
       unsupported_link: '이런 링크는 여기서 열 수 없습니다.',
@@ -4785,7 +4813,11 @@ export default {
         '이 사용자는 아직 암호화 키를 게시하지 않아 메시지를 암호화할 수 없습니다. 상대방에게 앱을 열어 달라고 요청한 후 다시 시도하세요.',
       recipientKeysUnavailable:
         '이 사용자의 암호화 키를 가져오지 못했습니다. 노드가 응답하지 않았습니다. 연결을 확인한 후 다시 시도하세요.',
-      loginFailed: '메신저에 로그인하지 못했습니다. 연결을 확인하고 다시 여세요.',
+      loginFailed: '메신저 로그인 실패',
+      loginLimited: '채팅 서버가 일시적으로 로그인을 제한했습니다. 자동으로 다시 시도합니다.',
+      loginRejected:
+        '채팅 서버가 로그인을 거부했습니다. 문제가 계속되면 고객 지원팀에 코드를 전달하세요.',
+      copyDiagnostic: '지원팀용 정보 복사',
       me: '나',
       you: '회원님',
       chat: '채팅',

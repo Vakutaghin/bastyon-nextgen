@@ -42,6 +42,16 @@
         {{ t('messenger.filterAll') }}
       </SC_FilterChip>
       <SC_FilterChip
+        type="button"
+        data-filter="unread"
+        :aria-pressed="unreadOnly"
+        :class="{ active: unreadOnly }"
+        @click="store.setChatFilter(unreadOnly ? [] : ['unread'])"
+      >
+        {{ t('messenger.filterUnread') }}
+        <SC_ChipCount v-if="unreadCount">{{ unreadCount }}</SC_ChipCount>
+      </SC_FilterChip>
+      <SC_FilterChip
         v-for="f in KIND_CHIPS"
         :key="f.id"
         type="button"
@@ -265,6 +275,8 @@ const { t } = useI18n()
 const {
   store,
   screen,
+  unreadOnly,
+  unreadCount,
   invitesOnly,
   showAll,
   isOn,

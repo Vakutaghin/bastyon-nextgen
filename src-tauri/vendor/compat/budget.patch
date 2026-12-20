@@ -1,0 +1,10 @@
+--- a/src/common/link_manager/tests.rs
++++ b/src/common/link_manager/tests.rs
+@@ -5491,3 +5491,7 @@
+         .any(|action| matches!(action, LinkManagerAction::RequestFailed { .. })));
+     assert_eq!(init_mgr.links[&link_id].incoming_resources.len(), 1);
++    assert_eq!(
++        init_mgr.links[&link_id].incoming_resources[0].max_decompressed_size,
++        expected_size
++    );
+ }

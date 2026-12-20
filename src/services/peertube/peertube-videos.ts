@@ -431,6 +431,8 @@ export interface NodeVideoInfo {
   /** Начало описания (до 250 знаков). */
   description?: string | null
   views?: number
+  isLive?: boolean
+  viewers?: number
   isAudio?: boolean
 }
 

@@ -14,7 +14,7 @@ describe('messenger-store: «Начать чат» сразу после зап�
     const ui = useMessengerUiStore()
     // Как настоящий клиент: кэш ('PREPARED') ещё не знает о приглашении,
     // знает первый ответ сервера ('SYNCING').
-    vi.mocked(findExistingRoomByAddress).mockImplementation(() =>
+    vi.mocked(findExistingRoomByAddress).mockImplementation(async () =>
       ui.syncState === 'SYNCING' ? '!bob:host' : null
     )
     const opening = store.openInviteWithAddress('PBob')
@@ -33,7 +33,7 @@ describe('messenger-store: «Начать чат» сразу после зап�
   it('закрытие окна отменяет отложенный переход после синхронизации', async () => {
     const store = useMessengerStore()
     const ui = useMessengerUiStore()
-    vi.mocked(findExistingRoomByAddress).mockReturnValue('!bob:host')
+    vi.mocked(findExistingRoomByAddress).mockResolvedValue('!bob:host')
     const opening = store.openInviteWithAddress('PBob')
     await vi.waitFor(() => expect(h.matrix.login).toHaveBeenCalled())
     store.closeFullScreen()
@@ -43,10 +43,27 @@ describe('messenger-store: «Начать чат» сразу после зап�
     expect(h.chat.loadMessages).not.toHaveBeenCalled()
   })
 
+  it('пока сервер уточняет порядок приглашений, пользователь выбрал другой чат', async () => {
+    const store = useMessengerStore()
+    const ui = useMessengerUiStore()
+    ui.syncState = 'SYNCING'
+    let finish!: (roomId: string) => void
+    vi.mocked(findExistingRoomByAddress).mockImplementationOnce(
+      () => new Promise((resolve) => (finish = resolve))
+    )
+    const opening = store.openInviteWithAddress('PBob')
+    await vi.waitFor(() => expect(finish).toBeDefined())
+    ui.switchToChat('!other:host')
+    finish('!bob:host')
+    await opening
+    expect(ui.activeChatId).toBe('!other:host')
+    expect(h.chat.loadMessages).not.toHaveBeenCalled()
+  })
+
   it('выбор приглашения до готовности профиля отменяет переход', async () => {
     const store = useMessengerStore()
     const ui = useMessengerUiStore()
-    vi.mocked(findExistingRoomByAddress).mockReturnValue('!bob:host')
+    vi.mocked(findExistingRoomByAddress).mockResolvedValue('!bob:host')
     const opening = store.openInviteWithAddress('PBob')
     await vi.waitFor(() => expect(h.matrix.login).toHaveBeenCalled())
     store.clearInviteTarget()
@@ -60,7 +77,7 @@ describe('messenger-store: «Начать чат» сразу после зап�
   it('без связи ждать нечего — открывается то, что известно', async () => {
     const store = useMessengerStore()
     const ui = useMessengerUiStore()
-    vi.mocked(findExistingRoomByAddress).mockReturnValue('!bob:host')
+    vi.mocked(findExistingRoomByAddress).mockResolvedValue('!bob:host')
     const opening = store.openInviteWithAddress('PBob')
     await vi.waitFor(() => expect(h.matrix.login).toHaveBeenCalled())
     ui.syncState = 'RECONNECTING'
@@ -72,7 +89,7 @@ describe('messenger-store: «Начать чат» сразу после зап�
     vi.useFakeTimers()
     const store = useMessengerStore()
     const ui = useMessengerUiStore()
-    vi.mocked(findExistingRoomByAddress).mockReturnValue(null)
+    vi.mocked(findExistingRoomByAddress).mockResolvedValue(null)
     const opening = store.openInviteWithAddress('PBob')
     await vi.advanceTimersByTimeAsync(15_000)
     await opening
@@ -83,7 +100,7 @@ describe('messenger-store: «Начать чат» сразу после зап�
     const store = useMessengerStore()
     const ui = useMessengerUiStore()
     h.matrix.login.mockImplementationOnce(async () => false)
-    vi.mocked(findExistingRoomByAddress).mockReturnValue(null)
+    vi.mocked(findExistingRoomByAddress).mockResolvedValue(null)
     await store.openInviteWithAddress('PBob')
     expect(h.matrix.login).toHaveBeenCalledOnce()
     expect(ui.inviteViewActive).toBe(true)
@@ -95,7 +112,7 @@ describe('messenger-store: первое сообщение новому собе
 
   beforeEach(() => {
     h.profiles.userProfiles = { PBob: { name: 'Bob', k: KEYS } }
-    vi.mocked(findExistingRoomByAddress).mockReturnValue(null)
+    vi.mocked(findExistingRoomByAddress).mockResolvedValue(null)
   })
 
   function startInvite() {
@@ -297,6 +314,33 @@ describe('messenger-store: ответ на приглашение', () => {
     ui.syncState = 'SYNCING'
     await accepting
     expect(h.matrix.acceptInvite).toHaveBeenCalledTimes(1)
+  })
+
+  it('медленный повторный вход не расходует время ожидания синка приглашения', async () => {
+    vi.useFakeTimers()
+    const store = useMessengerStore()
+    h.matrix.login.mockResolvedValueOnce(false)
+    await store.initMatrix()
+    const login = h.matrix.login.getMockImplementation()!
+    h.matrix.login.mockImplementationOnce(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 21_000))
+      return login()
+    })
+    const result = store.acceptInvite(roomId).then(
+      () => 'joined',
+      () => 'failed'
+    )
+    await vi.advanceTimersByTimeAsync(21_000)
+    useMessengerUiStore().syncState = 'PREPARED'
+    await vi.advanceTimersByTimeAsync(9_000)
+    expect(h.matrix.acceptInvite).not.toHaveBeenCalled()
+    h.matrix.getRoom.mockReturnValue(invite)
+    useMessengerUiStore().syncState = 'SYNCING'
+    const outcome = await result
+    h.matrix.getRoom.mockReturnValue(null)
+    expect(outcome).toBe('joined')
+    expect(h.matrix.login).toHaveBeenCalledTimes(2)
+    expect(h.matrix.acceptInvite).toHaveBeenCalledExactlyOnceWith(roomId)
   })
 
   it('если вход снова не удался, не вызываем join и оставляем возможность повтора', async () => {

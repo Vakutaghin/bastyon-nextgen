@@ -148,6 +148,10 @@ export const SC_Time = styled.span`
 `
 
 export const SC_Badge = styled.span`
+  display: inline-flex;
+  justify-content: center;
+  gap: 3px;
+  white-space: nowrap;
   background-color: var(--ui-primary);
   color: var(--ui-text-inverted);
   font-size: 11px;
@@ -156,6 +160,19 @@ export const SC_Badge = styled.span`
   border-radius: var(--ui-radius-lg);
   min-width: 18px;
   text-align: center;
+
+  align-items: center;
+
+  button {
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    font-size: 14px;
+    cursor: pointer;
+    padding: 5px 6px;
+    margin: -4px;
+  }
 
   /* Без звука счётчик есть, но не зовёт. */
   &.muted {

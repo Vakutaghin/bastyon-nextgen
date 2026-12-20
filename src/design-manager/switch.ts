@@ -11,7 +11,7 @@ import { usePendingTransactionsStore } from '@/stores/pending-transactions-store
 import { useAppLockStore } from '@/stores/app-lock-store'
 import { useAuthStore } from '@/blockchain/store/auth-store'
 import { queryClient } from '@/query-client'
-import { reloadBlocked } from '@/features/navigation/reload-guard'
+import { reloadBlockReason } from '@/features/navigation/reload-guard'
 import { useMessengerChatStore } from '@/features/messenger/store/messenger-chat-store'
 import { useIpfsStore } from '@/stores/ipfs-store'
 import { DESIGN_KEY, orbit } from './selection'
@@ -42,27 +42,35 @@ function trackEdits(app: App) {
   }
 }
 
-function busy() {
+function blockMessage(hasEdits: () => boolean): string | undefined {
+  const { t } = i18n.global
+  if (useAppLockStore().locked) return t('header.designLocked')
+  if (useAuthStore().isAuthRestoring) return t('header.designRestoring')
   const calls = useAudioCallStore()
+  if (calls.call || calls.pendingRoom) return t('header.designCall')
+  if (calls.recording || calls.dictating) return t('header.designRecording')
+  if (Object.values(useMessengerChatStore().drafts).some(Boolean)) return t('header.designDraft')
+  if (useVideoUploadsStore().hasUnfinishedJobs()) return t('header.designUpload')
   const offline = useOfflineVideosStore()
-  return (
-    reloadBlocked() ||
-    queryClient.isMutating() ||
-    calls.call ||
-    useIpfsStore().busy ||
-    Object.values(useMessengerChatStore().drafts).some(Boolean) ||
-    calls.pendingRoom ||
-    calls.recording ||
-    calls.dictating ||
-    useAppLockStore().locked ||
-    useAuthStore().isAuthRestoring ||
-    usePendingTransactionsStore().items.length ||
-    useVideoUploadsStore().hasUnfinishedJobs() ||
+  if (
     offline.moving ||
     Array.from(offline.items.values()).some(
       ({ state }) => state.status === 'downloading' || state.status === 'queued'
     )
   )
+    return t('header.designDownload')
+  if (useIpfsStore().busy) return t('header.designIpfs')
+  const reason = reloadBlockReason()
+  if (reason === 'operation' || queryClient.isMutating()) return t('header.designOperation')
+  if (reason === 'form' || hasEdits()) return t('header.designEdits')
+
+  const pending = usePendingTransactionsStore()
+  if (pending.items.length) {
+    // Как при открытии песочных часов. Пропущенное подтверждение может
+    // прийти после клика. Переход всё равно требует явного согласия.
+    void pending.checkWithNode()
+    if (pending.items.length) return t('header.designPending', { total: pending.items.length })
+  }
 }
 
 export function installDesignSwitch(app: App, router: Router) {
@@ -71,8 +79,13 @@ export function installDesignSwitch(app: App, router: Router) {
   const { t } = i18n.global
   let open = false
   function blocked() {
-    if (!busy() && !hasEdits()) return false
-    appToast.warning({ message: t('header.designBusy') })
+    const message = blockMessage(hasEdits)
+    const key = 'design-switch-blocked'
+    if (!message) {
+      appToast.close(key)
+      return false
+    }
+    appToast.warning({ key, message })
     return true
   }
   function request() {

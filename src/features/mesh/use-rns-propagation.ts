@@ -11,7 +11,7 @@ import { useReticulumStore } from '@/mesh/store/reticulum-store'
 import { useMeshAction } from './use-mesh-page'
 
 export function useRnsPropagation() {
-  const { t } = useI18n()
+  const { t, te } = useI18n()
   const rns = useReticulumStore()
   const { config, propagationNodes, syncState, syncing, choosing, status } = storeToRefs(rns)
   const act = useMeshAction()
@@ -25,7 +25,10 @@ export function useRnsPropagation() {
     const s = syncState.value
     if (!s) return ''
     if (s.state === 'done') return t('mesh.rns.propagation.done', { n: s.received }, s.received)
-    if (s.state === 'failed') return t('mesh.rns.propagation.failed')
+    if (s.state === 'failed') {
+      const key = `mesh.errors.${s.reason}`
+      return s.reason && te(key) ? t(key) : t('mesh.rns.propagation.failed')
+    }
     return t('mesh.rns.propagation.syncing')
   })
 

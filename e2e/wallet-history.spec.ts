@@ -1,5 +1,7 @@
 import { test, expect, type Page, type Route } from '@playwright/test'
 import { useMockNode, type MockNodeData } from './support/mock-node'
+import { prepareDesign, signInTestUser } from './support/designs'
+import { ME } from './support/mock-album'
 import { p2pkhScript } from './support/p2pkh'
 
 /**
@@ -189,6 +191,82 @@ async function goTo(page: Page, path: string): Promise<void> {
     return el.__vue_app__.config.globalProperties.$router.push(to)
   }, path)
 }
+
+test('Classic показывает последнюю выплату после пустой страницы и открывает именно ее', async ({
+  page,
+}) => {
+  await useMockNode(page, DATA)
+  await useHistoryNode(page)
+  await page.goto('/')
+  await page
+    .getByRole('button', { name: 'Понятно' })
+    .click({ timeout: 10000 })
+    .catch(() => {})
+  await signIn(page)
+  await goTo(page, '/monetization')
+  const latest = page.getByTestId('latest-payout')
+  await expect(latest).toContainText(/0[.,]53 PKOIN/)
+  await expect(latest).toHaveAttribute('href', new RegExp('/explorer/tx/' + '04'.repeat(32)))
+  await latest.click()
+  await expect(page).toHaveURL(new RegExp('/explorer/tx/' + '04'.repeat(32)))
+})
+
+test('Classic - выплаты по страницам, повтор после ошибки, точный итог и обновление', async ({
+  page,
+}) => {
+  test.setTimeout(90000)
+  await page.setViewportSize({ width: 360, height: 800 })
+  const { visit, fits } = await prepareDesign(page, 'Classic', { ...DATA, profiles: [ME] })
+  const payout = (n: number, amount: number, marker = 'a:monetization') =>
+    tx(
+      (100 - n).toString(16).padStart(64, '0'),
+      1,
+      TOP - n,
+      [{ address: PAYER, value: 9 }],
+      [opReturn(marker), { address: DONOR, value: 6 }, { address: ME.address, value: amount }]
+    )
+  const first = Array.from({ length: PAGE }, (_, i) =>
+    payout(i, 0.1, i < 10 ? 'a:monetization' : 'a:donate')
+  )
+  const last = payout(PAGE, 0.00000001)
+  let retry = false
+  let empty = false
+  await page.route('**/getaddresstransactions', (r) => {
+    if (r.request().method() === 'OPTIONS') return r.fulfill({ status: 204, headers: CORS })
+    const [, , skip] = r.request().postDataJSON().parameters
+    if (skip === PAGE && !retry) {
+      retry = true
+      return r.fulfill({ headers: CORS, json: { result: 'success', data: null } })
+    }
+    const data = empty ? [] : skip === 0 ? asNode(first) : asNode([first[0]!, last])
+    return r.fulfill({ headers: CORS, json: { result: 'success', data } })
+  })
+  await visit('/monetization')
+  await expect(page.getByTestId('monetization-help')).toBeVisible({ timeout: 30000 })
+  const history = page.getByTestId('payout-history')
+  await expect(history).toHaveCount(0)
+  await signInTestUser(page)
+  const rows = history.getByRole('listitem')
+  const total = history.getByTestId('payout-total')
+  await expect(rows).toHaveCount(10)
+  await expect(total).toContainText('(10)')
+  await expect(total).toContainText('1 PKOIN')
+  await expect(rows.first().getByRole('link')).toHaveAttribute('href', new RegExp(first[0]!.txid))
+  await history.getByRole('button', { name: 'Загрузить ещё' }).click()
+  await expect(history.getByRole('alert')).toBeVisible()
+  await expect(rows).toHaveCount(10)
+  await history.getByRole('button', { name: /повторить/i }).click()
+  await expect(rows).toHaveCount(11)
+  await expect(total).toContainText(/1[.,]00000001 PKOIN/)
+  await expect(rows.last().getByRole('link')).toHaveAttribute('href', new RegExp(last.txid))
+  await expect(history.getByRole('alert')).toHaveCount(0)
+  await fits()
+  empty = true
+  await history.getByRole('button', { name: 'Обновить' }).click()
+  await expect(history).toContainText('Выплат пока нет.')
+  await expect(total).toHaveCount(0)
+  await expect(rows).toHaveCount(0)
+})
 
 test('история кошелька: движения монет, метки, порядок и страницы ноды', async ({ page }) => {
   test.setTimeout(90_000)

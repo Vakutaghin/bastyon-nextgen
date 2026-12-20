@@ -1,0 +1,28 @@
+--- a/src/node.rs
++++ b/src/node.rs
+@@ -1196,5 +1196,12 @@
+             propagation_stamp,
+             transient_id,
+-            delivery_callback: None,
++            delivery_callback: Some(Box::new({
++                let hub = self.hub.clone();
++                move |msg| hub.emit(RnsEvent::State {
++                    id: hex::encode(msg.message_hash),
++                    state: state_name(msg.state).into(),
++                    reason: None,
++                })
++            })),
+             failed_callback: None,
+             progress_callback: None,
+@@ -1260,10 +1267,5 @@
+                 continue;
+             }
+-            // Пакет узлу доставки роутер шлёт по Link без квитанции и оставляет
+-            // в Sending: отправлен — значит на узле (как прямые пакеты по Link).
+-            let packet_on_pn = msg.method == DeliveryMethod::Propagated
+-                && msg.state == MessageState::Sending
+-                && msg.representation == Representation::Packet;
+-            let state = if packet_on_pn { "sent" } else { state_name(msg.state) };
++            let state = state_name(msg.state);
+             let done = match state {
+                 "delivered" | "failed" => true,

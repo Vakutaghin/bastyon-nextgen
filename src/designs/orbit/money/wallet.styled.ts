@@ -197,6 +197,34 @@ export const SC_Panel = styled.section`
     gap: 12px;
   }
 
+  .payout {
+    display: grid;
+    align-content: center;
+    gap: 6px;
+    padding: 14px;
+    border: none;
+    border-radius: var(--ui-radius-md);
+    background: var(--ui-bg-control);
+    color: inherit;
+    font: inherit;
+    text-align: start;
+    overflow-wrap: anywhere;
+  }
+
+  .payout strong {
+    font-size: var(--orbit-font-title);
+  }
+
+  button.payout {
+    background: var(--orbit-soft);
+    color: var(--ui-primary);
+    cursor: pointer;
+  }
+
+  button.payout:hover strong {
+    text-decoration: underline;
+  }
+
   .stats {
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 7.5rem), 1fr));
   }

@@ -56,6 +56,8 @@ export function useChatList(
   const channels = useMessengerChannelsStore()
   const screen = useMessengerScreenStore()
 
+  const unreadOnly = computed(() => store.chatFilter.includes('unread'))
+  const hasNew = (d: Dialog) => d.unreadCount > 0 || !!d.hasUnread || !!d.unreadMentionId
   const invitesOnly = computed(() => store.chatFilter.includes('invites'))
   const showAll = computed<boolean>(() => store.chatFilter.length === 0)
   const isOn = (kind: ChatKind): boolean => store.chatFilter.includes(kind)
@@ -63,7 +65,7 @@ export function useChatList(
   const chatsLoading = computed<boolean>(
     () =>
       store.isChatsLoading &&
-      (showAll.value || invitesOnly.value || isOn('direct') || isOn('groups'))
+      (showAll.value || unreadOnly.value || invitesOnly.value || isOn('direct') || isOn('groups'))
   )
 
   interface Row {
@@ -74,8 +76,11 @@ export function useChatList(
     channel?: string
   }
 
-  const inKind = (d: Dialog): boolean =>
-    invitesOnly.value ? !!d.invite : showAll.value || isOn(isGroupDialog(d) ? 'groups' : 'direct')
+  function inKind(d: Dialog): boolean {
+    if (invitesOnly.value) return !!d.invite
+    if (unreadOnly.value) return !d.invite && hasNew(d)
+    return showAll.value || isOn(isGroupDialog(d) ? 'groups' : 'direct')
+  }
 
   /**
    * Спрятанные фильтром входящих: по умолчанию их нет в списке, меню глаза в
@@ -97,6 +102,11 @@ export function useChatList(
   }
 
   const visibleRows = computed(() => dialogListRows(visibleDialogs.value))
+  const unreadCount = computed(
+    () =>
+      visibleDialogs.value.filter((d) => !d.invite && hasNew(d)).length +
+      (screen.view === 'only' ? 0 : channels.withNew)
+  )
   const inviteCount = computed(() => visibleRows.value.filter((row) => row.dialog?.invite).length)
 
   const screenedHere = computed<number>(
@@ -137,6 +147,11 @@ export function useChatList(
   const shown = computed<Row[]>(() => {
     // Каналы фильтр не прячет — среди «только скрытых» их нет.
     if (screen.view === 'only') return pinnedFirst(dialogRows.value, pinOfRow)
+    if (unreadOnly.value) {
+      const [pinned, rest] = splitPinned(dialogRows.value)
+      const fresh = channelRows.value.filter((r) => r.channel && channels.newCount(r.channel))
+      return [...pinned, ...mergeByTime(rest, fresh)]
+    }
     if (!showAll.value && !isOn('channels')) return pinnedFirst(dialogRows.value, pinOfRow)
     if (!showAll.value && !isOn('direct') && !isOn('groups')) return channelRows.value
     // Каналы закрепить нельзя: встают по времени среди незакреплённых.
@@ -280,6 +295,7 @@ export function useChatList(
 
   /** Пустой список без каналов: чего именно нет. С каналами — подсказка, как их завести. */
   const emptyText = computed<string | null>(() => {
+    if (unreadOnly.value) return 'messenger.filterUnreadEmpty'
     if (invitesOnly.value) return 'messenger.filterInvitesEmpty'
     if (showAll.value) return null
     if (isOn('direct') && isOn('groups')) return 'messenger.filterChatsEmpty'
@@ -289,7 +305,7 @@ export function useChatList(
 
   /** Где есть новое: переписки с непрочитанным и каналы с новыми постами. */
   const hiddenNew = computed<Record<ChatKind, number>>(() => {
-    const unread = visibleDialogs.value.filter((d) => d.unreadCount > 0 || d.hasUnread)
+    const unread = visibleDialogs.value.filter(hasNew)
     const groups = unread.filter(isGroupDialog).length
     return { direct: unread.length - groups, groups, channels: channels.withNew }
   })
@@ -342,6 +358,8 @@ export function useChatList(
   return {
     store,
     screen,
+    unreadOnly,
+    unreadCount,
     invitesOnly,
     showAll,
     isOn,

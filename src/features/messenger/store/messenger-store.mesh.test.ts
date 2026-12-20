@@ -50,7 +50,12 @@ describe('mesh chats in the messenger', () => {
     await store.sendMessage(MESH_ID, 'привет')
     await store.retryMessage(MESH_ID, `${MESH_ID}|1`)
     expect(h.mesh.send).toHaveBeenCalledWith(MESH_ID, 'привет')
-    expect(h.mesh.retry).toHaveBeenCalledWith(MESH_ID, `${MESH_ID}|1`)
+    expect(h.mesh.retry).toHaveBeenCalledWith(
+      MESH_ID,
+      `${MESH_ID}|1`,
+      expect.any(Function),
+      expect.any(Function)
+    )
     expect(h.chat.sendMessage).not.toHaveBeenCalled()
 
     await store.openChat(MESH_ID)
@@ -371,7 +376,12 @@ describe('one dialog, several routes', () => {
     expect(h.chat.retryMessage).not.toHaveBeenCalled()
     ui.syncState = 'SYNCING'
     await store.retryMessage(ROUTED, 'mesh-failure')
-    expect(h.mesh.retry).toHaveBeenCalledWith(ROUTED, 'mesh-failure')
+    expect(h.mesh.retry).toHaveBeenCalledWith(
+      ROUTED,
+      'mesh-failure',
+      expect.any(Function),
+      expect.any(Function)
+    )
     expect(h.chat.sendMessage).not.toHaveBeenCalled()
   })
 

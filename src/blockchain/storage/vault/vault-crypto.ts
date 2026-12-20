@@ -9,6 +9,8 @@
 // Инварианты: свежий 12-байтный IV на КАЖДУЮ обёртку; свежий 16-байтный salt на
 // каждую деривацию из passphrase. Device-ключ всегда extractable:false.
 
+import type { PassphraseEnvelope } from './vault-envelope-store'
+
 export const AES_GCM = 'AES-GCM'
 export const IV_BYTES = 12
 export const SALT_BYTES = 16
@@ -112,4 +114,24 @@ export async function unwrapSecret(key: CryptoKey, env: WrapEnvelope): Promise<U
     b64ToBytes(env.ct) as unknown as BufferSource
   )
   return new Uint8Array(pt)
+}
+
+/** Свежие соль/IV, текущие параметры KDF; общий для enablePassphrase и self-tuning. */
+export async function buildPassphraseEnvelope(
+  pw: string,
+  s: Uint8Array
+): Promise<PassphraseEnvelope> {
+  const salt = randomBytes(SALT_BYTES)
+  const key = await derivePassphraseKey(pw, salt, DEFAULT_PBKDF2_ITERATIONS, 'SHA-256')
+  const wrap = await wrapSecret(key, s)
+  return {
+    v: 1,
+    mode: 'passphrase',
+    kdf: 'PBKDF2',
+    hash: 'SHA-256',
+    iter: DEFAULT_PBKDF2_ITERATIONS,
+    salt: bytesToB64(salt),
+    iv: wrap.iv,
+    ct: wrap.ct,
+  }
 }

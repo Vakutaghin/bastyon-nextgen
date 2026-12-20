@@ -8,7 +8,14 @@
         store.syncErrorDetail
       }}</SC_SyncErrorDetail>
     </SC_SyncErrorText>
-    <SC_SyncRetryButton type="button" @click="store.retrySync">{{
+    <SC_SyncRetryButton
+      v-if="store.syncErrorDetail"
+      type="button"
+      @click="copyMatrixDiagnostic(store.syncErrorDetail)"
+    >
+      {{ t('appMsg.messenger.copyDiagnostic') }}
+    </SC_SyncRetryButton>
+    <SC_SyncRetryButton v-if="!store.loginLimited" type="button" @click="store.retrySync">{{
       t('appMsg.messenger.syncRetry')
     }}</SC_SyncRetryButton>
   </SC_SyncErrorBanner>
@@ -16,6 +23,7 @@
 
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n'
+import { copyMatrixDiagnostic } from '@/features/messenger/list/copy-matrix-diagnostic'
 import { useMessengerStore } from '@/features/messenger/store'
 import {
   SC_SyncErrorBanner,

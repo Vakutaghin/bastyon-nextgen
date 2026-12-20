@@ -63,8 +63,27 @@ export function writeEnvelope(env: VaultEnvelope): void {
   const store = ls()
   if (!store) throw new Error('vault storage unavailable')
   const raw = JSON.stringify(env)
+  const primary = store.getItem(VAULT_ENVELOPE_KEY)
+  const backup = store.getItem(VAULT_ENVELOPE_BACKUP_KEY)
   store.setItem(VAULT_ENVELOPE_BACKUP_KEY, raw)
-  store.setItem(VAULT_ENVELOPE_KEY, raw)
+  try {
+    store.setItem(VAULT_ENVELOPE_KEY, raw)
+  } catch (error) {
+    // Смена режима не состоялась. Не оставляем резервную копию под другим
+    // паролем и не откатываем изменения, сделанные параллельно другой вкладкой.
+    try {
+      if (
+        store.getItem(VAULT_ENVELOPE_KEY) === primary &&
+        store.getItem(VAULT_ENVELOPE_BACKUP_KEY) === raw
+      ) {
+        if (backup === null) store.removeItem(VAULT_ENVELOPE_BACKUP_KEY)
+        else store.setItem(VAULT_ENVELOPE_BACKUP_KEY, backup)
+      }
+    } catch {
+      // Хранилище недоступно. Не трогаем основную запись.
+    }
+    throw error
+  }
 }
 
 export function clearEnvelope(): void {

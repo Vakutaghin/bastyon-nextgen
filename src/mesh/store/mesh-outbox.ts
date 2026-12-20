@@ -1,5 +1,7 @@
 import type { Ref } from 'vue'
 import type { MeshAttachment, MeshMessageRecord, MeshDialogRecord } from '@/db/types'
+import { useAuthStore } from '@/blockchain'
+import { unknownDelivery } from './mesh-delivery'
 import { meshAPI } from '@/db/apis/mesh-api'
 import { hasRadioCollision, parseMeshDialogId } from '../ids'
 import { rnsPaper } from '../reticulum/rns-api'
@@ -95,15 +97,25 @@ export function meshOutbox({
       ? (useMeshRoutesStore().contactForDest(d.peerKey, d.network) ?? undefined)
       : undefined
   }
+  function routeOf(d: MeshDialogRecord) {
+    const routedContact = contactOf(d)
+    const routeSignature =
+      routedContact && useMeshRoutesStore().routeFor(routedContact, d.network)?.binding.sig
+    return { routedContact, routeSignature }
+  }
+  function sameRoute(
+    d: MeshDialogRecord,
+    route: Pick<MeshMessageRecord, 'routedContact' | 'routeSignature'>
+  ) {
+    const current = routeOf(d)
+    return (
+      current.routedContact === route.routedContact &&
+      current.routeSignature === route.routeSignature
+    )
+  }
   function stillAllowed(d: MeshDialogRecord, m: MeshMessageRecord) {
     return (
-      find(d.id) === d &&
-      canSend(d.id) &&
-      (!m.routedContact ||
-        (contactOf(d) === m.routedContact &&
-          (!m.routeSignature ||
-            useMeshRoutesStore().routeFor(m.routedContact, d.network)?.binding.sig ===
-              m.routeSignature)))
+      find(d.id) === d && useAuthStore().address === m.account && canSend(d.id) && sameRoute(d, m)
     )
   }
   /**
@@ -115,16 +127,14 @@ export function meshOutbox({
     opts: { replyTo?: string } = {}
   ): Promise<{ ok: true } | { ok: false; error: MeshSendError }> {
     const before = find(dialogId)
-    const original = before && contactOf(before)
+    const original = before && routeOf(before)
     await ensureLoaded()
-    if (before && (before !== find(dialogId) || contactOf(before) !== original))
+    if (before && original && (before !== find(dialogId) || !sameRoute(before, original)))
       return { ok: false, error: 'not_connected' }
     const dialog = find(dialogId)
     if (!dialog || !account.value) return { ok: false, error: 'no_dialog' }
     if (!canSend(dialogId)) return { ok: false, error: 'not_connected' }
-    const contact = contactOf(dialog)
-    const routeSignature =
-      contact && useMeshRoutesStore().routeFor(contact, dialog.network)?.binding.sig
+    const route = routeOf(dialog)
     const parts = splitForMesh(
       text,
       dialog.network === 'meshtastic' ? mtLimit(!!opts.replyTo) : textLimit(dialogId)
@@ -139,7 +149,7 @@ export function meshOutbox({
     const hash = dialog.network === 'lxmf' ? target?.lxmfId : undefined
     if (opts.replyTo && !replyToPacket && !hashId(hash))
       return { ok: false, error: 'not_supported' }
-    if (contact !== contactOf(dialog)) return { ok: false, error: 'not_connected' }
+    if (!sameRoute(dialog, route)) return { ok: false, error: 'not_connected' }
     for (const [i, part] of parts.entries()) {
       const now = Date.now()
       const id = newId(dialogId)
@@ -159,8 +169,7 @@ export function meshOutbox({
         text: part,
         status: 'sending',
         // Ответом помечается первая часть — с неё начинается сообщение.
-        routedContact: contact,
-        routeSignature,
+        ...route,
         lxmfRelation: i === 0 && hashId(hash) ? { kind: 'reply', target: hash } : undefined,
         replyToPacket: i === 0 ? replyToPacket : undefined,
       }
@@ -193,22 +202,22 @@ export function meshOutbox({
     replyTo?: string
   ): Promise<{ ok: true } | { ok: false; error: MeshSendError }> {
     const before = find(dialogId)
-    const original = before && contactOf(before)
+    const original = before && routeOf(before)
     await ensureLoaded()
-    if (before && (before !== find(dialogId) || contactOf(before) !== original))
+    if (before && original && (before !== find(dialogId) || !sameRoute(before, original)))
       return { ok: false, error: 'not_connected' }
     const dialog = find(dialogId)
     if (!dialog || !account.value) return { ok: false, error: 'no_dialog' }
     if (dialog.network !== 'lxmf') return { ok: false, error: 'not_supported' }
     if (!canSend(dialogId)) return { ok: false, error: 'not_connected' }
     if (attachments.length === 0) return { ok: false, error: 'empty' }
-    const contact = contactOf(dialog)
+    const route = routeOf(dialog)
     if (!fitsLxmf(caption, attachments)) return { ok: false, error: 'too_large' }
     if (new TextEncoder().encode(caption).length > LXMF_MAX_TEXT_BYTES) {
       return { ok: false, error: 'too_long' }
     }
     if (!messages[dialogId]) await openDialog(dialogId)
-    if (find(dialogId) !== dialog || !canSend(dialogId) || contact !== contactOf(dialog))
+    if (find(dialogId) !== dialog || !canSend(dialogId) || !sameRoute(dialog, route))
       return { ok: false, error: 'not_connected' }
     const hash = replyTo ? meshTarget(messages[dialogId], replyTo)?.lxmfId : undefined
     if (replyTo && !hashId(hash)) return { ok: false, error: 'not_supported' }
@@ -224,7 +233,7 @@ export function meshOutbox({
       mine: true,
       senderId: 'me',
       senderName: null,
-      routedContact: contact,
+      ...route,
       lxmfRelation: hashId(hash) ? { kind: 'reply', target: hash } : undefined,
       text: caption,
       status: 'sending',
@@ -296,9 +305,10 @@ export function meshOutbox({
    */
   async function react(dialogId: string, messageId: string, emoji: string): Promise<boolean> {
     const before = find(dialogId)
-    const original = before && contactOf(before)
+    const original = before && routeOf(before)
     await ensureLoaded()
-    if (before && (before !== find(dialogId) || contactOf(before) !== original)) return false
+    if (before && original && (before !== find(dialogId) || !sameRoute(before, original)))
+      return false
     const dialog = find(dialogId)
     const target = meshTarget(messages[dialogId], messageId)
     if (
@@ -331,7 +341,7 @@ export function meshOutbox({
       text: emoji,
       status: 'sending',
       reactionTo: target.packetId,
-      routedContact: contactOf(dialog),
+      ...routeOf(dialog),
       lxmfRelation: hashId(target.lxmfId) ? { kind: 'reaction', target: target.lxmfId } : undefined,
     }
     await meshAPI.addMessage(record)
@@ -341,14 +351,36 @@ export function meshOutbox({
     return true
   }
 
-  /** Повторить своё недоставленное сообщение. */
-  async function retry(dialogId: string, messageId: string): Promise<boolean> {
+  const confirming = new WeakSet<MeshMessageRecord>()
+  async function retry(
+    dialogId: string,
+    messageId: string,
+    confirmDuplicate?: () => Promise<boolean>,
+    onBlocked?: () => void
+  ): Promise<boolean> {
     const dialog = find(dialogId)
     // Вложение показано своим сообщением «<запись>#<номер>» — повторяется запись.
     const recordId = messageId.replace(/#\d+$/, '')
     const record = messages[dialogId]?.find((m) => m.id === recordId)
     if (!dialog || !record || !record.mine || record.status !== 'failed') return false
-    if (!stillAllowed(dialog, record)) return false
+    const available = () => {
+      if (stillAllowed(dialog, record)) return true
+      if (find(dialogId) === dialog && useAuthStore().address === record.account) onBlocked?.()
+      return false
+    }
+    if (confirming.has(record) || !available()) return false
+    const uncertain = unknownDelivery(record)
+    if (uncertain) {
+      if (!confirmDuplicate) return false
+      confirming.add(record)
+      try {
+        if (!(await confirmDuplicate())) return false
+      } finally {
+        confirming.delete(record)
+      }
+      // The ACK, withdrawal, or account switch may have arrived with the prompt open.
+      if (record.status !== 'failed' || !available()) return false
+    }
     const limit =
       dialog.network === 'meshtastic'
         ? mtLimit(!!(record.replyToPacket || record.reactionTo), !!record.reactionTo)
@@ -358,7 +390,11 @@ export function meshOutbox({
       (dialog.network === 'lxmf' && !fitsLxmf(record.text, record.attachments ?? []))
     )
       return false
-    update(record, { status: 'sending', error: undefined, relayed: undefined })
+    update(record, {
+      status: 'sending',
+      error: uncertain ? 'delivery_unknown' : undefined,
+      relayed: undefined,
+    })
     enqueue(dialog, record)
     return true
   }

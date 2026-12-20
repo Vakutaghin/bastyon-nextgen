@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
+import { patchStore } from './support/orbit-store'
 import { useMockNode, type MockNodeData } from './support/mock-node'
 
 /**
@@ -59,7 +60,11 @@ const DIALOGS = [
     '!group:matrix.pocketnet.app',
     'Группа',
     { id: '$group', text: 'всем привет' },
-    { group: { memberCount: 3, previewIds: [mx(ALICE), mx(BOB)] } }
+    {
+      unreadCount: 12,
+      unreadMentionId: '$earlier',
+      group: { memberCount: 3, previewIds: [mx(ALICE), mx(BOB)] },
+    }
   ),
 ]
 
@@ -77,7 +82,12 @@ async function signedInWithDialogs(page: Page): Promise<void> {
   await auth.locator('input, textarea').first().fill(MNEMONIC)
   await auth.getByRole('button', { name: 'Войти' }).click()
   await expect(auth).toBeHidden({ timeout: 30_000 })
-  await page.evaluate(async (dialogs) => {
+  const launcher = page
+    .getByRole('region', { name: 'Сообщения' })
+    .getByRole('button', { name: 'Сообщения', exact: true })
+  await launcher.click()
+  await expect(launcher).toHaveAttribute('aria-expanded', 'true')
+  await page.evaluate((dialogs) => {
     type Store = Record<string, (...a: unknown[]) => unknown>
     const app = (
       document.querySelector('#app') as unknown as {
@@ -85,17 +95,40 @@ async function signedInWithDialogs(page: Page): Promise<void> {
       }
     ).__vue_app__
     const stores = app.config.globalProperties.$pinia._s
-    await stores.get('messenger')!.openMessenger!()
     stores.get('messenger-ui')!.setDialogs!(dialogs)
   }, DIALOGS)
 }
 
 const row = (page: Page, name: string) => page.getByTestId('chat-row').filter({ hasText: name })
 
+test('из непрочитанных по @ к упоминанию в длинной переписке', async ({ page }) => {
+  test.setTimeout(120_000)
+  await signedInWithDialogs(page)
+  const group = DIALOGS.at(-1)!
+  const history = Array.from({ length: 120 }, (_, i) => ({
+    ...group.lastMessage,
+    id: i === 5 ? '$earlier' : '$message' + i,
+    timestamp: NOW - (120 - i) * 60000,
+    senderId: mx(BOB),
+    text: 'Сообщение ' + i,
+  }))
+  await patchStore(page, 'messenger-chat', { messages: { [group.id]: history } })
+  await page.locator('[data-filter="unread"]').click()
+  await expect(page.getByTestId('chat-row')).toHaveCount(1)
+  await row(page, 'Группа').getByTestId('chat-mention').click()
+  const target = page.locator('[data-message-id="$earlier"]')
+  await expect(target.locator('.flash')).toHaveCount(1)
+  await expect(target).toBeInViewport()
+  await expect(page.getByTestId('jump-back')).toHaveCount(0)
+})
+
 test('галочки у своего последнего сообщения в списке чатов', async ({ page }) => {
   test.setTimeout(120_000)
   await signedInWithDialogs(page)
 
+  const badge = row(page, 'Группа').getByTestId('chat-unread')
+  await expect(badge.getByTestId('chat-mention')).toHaveAccessibleName('Вас упомянули')
+  await expect(badge).toContainText('12')
   const sent = row(page, 'Отправленное')
   await expect(sent.getByTestId('last-mark')).toHaveAttribute('data-mark', '✓', { timeout: 30_000 })
   await expect(sent.getByTestId('last-mark')).toHaveAttribute(

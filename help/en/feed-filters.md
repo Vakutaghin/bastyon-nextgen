@@ -25,7 +25,11 @@ Choose "Tags from category" in the post editor or Media Studio to add all its ta
 - Choose a trending tag or click the plus next to "Trending tags" to enter your own. Click a tag again to remove it, or use "Reset tags" to clear the selection.
 - Clicking an individual tag in a post filters by that tag. Temporary filters disappear when the app restarts.
 
-A post can match any tag in your selected categories or individual tags.
+**"Any tag"** is the default. Posts can match any individual tag or any of the selected categories.
+
+With **"All tags"**, posts must contain every individual tag you selected. For example, selecting `forest` and `lake` leaves out posts tagged only `forest`. If you also select categories, posts must match at least one tag from any of those categories. Exclusions apply in both modes.
+
+In Orbit, open "Tags" above the feed. In Classic, pick the first tag to see the switch above the tag list. Your device remembers the mode. "Reset tags" restores "Any tag".
 
 ## Best first
 

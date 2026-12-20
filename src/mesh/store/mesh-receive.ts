@@ -6,7 +6,7 @@ import { isAppHidden } from '@/helpers/common/app-foreground'
 import { showRadioNotification } from '../radio/platform'
 import { useMeshRoutesStore } from './mesh-routes-store'
 import { meshSenderId } from '../ids'
-import { newId } from './mesh-records'
+import { attachmentsLabel, newId } from './mesh-records'
 import { hashId } from '../relations'
 import type { MeshAttachment } from '@/db/types'
 import { nodeKey, type MeshNetwork } from '../ids'
@@ -195,11 +195,19 @@ export function incomingRecord(
     attachments: m.attachments,
   }
 }
-export function notifyIncoming(dialog: MeshDialogRecord, record: MeshMessageRecord, shown: string) {
+export function incomingPreview(dialog: MeshDialogRecord, record: MeshMessageRecord) {
+  if (record.reactionTo !== undefined || record.lxmfRelation?.kind === 'reaction') return
+  const shown = record.text || attachmentsLabel(record.attachments)
+  const lastText =
+    dialog.kind !== 'direct' && record.senderName ? `${record.senderName}: ${shown}` : shown
+  return { lastText, lastTs: record.ts, lastMine: false }
+}
+
+export function notifyIncoming(dialog: MeshDialogRecord, record: MeshMessageRecord) {
+  const shown = record.text || attachmentsLabel(record.attachments)
   const owner = dialog.account
   const ui = useMessengerUiStore()
   if (!ui.isChatOnScreen(dialog.id)) {
-    dialog.unread += 1
     if (
       dialog.unverified ||
       ui.isMeshMuted(

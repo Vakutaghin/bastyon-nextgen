@@ -41,7 +41,7 @@ pub struct SinkEntry {
     channel: Channel<Value>,
 }
 
-/// Стоки событий — общие для всех запусков модуля: номер выдаётся до запроса.
+/// Каналы принадлежат одному процессу. Поздний выход старого модуля не затронет новый.
 pub type Sinks = Arc<DashMap<u64, SinkEntry>>;
 
 pub fn new_sinks() -> Sinks {
@@ -60,6 +60,7 @@ struct Hello {
 type Reply = Result<Value, String>;
 
 pub struct Proc {
+    pub(super) sinks: Sinks,
     child: Mutex<Child>,
     stdin: Mutex<Option<ChildStdin>>,
     pending: Arc<DashMap<u64, oneshot::Sender<Reply>>>,
@@ -70,13 +71,16 @@ pub struct Proc {
 /// Разобрать строку модуля и отдать её адресату.
 fn route(line: &str, pending: &DashMap<u64, oneshot::Sender<Reply>>, sinks: &Sinks) {
     let Ok(msg) = serde_json::from_str::<Value>(line) else {
-        log::warn!("[mesh] not json: {line}");
+        log::warn!("[mesh] malformed module reply");
         return;
     };
     if let Some(id) = msg.get("id").and_then(Value::as_u64) {
         let reply = match msg.get("err") {
             Some(err) => Err(err.as_str().unwrap_or("mesh_module_failed").to_string()),
-            None => Ok(msg.get("ok").cloned().unwrap_or(Value::Null)),
+            None => msg
+                .get("ok")
+                .cloned()
+                .ok_or_else(|| "mesh_module_failed".into()),
         };
         if let Some((_, tx)) = pending.remove(&id) {
             let _ = tx.send(reply);
@@ -102,25 +106,29 @@ fn on_exit(pending: &DashMap<u64, oneshot::Sender<Reply>>, sinks: &Sinks) {
             let _ = tx.send(Err("mesh_module_stopped".into()));
         }
     }
-    let radio: Vec<u64> = sinks
-        .iter()
-        .filter(|e| e.value().kind == SinkKind::Radio)
-        .map(|e| *e.key())
-        .collect();
-    for id in radio {
+    let ids: Vec<u64> = sinks.iter().map(|e| *e.key()).collect();
+    for id in ids {
         if let Some((_, entry)) = sinks.remove(&id) {
-            let _ = entry.channel.send(serde_json::json!({
-                "kind": "closed",
-                "reason": "device_lost: mesh module stopped",
-            }));
+            let event = match entry.kind {
+                SinkKind::Radio => serde_json::json!({
+                    "kind": "closed",
+                    "reason": "device_lost: mesh module stopped",
+                }),
+                // The sync command may already have returned while the transfer
+                // still awaits its final event. The channel belongs to this run.
+                SinkKind::Rns => serde_json::json!({
+                    "kind": "sync", "state": "failed", "received": 0,
+                    "reason": "mesh_module_stopped",
+                }),
+            };
+            let _ = entry.channel.send(event);
         }
     }
-    sinks.clear();
 }
 
 impl Proc {
     /// Запустить модуль и дождаться его приветствия.
-    pub async fn spawn(binary: &Path, sinks: Sinks) -> Result<Arc<Proc>, String> {
+    pub async fn spawn(binary: &Path) -> Result<Arc<Proc>, String> {
         let mut cmd = Command::new(binary);
         cmd.stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -138,6 +146,7 @@ impl Proc {
         let stderr = child.stderr.take().expect("piped");
         let stdin = child.stdin.take();
 
+        let sinks = new_sinks();
         let pending: Arc<DashMap<u64, oneshot::Sender<Reply>>> = Arc::new(DashMap::new());
         let alive = Arc::new(AtomicBool::new(true));
         let (hello_tx, hello_rx) = oneshot::channel::<Option<Hello>>();
@@ -150,6 +159,7 @@ impl Proc {
 
         {
             let pending = pending.clone();
+            let sinks = sinks.clone();
             let alive = alive.clone();
             std::thread::spawn(move || {
                 let mut lines = BufReader::new(stdout).lines().map_while(Result::ok);
@@ -167,6 +177,7 @@ impl Proc {
         }
 
         let proc = Arc::new(Proc {
+            sinks,
             child: Mutex::new(child),
             stdin: Mutex::new(stdin),
             pending,
@@ -269,12 +280,42 @@ mod tests {
     }
 
     #[test]
+    fn missing_result_does_not_confirm_storage() {
+        let pending = DashMap::new();
+        let (tx, mut rx) = oneshot::channel();
+        pending.insert(1, tx);
+        route(r#"{"id":1}"#, &pending, &new_sinks());
+        assert_eq!(rx.try_recv().unwrap(), Err("mesh_module_failed".into()));
+    }
+
+    #[test]
     fn exit_fails_waiting_requests() {
         let pending = DashMap::new();
         let sinks = new_sinks();
         let (tx, mut rx) = oneshot::channel();
         pending.insert(1, tx);
+        let (events, received) = std::sync::mpsc::channel();
+        add_sink(
+            &sinks,
+            7,
+            SinkKind::Rns,
+            Channel::new(move |body| {
+                if let tauri::ipc::InvokeResponseBody::Json(raw) = body {
+                    events
+                        .send(serde_json::from_str::<Value>(&raw).unwrap())
+                        .unwrap();
+                }
+                Ok(())
+            }),
+        );
         on_exit(&pending, &sinks);
+        assert_eq!(
+            received.try_recv().unwrap(),
+            serde_json::json!({
+                "kind": "sync", "state": "failed", "received": 0, "reason": "mesh_module_stopped",
+            })
+        );
+        assert!(sinks.is_empty());
         assert_eq!(
             rx.try_recv().unwrap(),
             Err("mesh_module_stopped".to_string())
@@ -287,7 +328,17 @@ mod tests {
     #[ignore]
     fn live_module_answers_and_stops() {
         let exe = std::env::current_exe().unwrap();
-        let dir = exe.parent().unwrap().parent().unwrap();
+        // Cargo can run tests from deps/ or build/<package>/<hash>/out/.
+        let dir = exe
+            .ancestors()
+            .find(|path| {
+                matches!(
+                    path.file_name().and_then(|n| n.to_str()),
+                    Some("deps" | "build")
+                )
+            })
+            .and_then(Path::parent)
+            .expect("Cargo profile directory");
         let binary = dir.join(if cfg!(windows) {
             "bastyon-mesh.exe"
         } else {
@@ -295,7 +346,7 @@ mod tests {
         });
         assert!(binary.is_file(), "{} — соберите модуль", binary.display());
         tauri::async_runtime::block_on(async {
-            let proc = Proc::spawn(&binary, new_sinks()).await.expect("spawn");
+            let proc = Proc::spawn(&binary).await.expect("spawn");
             let status = proc.request("rns_status", Value::Null).await.unwrap();
             assert_eq!(status["running"], false);
             let err = proc
@@ -303,6 +354,15 @@ mod tests {
                 .await
                 .unwrap_err();
             assert!(err.starts_with("link_not_found"), "{err}");
+            for (cmd, args) in [
+                ("rns_sync_confirmed", Value::from(9)),
+                ("rns_stored", Value::from("ab".repeat(32))),
+            ] {
+                assert_eq!(
+                    proc.request(cmd, args).await.unwrap_err(),
+                    "rns_not_running"
+                );
+            }
             let started = Instant::now();
             proc.stop();
             assert!(started.elapsed() < EXIT_GRACE, "вышел сам, без kill");

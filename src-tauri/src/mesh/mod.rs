@@ -30,7 +30,7 @@ use tokio::sync::watch;
 
 use crate::fetch::download_client;
 use crate::tor::TorManager;
-use host::{Proc, SinkKind, Sinks};
+use host::{Proc, SinkKind};
 use module::ModulePaths;
 
 /// Когда после запуска приложения докачать модуль новой версии: не в первые
@@ -43,7 +43,6 @@ pub struct MeshManager {
     rns_dir: PathBuf,
     proc: Mutex<Option<Arc<Proc>>>,
     starting: tokio::sync::Mutex<()>,
-    sinks: Sinks,
     next_sink: AtomicU64,
     install_cancel: Mutex<Option<watch::Sender<bool>>>,
 }
@@ -62,7 +61,6 @@ pub fn init(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
         rns_dir: data.join("reticulum"),
         proc: Mutex::new(None),
         starting: tokio::sync::Mutex::new(()),
-        sinks: host::new_sinks(),
         next_sink: AtomicU64::new(1),
         install_cancel: Mutex::new(None),
     });
@@ -141,7 +139,7 @@ impl MeshManager {
             return Ok(proc);
         }
         let binary = self.launch_binary()?;
-        let proc = Proc::spawn(&binary, self.sinks.clone()).await?;
+        let proc = Proc::spawn(&binary).await?;
         *self.proc.lock().unwrap_or_else(|p| p.into_inner()) = Some(proc.clone());
         Ok(proc)
     }
@@ -173,11 +171,11 @@ impl MeshManager {
     ) -> Result<Value, String> {
         let proc = self.ensure_running().await?;
         let sink = self.next_sink.fetch_add(1, Ordering::SeqCst);
-        host::add_sink(&self.sinks, sink, kind, channel);
+        host::add_sink(&proc.sinks, sink, kind, channel);
         args["sink"] = sink.into();
         let result = proc.request(cmd, args).await;
         if result.is_err() {
-            self.sinks.remove(&sink);
+            proc.sinks.remove(&sink);
         }
         result
     }

@@ -169,8 +169,15 @@ export const SC_Window = styled.section`
 
   .error {
     color: var(--orbit-error);
+    flex-wrap: wrap;
+    max-height: 35%;
     justify-content: space-between;
     gap: 8px;
+  }
+
+  .error > span {
+    flex: 1 1 320px;
+    min-width: 0;
   }
 
   .error small {
@@ -237,11 +244,16 @@ export const SC_List = styled.div`
   }
 
   .filters {
-    padding: 9px 12px;
+    padding: 9px 8px;
     display: grid;
-    grid-template-columns: repeat(12, minmax(0, 1fr));
     gap: 4px;
     border-bottom: 1px solid var(--ui-border);
+  }
+
+  .filters > div {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
   }
 
   .filters button {
@@ -252,7 +264,7 @@ export const SC_List = styled.div`
     color: var(--ui-text-muted);
     font-weight: 570;
     padding: 7px 4px;
-    grid-column: span 4;
+    flex: 1 0 auto;
     justify-content: center;
     min-height: 36px;
     font-size: var(--orbit-font-sm);
@@ -263,12 +275,16 @@ export const SC_List = styled.div`
     max-width: 100%;
   }
 
-  .filters button[data-filter='all'] {
-    grid-column: span 5;
+  @media (max-width: ${() => BREAKPOINTS.SMALL_MOBILE}) {
+    .filters button {
+      font-size: 0.8125rem;
+      gap: 3px;
+    }
   }
 
-  .filters button[data-filter='invites'] {
-    grid-column: span 7;
+  .filters button b {
+    white-space: nowrap;
+    flex: none;
   }
 
   .filters button:hover,
@@ -335,6 +351,10 @@ export const SC_List = styled.div`
       flex-wrap: nowrap;
       overflow: auto;
       padding-block: 4px;
+    }
+
+    .filters > div {
+      display: contents;
     }
 
     .filters button {

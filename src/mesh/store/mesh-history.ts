@@ -1,3 +1,4 @@
+import { recoverInterrupted } from './mesh-delivery'
 import { reactive } from 'vue'
 import { meshAPI, MESH_HISTORY_LIMIT } from '@/db/apis/mesh-api'
 import type { MeshDialogRecord, MeshMessageRecord } from '@/db/types'
@@ -55,7 +56,9 @@ export function historyPages(
       const page = await meshAPI.messages(dialog.account, id, MESH_HISTORY_LIMIT, list[0])
       if (find(id) !== dialog || messages[id] !== list) return
       if (page.length < MESH_HISTORY_LIMIT) exhausted.add(id)
-      list.unshift(...page.filter((m) => trusted(dialog, m)))
+      const older = page.filter((m) => trusted(dialog, m))
+      recoverInterrupted(dialog, older)
+      list.unshift(...older)
     } finally {
       loading.delete(id)
     }

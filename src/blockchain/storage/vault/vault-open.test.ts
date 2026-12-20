@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import {
   __resetVaultForTests,
   configureVault,
+  disablePassphrase,
   enablePassphrase,
   ensureInitialized,
   ensureVaultReady,
@@ -171,5 +172,63 @@ describe('открытие уже существующего сейфа', () => 
     localStorage.setItem(BACKUP, old)
     expect((await submitPassphrase('old')).ok).toBe(false)
     expect((await submitPassphrase('current')).ok).toBe(true)
+  })
+})
+
+describe('сохранность при смене пароля', () => {
+  it('при отказе записи основной копии обе записи остаются под действующим паролем', async () => {
+    await enablePassphrase('current')
+    const original = localStorage.getItem(PRIMARY)
+    const write = localStorage.setItem.bind(localStorage)
+    const spy = vi.spyOn(localStorage, 'setItem').mockImplementation((k, value) => {
+      if (k === PRIMARY) throw new Error('quota')
+      write(k, value)
+    })
+    await expect(enablePassphrase('replacement')).rejects.toThrow('quota')
+    spy.mockRestore()
+    expect(localStorage.getItem(PRIMARY)).toBe(original)
+    expect(localStorage.getItem(BACKUP)).toBe(original)
+    lockVault()
+    corruptPrimary()
+    expect((await submitPassphrase('current')).ok).toBe(true)
+    expect(getVaultSecret()).toBe(secret)
+  })
+
+  it('блокировка во время смены пароля отменяет запись и сохраняет ключ устройства', async () => {
+    const original = localStorage.getItem(PRIMARY)
+    const key = await store.getKey()
+    const pending = enablePassphrase('replacement')
+    lockVault()
+    await expect(pending).rejects.toThrow()
+    expect(localStorage.getItem(PRIMARY)).toBe(original)
+    expect(localStorage.getItem(BACKUP)).toBe(original)
+    expect(await store.getKey()).toBe(key)
+    expect((await ensureVaultReady()).status).toBe('unlocked')
+    expect(getVaultSecret()).toBe(secret)
+  })
+
+  it('блокировка перед записью ключа устройства сохраняет обе копии под паролем', async () => {
+    await enablePassphrase('current')
+    const original = localStorage.getItem(PRIMARY)
+    const createKey = store.createKey.bind(store)
+    vi.spyOn(store, 'createKey').mockImplementationOnce(async () => {
+      const key = await createKey()
+      lockVault()
+      return key
+    })
+    await expect(disablePassphrase('current')).rejects.toThrow(VaultLockedError)
+    expect(localStorage.getItem(PRIMARY)).toBe(original)
+    expect(localStorage.getItem(BACKUP)).toBe(original)
+    expect((await ensureVaultReady()).status).toBe('needs-passphrase')
+    expect((await submitPassphrase('current')).ok).toBe(true)
+    expect(getVaultSecret()).toBe(secret)
+  })
+
+  it('смена режима обновляет результат повторного ensureVaultReady', async () => {
+    expect((await ensureVaultReady()).level).toBe('device')
+    await enablePassphrase('new')
+    expect((await ensureVaultReady()).level).toBe('passphrase')
+    await disablePassphrase('new')
+    expect((await ensureVaultReady()).level).toBe('device')
   })
 })

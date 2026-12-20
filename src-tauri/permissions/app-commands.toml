@@ -97,7 +97,7 @@ permissions = [
   "allow-rns-send",
   "allow-rns-request-path",
   "allow-rns-set-propagation-node",
-  "allow-rns-sync",
+  "allow-rns-sync-confirmed",
   "allow-rns-stored",
   "allow-rns-page",
   "allow-rns-download",

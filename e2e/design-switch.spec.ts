@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
-import { prepareDesign } from './support/designs'
+import { designs, prepareDesign, signInTestUser } from './support/designs'
 
 const choice = (page: Page) => page.evaluate(() => localStorage.getItem('bastyon_design'))
 const button = (page: Page, name: string) =>
@@ -75,12 +75,72 @@ test('Операция во время подтверждения блокиру
   })
   await confirm.click()
   await expect(confirm).toBeHidden()
+  await expect(page.getByText(/Операций без подтверждения сети - 1/).first()).toBeVisible()
   await expect(toggle).toBeVisible()
   expect(await choice(page)).toBe('classic')
   await toggle.click()
   await expect(confirm).toBeHidden()
   await client.fits()
 })
+
+for (const design of designs) {
+  test(
+    design + ' - на ленте две операции ждут блока, после подтверждения дизайн доступен',
+    async ({ page }) => {
+      test.setTimeout(60000)
+      const app = await prepareDesign(page, design, { profiles: [], posts: [] }, 'ru', true)
+      const checked = new Set<string>()
+      let confirmed = false
+      await page.route(/\.pocketnet\.app:8899\/rpc(-ex)?\/getrawtransaction$/, async (route) => {
+        const headers = {
+          'Access-Control-Allow-Origin': '*',
+          'Access-Control-Allow-Headers': '*',
+          'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+        }
+        if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers })
+        const [txid] = route.request().postDataJSON().parameters
+        checked.add(txid)
+        await route.fulfill({
+          headers,
+          json: { result: 'success', data: { txid, confirmations: confirmed ? 1 : 0 } },
+        })
+      })
+      await app.visit('/')
+      const toggle = button(page, design === 'Classic' ? 'Orbit' : 'Classic')
+      await expect(toggle).toBeVisible({ timeout: 25000 })
+      await signInTestUser(page)
+      await page.evaluate(async () => {
+        const { usePendingTransactionsStore } =
+          await import('/src/stores/pending-transactions-store.ts')
+        usePendingTransactionsStore().$patch({
+          items: ['a', 'b'].map((id) => ({
+            kind: 'subscribe' as const,
+            txid: id.repeat(64),
+            createdAt: Date.now(),
+          })),
+        })
+      })
+      const clock = page.getByRole('button', { name: /Ожидают подтверждения/ }).first()
+      await expect(clock).toBeVisible()
+      const confirm = page.getByRole('button', { name: 'Переключить', exact: true })
+      await toggle.click()
+      // Проверяем видимое предупреждение, исключая его копию для экранного диктора.
+      const warning = page
+        .locator('[data-type="warning"], [data-kind="warning"]')
+        .filter({ hasText: /Операций без подтверждения сети - 2.*песочные часы/ })
+      await expect(warning).toBeVisible()
+      await expect(confirm).toBeHidden()
+      await expect.poll(() => checked.size).toBe(2)
+      confirmed = true
+      await toggle.click()
+      await expect(clock).toBeHidden()
+      await toggle.click()
+      await expect(confirm).toBeVisible()
+      await expect(warning).toBeHidden()
+      await app.fits()
+    }
+  )
+}
 
 test('Ошибка сохранения не перезагружает страницу', async ({ page }) => {
   test.setTimeout(60000)

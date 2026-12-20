@@ -133,20 +133,21 @@ async function probe(server: ServerEndpoint, timeoutMs = PROBE_TIMEOUT_MS): Prom
 async function probeAll(proxies: ServerEndpoint[]): Promise<ServerEndpoint[]> {
   const results: (boolean | undefined)[] = proxies.map(() => undefined)
   await new Promise<void>((resolve) => {
-    let left = proxies.length
+    let done = false
     let grace: ReturnType<typeof setTimeout> | null = null
+    const finish = () => {
+      done = true
+      if (grace) clearTimeout(grace)
+      resolve()
+    }
     proxies.forEach((proxy, i) => {
       void probe(proxy).then((ok) => {
         results[i] = ok
-        left -= 1
-        if (left === 0) {
-          if (grace) clearTimeout(grace)
-          resolve()
-        } else if (ok && !grace && results.slice(0, i).some((r) => r === undefined)) {
-          grace = setTimeout(resolve, PREFER_EARLIER_MS)
-        } else if (ok && !grace) {
-          resolve()
-        }
+        if (done) return
+        // Как только все перед первой живой ответили, ждать остаток окна незачем.
+        const first = results.findIndex((result) => result !== false)
+        if (first === -1 || results[first] === true) finish()
+        else if (ok && !grace) grace = setTimeout(finish, PREFER_EARLIER_MS)
       })
     })
   })

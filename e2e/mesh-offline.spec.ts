@@ -1,5 +1,6 @@
 import { test, expect, type Page } from '@playwright/test'
-import { MeshMatrix, openRoom, room } from './support/mesh-matrix'
+import { signMeshtasticBinding } from '../src/mesh/binding'
+import { contact, MeshMatrix, openRoom, room } from './support/mesh-matrix'
 import { attachPeer, meshPeer } from './support/mesh-peer'
 
 async function view(page: Page) {
@@ -89,6 +90,11 @@ for (const design of ['classic', 'orbit']) {
         await expect(retry).toBeVisible({ timeout: 15000 })
         expect(peer.received()).toEqual([])
         await retry.click()
+        // A bridge write error cannot prove that nothing reached the device.
+        const prompt = cold.getByRole('dialog').filter({ hasText: 'Повтор может создать копию' })
+        await expect(prompt).toBeVisible()
+        expect(peer.received()).toEqual([])
+        await prompt.getByRole('button', { name: 'Повторить', exact: true }).click()
         await expect.poll(peer.received, { timeout: 15000 }).toEqual([text])
         if (offline) await closeRoom(cold)
         await peer.reply('Local reply')
@@ -309,5 +315,31 @@ test('a signed withdrawal wins over a replay and blocks sending offline', async 
   await input.press('Enter')
   await expect(input).toHaveValue('private')
   expect(peer.received()).toEqual([])
+  expect(matrix.sent).toEqual([])
+})
+
+test('encrypted Matrix sync keeps a rotated Meshtastic key across replay and offline restart', async ({
+  page,
+}) => {
+  test.setTimeout(90000)
+  const node = 0x12345678
+  const ts = Math.floor(Date.now() / 1000) - 60
+  const first = signMeshtasticBinding(contact, node, 'ab'.repeat(32), ts)
+  const next = signMeshtasticBinding(contact, node, 'cd'.repeat(32), ts + 1)
+  const matrix = new MeshMatrix(first)
+  matrix.updates.push(next, first)
+  const current = () =>
+    page.evaluate(async (address) => {
+      const path = '/src/mesh/store/mesh-routes-store.ts'
+      const routes = (await import(path)).useMeshRoutesStore()
+      return routes.routeFor(address, 'meshtastic')?.binding
+    }, contact.address)
+  await matrix.firstStart(page)
+  await expect.poll(current, { timeout: 15000 }).toEqual(next)
+  matrix.online = false
+  await page.reload({ waitUntil: 'domcontentloaded' })
+  await page.waitForSelector('#app > *', { state: 'attached' })
+  await expect.poll(() => view(page), { timeout: 15000 }).toMatchObject({ sync: 'ERROR' })
+  await expect.poll(current).toEqual(next)
   expect(matrix.sent).toEqual([])
 })

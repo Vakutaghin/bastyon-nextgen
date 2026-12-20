@@ -17,7 +17,9 @@ const DATA: MockNodeData = {
 }
 
 interface FakeMatrix {
+  limited?: boolean
   logins: number
+  syncs: number
   /** Что отвечать на правила уведомлений. */
   pushrules: 'ok' | 'fail'
   /** Токен, который сервер «забыл»: синк с ним — M_UNKNOWN_TOKEN. */
@@ -27,7 +29,7 @@ interface FakeMatrix {
 }
 
 async function fakeMatrix(page: Page): Promise<FakeMatrix> {
-  const state: FakeMatrix = { logins: 0, pushrules: 'ok', revoked: null, loginGate: null }
+  const state: FakeMatrix = { logins: 0, syncs: 0, pushrules: 'ok', revoked: null, loginGate: null }
   const json = (route: Route, status: number, body: unknown) =>
     route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) })
   await page.route('**/_matrix/**', async (route) => {
@@ -38,6 +40,12 @@ async function fakeMatrix(page: Page): Promise<FakeMatrix> {
     if (path.endsWith('/login')) {
       if (state.loginGate) await state.loginGate
       state.logins++
+      if (state.limited)
+        return json(route, 429, {
+          errcode: 'M_LIMIT_EXCEEDED',
+          error: 'private server response',
+          retry_after_ms: 30000,
+        })
       return json(route, 200, {
         access_token: `token-${state.logins}`,
         user_id: '@e2e:matrix.pocketnet.app',
@@ -51,6 +59,7 @@ async function fakeMatrix(page: Page): Promise<FakeMatrix> {
     }
     if (path.endsWith('/filter')) return json(route, 200, { filter_id: '1' })
     if (path.endsWith('/sync')) {
+      state.syncs++
       const auth = route.request().headers()['authorization'] ?? ''
       if (state.revoked && auth === `Bearer ${state.revoked}`) {
         return json(route, 401, { errcode: 'M_UNKNOWN_TOKEN', error: 'Unknown token' })
@@ -147,4 +156,77 @@ test('пока сервер чатов не ответил — в шапке «�
   answer()
   await expect(activity).toBeHidden({ timeout: 30_000 })
   await expect(page.getByTestId('sync-error')).toBeHidden()
+})
+
+test('после зависшего входа и восстановления сети синхронизация запускается автоматически', async ({
+  page,
+}) => {
+  test.setTimeout(90000)
+  await page.clock.install()
+  const matrix = await fakeMatrix(page)
+  let release!: () => void
+  matrix.loginGate = new Promise((resolve) => (release = resolve))
+  try {
+    const login = page.waitForRequest('**/_matrix/**/login')
+    await signIn(page)
+    await openMessenger(page)
+    await login
+    const activity = page.getByTestId('messenger-activity')
+    await expect(activity).toHaveAttribute('data-activity', 'connecting')
+    // Запрос входа завис. Следующая попытка уже получит ответ.
+    matrix.loginGate = null
+    await page.clock.fastForward(31000)
+    await expect(activity).toHaveAttribute('data-activity', 'reconnecting')
+    await page.clock.fastForward(6000)
+    await expect.poll(() => matrix.syncs, { timeout: 15000 }).toBeGreaterThan(0)
+    await expect(page.getByTestId('sync-error')).toBeHidden()
+    await expect(activity).toBeHidden()
+    expect(matrix.logins).toBe(1)
+  } finally {
+    release()
+  }
+})
+
+test('сервер ограничил вход - безопасная диагностика и повтор после разрешенной паузы', async ({
+  page,
+}) => {
+  test.setTimeout(90000)
+  await page.clock.install()
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText: (value: string) => sessionStorage.setItem('copy', value) },
+    })
+  })
+  const matrix = await fakeMatrix(page)
+  matrix.limited = true
+  await signIn(page)
+  await openMessenger(page)
+  await expect.poll(() => matrix.logins).toBe(1)
+  await page.clock.fastForward(13000)
+  const banner = page.getByTestId('sync-error')
+  await expect(banner).toContainText('Сервер чатов временно ограничил вход')
+  await expect(banner.getByRole('button', { name: 'Повторить' })).toHaveCount(0)
+  await banner.getByRole('button', { name: 'Скопировать для поддержки' }).click()
+  const copy = await page.evaluate(() => sessionStorage.getItem('copy'))
+  expect(copy).toMatch(
+    /^login HTTP 429 M_LIMIT_EXCEEDED retry=30000ms \| Bastyon [\d.]+ web \| [\dT:.-]+Z$/
+  )
+  await expect(banner).toContainText(copy!)
+  await page.evaluate(() => window.dispatchEvent(new Event('online')))
+  await openMessenger(page)
+  expect(matrix.logins).toBe(1)
+  let release!: () => void
+  matrix.limited = false
+  matrix.loginGate = new Promise((resolve) => (release = resolve))
+  try {
+    const retry = page.waitForRequest('**/_matrix/**/login')
+    await page.clock.fastForward(18000)
+    await retry
+    await expect(banner).toContainText(copy!)
+  } finally {
+    release()
+  }
+  await expect.poll(() => matrix.syncs).toBeGreaterThan(0)
+  await expect(banner).toBeHidden()
+  expect(matrix.logins).toBe(2)
 })

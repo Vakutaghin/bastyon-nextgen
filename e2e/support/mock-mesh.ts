@@ -151,6 +151,9 @@ interface Bridge {
  */
 export class RnsBridge implements Bridge {
   syncs = 0
+  syncError?: string
+  legacySyncs = 0
+  syncRequest = 0
   static readonly ADDRESS = 'a1'.repeat(16)
   private channel: number | null = null
   private index = 0
@@ -251,7 +254,12 @@ export class RnsBridge implements Bridge {
         this.ingested.push(args.uri as string)
         return { value: null }
       case 'rns_sync':
+        this.legacySyncs++
+        return { error: 'unsafe legacy command' }
+      case 'rns_sync_confirmed':
+        this.syncRequest = args.request as number
         this.syncs++
+        if (this.syncError) return { error: this.syncError }
         return { value: null }
       case 'rns_stop':
       case 'rns_announce':

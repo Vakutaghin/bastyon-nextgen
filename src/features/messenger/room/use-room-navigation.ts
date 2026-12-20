@@ -1,4 +1,5 @@
-import { computed, onScopeDispose, type Ref } from 'vue'
+import { useMessengerUiStore } from '../store/messenger-ui-store'
+import { computed, nextTick, onScopeDispose, watch, type Ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { Message } from '../types'
 import { useMessengerStore } from '../store'
@@ -79,6 +80,31 @@ export function useRoomNavigation(
       }),
   })
   const { flashId: jumpFlashId, returnTo: jumpReturnTo } = jump
+  const ui = useMessengerUiStore()
+  // При медленной синхронизации нужное сообщение уже может быть в локальной ленте.
+  const waitingForMention = () => {
+    const target = ui.mentionJump
+    return !!target && store.isMessagesLoading && !messages().some((m) => m.id === target.id)
+  }
+  watch(
+    [() => ui.mentionJump, activeRoomId, waitingForMention, enabled],
+    async ([target, room, loading, ready]) => {
+      if (!target || target.chatId !== room || loading || !ready) return
+      await nextTick()
+      if (
+        disposed ||
+        ui.mentionJump !== target ||
+        activeRoomId.value !== room ||
+        waitingForMention()
+      )
+        return
+      ui.mentionJump = null
+      roomSearch.clear()
+      await jump.toMessage(target.id)
+    },
+    { immediate: true, flush: 'post' }
+  )
+
   function jumpToDate(at: number): void {
     void jump.toDate(at)
   }

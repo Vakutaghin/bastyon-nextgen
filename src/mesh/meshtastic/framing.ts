@@ -159,8 +159,14 @@ export async function packetLinkFromGatt(link: GattLink): Promise<PacketLink> {
   async function drainOnce(): Promise<void> {
     for (let i = 0; i < 1000 && !closed; i++) {
       const value = await link.read(BLE_FROM_RADIO)
-      if (value.length === 0) return
+      if (closed || value.length === 0) return
       packets.emit(value)
+    }
+    // A single fromNum may cover more than one batch, including configCompleteId.
+    // Yield between batches so a busy radio cannot starve the disconnect handler.
+    if (!closed) {
+      again = true
+      await new Promise((resolve) => setTimeout(resolve, 0))
     }
   }
 

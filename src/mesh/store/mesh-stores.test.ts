@@ -239,9 +239,10 @@ describe('mesh chats', () => {
     await vi.waitFor(() => expect(chat.messengerMessages(id)[0]!.status).toBe('failed'), {
       timeout: 4000,
     })
+    expect(chat.messengerMessages(id)[0]?.deliveryUnknown).toBe(true)
     air.dropMessages = 0
     const failed = chat.messengerMessages(id)[0]!
-    expect(await chat.retry(id, failed.id)).toBe(true)
+    expect(await chat.retry(id, failed.id, async () => true)).toBe(true)
     await vi.waitFor(() => expect(chat.messengerMessages(id)[0]!.status).toBe('delivered'))
 
     await conn.disconnect()
@@ -313,6 +314,23 @@ describe('mesh chats', () => {
     const [first, second, retry] = cmd.mock.calls.map((c) => c[2])
     expect([first, second, retry].filter((ts) => ts === first)).toHaveLength(2)
     expect(new Set([first, second, retry]).size).toBe(2)
+    await vi.waitFor(() =>
+      expect(chat.messages[id]?.map((m) => m.status)).toEqual(['delivered', 'delivered'])
+    )
+    chat.reset()
+    await chat.openDialog(id)
+    expect(chat.messages[id]?.map((m) => m.text)).toEqual(['same', 'same'])
+    expect(new Set(chat.messages[id]?.map((m) => m.senderTs)).size).toBe(2)
+  })
+
+  it('collapses indistinguishable third-party copies but keeps the next second', async () => {
+    await connected()
+    const chat = useMeshChatStore()
+    for (const ts of [100, 100, 101])
+      await bobSession.sendDirect(alice.publicKey, 'same', ts, () => {})
+    await vi.waitFor(async () => expect(await db.meshMessages.count()).toBe(2))
+    expect(notify).toHaveBeenCalledTimes(2)
+    expect(chat.dialogs[0]?.unread).toBe(2)
   })
 
   it('blocks the route when a second key with the same prefix exists only on the radio', async () => {
@@ -360,11 +378,12 @@ describe('mesh chats', () => {
   it('does not transfer an in-flight packet when another account opens the same radio pair', async () => {
     const conn = await connected()
     const chat = useMeshChatStore()
-    const put = meshAPI.putDialog
-    const spy = vi.spyOn(meshAPI, 'putDialog').mockImplementationOnce(async (dialog) => {
-      await put(dialog)
+    const add = meshAPI.addMessage
+    const spy = vi.spyOn(meshAPI, 'addMessage').mockImplementationOnce(async (...args) => {
+      const result = await add(...args)
       auth.address = 'PSecondAccount'
       await chat.ensureDirectDialog(conn.self!.publicKey, conn.chatContacts[0]!)
+      return result
     })
     try {
       await receiveDirect()

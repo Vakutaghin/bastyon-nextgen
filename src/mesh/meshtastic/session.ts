@@ -15,6 +15,7 @@
  */
 
 import type { CloseReason, Unsubscribe } from '../radio/types'
+import { LateAcks } from './late-acks'
 import { MeshtasticClient, MeshtasticError, type ClientOptions } from './client'
 import {
   decodeAdmin,
@@ -237,6 +238,7 @@ export class MeshtasticSession {
     notification: new Set(),
     closed: new Set(),
   }
+  private readonly lateAcks = new LateAcks()
   private readonly pending = new Map<number, Pending>()
   /** Ответы admin и NodeInfo: id запроса → ожидающий. */
   private readonly waiters = new Map<number, (p: MtPacket) => void>()
@@ -553,8 +555,11 @@ export class MeshtasticSession {
 
   private handleRouting(p: MtPacket, requestId: number): void {
     const pend = this.pending.get(requestId)
-    if (!pend || pend.final) return
     const error = safeRoutingError(p.decoded!.payload)
+    if (!pend || pend.final) {
+      if (error === RoutingError.NONE) this.lateAcks.confirm(requestId, p.from)
+      return
+    }
     if (error === null) return // битый Routing — судьбу пакета из него не узнать
     const me = this.self.nodeNum
     if (error === RoutingError.RATE_LIMIT_EXCEEDED && p.from === me && pend.resent < 3) {
@@ -596,6 +601,8 @@ export class MeshtasticSession {
     pend.final = true
     if (pend.timer) clearTimeout(pend.timer)
     this.pending.delete(packetId)
+    if (pend.target.kind === 'direct' && update.error === 'no_ack')
+      this.lateAcks.watch(packetId, pend.target.num, pend.onUpdate)
     pend.onUpdate({ ...update, packetId })
   }
 
@@ -625,6 +632,7 @@ export class MeshtasticSession {
     )
       throw new MeshtasticError('rejected', 'key_changed')
     const id = randomPacketId()
+    this.lateAcks.forget(id)
     this.pending.set(id, pend)
     try {
       await this.client.sendPacket({ ...pend.packet, id })
@@ -698,6 +706,7 @@ export class MeshtasticSession {
       },
     }
     const id = await this.transmitText(pend)
+    if (pend.final || pend.timer) return id
     const timeout = target.kind === 'direct' ? this.opts.ackTimeoutMs : this.opts.channelTimeoutMs
     pend.timer = setTimeout(() => {
       // Радио так и не сообщило итог: для ЛС это «не подтверждено».
@@ -1014,13 +1023,15 @@ export class MeshtasticSession {
     if (this.closedFlag) return
     this.closedFlag = true
     reason = this.closeReason ?? reason
-    // Итог неизвестен: радио может ещё повторять пакет — оставляем «ушло».
     for (const [id, pend] of this.pending) {
-      if (pend.timer) clearTimeout(pend.timer)
-      this.pending.delete(id)
-      if (pend.final) continue
-      pend.onUpdate(pend.queued ? { status: 'sent' } : { status: 'failed', error: 'not_connected' })
+      this.settle(
+        id,
+        pend.queued && (pend.target.kind === 'channel' || pend.relayed)
+          ? { status: 'sent', relayed: pend.relayed }
+          : { status: 'failed', error: 'delivery_unknown' }
+      )
     }
+    this.lateAcks.clear()
     this.waiters.clear()
     this.emit('closed', reason)
   }

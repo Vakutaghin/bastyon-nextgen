@@ -2,11 +2,8 @@ import { expect, test, type Page } from '@playwright/test'
 import { useMockNode } from './support/mock-node'
 import { setup, author, sender, post, button, review, answer } from './support/orbit-payment'
 import { patchStore } from './support/orbit-store'
+import { goTo as visit } from './support/designs'
 test.use({ locale: 'ru-RU' })
-const visit = (page: Page, path: string) =>
-  page.evaluate((path) => {
-    location.hash = path
-  }, path)
 const now = Math.floor(Date.now() / 1000)
 const subscription = (from: string, to: string, amount: number, age = 1) => ({
   addrFrom: from,
@@ -69,6 +66,13 @@ test('Заработок ведет к выплатам. Учитывается 
   )
   await visit(page, '/wallets?tab=earnings')
   await page.getByTestId('earnings-monetization').click()
+  const latest = page.getByTestId('latest-payout')
+  await expect(latest).toContainText(/2[,.]125 PKOIN/)
+  await expect(latest).toContainText('Последняя выплата')
+  await expect(latest).toContainText(/\d{2}\.\d{2}\.\d{4}/)
+  await latest.click()
+  await expect(page.getByRole('dialog')).toContainText(payment.txid)
+  await page.keyboard.press('Escape')
   await expect(page.getByTestId('payout-total')).toContainText(/2[,.]125 PKOIN/)
   await expect(page.getByTestId('wallet-history').getByRole('link')).toHaveCount(1)
   await fits(page)

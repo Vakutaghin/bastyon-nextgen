@@ -88,7 +88,7 @@ test('чужой профиль: счётчики и начало «О себе�
   await expect(header).toBeVisible({ timeout: 30_000 })
 
   await expect(header).toContainText('Репутация')
-  await expect(header).toContainText('345.7')
+  await expect(header.getByText('345', { exact: true })).toBeVisible()
   await expect(header.getByTestId('profile-followers')).toContainText('2')
   await expect(header.getByTestId('profile-following')).toContainText('1')
   await expect(header.getByRole('button', { name: 'Включить уведомления' })).toBeVisible()

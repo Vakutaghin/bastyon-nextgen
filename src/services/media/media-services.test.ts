@@ -47,6 +47,14 @@ describe('media-info', () => {
     expect(thumbnailOf(URL_A, {})).toBeNull()
   })
 
+  it('для эфира оставляет аудиторию отдельно от накопленных просмотров', async () => {
+    const data = await fetchMediaInfo(
+      [URL_A],
+      async () => new Map([[URL_A, { isLive: true, viewers: 12, views: 418 }]])
+    )
+    expect(data.get(URL_A)).toMatchObject({ viewers: 12, views: 418 })
+  })
+
   it('одним запросом на пачку и из памяти при повторе', async () => {
     const fetchInfo = vi.fn(
       async ({ urls }: { urls: string[] }) =>

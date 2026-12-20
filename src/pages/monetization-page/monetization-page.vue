@@ -15,6 +15,10 @@
         </SC_HeroBody>
       </SC_Hero>
 
+      <LatestPayout
+        v-if="authStore.isUserAuthenticated && authStore.getUserAddress"
+        :key="authStore.getUserAddress"
+      />
       <SC_Section>
         <SC_SectionTitle>{{ t('monetization.flowTitle') }}</SC_SectionTitle>
         <MonetizationFlow />
@@ -115,6 +119,7 @@ import {
   SwapOutlined,
 } from '@/components/icons'
 import { useHelpStore } from '@/stores/help-store'
+import LatestPayout from './latest-payout.vue'
 import MonetizationFlow from './monetization-flow.vue'
 import {
   SC_Card,

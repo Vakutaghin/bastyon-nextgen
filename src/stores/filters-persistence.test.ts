@@ -20,6 +20,7 @@ function snapshot(over: Partial<FiltersSnapshot> = {}): FiltersSnapshot {
     customCategories: [{ id: 'custom-1', name: 'bitcoin', icon: 'tag', tags: ['bitcoin', 'btc'] }],
     mutedCategoryIds: ['c5'],
     selectedTags: ['news'],
+    matchAllTags: true,
     topFirst: true,
     liveFeed: false,
     minReputation: 50,

@@ -1,6 +1,6 @@
 // Просмотры под видеопостом: из описания видеосервера, у эфира — зрители сейчас.
 
-import { nextTick, ref } from 'vue'
+import { effectScope, nextTick, ref } from 'vue'
 import { describe, expect, it, vi } from 'vitest'
 
 import type { PeerTubeVideoInfo } from '@/helpers/api/peertube-api'
@@ -36,6 +36,58 @@ describe('usePostViews', () => {
     expect(live.value).toBe(true)
   })
 
+  it('обновляет зрителей в открытом эфире и прекращает опрос после перехода к записи', async () => {
+    const scope = effectScope()
+    const find = vi
+      .fn()
+      .mockResolvedValueOnce(info({ isLive: true, viewers: 17, views: 901 }))
+      .mockResolvedValueOnce(info({ isLive: true, viewers: 24 }))
+      .mockResolvedValue(info({ isLive: false, views: 918 }))
+    vi.useFakeTimers()
+    try {
+      const state = scope.run(() =>
+        usePostViews(
+          () => POINTER,
+          find,
+          () => true
+        )
+      )!
+      await vi.advanceTimersByTimeAsync(0)
+      expect(state.count.value).toBe(17)
+      await vi.advanceTimersByTimeAsync(60_000)
+      expect(state.count.value).toBe(24)
+      await vi.advanceTimersByTimeAsync(120_000)
+      expect(state.count.value).toBe(918)
+      expect(state.live.value).toBe(false)
+      expect(find).toHaveBeenCalledTimes(3)
+    } finally {
+      scope.stop()
+      vi.useRealTimers()
+    }
+  })
+
+  it('после закрытия поста больше не запрашивает аудиторию', async () => {
+    const scope = effectScope()
+    const find = vi.fn().mockResolvedValue(info({ isLive: true, viewers: 17 }))
+    vi.useFakeTimers()
+    try {
+      scope.run(() =>
+        usePostViews(
+          () => POINTER,
+          find,
+          () => true
+        )
+      )
+      await vi.advanceTimersByTimeAsync(0)
+      scope.stop()
+      await vi.advanceTimersByTimeAsync(120_000)
+      expect(find).toHaveBeenCalledTimes(1)
+    } finally {
+      scope.stop()
+      vi.useRealTimers()
+    }
+  })
+
   it('ноль, ошибка и не ролик PeerTube — без счётчика', async () => {
     const zero = usePostViews(
       () => POINTER,
@@ -63,6 +115,7 @@ describe('usePostViews', () => {
       .fn(async (_host: string, _id: string): Promise<PeerTubeVideoInfo> => info({ views: 7 }))
       .mockImplementationOnce(() => new Promise((resolve) => (release = resolve)))
     const { count } = usePostViews(() => url.value, find)
+    await vi.waitFor(() => expect(find).toHaveBeenCalledTimes(1))
     url.value = 'peertube://peertube14.pocketnet.app/other'
     await nextTick()
     await flush()

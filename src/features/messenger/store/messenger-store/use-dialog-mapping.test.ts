@@ -15,6 +15,7 @@ vi.mock('../../services/matrix-service', () => ({
   },
 }))
 
+import { countsForBadge, MENTIONS_TAG } from '../../lib/group-notifications'
 import { useDialogMapping } from './use-dialog-mapping'
 import { tetatetid } from '../../helpers'
 
@@ -94,7 +95,10 @@ function ctx(
     })),
   }
   const profileCache = { userProfiles: over.profiles ?? {}, fetchProfiles: vi.fn() }
-  const uiStore = { activeChatId: over.activeChatId ?? null, isInitInProgress: false }
+  const uiStore = {
+    isChatOnScreen: (id: string) => id === over.activeChatId,
+    isInitInProgress: false,
+  }
   return { ctx: { uiStore, chatStore, profileCache } as never, chatStore, profileCache }
 }
 
@@ -229,6 +233,19 @@ describe('useDialogMapping — mapRoomToDialog', () => {
       )
       expect(d.group?.memberCount).toBe(3)
       expect(d.partner.name).toBe('Duo')
+    })
+
+    it('в режиме упоминаний счетчик в шапке учитывает только обращение ко мне', async () => {
+      const d = await useDialogMapping(ctx().ctx).mapRoomToDialog(
+        groupRoom({ 'm.room.name': { name: '@Team' } }, { tags: { [MENTIONS_TAG]: {} } })
+      )
+      expect(d.mentionsOnly).toBe(true)
+      d.unreadCount = 5
+      expect(countsForBadge(d)).toBe(false)
+      d.unreadMentionId = '$earlier'
+      expect(countsForBadge(d)).toBe(true)
+      d.muted = true
+      expect(countsForBadge(d)).toBe(false)
     })
 
     it('открытая группа', async () => {

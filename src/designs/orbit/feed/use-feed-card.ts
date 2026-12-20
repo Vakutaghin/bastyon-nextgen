@@ -1,3 +1,4 @@
+import { usePostViewCounter } from '@/features/posts/card/use-post-views'
 import { usePostMedia } from '@/features/posts/card/use-post-media'
 import { postAudios } from '@/helpers/content/post-audios'
 import { parsePeerTubeUrl } from '@/helpers/api/peertube-parser'
@@ -73,6 +74,11 @@ export function useFeedCard(source: () => AdaptedPost, full: () => boolean) {
   })
   const audios = computed(() => (playable.value ? postAudios(source()) : []))
   const video = computed(() => (audios.value.length ? undefined : playable.value))
+  const { viewsCount, viewsLabel, viewsLive } = usePostViewCounter(
+    source,
+    () => !!restriction.value || mediaBlocked.value,
+    full
+  )
   type Fragment = ReturnType<typeof splitLinks>[number] & { seconds?: number }
   const fragments = computed<Fragment[]>(() => {
     const parts = splitLinks(canExpand.value && !expanded.value ? preview.value : body.value)
@@ -100,6 +106,9 @@ export function useFeedCard(source: () => AdaptedPost, full: () => boolean) {
     fragments,
     audios,
     video,
+    viewsCount,
+    viewsLabel,
+    viewsLive,
     videoPlayerRef,
     chapters,
     handleSeekTimecode,

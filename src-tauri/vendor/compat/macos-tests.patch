@@ -1,0 +1,18 @@
+--- a/src/driver.rs
++++ b/src/driver.rs
+@@ -53,5 +53,5 @@
+     BackboneClientRuntimeConfigHandle, BackbonePeerStateHandle, BackboneRuntimeConfigHandle,
+ };
+-#[cfg(all(feature = "iface-backbone", target_os = "linux", test))]
++#[cfg(all(feature = "iface-backbone", test))]
+ use crate::interface::backbone::{BackboneAbuseConfig, BackboneServerRuntime};
+ #[cfg(all(feature = "iface-i2p", test))]
+--- a/src/interface/local.rs
++++ b/src/interface/local.rs
+@@ -1089,5 +1089,5 @@
+         #[cfg(not(target_os = "linux"))]
+         {
+-            TcpStream::connect(format!("127.0.0.1:{}", port)).unwrap()
++            TcpStream::connect(format!("127.0.0.1:{}", _port)).unwrap()
+         }
+     }

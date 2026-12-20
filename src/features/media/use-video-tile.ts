@@ -41,8 +41,10 @@ export function useVideoTile(props: { post: AdaptedPost; info?: MediaInfo | null
 
   const meta = computed(() => {
     const parts: string[] = []
-    const views = props.info?.views
-    if (typeof views === 'number') parts.push(t('media.views', { n: formatCompact(views) }, views))
+    const live = props.info?.viewers !== undefined
+    const views = live ? props.info?.viewers : props.info?.views
+    if (typeof views === 'number' && Number.isSafeInteger(views) && views >= 0)
+      parts.push(t(live ? 'media.watching' : 'media.views', { n: formatCompact(views) }, views))
     const ms = Date.parse(props.post.timestamp)
     if (Number.isFinite(ms)) parts.push(formatStudioDate(ms))
     return parts.join(' · ')

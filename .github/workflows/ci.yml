@@ -77,6 +77,27 @@ jobs:
         working-directory: src-tauri
         run: cargo test --workspace --lib
 
+  # Обе библиотеки исключены из workspace. На macOS проверяем в том числе
+  # режим принятых TCP-соединений, на Linux также высокие скорости порта.
+  mesh-vendor:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Test rns-crypto
+        working-directory: src-tauri/vendor/rns-crypto
+        run: cargo test --lib
+
+      - name: Test rns-net
+        working-directory: src-tauri/vendor/rns-net
+        run: cargo test --lib
+
   # Windows: программа не должна требовать рантайм Visual C++ (MSVCP140.dll) —
   # на чистой Windows его нет, и до crt-static (.cargo/config.toml) приложение
   # там не запускалось. Сборка как в релизе: STATIC_VCRUNTIME ставит tauri-cli.

@@ -289,8 +289,18 @@ export default {
     designReload:
       'La pagina si ricaricherà. La scelta verrà salvata su questo dispositivo. Puoi tornare indietro dalla barra superiore.',
     designConfirm: 'Cambia',
-    designBusy:
-      'Salva le modifiche e concludi le chiamate, i trasferimenti o le operazioni in sospeso.',
+    designPending:
+      'In attesa di conferma dalla rete ({total}). Premi la clessidra in alto per verificare lo stato.',
+    designLocked: "Sblocca prima l'app.",
+    designRestoring: 'Attendi il ripristino della sessione.',
+    designCall: 'Termina la chiamata prima di cambiare design.',
+    designRecording: 'Interrompi la registrazione o la dettatura.',
+    designDraft: 'Invia o elimina le bozze dei messaggi. Cambiando design andranno perse.',
+    designUpload: 'Completa o annulla i caricamenti video in sospeso.',
+    designDownload: 'Attendi il completamento del download o dello spostamento dei video.',
+    designIpfs: "Attendi l'avvio di IPFS.",
+    designOperation: "Attendi il completamento dell'operazione in corso e riprova.",
+    designEdits: 'Salva le modifiche o attendi che il modulo aperto finisca di elaborare i dati.',
     designError: 'Impossibile salvare il design scelto.',
     menu: 'Menu',
     back: 'Indietro',
@@ -939,6 +949,7 @@ export default {
     },
   },
   monetization: {
+    latestPayout: 'Ultimo pagamento',
     payouts: 'Pagamenti agli autori',
     loaded: 'Totale dei pagamenti caricati ({count})',
     marker:
@@ -1614,6 +1625,10 @@ export default {
     unpinFailed: 'Impossibile rimuovere la chat dall’alto',
     filterLabel: "Cosa mostrare nell'elenco",
     filterAll: 'Tutte',
+    filterUnread: 'Non letti',
+    filterUnreadEmpty: 'Nessun messaggio non letto o nuovo post',
+    notifyMentions: 'Solo menzioni',
+    notifyAllMessages: 'Tutti i messaggi',
     filterInvites: 'Inviti',
     filterInvitesEmpty: 'Nessun invito in sospeso',
     filterDirect: 'Personali',
@@ -1693,6 +1708,7 @@ export default {
       leaveConfirmTitle: 'Uscire dal gruppo?',
       leaveConfirmText:
         'Uscirai da «{name}» e non riceverai più i suoi messaggi. In un gruppo chiuso si rientra solo con un nuovo invito.',
+      unreadMention: 'Ti hanno menzionato',
       unread: 'Nuovi messaggi',
       unencrypted: 'non cifrato',
       unencryptedLarge:
@@ -2753,6 +2769,7 @@ export default {
     feedEmptyLanguage: 'Nessun post in questa lingua',
     feedEmptyLanguages: 'Nessun post in queste lingue',
     feedEmptyReputation: 'Nessun post di autori con reputazione da {n}',
+    noMatchingTags: 'Nessun post corrispondente finora',
     reputationPaused: 'Per molto non ci sono post di autori con reputazione da {n}',
     reputationContinue: 'Continua a cercare',
     newPosts: 'Mostra i nuovi post ({n})',
@@ -2816,6 +2833,8 @@ export default {
     deleteCategoryTitle: 'Eliminare la categoria?',
     deleteCategoryConfirm: 'Vuoi davvero eliminare questa categoria?',
     trendingTags: 'Tag di tendenza',
+    anyTag: 'Qualsiasi tag',
+    allTags: 'Tutti i tag',
     resetTags: 'Reimposta i tag',
     lastComments: 'Ultimi commenti',
     noComments: 'Nessun commento',
@@ -3552,8 +3571,14 @@ export default {
       deviceEncryption: "cifrato nella radio, non nell'app",
       openChannel: 'canale pubblico — tutti possono leggere',
       privateChannel: 'canale con chiave condivisa',
+      retryBlocked: 'Nuovo invio annullato. Il percorso originale è cambiato o non è disponibile.',
+      retryOriginal: 'Inviare di nuovo tramite lo stesso nodo?',
       deliveryUnknown: 'Consegna incerta. Un nuovo invio potrebbe creare un duplicato',
-      storagePending: 'Messaggio in memoria. Nuovo tentativo automatico',
+      storagePending: 'Esiste una copia temporanea. Libera spazio. Nuovo tentativo tra 15 secondi.',
+      storageRisk:
+        "Il messaggio è solo in memoria. Chiudendo l'app potresti perderlo. Libera spazio. Nuovo tentativo tra 15 secondi.",
+      storageUnreadable:
+        'Impossibile leggere un messaggio radio temporaneo. La copia verrà conservata per il prossimo avvio.',
       unverified: 'Mittente non verificato',
       keyConflict: 'Chiave Meshtastic cambiata. Invio sospeso.',
       savedKey: 'Chiave salvata',
@@ -3663,6 +3688,8 @@ export default {
       rns_no_propagation_node: 'Scegli prima un nodo di consegna.',
       rns_stamp_too_expensive:
         'Il destinatario richiede un calcolo del timbro troppo lungo: il messaggio non è stato inviato.',
+      rns_update_required:
+        "Per ricevere messaggi con conferma di salvataggio, aggiorna l'app. Sul computer aggiorna anche il modulo delle reti mesh.",
       rns_sync_refused: 'Il nodo di consegna ha rifiutato di consegnare i messaggi.',
       bad_interface: "Impostazioni dell'interfaccia non valide.",
       unsupported_link: 'Questo tipo di link non si può aprire qui.',
@@ -4879,7 +4906,12 @@ export default {
         'Questo utente non ha ancora pubblicato le chiavi di cifratura, quindi non è possibile cifrare il messaggio per lui. Chiedigli di aprire l’app e riprova.',
       recipientKeysUnavailable:
         'Impossibile ottenere le chiavi di cifratura di questo utente: il nodo non ha risposto. Controlla la connessione e riprova.',
-      loginFailed: 'Impossibile accedere alla messaggistica. Controlla la connessione e riaprila.',
+      loginFailed: 'Impossibile accedere alla messaggistica',
+      loginLimited:
+        'Il server della chat ha limitato temporaneamente gli accessi. Riproveremo automaticamente.',
+      loginRejected:
+        'Il server della chat ha rifiutato la connessione. Se il problema persiste, invia il codice al supporto.',
+      copyDiagnostic: 'Copia per il supporto',
       me: 'Io',
       you: 'Tu',
       chat: 'Chat',

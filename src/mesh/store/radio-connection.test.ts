@@ -83,6 +83,31 @@ describe('radio lifetime', () => {
     }
   )
 
+  it.each(targets)(
+    'stops after four failed retries on $transport and permits manual recovery',
+    async (to) => {
+      const { open, radio } = setup()
+      await radio.connect(to)
+      const error = to.transport === 'serial' ? 'port_busy' : 'device_lost'
+      for (let n = 0; n < 4; n++) open.mockRejectedValueOnce(new Error(error))
+      radio.session.value!.drop()
+      for (const [i, seconds] of [2, 5, 15, 30].entries()) {
+        await vi.advanceTimersByTimeAsync(seconds * 1000 - 1)
+        expect(open).toHaveBeenCalledTimes(i + 1)
+        expect(radio.status.value).toBe('reconnecting')
+        await vi.advanceTimersByTimeAsync(1)
+        expect(open).toHaveBeenCalledTimes(i + 2)
+        expect(radio.error.value).toBe(i === 3 ? 'device_lost' : error)
+      }
+      await vi.advanceTimersByTimeAsync(120_000)
+      expect(open).toHaveBeenCalledTimes(5)
+      expect(radio.status.value).toBe('idle')
+      expect(await radio.connect(to)).toBeNull()
+      expect(radio.status.value).toBe('connected')
+      await radio.disconnect()
+    }
+  )
+
   it('waits for a cancelled native open to release the link before opening another', async () => {
     const { open, radio } = setup()
     const stale = session()
@@ -131,9 +156,12 @@ describe('radio lifetime', () => {
     expect(open).toHaveBeenCalledTimes(4)
   })
 
-  it.each(['ble_unavailable', 'port_permission'])('does not loop when denied %s', async (code) => {
+  it.each([
+    ['ble_unavailable', targets[1]!],
+    ['port_permission', targets[0]!],
+  ] as const)('does not loop when denied %s', async (code, target) => {
     const { radio, open } = setup()
-    await radio.connect(targets[0]!)
+    await radio.connect(target)
     radio.session.value!.drop()
     open.mockRejectedValueOnce(new Error(code))
     await vi.advanceTimersByTimeAsync(120_000)

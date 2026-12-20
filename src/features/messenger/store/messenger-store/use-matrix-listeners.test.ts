@@ -31,6 +31,8 @@ vi.mock('../../services/matrix-service', () => ({
   },
 }))
 
+import { MENTIONS_TAG } from '../../lib/group-notifications'
+import { mentionToken } from '../../lib/mentions'
 import { registerMatrixListeners } from './use-matrix-listeners'
 import { resetAppSoundsForTests } from '@/services/app-sounds'
 import { resetAppForegroundForTests, setAppActiveForTests } from '@/helpers/common/app-foreground'
@@ -188,6 +190,15 @@ describe('registerMatrixListeners — Room.timeline', () => {
     expect(scheduleLoadDialogs).not.toHaveBeenCalled()
   })
 
+  it('после удаления упоминания сбрасывает отметку и проверяет предыдущие', async () => {
+    const { uiStore, scheduleLoadDialogs } = setup(null)
+    const dialog = { id: ROOM, unreadMentionId: '$gone' }
+    uiStore.dialogs.push(dialog as never)
+    await handlers['Room.timeline']!(mxEvent('m.room.redaction', { redacts: '$gone' }), room, false)
+    expect(dialog).not.toHaveProperty('unreadMentionId')
+    expect(scheduleLoadDialogs).toHaveBeenCalledTimes(1)
+  })
+
   it('новое сообщение в активном чате: добавляется один раз, ставится read-marker, диалоги перезагружаются', async () => {
     const { chatStore, scheduleLoadDialogs } = setup(ROOM)
     const ev = mxEvent('m.room.message', { id: '$new' })
@@ -214,6 +225,35 @@ describe('registerMatrixListeners — Room.timeline', () => {
     expect(chatStore.messages[ROOM]).toBeUndefined()
     expect(scheduleLoadDialogs).toHaveBeenCalledTimes(1)
   })
+
+  it.each(['mine', 'other', 'plain', 'failed', 'muted', 'hidden'])(
+    'только упоминания после расшифровки - %s',
+    async (kind) => {
+      const { chatStore } = setup(null, { silences: async () => kind === 'hidden' })
+      const address = 'P' + '1'.repeat(33)
+      chatStore.currentUser.id = '@' + address + ':host'
+      const text =
+        kind === 'plain'
+          ? '@name'
+          : mentionToken(kind === 'other' ? 'P' + '2'.repeat(33) : address, 'name')
+      if (kind === 'muted') mutedRooms.add(ROOM)
+      if (kind === 'failed')
+        chatStore.mapEventToMessage.mockRejectedValueOnce(new Error('missing key'))
+      else chatStore.mapEventToMessage.mockResolvedValueOnce({ id: '$e1', text })
+      try {
+        await handlers['Room.timeline']!(
+          mxEvent('m.room.message'),
+          { ...room, tags: { [MENTIONS_TAG]: {} } },
+          false
+        )
+        await new Promise((resolve) => setTimeout(resolve, 0))
+        expect(notifyMessage).toHaveBeenCalledTimes(kind === 'mine' ? 1 : 0)
+        expect(audioPlay).toHaveBeenCalledTimes(kind === 'mine' ? 1 : 0)
+      } finally {
+        mutedRooms.delete(ROOM)
+      }
+    }
+  )
 
   const edit = () =>
     mxEvent('m.room.message', {
@@ -512,7 +552,7 @@ describe('sync — баннер ошибки (S38)', () => {
     })
     handlers['sync']!('ERROR', 'RECONNECTING', { error })
     expect(uiStore.syncError).toBe('appMsg.messenger.syncError: appMsg.messenger.syncErrorNetwork')
-    expect(uiStore.syncErrorDetail).toBe('fetch failed: Failed to fetch')
+    expect(uiStore.syncErrorDetail).toContain('sync network | Bastyon ')
     expect(onTokenRejected).not.toHaveBeenCalled()
 
     handlers['sync']!('SYNCING', 'ERROR')
@@ -524,7 +564,7 @@ describe('sync — баннер ошибки (S38)', () => {
     handlers['sync']!('ERROR', 'SYNCING', {
       error: { httpStatus: 401, errcode: 'M_UNKNOWN_TOKEN' },
     })
-    expect(uiStore.syncErrorDetail).toBe('M_UNKNOWN_TOKEN')
+    expect(uiStore.syncErrorDetail).toContain('sync HTTP 401 M_UNKNOWN_TOKEN')
     expect(onTokenRejected).toHaveBeenCalledTimes(1)
   })
 })

@@ -1,4 +1,5 @@
 import type { MeshDialogRecord, MeshMessageRecord, MeshMessageStatus } from '@/db/types'
+import { unknownDelivery } from './mesh-delivery'
 import { meshAPI } from '@/db/apis/mesh-api'
 import { parseMeshDialogId, nodeNumOf } from '../ids'
 import { toBase64 } from '../bytes'
@@ -36,6 +37,12 @@ export function meshTransmission(
     deadlines.clear()
   }
 
+  function forgetLxmf(id: string) {
+    clearTimeout(deadlines.get(id))
+    deadlines.delete(id)
+    lxmfRecords.delete(id)
+  }
+
   function updateLxmfState(
     id: string,
     state: 'sending' | 'sent' | 'delivered' | 'failed',
@@ -51,26 +58,45 @@ export function meshTransmission(
         early.set(id, { state, reason })
       return
     }
+    // During the grace period only an actual receipt can settle an expired send.
+    if (record.status === 'failed' && state !== 'delivered') return
     if (state !== 'sending') {
       clearTimeout(deadlines.get(id))
       deadlines.delete(id)
     }
     if (state === 'sending' && record.status === 'sent') return
     // Поздний «ушло» не отменяет «доставлено».
-    if (record.status === 'delivered' && state !== 'failed') return
+    if (record.status === 'delivered') return
     update(record, {
       status: state,
       error: state === 'failed' ? reason || 'send_failed' : undefined,
     })
-    if (state === 'delivered' || state === 'failed') lxmfRecords.delete(id)
+    if (state === 'failed' && reason === 'delivery_unknown') {
+      deadlines.set(
+        id,
+        setTimeout(() => forgetLxmf(id), 10 * 60_000)
+      )
+    } else if (state === 'delivered' || state === 'failed') forgetLxmf(id)
   }
 
   function update(record: MeshMessageRecord, patch: Partial<MeshMessageRecord>): void {
+    // A definite refusal of a retry cannot rule out delivery of the original.
+    const uncertain =
+      patch.status === 'failed' && unknownDelivery({ status: patch.status, error: patch.error })
+    if (
+      uncertain ||
+      (record.error === 'delivery_unknown' && patch.status && patch.status !== 'delivered')
+    )
+      patch.error = 'delivery_unknown'
     Object.assign(record, patch)
     void meshAPI.updateMessage(record.id, patch)
   }
 
+  let radioAttempts = new WeakMap<MeshMessageRecord, symbol>()
   function enqueue(dialog: MeshDialogRecord, record: MeshMessageRecord): void {
+    if (record.lxmfId && lxmfRecords.get(record.lxmfId) === record) forgetLxmf(record.lxmfId)
+    // Ignore callbacks of a previous attempt as soon as the retry is queued.
+    radioAttempts.delete(record)
     const prev = sendChains.get(dialog.id) ?? Promise.resolve()
     const run = generation
     const next = prev
@@ -101,6 +127,8 @@ export function meshTransmission(
     record: MeshMessageRecord
   ): Promise<void> {
     return new Promise<void>((resolve) => {
+      const attempt = Symbol()
+      radioAttempts.set(record, attempt)
       let released = false
       const release = (): void => {
         if (!released) {
@@ -109,10 +137,12 @@ export function meshTransmission(
         }
       }
       start((patch) => {
-        update(record, patch)
+        if (radioAttempts.get(record) === attempt && record.status !== 'delivered')
+          update(record, patch)
         release()
       }).catch((e: unknown) => {
-        update(record, { status: 'failed', error: errorCode(e) })
+        if (radioAttempts.get(record) === attempt && record.status !== 'delivered')
+          update(record, { status: 'failed', error: errorCode(e) })
         release()
       })
     })
@@ -248,7 +278,7 @@ export function meshTransmission(
         interrupted,
       ]).finally(() => clearTimeout(timeout))
       if (run !== generation) return
-      if (!response) return update(record, { status: 'failed', error: 'delivery_unknown' })
+      if (!response?.id) return update(record, { status: 'failed', error: 'delivery_unknown' })
       const { id } = response
       if (binding && early.get(id)?.state !== 'failed') routes.acceptedBinding(to, binding)
       update(record, { lxmfId: id })
@@ -277,6 +307,7 @@ export function meshTransmission(
     resetTransmission() {
       interruptLxmf()
       sendChains.clear()
+      radioAttempts = new WeakMap()
       lxmfRecords.clear()
     },
   }

@@ -50,7 +50,9 @@ An attempt that makes no progress for a minute and a half gives way to the next 
 
 ## What bypasses Tor
 
-On Android the whole app goes through Tor: images, video, music and mini apps too. Only links bypass Tor there — they open in your regular browser.
+On Android, images, video, music and mini apps go through Tor. External links open in your regular browser, which uses its own connection settings.
+
+On desktop and Android, Tor cannot hide [mesh radio signals](mesh.md). A listener can locate the transmitter even if the message contains no coordinates. Reticulum disables hubs and local network discovery. RNode over USB remains available on supported devices. Meshtastic and MeshCore connect directly to the radio.
 
 On a computer, the app’s windows themselves cannot be routed entirely through Tor on every system, so whatever they would load directly goes another way while Tor is on:
 

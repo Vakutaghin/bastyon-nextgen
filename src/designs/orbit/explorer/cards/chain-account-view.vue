@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { formatTopReputation } from '@/helpers/common/top-format'
 import { RouterLink } from 'vue-router'
 import AccountSummary from '../../controls/account-summary.vue'
 import { SC_Info } from './styled'
@@ -77,7 +78,7 @@ const {
       <template v-if="profile">
         <div class="TxMetaCell">
           <small class="TxMetaLabel">{{ t('chainInfo.reputation') }}</small>
-          <div class="TxMetaValue">{{ formatExplorerNumber(profile.reputation ?? 0) }}</div>
+          <div class="TxMetaValue">{{ formatTopReputation(profile.reputation) }}</div>
         </div>
 
         <div class="TxMetaCell">

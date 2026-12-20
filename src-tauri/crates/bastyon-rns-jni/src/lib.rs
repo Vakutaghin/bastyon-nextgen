@@ -235,7 +235,7 @@ pub extern "system" fn Java_com_bastyon_app_plugins_radio_RnsNative_stored<'l>(
 }
 
 #[no_mangle]
-pub extern "system" fn Java_com_bastyon_app_plugins_radio_RnsNative_sync<'l>(
+pub extern "system" fn Java_com_bastyon_app_plugins_radio_RnsNative_syncConfirmed<'l>(
     mut env: JNIEnv<'l>,
     _class: JClass<'l>,
     request: jni::sys::jint,

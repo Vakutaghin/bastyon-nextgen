@@ -30,17 +30,17 @@ function rooms(items: ReturnType<typeof matrixService.getRooms>) {
 
 afterEach(() => vi.restoreAllMocks())
 
-it('находит свежее личное приглашение по отправителю даже без списка участников', () => {
+it('находит свежее личное приглашение по отправителю даже без списка участников', async () => {
   rooms([
     invite('!older', 1),
     invite('!new', 2),
     invite('!group', 3, peer, false),
     invite('!other', 4, '@63:matrix.pocketnet.app'),
   ])
-  expect(findExistingRoomByAddress('b')).toBe('!new')
+  expect(await findExistingRoomByAddress('b')).toBe('!new')
 })
 
-it('занятый алиас без собеседника не перекрывает существующую личную переписку', () => {
+it('занятый алиас без собеседника не перекрывает существующую личную переписку', async () => {
   const members = [
     { userId: me, membership: 'join' },
     { userId: peer, membership: 'join' },
@@ -60,5 +60,40 @@ it('занятый алиас без собеседника не перекры�
       currentState: { getMembers: () => members },
     },
   ])
-  expect(findExistingRoomByAddress('b')).toBe('!joined')
+  expect(await findExistingRoomByAddress('b')).toBe('!joined')
+})
+
+it('при открытии из профиля выбирает последнее приглашение по времени сервера, а не по ID комнаты', async () => {
+  const items = ['!z', '!a'].map((roomId) => {
+    const member = {
+      getSender: () => peer,
+      getContent: () => ({ membership: 'invite', is_direct: true }),
+      getTs: () => undefined,
+    }
+    return {
+      roomId,
+      getMyMembership: () => 'invite',
+      getInvitedAndJoinedMemberCount: () => 2,
+      getMember: () => ({ events: { member } }),
+    }
+  })
+  const client = {
+    getSyncState: () => 'SYNCING',
+    getUserId: () => me,
+    getRoom: (id: string) => items.find((room) => room.roomId === id),
+    http: {
+      authedRequest: vi.fn(async () => ({
+        rooms: items.map(({ roomId }, i) => ({
+          room_id: roomId,
+          membership: 'invite',
+          invite: { sender: peer, state_key: me, origin_server_ts: i + 1 },
+        })),
+      })),
+    },
+  }
+  vi.spyOn(matrixService, 'getClient').mockReturnValue(client)
+  vi.spyOn(matrixService, 'getRooms').mockReturnValue(items)
+  expect(await findExistingRoomByAddress('b', true)).toBe('!a')
+  expect(await findExistingRoomByAddress('b')).toBe('!a')
+  expect(client.http.authedRequest).toHaveBeenCalledTimes(1)
 })

@@ -113,3 +113,28 @@ test('Orbit - меню, английская справка, темная тем
     await fits()
   }
 })
+
+for (const design of designs) {
+  for (const locale of ['ru', 'en'] as const) {
+    test(`${design} - Mesh and Tor privacy (${locale})`, async ({ page }) => {
+      test.setTimeout(90000)
+      const { visit } = await prepareDesign(page, design, empty, locale)
+      if (locale === 'en') {
+        await page.addLocatorHandler(
+          page.getByRole('button', { name: 'Got it', exact: true }),
+          (button) => button.click()
+        )
+      }
+      const warning = locale === 'ru' ? 'местоположение передатчика' : 'locate the transmitter'
+      const article = page.locator('article')
+      await visit('/help/tor')
+      await expect(article).toContainText(warning, { timeout: 25000 })
+      await article.locator('a[href$="/help/mesh"]').first().click()
+      await expect(article).toContainText('Meshtastic')
+      await expect(article).toContainText('PKI')
+      await expect(article).toContainText(warning)
+      await article.locator('a[href$="/help/tor"]').last().click()
+      await expect(page).toHaveURL(/\/help\/tor$/)
+    })
+  }
+}

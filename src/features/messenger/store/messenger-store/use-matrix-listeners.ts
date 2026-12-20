@@ -21,8 +21,11 @@ import {
   isRenderableMessageEvent,
   getAddressFromMatrixId,
 } from '../../helpers'
+import { hasMentionsTag } from '../../lib/group-notifications'
+import { findMentions } from '../../lib/mentions'
 import { notificationPreviewFor, senderDisplayName } from './notification-preview'
-import { syncErrorReason, type SyncErrorKind } from '../../lib/sync-error'
+import { matrixFailure } from '../../lib/sync-error'
+import { matrixDiagnostic, matrixFailureMessage } from '../../lib/matrix-diagnostics'
 import { msSinceForeground } from '@/helpers/common/app-foreground'
 import { markDeleted } from '../../lib/chat-history'
 import { archiveRedactIds } from '../../lib/archive-redact'
@@ -79,16 +82,6 @@ export interface ArchiveListenerHooks {
   scheduleAll: () => void
   /** Синк идёт — продолжить отложенное. */
   kick: () => void
-}
-
-/** Подпись к «Ошибке синхронизации»: почему синк не идёт. */
-const REASON_KEY: Record<SyncErrorKind, string | null> = {
-  network: 'appMsg.messenger.syncErrorNetwork',
-  timeout: 'appMsg.messenger.syncErrorTimeout',
-  server: 'appMsg.messenger.syncErrorServer',
-  token: 'appMsg.messenger.syncErrorToken',
-  tor: 'appMsg.messenger.syncErrorTor',
-  unknown: null,
 }
 
 /**
@@ -220,6 +213,12 @@ export function registerMatrixListeners(
           })
           // Удалили у всех — значит, и с этого устройства.
           archive?.remove(roomId, [redactedId])
+          // За удаленным обращением может быть более раннее непрочитанное.
+          const dialog = uiStore.dialogs.find((d) => d.id === roomId)
+          if (dialog?.unreadMentionId === redactedId) {
+            delete dialog.unreadMentionId
+            scheduleLoadDialogs()
+          }
         }
         return
       }
@@ -250,11 +249,31 @@ export function registerMatrixListeners(
           // серверу уходило «прочитано» (V30).
           const onScreen = uiStore.isChatOnScreen(roomId)
           // «Без звука» (правило уведомлений комнаты) — ни звука, ни уведомления.
+          const me = chatStore.currentUser.id
           const muted = matrixService.isRoomMuted(roomId)
           if (senderId !== chatStore.currentUser.id && !onScreen && isRecent && !muted) {
             // Фильтр входящих может ждать профиль отправителя — лента не ждёт.
             void (async () => {
               if (await silences?.(roomId, senderId).catch(() => false)) return
+              const dialog = uiStore.dialogs.find((d) => d.id === roomId)
+              if (dialog?.muted) return
+              if (dialog?.mentionsOnly || hasMentionsTag(room?.tags)) {
+                const address = getAddressFromMatrixId(me)
+                if (!address) return
+                const message = await chatStore.mapEventToMessage(event, false).catch(() => null)
+                if (
+                  !message ||
+                  message.deleted ||
+                  !findMentions(message.text).some((match) => match.address === address)
+                )
+                  return
+              }
+              if (
+                chatStore.currentUser.id !== me ||
+                uiStore.isChatOnScreen(roomId) ||
+                matrixService.isRoomMuted(roomId)
+              )
+                return
               playSound('message')
               // Браузерное уведомление о новом сообщении (если вкладка в фоне
               // и пользователь включил браузерные уведомления). Текст —
@@ -373,21 +392,19 @@ export function registerMatrixListeners(
         matrixService.getClient()?.retryImmediately?.()
       }
       if (state === 'ERROR') {
-        const reason = syncErrorReason(data?.error)
-        const key = REASON_KEY[reason.kind]
+        const reason = matrixFailure('sync', data?.error)
         // Устройство без сети — это не сбой сервера: так и пишем.
         if (isOfflineNow() && reason.kind !== 'token') {
           uiStore.setSyncError(() => t('common.offline'))
-          uiStore.syncErrorDetail = null
+          uiStore.syncErrorDetail = matrixDiagnostic({
+            stage: 'sync',
+            kind: 'network',
+            detail: 'offline',
+          })
           return
         }
-        uiStore.setSyncError(() => {
-          const why = key ? t(key, { status: reason.status ?? '' }) : ''
-          return why
-            ? `${t('appMsg.messenger.syncError')}: ${why}`
-            : t('appMsg.messenger.syncError')
-        })
-        uiStore.syncErrorDetail = reason.detail || null
+        uiStore.setSyncError(() => matrixFailureMessage(reason))
+        uiStore.syncErrorDetail = matrixDiagnostic(reason)
         // В кольцо последних ошибок — оно уходит в «Сведения о приложении».
         if (prevState !== 'ERROR') log.error('Ошибка синхронизации:', reason.kind, reason.detail)
         if (reason.kind === 'token') onTokenRejected?.()

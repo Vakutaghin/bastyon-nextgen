@@ -99,3 +99,23 @@ describe('meshtastic over bluetooth', () => {
     await vi.waitFor(() => expect(got).toEqual([[7]]))
   })
 })
+
+it('discards a pending GATT read when the session closes', async () => {
+  const g = fakeGatt([])
+  let complete!: (value: Uint8Array) => void
+  vi.mocked(g.link.read).mockReturnValueOnce(
+    new Promise((resolve) => {
+      complete = resolve
+    })
+  )
+  const link = await packetLinkFromGatt(g.link)
+  const packet = vi.fn()
+  link.onPacket(packet)
+  const loading = link.wake()
+  g.fire()
+  await link.close()
+  complete(new Uint8Array([42]))
+  await loading
+  expect(packet).not.toHaveBeenCalled()
+  expect(g.link.read).toHaveBeenCalledOnce()
+})

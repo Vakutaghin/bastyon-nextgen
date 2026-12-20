@@ -53,6 +53,7 @@ export const useFiltersStore = defineStore('filters', {
       customCategories: [] as Category[], // Кастомные категории (сохраняются в IDB, создаются пользователем вручную)
       temporaryCategories: [] as Category[], // Временные категории (не сохраняются в IDB, создаются при клике на тег в посте, живут до перезагрузки)
       selectedTags: [] as string[],
+      matchAllTags: false,
       // Дефолт OFF: главная лента идёт по дате (gethistoricalstrip). Тоггл
       // «Сначала лучшее» переводит её на gettopfeed (лента «Лучшее»).
       topFirst: false,
@@ -143,6 +144,7 @@ export const useFiltersStore = defineStore('filters', {
       this.selectedCategories = (snapshot.selectedCategories ?? []).filter(
         (id) => !id.startsWith('temp_') && !this.excludedCategories.includes(id)
       )
+      this.matchAllTags = snapshot.matchAllTags ?? false
       if (snapshot.selectedTags) this.selectedTags = snapshot.selectedTags
       if (snapshot.topFirst !== undefined) this.topFirst = snapshot.topFirst
       if (snapshot.liveFeed !== undefined) this.liveFeed = snapshot.liveFeed
@@ -168,6 +170,7 @@ export const useFiltersStore = defineStore('filters', {
         mutedCategoryIds: this.excludedCategories.filter((id) => !id.startsWith('temp_')),
         customCategories: this.customCategories,
         selectedTags: this.selectedTags,
+        matchAllTags: this.matchAllTags,
         topFirst: this.topFirst,
         liveFeed: this.liveFeed,
         minReputation: this.minReputation,
@@ -263,6 +266,11 @@ export const useFiltersStore = defineStore('filters', {
       void this.saveSettings()
     },
 
+    setMatchAllTags(value: boolean): void {
+      this.matchAllTags = value
+      void this.saveSettings()
+    },
+
     toggleTag(raw: string): void {
       const tagName = raw.toLowerCase()
       const index = this.selectedTags.findIndex((t) => t.toLowerCase() === tagName)
@@ -279,6 +287,7 @@ export const useFiltersStore = defineStore('filters', {
      */
     clearTagSelection(): void {
       this.selectedTags = []
+      this.matchAllTags = false
       this.saveSettings()
     },
 

@@ -65,6 +65,12 @@ export const SC_GroupUnencrypted = styled.p`
 
 export const SC_GroupActions = styled.div`
   display: flex;
+
+  button.mentions-only[aria-pressed='true'] {
+    background: var(--ui-primary);
+    color: var(--ui-text-inverted);
+  }
+
   flex-wrap: wrap;
   gap: 8px;
   margin-top: 16px;

@@ -70,6 +70,9 @@ export function useFeedSnapshot({
       filtersStore.minReputation ?? null,
       buildContentTypes(),
       langs.map((lang) => buildAllTags(lang)),
+      ...(filtersStore.matchAllTags && filtersStore.selectedTags.length
+        ? ['all', filtersStore.selectedTags, langs.map((lang) => filters.categoryFilterTags(lang))]
+        : []),
       ...(filtersStore.excludedCategories.length
         ? [langs.map((lang) => buildAllTags(lang, true))]
         : []),

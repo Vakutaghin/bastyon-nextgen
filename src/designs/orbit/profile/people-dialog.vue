@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { formatTopReputation } from '@/helpers/common/top-format'
 import TopicLink from '../help/topic-link.vue'
 import { computed, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -123,7 +124,9 @@ const { rows, totalCount, matchCount, hasMore, isLoading, namesLoading, error, r
           /></b>
           <span
             >{{ row.name
-            }}<small>{{ t('relations.reputation') }} {{ row.reputation.toFixed(1) }}</small></span
+            }}<small
+              >{{ t('relations.reputation') }} {{ formatTopReputation(row.reputation) }}</small
+            ></span
           ></router-link
         >
         <template v-if="auth.isUserAuthenticated && auth.getUserAddress !== row.address">

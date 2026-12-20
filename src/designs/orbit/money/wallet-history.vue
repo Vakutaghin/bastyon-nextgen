@@ -11,6 +11,7 @@ import { SC_Panel, SC_Details } from './wallet.styled'
 import { formatPkoin } from '@/helpers/paid-subscription/format'
 const props = defineProps<{ payoutsOnly?: boolean }>()
 const {
+  latestPayout,
   loadedSatoshis,
   t,
   rows,
@@ -45,9 +46,21 @@ function open(event: MouseEvent, row: HistoryRow) {
       /></OrbitButton>
     </div>
     <template v-if="payoutsOnly">
-      <div class="item" v-if="rows.length" data-testid="payout-total">
-        <small>{{ t('monetization.loaded', { count: rows.length }) }}</small>
-        <strong class="total">{{ formatPkoin(loadedSatoshis) }} PKOIN</strong>
+      <div class="split" v-if="latestPayout">
+        <button
+          type="button"
+          class="payout"
+          data-testid="latest-payout"
+          @click="selected = latestPayout"
+        >
+          <small>{{ t('monetization.latestPayout') }}</small>
+          <strong>{{ formatPkoinAmount(latestPayout.amount, 8) }} PKOIN</strong>
+          <small>{{ formatAbsTime(latestPayout.tx.nTime) }}</small>
+        </button>
+        <div class="payout" data-testid="payout-total">
+          <small>{{ t('monetization.loaded', { count: rows.length }) }}</small>
+          <strong>{{ formatPkoin(loadedSatoshis) }} PKOIN</strong>
+        </div>
       </div>
       <small>{{ t('monetization.marker') }}</small>
     </template>

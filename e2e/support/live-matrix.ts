@@ -16,6 +16,7 @@ export interface Account {
 /** Новые аккаунты — ключами самого приложения, как при регистрации. */
 export async function newAccounts(browser: Browser, count: number): Promise<Account[]> {
   const page = await browser.newPage({ baseURL: BASE })
+  await useMockNode(page, { profiles: [], posts: [], comments: [] })
   await page.goto('/')
   const accounts = await page.evaluate(async (n) => {
     const keyGen = await import('/src/blockchain/core/keys/key-generator.ts')
@@ -102,6 +103,7 @@ export function matrixId(address: string): string {
 
 /** Ждёт первый синк matrix-клиента страницы. */
 export async function matrixReady(page: Page): Promise<void> {
+  await page.waitForSelector('#app > *', { timeout: 30_000 })
   const state = () =>
     page.evaluate(async () => {
       const { matrixService } = await import('/src/features/messenger/services/matrix-service.ts')

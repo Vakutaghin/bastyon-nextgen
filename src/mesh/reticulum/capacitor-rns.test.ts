@@ -13,6 +13,9 @@ const h = vi.hoisted(() => {
       identityHash: 'bb'.repeat(16),
     })),
     stop: vi.fn(async () => {}),
+    sync: vi.fn(),
+    syncConfirmed: vi.fn(),
+    stored: vi.fn(),
     send: vi.fn(async (_o: unknown) => ({ id: 'm1' })),
     page: vi.fn(async (_o: unknown): Promise<{ content: string; binary: boolean }> => {
       throw Object.assign(new Error('rns_timeout: no answer'), { code: 'rns_timeout' })
@@ -42,7 +45,7 @@ vi.mock('@capacitor/app', () => ({
 }))
 vi.mock('@/i18n', () => ({ t: (key: string) => key }))
 
-import { download, page, send, start, stop } from './capacitor-rns'
+import { download, page, send, start, stop, stored, syncConfirmed } from './capacitor-rns'
 
 beforeEach(() => {
   vi.clearAllMocks()
@@ -100,6 +103,23 @@ describe('capacitor-rns', () => {
     await expect(page('dd'.repeat(16), '/page/index.mu', {})).rejects.toMatchObject({
       code: 'rns_timeout',
     })
+  })
+
+  it('never falls back to sync when the plugin or JNI is too old', async () => {
+    const receipt = 'ab'.repeat(32)
+    await syncConfirmed(9)
+    await stored(receipt)
+    expect(h.plugin.syncConfirmed).toHaveBeenCalledWith({ request: 9 })
+    expect(h.plugin.stored).toHaveBeenCalledWith({ receipt })
+    h.plugin.syncConfirmed.mockRejectedValueOnce(
+      Object.assign(new Error('Missing method'), { code: 'UNIMPLEMENTED' })
+    )
+    await expect(syncConfirmed(10)).rejects.toMatchObject({ code: 'rns_update_required' })
+    h.plugin.stored.mockRejectedValueOnce(new Error('rns_update_required'))
+    await expect(stored(receipt)).rejects.toMatchObject({ code: 'rns_update_required' })
+    h.plugin.syncConfirmed.mockRejectedValueOnce(new Error('rns_not_running'))
+    await expect(syncConfirmed(11)).rejects.toMatchObject({ code: 'rns_not_running' })
+    expect(h.plugin.sync).not.toHaveBeenCalled()
   })
 
   it('downloads a NomadNet file through the plugin', async () => {

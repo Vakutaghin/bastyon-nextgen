@@ -133,6 +133,47 @@ describe('meshtastic connection', () => {
 })
 
 describe('meshtastic chats', () => {
+  it('warns after disconnect when the peer got the text but its ACK was lost', async () => {
+    const conn = await connected()
+    const chat = useMeshChatStore()
+    const id = await chat.ensureMeshtasticDirectDialog(alice.nodeNum, {
+      num: bob.nodeNum,
+      name: 'Bob',
+    })
+    air.dropAcks = true
+    await chat.send(id, 'missing ack')
+    await vi.waitFor(() => expect(bobInbox).toHaveLength(1))
+    await conn.disconnect()
+    await vi.waitFor(() =>
+      expect(chat.messengerMessages(id)[0]).toMatchObject({
+        status: 'failed',
+        deliveryUnknown: true,
+      })
+    )
+    await connected()
+    const msg = chat.messages[id]![0]!
+    expect(await chat.retry(id, msg.id, async () => false)).toBe(false)
+    expect(bobInbox).toHaveLength(1)
+  })
+
+  it('recovers direct sends still awaiting an ACK without replaying them after restart', async () => {
+    await connected()
+    const chat = useMeshChatStore()
+    const id = await chat.ensureMeshtasticDirectDialog(alice.nodeNum, {
+      num: bob.nodeNum,
+      name: 'Bob',
+    })
+    air.dropAcks = true
+    await chat.send(id, 'no ack')
+    await vi.waitFor(async () => expect((await db.meshMessages.toArray())[0]?.status).toBe('sent'))
+    chat.reset()
+    await chat.openDialog(id)
+    expect(chat.messengerMessages(id)[0]).toMatchObject({ status: 'failed', deliveryUnknown: true })
+    const [saved] = await db.meshMessages.toArray()
+    expect(saved?.error).toBe('delivery_unknown')
+    expect(bobInbox).toHaveLength(1)
+  })
+
   it('stores a direct message from a node and keeps its key in the dialog', async () => {
     await connected()
     const chat = useMeshChatStore()

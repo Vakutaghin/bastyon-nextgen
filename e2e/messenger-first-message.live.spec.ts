@@ -1,6 +1,14 @@
 import { test, expect, type Page } from '@playwright/test'
 import { type MockNodeData } from './support/mock-node'
-import { newAccounts, openChatWith, send, signedIn, type Account } from './support/live-matrix'
+import {
+  matrixId,
+  matrixReady,
+  newAccounts,
+  openChatWith,
+  send,
+  signedIn,
+  type Account,
+} from './support/live-matrix'
 
 /**
  * Первое сообщение новому собеседнику из окна чата (миничат) вживую, на своём
@@ -97,4 +105,69 @@ test('собеседник ещё ни разу не входил в чат — 
   await openChatWith(b, alice!, false, { invited: true })
   await expect(b.getByText('Привет до твоего первого входа')).toBeVisible({ timeout: 90_000 })
   await expect(b.getByText(UNREADABLE)).toHaveCount(0)
+})
+
+test('два приглашения до входа - после медленного ответа открывается последнее и доходит ответ', async ({
+  browser,
+}) => {
+  test.setTimeout(180000)
+  const [alice, bob] = await newAccounts(browser, 2)
+  const data = profiles(alice!, bob!)
+  const a = await signedIn(browser, alice!, data)
+  const b = await signedIn(browser, bob!, data)
+  await Promise.all([matrixReady(a), matrixReady(b)])
+  await b.goto('about:blank')
+
+  // Старая пустая комната и новое личное сообщение в другой комнате.
+  const rooms = await a.evaluate(async (peer) => {
+    const { matrixService } = await import('/src/features/messenger/services/matrix-service.ts')
+    const old = await matrixService.getClient().createRoom({
+      invite: [peer],
+      is_direct: true,
+      preset: 'trusted_private_chat',
+    })
+    const latest = await matrixService.createDirectRoom(peer)
+    if (!latest) throw new Error('Нет новой комнаты')
+    type Store = { openMessenger(): Promise<void>; openChat(id: string): Promise<void> }
+    const app = document.querySelector('#app') as unknown as {
+      __vue_app__: { config: { globalProperties: { $pinia: { _s: Map<string, Store> } } } }
+    }
+    const store = app.__vue_app__.config.globalProperties.$pinia._s.get('messenger')!
+    await store.openMessenger()
+    await store.openChat(latest)
+    return { old: old.room_id as string, latest }
+  }, matrixId(bob!.address))
+  await send(a, 'Сообщение из нового чата')
+  await expect(a.getByTitle('Отправлено, ещё не прочитано').last()).toBeVisible({ timeout: 30000 })
+
+  let release!: () => void
+  const gate = new Promise<void>((resolve) => (release = resolve))
+  await b.route('**/_matrix/**/sync?*', async (route) => {
+    await gate
+    await route.fallback()
+  })
+  try {
+    await b.goto('/' + alice!.address)
+    await b.getByRole('button', { name: 'Начать чат' }).first().click()
+    await expect(b.getByTestId('messenger-activity')).toBeVisible({ timeout: 15000 })
+    await expect(b.getByTestId('chat-invite')).toHaveCount(0)
+  } finally {
+    release()
+  }
+  await expect(b.getByTestId('chat-invite')).toBeVisible({ timeout: 30000 })
+  await b.getByTestId('invite-accept').click()
+  await expect(b.getByText('Сообщение из нового чата')).toBeVisible({ timeout: 30000 })
+  await send(b, 'Ответ из нового чата')
+  await expect(a.getByText('Ответ из нового чата')).toBeVisible({ timeout: 30000 })
+  await expect
+    .poll(
+      () =>
+        b.evaluate(async ({ old, latest }) => {
+          const { matrixService } =
+            await import('/src/features/messenger/services/matrix-service.ts')
+          return [old, latest].map((id) => matrixService.getRoom(id)?.getMyMembership() ?? 'leave')
+        }, rooms),
+      { timeout: 30000 }
+    )
+    .toEqual(['leave', 'join'])
 })

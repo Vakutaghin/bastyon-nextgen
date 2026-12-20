@@ -31,6 +31,7 @@ async function prepare(page: Page, width = 1440) {
       {
         address: author,
         name: 'Студия',
+        reputation: 345.67,
         about: 'Заметки о природе и маршрутах. www.example.org',
         site: 'studio.example.org',
         subscribers: [reader, visitor, skip],
@@ -89,7 +90,10 @@ test('Вход из ленты, закрепление, поиск по авто
     .click()
   await expect(page).toHaveURL(entry + author)
   await expect(page.getByTestId('post-pinned')).toBeVisible()
+  await expect(bio(page).locator('.reputation')).toHaveText('Репутация 345')
   const card = page.locator('.post-card')
+  await expect(card.first().locator('.rep')).toHaveText('Репутация 345')
+  await expect(card.first().locator('.rep')).toHaveAttribute('title', 'Репутация 345')
   await expect(card.first()).toContainText('Путеводитель')
   const field = page.getByTestId('profile-search')
   await field.fill('дорога')

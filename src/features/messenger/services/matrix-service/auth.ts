@@ -5,7 +5,7 @@
  * чтобы покрыть тестами без поднятия SDK-клиента (см. CODE_AUDIT.md §1).
  */
 import CryptoJS from 'crypto-js'
-import { syncErrorReason } from '../../lib/sync-error'
+import { matrixFailure, syncErrorReason, type MatrixFailure } from '../../lib/sync-error'
 
 import type { KeyPair } from '@/blockchain/types/keys'
 import { isValidAddress } from '@/blockchain/core/addresses'
@@ -54,29 +54,7 @@ export interface MatrixLoginParams {
   keyPair: KeyPair | null
   /** SSO/одноразовый токен (приоритетнее keyPair/password). */
   loginToken?: string
-  onFailure?: (detail: string) => void
-}
-
-/** Сообщение исключения и URL могут содержать данные входа. Оставляем только категорию и код. */
-export function loginFailureDetail(
-  stage: 'login' | 'register' | 'availability' | 'init',
-  error: unknown
-): string {
-  const { kind, status, code } = syncErrorReason(error)
-  const http =
-    status && Number.isInteger(status) && status >= 100 && status <= 599 ? 'HTTP ' + status : kind
-  const reason =
-    code &&
-    [
-      'M_FORBIDDEN',
-      'M_LIMIT_EXCEEDED',
-      'M_USER_IN_USE',
-      'M_UNKNOWN_TOKEN',
-      'M_USER_DEACTIVATED',
-    ].includes(code)
-      ? ' ' + code
-      : ''
-  return stage + ' ' + http + reason
+  onFailure?: (failure: MatrixFailure) => void
 }
 
 /**
@@ -116,13 +94,14 @@ export async function performMatrixLogin(
       loginError = error
       // При недоступном сервере или ограничении запросов проверка имени и
       // регистрация не помогут. Оставляем исходную причину для диагностики.
-      const { kind, status } = syncErrorReason(error)
+      const { kind, status, code } = syncErrorReason(error)
       if (
         ['timeout', 'tor', 'network'].includes(kind) ||
         status === 429 ||
+        code === 'M_LIMIT_EXCEEDED' ||
         (status && status >= 500)
       ) {
-        params.onFailure?.(loginFailureDetail('login', error))
+        params.onFailure?.(matrixFailure('login', error))
         return undefined
       }
     }
@@ -131,7 +110,7 @@ export async function performMatrixLogin(
       let stage: 'availability' | 'register' = 'availability'
       try {
         if (!(await client.isUsernameAvailable(loginParams.user))) {
-          params.onFailure?.(loginFailureDetail('login', loginError))
+          params.onFailure?.(matrixFailure('login', loginError))
           return undefined
         }
         stage = 'register'
@@ -142,8 +121,8 @@ export async function performMatrixLogin(
         const { code } = syncErrorReason(error)
         params.onFailure?.(
           code === 'M_USER_IN_USE' && loginError
-            ? loginFailureDetail('login', loginError)
-            : loginFailureDetail(stage, error)
+            ? matrixFailure('login', loginError)
+            : matrixFailure(stage, error)
         )
         return undefined
       }

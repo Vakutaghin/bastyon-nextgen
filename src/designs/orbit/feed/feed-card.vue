@@ -30,6 +30,7 @@ import {
   CircleAlert,
   Pin,
   CirclePlay,
+  Eye,
   Headphones,
   Link2,
   LockKeyhole,
@@ -39,7 +40,8 @@ import {
 } from '@lucide/vue'
 import type { AdaptedPost } from '@/types/adapted-post'
 import { formatTimeCompact, formatDateTimeFromString } from '@/helpers/common/date-formatter'
-import { formatTopCount } from '@/helpers/common/top-format'
+import { formatCompact } from '@/features/media/studio-format'
+import { formatTopCount, formatTopReputation } from '@/helpers/common/top-format'
 import OrbitButton from '../controls/orbit-button.vue'
 import CategoryIcon from '../categories/category-icon.vue'
 import { useFeedCard } from './use-feed-card'
@@ -67,6 +69,7 @@ const auth = useAuthStore()
 const sharing = ref(false)
 const id = computed(() => getPostShareId(props.post))
 const posts = usePostsStore()
+const reputation = computed(() => formatTopReputation(props.post.author.reputation))
 const local = computed(() => props.post.pending || props.post.txFailed)
 const { pendingLabel, visibilityLabel, dismissFailed } = usePostStatus(props)
 const published = computed(
@@ -128,6 +131,9 @@ const {
   fragments,
   audios,
   video,
+  viewsCount,
+  viewsLabel,
+  viewsLive,
   videoPlayerRef,
   chapters,
   handleSeekTimecode,
@@ -185,10 +191,11 @@ defineExpose({ replay: () => videoPlayerRef.value?.seekTo?.(0) })
             <span
               v-if="post.author.reputation"
               class="rep"
-              :title="t('search.reputation', { n: post.author.reputation })"
-              ><Award :size="13" aria-hidden="true" /><span class="visually-hidden"
-                >{{ t('profile.reputation') }} </span
-              >{{ formatTopCount(post.author.reputation) }}</span
+              :title="t('search.reputation', { n: reputation })"
+              ><Award :size="13" aria-hidden="true" /><span class="visually-hidden">{{
+                t('profile.reputation') + ' '
+              }}</span
+              >{{ reputation }}</span
             >
           </span>
         </span>
@@ -274,10 +281,24 @@ defineExpose({ replay: () => videoPlayerRef.value?.seekTo?.(0) })
         :cover="!full && post.type === 'article'"
         @read="emit('read')"
       />
-      <h2 v-if="post.title">
-        <template v-if="page || local">{{ post.title }}</template
-        ><a v-else :href="href" @click="open">{{ post.title }}</a>
-      </h2>
+      <div v-if="post.title || viewsCount" class="caption" :class="{ full }">
+        <h2 v-if="post.title">
+          <template v-if="page || local">{{ post.title }}</template
+          ><a v-else :href="href" @click="open">{{ post.title }}</a>
+        </h2>
+        <span
+          v-if="viewsCount"
+          class="views"
+          data-testid="post-views"
+          role="img"
+          :title="viewsLabel"
+          :aria-label="viewsLabel"
+        >
+          <Headphones v-if="post.type === 'audio'" :size="16" aria-hidden="true" />
+          <Eye v-else :size="16" aria-hidden="true" />
+          {{ full || viewsLive ? viewsLabel : formatCompact(viewsCount) }}
+        </span>
+      </div>
       <ArticleBody v-if="full && rich" :content="post.content" :embed="embed" />
       <p
         v-else-if="fragments.length"

@@ -93,6 +93,17 @@ function remove() {
       </SC_Category>
     </template>
     <template v-else-if="section === 'tags'">
+      <SC_Chips role="group" :aria-label="title">
+        <button
+          v-for="all in [false, true]"
+          :key="String(all)"
+          type="button"
+          :aria-pressed="filters.matchAllTags === all"
+          @click="filters.setMatchAllTags(all)"
+        >
+          {{ t(all ? 'sidebar.allTags' : 'sidebar.anyTag') }}
+        </button>
+      </SC_Chips>
       <SC_Chips v-if="filters.selectedTags.length">
         <button
           v-for="tag in filters.selectedTags"

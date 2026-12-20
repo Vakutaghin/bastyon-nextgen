@@ -219,3 +219,46 @@ it('times out without progress and ignores late sync events after retry', async 
   h.emit({ kind: 'sync', state: 'done', received: 4, request })
   expect(rns.syncing).toBe(true)
 })
+
+it('shows the upgrade reason on automatic sync and releases the lock after a module crash', async () => {
+  const rns = useReticulumStore()
+  await rns.updateConfig({ propagationNode: node, syncMinutes: 5 })
+  h.sync.mockRejectedValueOnce(new Error('rns_update_required'))
+  await rns.start()
+  await vi.advanceTimersByTimeAsync(0)
+  expect(rns.syncState).toMatchObject({ state: 'failed', reason: 'rns_update_required' })
+  await rns.sync()
+  const request = h.sync.mock.calls[1]![0]
+  h.emit({ kind: 'sync', request, state: 'receiving', received: 0 })
+  h.emit({ kind: 'sync', state: 'failed', received: 0, reason: 'mesh_module_stopped' })
+  expect(rns.syncing).toBe(false)
+  expect(rns.syncState?.reason).toBe('mesh_module_stopped')
+  await rns.sync()
+  h.emit({ kind: 'sync', request, state: 'done', received: 1 })
+  expect(rns.syncing).toBe(true)
+  done()
+  expect(rns.syncState?.state).toBe('done')
+})
+
+it('caps node restart delays at 15 minutes and resets the schedule after recovery', async () => {
+  const rns = useReticulumStore()
+  h.hub.started = false
+  h.hub.online = false
+  await rns.start()
+  for (const [i, minutes] of [1, 2, 5, 10, 15, 15].entries()) {
+    await vi.advanceTimersByTimeAsync(minutes * 60_000 - 1)
+    expect(h.start).toHaveBeenCalledTimes(i + 1)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(h.start).toHaveBeenCalledTimes(i + 2)
+  }
+  h.hub.started = true
+  await rns.refreshStatus()
+  await vi.advanceTimersByTimeAsync(16 * 60_000)
+  expect(h.start).toHaveBeenCalledTimes(7)
+  h.hub.started = false
+  await rns.refreshStatus()
+  await vi.advanceTimersByTimeAsync(59_999)
+  expect(h.start).toHaveBeenCalledTimes(7)
+  await vi.advanceTimersByTimeAsync(1)
+  expect(h.start).toHaveBeenCalledTimes(8)
+})

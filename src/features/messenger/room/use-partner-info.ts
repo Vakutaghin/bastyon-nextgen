@@ -11,6 +11,7 @@
  */
 import { computed, ref, watch, watchEffect, type ComputedRef, type Ref } from 'vue'
 import type { Store } from 'pinia'
+import { formatTopReputation } from '@/helpers/common/top-format'
 import { resolveImageUrl } from '@/helpers/common/url-transformer'
 import { t } from '@/i18n'
 
@@ -65,7 +66,7 @@ export function usePartnerInfo(store: PartnerStoreLike & Store): PartnerInfo {
   const partnerName = ref<string>('')
   const partnerAvatar = ref<string | null>(null)
   const avatarLoadFailed = ref(false)
-  const reputation = ref<string>('0.0')
+  const reputation = ref<string>('0')
   const subscribersCount = ref(0)
   const subscribesCount = ref(0)
 
@@ -113,9 +114,7 @@ export function usePartnerInfo(store: PartnerStoreLike & Store): PartnerInfo {
       | undefined
     if (!profile) return
 
-    const r: unknown = profile.reputation ?? 0
-    const num = typeof r === 'number' ? r : Number(r || 0)
-    reputation.value = num.toFixed(1)
+    reputation.value = formatTopReputation(profile.reputation)
     subscribersCount.value = profile.subscribers_count || 0
     subscribesCount.value = profile.subscribes_count || 0
 

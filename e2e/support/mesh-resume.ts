@@ -35,4 +35,26 @@ export async function checkDeliverySchedule(page: Page, rns: RnsBridge) {
   await expect.poll(() => rns.syncs).toBe(2)
   rns.emit({ kind: 'sync', state: 'failed', received: 0 })
   await expect(page.getByText('Узел доставки не ответил.')).toBeVisible()
+
+  const status = page.getByRole('status')
+  rns.syncError = 'unknown_command: rns_sync_confirmed'
+  await manual.click()
+  await expect(status.filter({ hasText: 'обновите приложение' })).toBeVisible()
+  await expect(manual).toBeEnabled()
+  rns.syncError = 'mesh_module_stopped'
+  await manual.click()
+  await expect(status.filter({ hasText: 'Модуль mesh-сетей остановился' })).toBeVisible()
+  rns.syncError = undefined
+  await manual.click()
+  await expect.poll(() => rns.syncs).toBe(5)
+  rns.emit({
+    kind: 'sync',
+    request: rns.syncRequest,
+    state: 'failed',
+    reason: 'rns_sync_refused',
+    received: 0,
+  })
+  await expect(status.filter({ hasText: 'Узел доставки отказался' })).toBeVisible()
+  await expect(manual).toBeEnabled()
+  expect(rns.legacySyncs).toBe(0)
 }

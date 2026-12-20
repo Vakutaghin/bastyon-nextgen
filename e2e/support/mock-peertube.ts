@@ -34,6 +34,7 @@ export interface MockPeerTubeOptions {
   hlsBreaksAfter?: number
   /** Просмотры ролика в описании (`views`). */
   views?: number
+  liveViewers?: number
   /** Вертикальный ролик 144×256: `aspectRatio` в описании, обложка и файл того же вида. */
   portrait?: boolean
   /** Описание без `aspectRatio`, как у старых роликов: пропорции — только по обложке. */
@@ -106,6 +107,7 @@ export async function useMockPeerTube(
     name: 'Тестовый ролик',
     duration: 30,
     views: options.views,
+    ...(options.liveViewers !== undefined && { isLive: true, viewers: options.liveViewers }),
     ...(options.noAspectRatio ? {} : { aspectRatio: options.portrait ? 0.5625 : 1.775 }),
     thumbnailPath: `/static/thumbnails/${VIDEO_ID}.jpg`,
     streamingPlaylists: options.hls

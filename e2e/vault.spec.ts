@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
+import { useMockNode } from './support/mock-node'
 
 /**
  * Сейф сида (P0-1) на НАСТОЯЩЕМ IndexedDB реального движка (Chromium и WebKit —
@@ -35,6 +36,7 @@ test.describe('Seed vault on real IndexedDB', () => {
   test.describe.configure({ mode: 'serial' })
 
   test.beforeEach(async ({ page }) => {
+    await useMockNode(page, { profiles: [], posts: [], comments: [] })
     await page.goto('/')
     await waitForAppMount(page)
     await wipe(page)

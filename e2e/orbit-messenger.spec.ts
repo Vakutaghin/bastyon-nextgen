@@ -31,6 +31,82 @@ test('Виджет и полный экран сохраняют фильтры.
   await expect(win(page)).toHaveCount(0)
   await expect(page.getByTestId('chat-launcher')).toHaveText('2')
 })
+test('Упоминание в тихой группе рядом со счетчиком и без него', async ({ page }) => {
+  await start(page, 320)
+  const group = dialogs.find((d) => 'group' in d)!
+  const show = (unreadCount: number) =>
+    patchStore(page, 'messenger-ui', {
+      dialogs: [{ ...group, unreadCount, unreadMentionId: '$earlier', hasUnread: true }],
+    })
+  await show(123)
+  const badge = rows(page).getByTestId('chat-unread')
+  await expect(rows(page).getByTestId('chat-mention')).toHaveAccessibleName('Вас упомянули')
+  await expect(badge).toContainText('99+')
+  expect(await badge.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true)
+  await show(0)
+  await expect(badge).toHaveText('@')
+  await chip(page, 'unread').click()
+  await expect(rows(page)).toHaveCount(1)
+  const history = Array.from({ length: 120 }, (_, i) => ({
+    ...direct('travel', 'Клуб', 'Сообщение ' + i, 120 - i).lastMessage,
+    id: i === 5 ? '$earlier' : '$message' + i,
+  }))
+  await patchStore(page, 'messenger-chat', { messages: { [group.id]: history } })
+  await rows(page).getByTestId('chat-mention').click()
+  const target = page.locator('[data-event="$earlier"]')
+  await expect(target).toHaveAttribute('data-highlight', 'true')
+  await expect(target).toBeInViewport()
+  await page.keyboard.press('Escape')
+  await expect(win(page)).toContainText('Нет непрочитанных сообщений или новых постов')
+})
+
+test('Непрочитанные включают тихие группы без приглашений и сохраняются в полном окне', async ({
+  page,
+}) => {
+  await start(page)
+  const unread = chip(page, 'unread')
+  await expect(unread).toContainText('2')
+  await unread.click()
+  await expect(rows(page)).toHaveCount(2)
+  await expect(rows(page).first()).toContainText('Пилот')
+  await expect(rows(page).last()).toContainText('Клуб путешествий')
+  await win(page).getByRole('button', { name: 'Полноэкранный режим' }).click()
+  await expect(unread).toHaveAttribute('aria-pressed', 'true')
+  await chip(page, 'direct').click()
+  await expect(unread).toHaveAttribute('aria-pressed', 'false')
+  await expect(rows(page)).toHaveCount(dialogs.length - 1)
+})
+
+test('Только упоминания через меню группы и возврат всех уведомлений в настройках', async ({
+  page,
+}) => {
+  // При горячей перезагрузке Vite добавляет версию к URL модуля.
+  let serviceUrl = ''
+  page.on('request', (request) => {
+    if (new URL(request.url()).pathname === '/src/features/messenger/services/matrix-service.ts')
+      serviceUrl = request.url()
+  })
+  await start(page, 390)
+  await page.evaluate(async (url) => {
+    const { matrixService } = await import(url)
+    matrixService.setRoomNotifications = async () => {}
+  }, serviceUrl)
+  const club = rows(page).filter({ hasText: 'Клуб путешествий' })
+  const menu = club.getByRole('button', { name: 'Действия с чатом' })
+  await menu.click()
+  await page.getByRole('menuitem', { name: 'Только упоминания' }).click()
+  await expect(club.getByLabel('Только упоминания')).toBeVisible()
+  await expect(club.getByTestId('chat-unread')).toHaveClass(/muted/)
+  await menu.click()
+  await expect(page.getByRole('menuitem', { name: 'Все сообщения' })).toBeVisible()
+  await page.getByRole('menuitem', { name: 'О группе' }).click()
+  const mode = page.getByTestId('group-mentions')
+  await expect(mode).toHaveAttribute('aria-pressed', 'true')
+  await mode.click()
+  await expect(mode).toHaveAttribute('aria-pressed', 'false')
+  await expect(club.getByTestId('chat-unread')).not.toHaveClass(/muted/)
+})
+
 test('Поиск по чатам, людям и сообщениям. При смене аккаунта окно закрывается', async ({
   page,
 }) => {
@@ -108,6 +184,10 @@ test('Скрытые чаты и каналы. Возврат в список п
       },
     },
   })
+  await chip(page, 'unread').click()
+  await expect(chip(page, 'unread')).toContainText('3')
+  await expect(rows(page)).toHaveCount(3)
+  await expect(rows(page).first()).toContainText('Майский выпуск')
   await chip(page, 'channels').click()
   await expect(rows(page)).toHaveCount(1)
   await expect(rows(page)).toContainText('Майский выпуск')
@@ -117,11 +197,15 @@ test('Скрытые чаты и каналы. Возврат в список п
   await expect(page.getByRole('menuitem', { name: 'Блокировка собеседника' })).toBeVisible()
   await page.getByRole('menuitem', { name: 'Убрать в скрытые' }).click()
   await expect(pilot).toHaveCount(0)
+  await chip(page, 'unread').click()
+  await expect(chip(page, 'unread')).toContainText('2')
+  await expect(pilot).toHaveCount(0)
   await win(page)
     .getByRole('button', { name: /Скрыт фильтром/ })
     .click()
   await page.getByRole('menuitemradio', { name: 'Только скрытые' }).click()
   await expect(rows(page)).toHaveCount(1)
+  await expect(chip(page, 'unread')).toContainText('1')
   await pilot.getByRole('button', { name: 'Действия с чатом' }).click()
   await page.getByRole('menuitem', { name: 'Вернуть из скрытых' }).click()
   await expect(pilot).toHaveCount(0)
@@ -253,7 +337,10 @@ test('Длительный сбой показывает детали и пов�
     const stores = app.__vue_app__.config.globalProperties.$pinia._s
     const messenger = stores.get('messenger')!
     const ui = stores.get('messenger-ui')!
-    ui.syncErrorDetail = 'HTTP 502'
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText: (value: string) => sessionStorage.setItem('copy', value) },
+    })
+    ui.syncErrorDetail = 'sync HTTP 502 | Bastyon 0.1.0 web | 2026-01-01T12:00:00.000Z'
     ui.syncError = 'Сервер недоступен'
     messenger.retrySync = () => {
       ui.syncError = null
@@ -263,6 +350,10 @@ test('Длительный сбой показывает детали и пов�
   await expect(banner).toHaveCount(0)
   await page.clock.fastForward(13000)
   await expect(banner).toContainText('HTTP 502')
+  await banner.getByRole('button', { name: 'Скопировать для поддержки' }).click()
+  expect(await page.evaluate(() => sessionStorage.getItem('copy'))).toBe(
+    'sync HTTP 502 | Bastyon 0.1.0 web | 2026-01-01T12:00:00.000Z'
+  )
   await expect(rows(page)).toHaveCount(dialogs.length)
   await banner.getByRole('button', { name: 'Повторить' }).click()
   await expect(banner).toHaveCount(0)

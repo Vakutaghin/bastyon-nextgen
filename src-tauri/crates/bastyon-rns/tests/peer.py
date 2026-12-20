@@ -14,7 +14,7 @@ python peer.py <configdir> <port> [name] [--pn] [--node]
   "custom": [тип, текст]} (вложения и данные приложения — по желанию),
   {"announce": true}, {"path": "<dest hex>"}, {"store_for": "<dest hex>", "text": "..."} (положить
   сообщение в своё хранилище узла доставки), {"paper_for": "<dest hex>", "text": "..."} (бумажное
-  сообщение → {"paper": "lxm://…"}), {"ingest": "lxm://…"}, {"pn_count": true}, {"quit": true}.
+  сообщение → {"paper": "lxm://…"}), {"ingest": "lxm://…"}, {"pn_count": true}, {"drop_tcp": true}, {"quit": true}.
 """
 import base64
 import json
@@ -187,6 +187,16 @@ for line in sys.stdin:
         break
     if cmd.get("announce"):
         announce_all()
+    if cmd.get("drop_tcp"):
+        clients = [client for interface in list(RNS.Transport.interfaces)
+                   for client in list(getattr(interface, "spawned_interfaces", None) or [])
+                   if client.online]
+        for client in clients:
+            client.detach()
+        out({"dropped": len(clients)})
+    if "refuse_sync" in cmd:
+        router.set_authentication(required=cmd["refuse_sync"])
+        out({"refuse_sync": router.requires_authentication()})
     if cmd.get("pn_count"):
         out({"pn_count": len(router.propagation_entries)})
     if "path" in cmd:

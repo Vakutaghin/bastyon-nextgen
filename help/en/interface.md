@@ -32,7 +32,9 @@ The bug icon — **“Report a bug”** — can be added to the header; by defau
 
 Orbit opens by default. Select **Classic** in the header next to your account and confirm with **Switch**. To return, select **Orbit** in the same place. The page reloads at the same address. The choice applies to all accounts on this device. Your theme and page width stay the same.
 
-If switching is temporarily unavailable, save your changes and wait for active calls, uploads or transactions to finish. Check for unfinished messages in your chats, including closed conversations. Cancelling leaves the current design unchanged.
+If you cannot switch designs, the app explains why. For example, check for drafts in chats, including closed conversations. Copy any text you want to keep before clearing a draft. Cancelling the switch keeps your current design.
+
+If the app is waiting for [network confirmation](transactions.md), select the **hourglass** in the header to see which actions are pending. You do not need to submit them again. Once the network confirms the operations, select **Orbit** or **Classic** again and confirm the switch.
 
 ## Above the feed
 

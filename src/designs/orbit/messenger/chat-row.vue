@@ -3,6 +3,7 @@ import { computed, ref, shallowRef } from 'vue'
 import { appToast } from '@/services/toast/app-toast'
 import { useI18n } from 'vue-i18n'
 import {
+  AtSign,
   BellOff,
   Ellipsis,
   EyeOff,
@@ -52,9 +53,18 @@ const {
   canPin,
   pinned,
   onTogglePinned,
-  onToggleMuted,
+  toggleMuted,
+  onlyMentions,
+  canSetMentions,
+  mentionsLabel,
+  toggleMentions,
+  prepareMentionJump,
 } = useChatRow(props)
 const calls = useAudioCallStore()
+function openMention() {
+  prepareMentionJump()
+  emit('select')
+}
 function shortcut() {
   if (!callAction.value) return
   calls.shortcut = { room: props.dialog.id, target: callAction.value }
@@ -73,6 +83,7 @@ const menu = computed(() => {
     items.push({ id: 'pin', label: t(pinned.value ? 'messenger.unpinChat' : 'messenger.pinChat') })
   if (canMute.value)
     items.push({ id: 'mute', label: t(d.muted ? 'messenger.notifyOn' : 'messenger.notifyOff') })
+  if (canSetMentions.value) items.push({ id: 'mentions', label: mentionsLabel.value })
   if (canScreen.value)
     items.push({
       id: 'screen',
@@ -100,7 +111,8 @@ const menu = computed(() => {
 function action(key: string) {
   if (key === 'group') store.openGroupInfo(props.dialog.id)
   if (key === 'pin') onTogglePinned()
-  if (key === 'mute') onToggleMuted()
+  if (key === 'mute') toggleMuted()
+  if (key === 'mentions') toggleMentions()
   if (key === 'screen') onToggleScreen()
   if (key === 'block') block.value = true
   if (key === 'archive') confirm.value = archiveConfirm()
@@ -153,6 +165,7 @@ async function apply() {
           <RadioTower v-if="networkTitle" :size="15" :aria-label="networkTitle" />
           <Pin v-if="pinned" :size="14" :aria-label="t('messenger.pinnedMark')" />
           <BellOff v-if="dialog.muted" :size="14" :aria-label="t('messenger.notifyMuted')" />
+          <AtSign v-if="onlyMentions" :size="14" :aria-label="t('messenger.notifyMentions')" />
           <EyeOff v-if="screenedTitle" :size="14" :aria-label="screenedTitle" />
           <time>{{
             formatTime(lastMessage?.timestamp ?? (dialog.invite ? dialog.createdAt : undefined))
@@ -174,9 +187,7 @@ async function apply() {
               :class="{ done: lastMark.done }"
               >{{ lastMark.mark }}
             </span>
-            <span v-else-if="lastFailed" class="failed" :aria-label="t('messenger.notSent')"
-              >!
-            </span>
+            <span v-else-if="lastFailed" class="failed" :aria-label="lastFailed">! </span>
             <span v-if="isMine(lastMessage) && (isGroup || !lastMark)">{{
               t('chat.youPrefix')
             }}</span>
@@ -186,11 +197,30 @@ async function apply() {
           <small v-else-if="dialog.invite" class="invite">{{ invitePreview }}</small>
         </template>
       </AccountSummary>
-      <b v-if="dialog.unreadCount" data-testid="chat-unread" :class="{ muted: dialog.muted }">{{
-        dialog.unreadCount > 99 ? '99+' : dialog.unreadCount
-      }}</b>
-      <b v-else-if="dialog.hasUnread" class="dot" :aria-label="t('messenger.group.unread')" />
     </button>
+    <button
+      v-if="dialog.unreadMentionId"
+      type="button"
+      class="mention"
+      data-testid="chat-mention"
+      :title="t('messenger.group.unreadMention')"
+      :aria-label="t('messenger.group.unreadMention')"
+      @click="openMention"
+    >
+      <b data-testid="chat-unread"
+        >@<span v-if="dialog.unreadCount">{{
+          dialog.unreadCount > 99 ? '99+' : dialog.unreadCount
+        }}</span></b
+      >
+    </button>
+    <b
+      v-else-if="dialog.unreadCount"
+      data-testid="chat-unread"
+      :class="{ muted: (dialog.muted || onlyMentions) && !dialog.unreadMentionId }"
+    >
+      <span>{{ dialog.unreadCount > 99 ? '99+' : dialog.unreadCount }}</span>
+    </b>
+    <b v-else-if="dialog.hasUnread" class="dot" :aria-label="t('messenger.group.unread')" />
     <OrbitButton
       v-if="callAction"
       variant="soft"

@@ -19,6 +19,12 @@ describe('lastMessageMark', () => {
     expect(lastMessageMark(msg(), true, t)).toMatchObject({ mark: '✓✓', done: true })
   })
 
+  it('does not claim delivery from a mesh preview without a record', () => {
+    expect(
+      lastMessageMark(msg({ id: 'mesh:lx:self:u:peer|last', transport: 'lxmf' }), false, t)
+    ).toBeNull()
+  })
+
   it('не отправленное — без галочки', () => {
     expect(lastMessageMark(msg({ status: 'failed' }), false, t)).toBeNull()
   })

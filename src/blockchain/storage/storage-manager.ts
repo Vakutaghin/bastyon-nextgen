@@ -27,6 +27,7 @@ import {
   MESH_LAST_DEVICE_PREFIX,
   RNS_CONFIG_PREFIX,
   MESH_ROUTES_PREFIX,
+  MESH_INBOX_PREFIX,
   IPNS_NAMES_PREFIX,
   IPNS_FOLLOW_PREFIX,
   BACKUP_VERIFIED_PREFIX,
@@ -125,6 +126,7 @@ export function clearAllUserData(): void {
         MESH_LAST_DEVICE_PREFIX,
         RNS_CONFIG_PREFIX,
         MESH_ROUTES_PREFIX,
+        MESH_INBOX_PREFIX,
         IPNS_NAMES_PREFIX,
         IPNS_FOLLOW_PREFIX,
         BACKUP_VERIFIED_PREFIX,
@@ -193,6 +195,7 @@ export function clearAccountScopedLocalData(address: Address): void {
     localStorage.removeItem(`${MESH_LAST_DEVICE_PREFIX}${address}`)
     localStorage.removeItem(`${RNS_CONFIG_PREFIX}${address}`)
     localStorage.removeItem(`${MESH_ROUTES_PREFIX}${address}`)
+    removeLocalKeysWithPrefix(`${MESH_INBOX_PREFIX}${address}:`)
     localStorage.removeItem(`${IPNS_NAMES_PREFIX}${address}`)
     localStorage.removeItem(`${IPNS_FOLLOW_PREFIX}${address}`)
   } catch {

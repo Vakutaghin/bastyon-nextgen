@@ -346,6 +346,28 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn delivery_requires_the_confirmed_protocol() {
+        let mesh = Mesh::default();
+        for (cmd, args) in [
+            ("rns_sync_confirmed", Value::from(17)),
+            ("rns_stored", Value::from("ab".repeat(32))),
+        ] {
+            assert_eq!(
+                handle(&mesh, cmd, args).await.unwrap_err(),
+                "rns_not_running"
+            );
+            assert!(handle(&mesh, cmd, Value::Null)
+                .await
+                .unwrap_err()
+                .starts_with("bad_args:"));
+        }
+        assert_eq!(
+            handle(&mesh, "rns_sync", Value::Null).await.unwrap_err(),
+            "unknown_command: rns_sync"
+        );
+    }
+
+    #[tokio::test]
     async fn node_commands_without_a_node() {
         let mesh = Mesh::default();
         let status = handle(&mesh, "rns_status", Value::Null).await.unwrap();

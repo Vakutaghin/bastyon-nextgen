@@ -1,5 +1,5 @@
 /**
- * Числа топа аккаунтов по правилам языка интерфейса (Intl): «152 337,1»,
+ * Числа топа аккаунтов по правилам языка интерфейса (Intl): «152 337»,
  * «1,2 тыс.».
  */
 
@@ -17,9 +17,12 @@ function numberFormat(options: Intl.NumberFormatOptions): Intl.NumberFormat {
   return format
 }
 
-/** Репутация: целые с группами разрядов и один знак после запятой, если он есть. */
-export const formatTopReputation = (value: number): string =>
-  numberFormat({ maximumFractionDigits: 1 }).format(value)
+/** Показываем целую часть, чтобы 99.9 не выглядело как достигнутый порог 100. */
+export function formatTopReputation(value: unknown): string {
+  const n = typeof value === 'string' ? Number(value) : value
+  if (typeof n !== 'number' || !Number.isFinite(n)) return '0'
+  return numberFormat({ maximumFractionDigits: 0 }).format(Math.trunc(n) || 0)
+}
 
 /** Подписчики и посты — коротко: «1,2 тыс.». */
 export const formatTopCount = (value: number): string =>

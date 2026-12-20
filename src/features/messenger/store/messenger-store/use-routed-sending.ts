@@ -4,10 +4,26 @@ import { routeCapabilities } from '../../room/route-capabilities'
 import { t } from '@/i18n'
 import { isMeshDialogId } from '@/mesh/ids'
 import type { useMeshChatStore } from '@/mesh/store/mesh-chat-store'
+import { dialogs } from '@/services/dialogs'
 import { appToast } from '@/services/toast/app-toast'
 import { txnIdOf, txnState } from '../messenger-chat-store/txn-state'
 import type { useMessengerChatStore } from '../messenger-chat-store'
 import type { useMeshRoutes } from './use-mesh-routes'
+
+function confirmDuplicate() {
+  return new Promise<boolean>((resolve) => {
+    dialogs.confirm({
+      title: t('mesh.chat.retryOriginal'),
+      content: t('mesh.chat.deliveryUnknown'),
+      okText: t('messenger.retrySend'),
+      cancelText: t('messenger.cancel'),
+      centered: true,
+      onOk: () => resolve(true),
+      onCancel: () => resolve(false),
+      afterClose: () => resolve(false),
+    })
+  })
+}
 
 export function useRoutedSending(ctx: {
   chatStore: ReturnType<typeof useMessengerChatStore>
@@ -78,9 +94,9 @@ export function useRoutedSending(ctx: {
     // В общей ленте у сообщения остается id исходного mesh-диалога.
     // Даже после возврата Matrix повтор идет только через тот же узел.
     if (isMeshDialogId(chatId)) {
-      if (!(await meshChat.retry(chatId, messageId)) && !meshChat.canSend(chatId)) {
-        appToast.error({ message: t('mesh.chat.errors.not_connected') })
-      }
+      await meshChat.retry(chatId, messageId, confirmDuplicate, () => {
+        appToast.error({ message: t('mesh.chat.retryBlocked') })
+      })
       return
     }
     const failed = chatStore.messages[chatId]?.find((m) => m.id === messageId)

@@ -8,8 +8,8 @@ import type { MeshDialogRecord, MeshMessageRecord } from '../types'
  * приложением сообщение из его памяти удаляется, поэтому единственная копия —
  * здесь. Все записи привязаны к аккаунту Bastyon (Р5).
  *
- * Недоступная база (S61) не роняет чат: чтение отдаёт пусто, запись молча
- * пропускается — переписка тогда живёт до перезапуска.
+ * При сбое записи возвращаем null. Повтор и временная копия входящих
+ * находятся в mesh-receipts и radio-inbox.
  */
 
 /** Сколько последних сообщений поднимать при открытии диалога. */
@@ -27,6 +27,13 @@ async function removeOwnedRow(account: string, id: string): Promise<void> {
 }
 
 export const meshAPI = {
+  async hasIncoming(dialog: MeshDialogRecord, dedupKey: string): Promise<boolean> {
+    return withDb(false, async () => {
+      const row = await db.meshMessages.get({ dedupKey: storageId(dialog.account, dedupKey) })
+      return row?.account === dialog.account && row.dialogId === dialog.id && !row.mine
+    })
+  },
+
   async dialogs(account: string): Promise<MeshDialogRecord[]> {
     if (!account) return []
     const list = await withDb([], () => readMeshDialogs(account))
@@ -111,7 +118,11 @@ export const meshAPI = {
    * Сохранить сообщение. `false` — такое уже есть (тот же `dedupKey`): повтор
    * ЛС, который радио прислало ещё раз.
    */
-  async addMessage(message: MeshMessageRecord, dialog?: MeshDialogRecord): Promise<boolean | null> {
+  async addMessage(
+    message: MeshMessageRecord,
+    dialog?: MeshDialogRecord,
+    unread = false
+  ): Promise<boolean | null> {
     // null means storage failure. A duplicate is already durable.
     return withDb<boolean | null>(null, async () => {
       try {
@@ -119,18 +130,44 @@ export const meshAPI = {
         const key = storageId(account, dedupKey)
         if (!message.mine && key !== dedupKey) {
           const legacy = await db.meshMessages.get({ dedupKey })
-          if (legacy?.account === account) return false
+          if (legacy?.account === account && legacy.dialogId === message.dialogId && !legacy.mine)
+            return false
         }
         await db.transaction('rw', db.meshMessages, db.meshDialogs, async () => {
           await db.meshMessages.add({ ...message, dedupKey: key })
           if (dialog) {
             const id = storageId(account, dialog.id)
-            if (!(await db.meshDialogs.get(id))) await db.meshDialogs.put({ ...dialog, id })
+            // The preview and unread counter must survive a crash before rns_stored.
+            let previous = await db.meshDialogs.get(id)
+            if (id !== dialog.id) {
+              const legacy = await db.meshDialogs.get(dialog.id)
+              if (legacy?.account === account) {
+                previous ??= legacy
+                await db.meshDialogs.delete(dialog.id)
+              }
+            }
+            if (previous && previous.account !== account) throw new Error('Mesh owner changed')
+            const latest = previous && previous.lastTs > dialog.lastTs ? previous : dialog
+            await db.meshDialogs.put({
+              ...latest,
+              id,
+              unread: (previous?.unread ?? 0) + Number(unread),
+            })
           }
         })
         return true
       } catch (e) {
-        if ((e as { name?: string })?.name === 'ConstraintError') return false
+        if ((e as { name?: string })?.name === 'ConstraintError') {
+          // An id collision alone does not establish durable delivery.
+          const existing = await db.meshMessages.get({
+            dedupKey: storageId(message.account, message.dedupKey),
+          })
+          return existing?.account === message.account &&
+            existing.dialogId === message.dialogId &&
+            existing.mine === message.mine
+            ? false
+            : null
+        }
         if ((e as { name?: string })?.name === 'QuotaExceededError') return null
         throw e
       }

@@ -44,6 +44,37 @@ export const SC_Post = styled.article`
     font-weight: 600;
   }
 
+  .caption {
+    display: flex;
+    align-items: baseline;
+    gap: 6px 12px;
+    flex-wrap: wrap;
+  }
+
+  .caption h2 {
+    flex: 1 1 12rem;
+    min-width: 0;
+  }
+
+  .caption.full {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .views {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    color: var(--ui-text-muted);
+    font-size: var(--orbit-font-sm);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  .views svg {
+    flex: none;
+  }
+
   h2,
   p {
     margin: 0;

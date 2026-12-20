@@ -339,7 +339,26 @@ describe('meshtastic session: radio settings', () => {
     expect(fresh.reboots).toBe(1)
   })
 
-  it('leaves an unfinished message as sent when the link drops', async () => {
+  it('accepts only the original recipient ACK after the deadline', async () => {
+    const { air, alice, bob } = world()
+    alice.learn(bob)
+    bob.learn(alice)
+    const { s } = await open(alice, { ackTimeoutMs: 20 })
+    air.dropAcks = true
+    const packets = vi.spyOn(air, 'transmit')
+    const t = tracker()
+    const id = await s.sendText({ kind: 'direct', num: bob.nodeNum }, 'late', t.onUpdate)
+    await vi.waitFor(() => expect(t.last()?.error).toBe('no_ack'))
+    const ack = packets.mock.calls.find(([sender, p]) => sender === bob && p.requestId === id)![1]
+    alice.hearFromAir({ ...ack, from: alice.nodeNum })
+    expect(t.last()?.status).toBe('failed')
+    alice.hearFromAir(ack)
+    await vi.waitFor(() => expect(t.last()?.status).toBe('delivered'))
+    expect(t.ids.every((n) => n === id)).toBe(true)
+    await s.close()
+  })
+
+  it('reports unknown delivery when the link drops before an ACK', async () => {
     const { air, alice, bob } = world()
     alice.learn(bob)
     bob.learn(alice)
@@ -350,7 +369,7 @@ describe('meshtastic session: radio settings', () => {
     await vi.waitFor(() => expect(t.updates[0]?.status).toBe('sent'))
     alice.drop()
     await vi.waitFor(() => expect(s.isClosed).toBe(true))
-    expect(t.last()).toEqual({ status: 'sent' })
+    expect(t.last()).toEqual({ status: 'failed', error: 'delivery_unknown' })
   })
 })
 

@@ -105,6 +105,7 @@ const filtersStore = reactive({
   selectedCategories: [] as string[],
   excludedCategories: [] as string[],
   selectedTags: [] as string[],
+  matchAllTags: false,
   customCategories: [] as unknown[],
   allCategories: [] as unknown[],
   timeFilters: [{ id: 1, active: true }],

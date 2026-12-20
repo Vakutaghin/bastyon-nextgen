@@ -250,7 +250,10 @@ pub async fn rns_set_propagation_node(
 }
 
 #[tauri::command]
-pub async fn rns_sync(mesh: State<'_, MeshManager>, request: u32) -> Result<Value, String> {
+pub async fn rns_sync_confirmed(
+    mesh: State<'_, MeshManager>,
+    request: u32,
+) -> Result<Value, String> {
     mesh.call("rns_sync_confirmed", json!(request)).await
 }
 

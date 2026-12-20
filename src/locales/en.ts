@@ -288,7 +288,18 @@ export default {
     designReload:
       'This page will reload. Your choice will be saved on this device. You can switch back in the header.',
     designConfirm: 'Switch',
-    designBusy: 'Save your changes and finish any calls, transfers or pending operations first.',
+    designPending:
+      'Waiting for network confirmation ({total}). Click the hourglass in the header to check the status.',
+    designLocked: 'Unlock the app first.',
+    designRestoring: 'Wait for your session to be restored.',
+    designCall: 'End the call before switching designs.',
+    designRecording: 'Stop recording or dictation first.',
+    designDraft: 'Send or clear your chat drafts. Switching designs will discard them.',
+    designUpload: 'Finish or cancel your pending video uploads.',
+    designDownload: 'Wait for your videos to finish downloading or moving.',
+    designIpfs: 'Wait for IPFS to start.',
+    designOperation: 'Wait for the current operation to finish and try again.',
+    designEdits: 'Save your changes or wait for the open form to finish processing.',
     designError: 'Could not save your design preference.',
     menu: 'Menu',
     back: 'Back',
@@ -932,6 +943,7 @@ export default {
     },
   },
   monetization: {
+    latestPayout: 'Latest payout',
     payouts: 'Creator payouts',
     loaded: 'Total for loaded payouts ({count})',
     marker: 'Incoming transfers marked a:monetization. Open a transaction to check the sender.',
@@ -1599,6 +1611,10 @@ export default {
     unpinFailed: 'Could not unpin the chat',
     filterLabel: 'What to show in the list',
     filterAll: 'All',
+    filterUnread: 'Unread',
+    filterUnreadEmpty: 'No unread messages or new posts',
+    notifyMentions: 'Mentions only',
+    notifyAllMessages: 'All messages',
     filterInvites: 'Invitations',
     filterInvitesEmpty: 'No pending invitations',
     filterDirect: 'Personal',
@@ -1679,6 +1695,7 @@ export default {
       leaveConfirmTitle: 'Leave the group?',
       leaveConfirmText:
         'You will leave “{name}” and stop receiving its messages. You can return to a private group only with a new invitation.',
+      unreadMention: 'You were mentioned',
       unread: 'New messages',
       unencrypted: 'not encrypted',
       unencryptedLarge:
@@ -2734,6 +2751,7 @@ export default {
     feedEmptyLanguage: 'No posts in this language',
     feedEmptyLanguages: 'No posts in these languages',
     feedEmptyReputation: 'No posts by authors with reputation from {n}',
+    noMatchingTags: 'No matching posts so far',
     reputationPaused: 'No posts by authors with reputation from {n} for a long way down',
     reputationContinue: 'Keep looking',
     newPosts: 'Show new posts ({n})',
@@ -2796,6 +2814,8 @@ export default {
     deleteCategoryTitle: 'Delete category?',
     deleteCategoryConfirm: 'Are you sure you want to delete this category?',
     trendingTags: 'Trending tags',
+    anyTag: 'Any tag',
+    allTags: 'All tags',
     resetTags: 'Reset tags',
     lastComments: 'Latest comments',
     noComments: 'No comments',
@@ -3532,8 +3552,15 @@ export default {
       deviceEncryption: 'encrypted on the radio, not in the app',
       openChannel: 'public channel — everyone can read',
       privateChannel: 'channel with a shared key',
+      retryBlocked: 'Retry cancelled. The original route changed or is unavailable.',
+      retryOriginal: 'Retry via the same node?',
       deliveryUnknown: 'Delivery unknown. Retrying may send a duplicate',
-      storagePending: 'Message held in memory. Saving will retry automatically',
+      storagePending:
+        'A temporary copy is available. Free up space. Saving will retry in 15 seconds.',
+      storageRisk:
+        'The message is only in memory. Closing the app may lose it. Free up space. Saving will retry in 15 seconds.',
+      storageUnreadable:
+        'Could not read a temporary radio message. Its copy will be kept for the next launch.',
       unverified: 'Unverified sender',
       keyConflict: 'Meshtastic key changed. Sending paused.',
       savedKey: 'Saved key',
@@ -3642,6 +3669,8 @@ export default {
       rns_no_propagation_node: 'Choose a propagation node first.',
       rns_stamp_too_expensive:
         'The recipient asks for too long a stamp computation: the message was not sent.',
+      rns_update_required:
+        'To get messages with storage confirmation, update the app. On desktop, also update the mesh networks module.',
       rns_sync_refused: 'The propagation node refused to hand over the messages.',
       bad_interface: 'Invalid interface settings.',
       unsupported_link: 'This kind of link cannot be opened here.',
@@ -4825,7 +4854,12 @@ export default {
         'This user has not published encryption keys yet, so the message cannot be encrypted for them. Ask them to open the app and try again.',
       recipientKeysUnavailable:
         'Could not get this user’s encryption keys: the node did not respond. Check the connection and try again.',
-      loginFailed: 'Could not sign in to the messenger. Check the connection and open it again.',
+      loginFailed: 'Could not sign in to the messenger',
+      loginLimited:
+        'The chat server has temporarily limited sign-ins. We will retry automatically.',
+      loginRejected:
+        'The chat server rejected sign-in. If this keeps happening, share the code with support.',
+      copyDiagnostic: 'Copy for support',
       me: 'Me',
       you: 'You',
       chat: 'Chat',

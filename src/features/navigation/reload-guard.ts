@@ -21,8 +21,11 @@ export async function protectOperation<T>(task: Promise<T>): Promise<T> {
   }
 }
 
+export function reloadBlockReason(): 'operation' | 'form' | undefined {
+  if (pending) return 'operation'
+  for (const check of checks) if (check()) return 'form'
+}
+
 export function reloadBlocked(): boolean {
-  if (pending) return true
-  for (const check of checks) if (check()) return true
-  return false
+  return !!reloadBlockReason()
 }

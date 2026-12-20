@@ -3,6 +3,7 @@ import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import { useUserState } from '@/composables/use-user-profile'
 import { useAuthStore } from '@/blockchain'
+import { formatTopReputation } from '@/helpers/common/top-format'
 import { userErrorText } from '@/helpers/common/user-error'
 
 // Жалобы отправляются как отметки модерации. У старого complain другой лимит.
@@ -106,7 +107,10 @@ export function useAccountLimits(standalone = false) {
     return cached?.address === owner.value ? cached : null
   })
   const summary = computed(() => limitSummary(state.value))
-  const reputationValue = computed(() => summary.value.reputation?.toFixed(1) ?? null)
+  const reputationValue = computed(() => {
+    const { reputation } = summary.value
+    return reputation === null ? null : formatTopReputation(reputation)
+  })
   const statusValue = computed(() => {
     const key = summary.value.status
     if (key) return t('limits.' + key)

@@ -1,4 +1,5 @@
 import { computed, ref } from 'vue'
+import { radioErrorFrom } from '../radio/types'
 import { rnsSync, type RnsEvent, type RnsInterfaceStatus } from '../reticulum/rns-api'
 
 export const DELIVERY_MINUTES = [5, 15, 30, 60] as const
@@ -8,7 +9,7 @@ export function deliveryMinutes(value: number) {
 
 // The native command only starts the transfer. Keep the lock until its final event.
 export function useRnsDelivery(running: () => boolean) {
-  const syncState = ref<{ state: string; received: number } | null>(null)
+  const syncState = ref<{ state: string; received: number; reason?: string } | null>(null)
   const syncing = computed(() => ['requesting', 'receiving'].includes(syncState.value?.state ?? ''))
   let node: string | null = null
   let minutes = 0
@@ -55,7 +56,7 @@ export function useRnsDelivery(running: () => boolean) {
     } catch (e) {
       if (request !== id || !running()) return
       clearTimeout(watchdog)
-      syncState.value = { state: 'failed', received: 0 }
+      syncState.value = { state: 'failed', received: 0, reason: radioErrorFrom(e).code }
       schedule(false)
       throw e
     }
@@ -64,7 +65,7 @@ export function useRnsDelivery(running: () => boolean) {
   function event(ev: Extract<RnsEvent, { kind: 'sync' }>) {
     if (!syncing.value || (ev.request !== undefined && ev.request !== request)) return
     clearTimeout(watchdog)
-    syncState.value = { state: ev.state, received: ev.received }
+    syncState.value = { state: ev.state, received: ev.received, reason: ev.reason }
     if (!syncing.value) {
       request++
       schedule(false)

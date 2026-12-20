@@ -36,6 +36,12 @@ keywords:
 
 How to start a conversation, find a chat or a message, see a group’s members, mute notifications, delete a conversation, hide someone’s messages or keep chats from random people out of the way.
 
+## If you cannot sign in to the messenger
+
+The chat list can load from your device. Wait for a connection before accepting or declining an invitation. If an error appears at the top, select **Retry**. When the server asks you to wait, the app retries automatically.
+
+If the error persists, select **Copy for support** and share the line with support. It includes the stage and error code, app version, platform and time in UTC. The button only copies text. Keep your keys, recovery phrase and chat screenshots private.
+
 ## Audio calls
 
 In a direct chat, tap the phone icon next to the person's name and choose "Request calls". This gives them permission to call you. Once they agree, tapping the highlighted phone icon starts a call immediately.
@@ -110,6 +116,8 @@ If the other person edits their message in the previous Bastyon or in forta.chat
 
 ## The chat list
 
+An `@` next to a group means someone mentioned you in an unread message. It also appears in muted groups. The app checks messages already loaded and readable on this device. Tap @ to jump to the most recent unread mention. The message is briefly highlighted. The mark disappears when you read the mention.
+
 The gear above the list, next to the magnifier, opens **“Settings”** → **“Chats”**.
 
 Each chat shows the other person’s name and avatar, the start of the last message (**“You:”** if you wrote it), the time and the number of unread messages.
@@ -118,13 +126,16 @@ The number on the chats icon in the header, on the round button at the bottom an
 
 A group stands out at once: a people icon before its name, the group picture or a mosaic of members’ avatars with a badge in the corner instead of an avatar, and the sender’s name before the last message.
 
-Above the list there are **“All”**, **“Personal”**, **“Groups”** and **“Channels”** switches. **“All”** shows the whole list, and the other three turn on and off like checkboxes, in any combination. **“Personal”** has one-to-one chats, **“Groups”** has groups and radio network channels ([Mesh](mesh.md)), **“Channels”** has posts of authors you read in the messenger, see [Channels](channels.md). With all three on, it is **“All”** again. The choice is remembered.
+**"Unread"** lists personal chats and groups with new messages, including muted chats, plus channels with new posts. The number on the button counts these rows. Pending invitations have a separate **"Invitations"** filter.
+
+Choose **"All"** to return to the full list. You can combine **"Personal"**, **"Groups"** and **"Channels"**. Groups also include [Mesh](mesh.md) rooms and radio channels. [Channels](channels.md) show posts by authors you follow in the messenger. Your selection is saved on this device.
 
 The three-dot button on a chat:
 
 - **“Pin”** — the chat moves to the top of the list and stays there even when new messages arrive in other chats. Handy for the people you write to most. A pinned chat shows a pin on the right while it has nothing new. The most recently pinned chat goes above the other pinned ones. **“Unpin”** puts the chat back in its place by the time of the last message. Pinning is stored on the chat server and applies on all your devices with this app. The previous Bastyon app does not show pinned chats. Channels, invitations and radio network chats cannot be pinned.
 - **“Members”** — groups only: opens the group window, see [below](#group-chats).
 - **“Save on this device”** — keep this chat on the device so it stays when the server deletes it. The app asks again. **“Stop saving on this device”** turns it back off, see [Chats saved on this device](chat-archive.md).
+- **"Mentions only"** is available in the group menu and group details. NextGen plays a sound and shows an allowed notification when someone selects you using @. Typing just your name does not trigger an alert. The group counts toward the app badge only when you have an unread mention. Choose **"All messages"** in the group menu to restore regular alerts. The preference syncs across NextGen clients. The app needs to receive and decrypt the message to detect a mention.
 - **“Mute notifications”** — the chat stops making sounds and sending notifications. A crossed-out bell appears next to the name, the unread count turns grey, and if the server sent no count, a grey dot takes its place. **“Unmute notifications”** puts it back. The setting is kept on the chat server, so it applies on all your devices and in the previous Bastyon app.
 - **“Move to hidden”** — private chats and invitations: the incoming filter hides the chat, see [below](#incoming-filter).
 - **“Delete dialog”** — the app asks again: **“Delete dialog?”** You leave the conversation, and it disappears from your list. The other person keeps it, and if either of you starts a chat again, it will be a new conversation. The copy of the chat saved on this device, if any, is deleted with it.

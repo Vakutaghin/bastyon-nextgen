@@ -159,4 +159,6 @@ export const SC_Badge = styled.b`
   border-radius: var(--ui-radius-full);
   font-size: 0.65rem;
   min-width: 16px;
+  white-space: nowrap;
+  text-align: center;
 `

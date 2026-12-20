@@ -17,6 +17,8 @@ export interface MediaInfo {
   /** Длительность, секунды. */
   duration: number | null
   views: number | null
+  /** У эфира показываем текущую аудиторию вместо накопленных просмотров. */
+  viewers?: number | null
 }
 
 /** Ссылок в одном запросе к ноде. */
@@ -48,6 +50,9 @@ export function toMediaInfo(url: string, info: NodeVideoInfo): MediaInfo {
     thumbnail: thumbnailOf(url, info),
     duration: typeof info.duration === 'number' && info.duration > 0 ? info.duration : null,
     views: typeof info.views === 'number' ? info.views : null,
+    ...(info.isLive === true
+      ? { viewers: typeof info.viewers === 'number' ? info.viewers : null }
+      : {}),
   }
 }
 

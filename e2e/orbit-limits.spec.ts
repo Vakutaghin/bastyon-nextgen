@@ -59,6 +59,7 @@ const state = {
 }
 test('Все лимиты текущего адреса и переход в покупку без отправки транзакций', async ({ page }) => {
   await open(page, 1440, [{ ...state, address: ME.address, post_unspent: 99 }, state])
+  await expect(page.locator('.stats strong').first()).toHaveText('35')
   await expect(page.locator('[data-limit]')).toHaveCount(8)
   await expect(page.locator('[data-limit="post"]')).toContainText('0 / 3')
   await expect(page.locator('[data-limit="mod_flag"]')).toContainText('2 / 3')
@@ -85,7 +86,7 @@ test('Пустой ответ, повтор, частичные данные и 
   await expect(page.getByTestId('limit-cta')).toHaveCount(0)
   await expect(button(page, 'Увеличить лимиты')).toHaveCount(0)
   await expect(page.locator('[data-limit="video"]')).toContainText('Нет данных')
-  await expect(page.getByTestId('account-limits')).toContainText('25.0')
+  await expect(page.getByTestId('account-limits').locator('.stats strong').first()).toHaveText('25')
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
   ).toBeLessThanOrEqual(1)
@@ -97,7 +98,7 @@ test('Статус и репутация видны и без счетчиков
   await open(page, 390, [{ address: ALICE.address, mode: 2, reputation: 0 }])
   const limits = page.getByTestId('account-limits')
   await expect(limits).toContainText('Pro')
-  await expect(limits).toContainText('0.0')
+  await expect(limits.locator('.stats strong').first()).toHaveText('0')
   await expect(limits.locator('[data-limit="post"]')).toContainText('Нет данных')
   await expect(page.getByTestId('limit-cta')).toHaveCount(0)
 })

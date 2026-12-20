@@ -19,7 +19,7 @@ const DATA: MockNodeData = {
     { address: ALICE, name: 'alice_ng', subscribers: [BOB, CAROL, DAVE, ERIN] },
     { address: BOB, name: 'bob_ng', reputation: 120 },
     { address: CAROL, name: 'carol_ng', reputation: 5 },
-    { address: DAVE, name: 'dave_ng', reputation: 300 },
+    { address: DAVE, name: 'dave_ng', reputation: 300.9 },
     { address: ERIN, name: 'erin_ng', reputation: 50 },
   ],
   posts: [],
@@ -55,7 +55,7 @@ test('порядок: сначала новые, по репутации', async
 
   await dialog.getByTestId('relations-sort-reputation').click()
   await expect.poll(() => names(dialog)).toEqual(['dave_ng', 'bob_ng', 'erin_ng', 'carol_ng'])
-  await expect(dialog.getByTestId('relations-row').first()).toContainText('Репутация: 300.0')
+  await expect(dialog.getByText('Репутация: 300', { exact: true })).toBeVisible()
 })
 
 test('поиск по нику и по части адреса', async ({ page }) => {

@@ -82,9 +82,13 @@ export function useChatJump(deps: ChatJumpDeps) {
 
   /** К сообщению, на которое отвечает `from`. */
   async function toReply(from: Message): Promise<void> {
-    const id = from.replyTo?.id
-    const go = id ? begin() : null
-    if (!id || !go) return
+    if (from.replyTo?.id) await toMessage(from.replyTo.id, from.id)
+  }
+
+  async function toMessage(id: string, returnId: string | null = null): Promise<void> {
+    const go = begin()
+    if (!go) return
+    returnTo.value = null
     const find = () => deps.messages().find((m) => m.id === id)
     if (!find()) {
       await loading({ kind: 'reply' }, go.stopped, async () => {
@@ -97,7 +101,7 @@ export function useChatJump(deps: ChatJumpDeps) {
     const target = find()
     if (!target) return deps.missing('gone')
     if (target.deleted) return deps.missing('deleted')
-    if ((await land(id)) && !go.stopped()) returnTo.value = from.id
+    if ((await land(id)) && !go.stopped()) returnTo.value = returnId
   }
 
   /** К первому сообщению не раньше `at`; позже всех — к последнему. */
@@ -148,6 +152,7 @@ export function useChatJump(deps: ChatJumpDeps) {
     returnTo,
     work,
     toReply,
+    toMessage,
     toDate,
     back,
     stop,

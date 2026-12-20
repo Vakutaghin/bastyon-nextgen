@@ -17,7 +17,8 @@ import servers from '@/servers.json'
 import { getRpcPath } from './rpc-endpoints'
 import { appFetch } from './fetch-strategies'
 import { noProxyAnswered, retryWithBackoff, type ServerEndpoint } from './rpc-retry'
-import { anyProxyAlive, orderedProxies } from './node-selector'
+import { isLogicError } from './rpc-errors'
+import { anyProxyAlive, markProxyDead, orderedProxies } from './node-selector'
 import { assertOnline, isOfflineNow } from './offline'
 import { noteReachable, noteUnreachable, proxiesReachable, UnreachableError } from './reachability'
 import {
@@ -128,11 +129,21 @@ async function requestRpc(
     })
   } catch (error) {
     guard.stop()
+    // Транзакцию не повторяем. Следующий самостоятельный запрос заново выберет прокси.
+    if (params.options?.noFailover && !isOfflineNow()) markProxyDead({ host, port })
     if (guard.aborted()) {
       const why = guard.silenced()
         ? 'RPC proxy did not answer a ping'
         : `RPC request timeout after ${timeout}ms`
       throw new Error(why, { cause: error })
+    }
+    // До HTTP-ответа code относится к транспорту (например, TLS), а не к RPC.
+    // Сохраняем исходную ошибку в cause, чтобы перебор мог продолжиться.
+    if (isLogicError(error)) {
+      const message = (error as { message?: unknown }).message
+      throw new Error(typeof message === 'string' ? message : 'RPC transport error', {
+        cause: error,
+      })
     }
     throw error
   }

@@ -2,13 +2,11 @@
  * Сеанс против настоящей прошивки: два узла meshtasticd в режиме симуляции,
  * связанные UDP multicast. Обычный прогон тестов это пропускает.
  *
- * Запуск (регион RU и UDP на узлах задаются один раз, см. MANUAL_CHECKS.md,
- * раздел «Mesh-радио»):
- *   docker network create bst-mesh
- *   docker run -d --name bst-mt1 --network bst-mesh -p 127.0.0.1:44031:4403 \
- *     meshtastic/meshtasticd:2.7.26-alpine meshtasticd -d /tmp/mt -h 02:11:22:33:44:01
- *   (так же bst-mt2 на 44032 с -h …:02)
- *   MESHTASTICD=127.0.0.1:44031,127.0.0.1:44032 npx vitest run meshtasticd.live
+ * Из корня проекта с Docker, образом meshtastic/meshtasticd:2.7.26-alpine
+ * и Python-пакетом meshtastic==2.7.11 запустить python3 scripts/test-meshtasticd.py.
+ * Скрипт создает два временных узла, настраивает регион RU и UDP, запускает
+ * этот тест, затем удаляет контейнеры и сеть. Для уже настроенной пары:
+ *   MESHTASTICD=127.0.0.1:44031,127.0.0.1:44032 pnpm exec vitest run meshtasticd.live
  *
  * Не включать -s, он отключает PKI. Для первого ЛС тест передает ключ
  * через add_contact, не дожидаясь обмена NodeInfo.

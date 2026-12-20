@@ -42,7 +42,7 @@
       <template v-if="profile">
         <SC_TxMetaCell>
           <SC_TxMetaLabel>{{ t('chainInfo.reputation') }}</SC_TxMetaLabel>
-          <SC_TxMetaValue>{{ formatExplorerNumber(profile.reputation ?? 0) }}</SC_TxMetaValue>
+          <SC_TxMetaValue>{{ formatTopReputation(profile.reputation) }}</SC_TxMetaValue>
         </SC_TxMetaCell>
 
         <SC_TxMetaCell>
@@ -186,6 +186,7 @@
 </template>
 
 <script setup lang="ts">
+import { formatTopReputation } from '@/helpers/common/top-format'
 import { RouterLink } from 'vue-router'
 import { Avatar } from '@/components'
 import HashLink from '@/pages/block-explorer-page/components/shared/hash-link.vue'

@@ -139,6 +139,7 @@ watch(
     () => filtersStore.selectedCategories.join('|'),
     () => filtersStore.excludedCategories.join('|'),
     () => filtersStore.selectedTags.join('|'),
+    () => filtersStore.matchAllTags,
     () => filtersStore.topFirst,
     () => uiStore.feedLanguages.join('|'),
   ],

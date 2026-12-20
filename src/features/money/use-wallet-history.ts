@@ -173,7 +173,10 @@ export function useWalletHistory(payoutsOnly = false) {
   const loadedSatoshis = computed(() =>
     rows.value.reduce((sum, row) => sum + Math.round(row.amount * 1e8), 0)
   )
+  // fetchAddressTxPage уже упорядочивает операции по позиции в цепочке.
+  const latestPayout = computed(() => (payoutsOnly ? rows.value[0] : undefined))
   return {
+    latestPayout,
     loadedSatoshis,
     t,
     rows,

@@ -4,7 +4,7 @@ import { designs, prepareDesign, signInTestUser } from './support/designs'
 const button = (page: Page, name: string) =>
   page.getByRole('button', { name: 'Перейти на дизайн ' + name })
 const confirm = (page: Page) => page.getByRole('button', { name: 'Переключить', exact: true })
-const warning = (page: Page) => page.getByText(/Сначала сохраните изменения и завершите/).first()
+const changes = (page: Page) => page.getByText(/Сохраните изменения/).first()
 const key = 'bastyon_design'
 
 test('Дизайн и авторизация сохраняются после перехода в обе стороны и перезапуска', async ({
@@ -87,7 +87,7 @@ for (const design of designs) {
     // Нажатие через DOM проверяет защиту даже под маской окна редактора.
     await text.fill('')
     await toggle.evaluate((b) => (b as HTMLElement).click())
-    await expect(warning(page)).toBeVisible()
+    await expect(changes(page)).toBeVisible()
     await expect(confirm(page)).toHaveCount(0)
     await expect(text).toBeVisible()
     await text.fill('Исходный текст')
@@ -107,7 +107,7 @@ for (const design of designs) {
     await text.fill('Черновик')
 
     await toggle.evaluate((b) => (b as HTMLElement).click())
-    await expect(warning(page)).toBeVisible()
+    await expect(changes(page)).toBeVisible()
     await expect(confirm(page)).toHaveCount(0)
     await expect(text).toHaveValue('Черновик')
     await app.fits()
@@ -120,7 +120,11 @@ for (const design of designs) {
       await app.visit('/top')
       const toggle = button(page, target)
       await expect(toggle).toBeVisible({ timeout: 25000 })
-      for (const kind of ['call', 'upload', 'draft']) {
+      for (const [kind, reason] of [
+        ['call', /Завершите звонок/],
+        ['upload', /Проверьте незавершённые загрузки видео/],
+        ['draft', /Отправьте или удалите черновики сообщений/],
+      ] as const) {
         await toggle.click()
         await expect(confirm(page)).toBeVisible()
         await page.evaluate(async (kind) => {
@@ -138,7 +142,7 @@ for (const design of designs) {
         }, kind)
         await confirm(page).click()
         await expect(confirm(page)).toBeHidden()
-        await expect(warning(page)).toBeVisible()
+        await expect(page.getByText(reason).first()).toBeVisible()
         await expect(toggle).toBeVisible()
         await page.evaluate(async () => {
           const { useAudioCallStore } =
@@ -199,7 +203,7 @@ test('Вложение без текста защищено до записи и
       })
     await expect(page.locator('body')).toHaveAttribute('data-pending', 'yes', { timeout: 15000 })
     await button(page, target).click()
-    await expect(warning(page)).toBeVisible()
+    await expect(page.getByText(/Дождитесь завершения текущей операции/).first()).toBeVisible()
     await expect(confirm(page)).toHaveCount(0)
     await page.evaluate(() => window.dispatchEvent(new Event('allow-save')))
     await expect

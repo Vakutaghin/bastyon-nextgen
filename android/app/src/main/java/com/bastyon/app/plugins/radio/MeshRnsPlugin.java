@@ -98,6 +98,9 @@ public class MeshRnsPlugin extends Plugin {
             }
             try {
                 run.run();
+            } catch (UnsatisfiedLinkError e) {
+                // A library may load successfully but lack a newer JNI entry point.
+                call.reject("rns_update_required", "rns_update_required");
             } catch (RuntimeException e) {
                 reject(call, e);
             } catch (JSONException e) {
@@ -300,9 +303,14 @@ public class MeshRnsPlugin extends Plugin {
     }
 
     @PluginMethod
-    public void sync(PluginCall call) {
+    public void syncConfirmed(PluginCall call) {
         onNode(call, () -> {
-            RnsNative.sync(call.getInt("request", 0));
+            Integer request = call.getInt("request");
+            if (request == null || request < 0) {
+                call.reject("bad_args", "bad_args");
+                return;
+            }
+            RnsNative.syncConfirmed(request);
             call.resolve();
         });
     }

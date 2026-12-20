@@ -37,6 +37,15 @@ use crate::event::EventSender;
 use crate::ifac::IfacState;
 use rns_core::transport::types::{InterfaceId, InterfaceInfo};
 
+// Bastyon: macOS can propagate O_NONBLOCK from a listening socket to its
+// clients. Keep accept nonblocking, but let per-client readers wait for data.
+#[cfg(any(feature = "iface-tcp", feature = "iface-local"))]
+fn accept_blocking_client(listener: &std::net::TcpListener) -> io::Result<std::net::TcpStream> {
+    let (stream, _) = listener.accept()?;
+    stream.set_nonblocking(false)?;
+    Ok(stream)
+}
+
 /// Bind a socket to a specific network interface using `SO_BINDTODEVICE`.
 ///
 /// Requires `CAP_NET_RAW` or root on Linux.

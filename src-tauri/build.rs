@@ -96,7 +96,7 @@ const COMMANDS: &[&str] = &[
   "rns_send",
   "rns_request_path",
   "rns_set_propagation_node",
-  "rns_sync",
+  "rns_sync_confirmed",
   "rns_stored",
   "rns_page",
   "rns_download",

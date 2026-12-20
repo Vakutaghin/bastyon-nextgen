@@ -41,6 +41,9 @@
         <SC_NetworkMark v-if="networkTitle" :title="networkTitle" :aria-label="networkTitle">
           <RadioTowerIcon />
         </SC_NetworkMark>
+        <SC_MutedMark v-if="onlyMentions" :title="t('messenger.notifyMentions')">
+          <AtSign :size="14" :aria-label="t('messenger.notifyMentions')" />
+        </SC_MutedMark>
         <SC_MutedMark
           v-if="dialog.muted"
           :title="t('messenger.notifyMuted')"
@@ -89,8 +92,8 @@
         <SC_ListFailed
           v-else-if="lastFailed"
           data-testid="last-mark"
-          :title="t('messenger.notSent')"
-          :aria-label="t('messenger.notSent')"
+          :title="lastFailed"
+          :aria-label="lastFailed"
           >!</SC_ListFailed
         >
         <span v-if="isMine(lastMessage) && (isGroup || !lastMark)">{{ t('chat.youPrefix') }}</span>
@@ -115,11 +118,24 @@
 
       <SC_MenuWrap>
         <SC_Badge
-          v-if="dialog.unreadCount > 0 && !menuOpen"
+          v-if="(dialog.unreadCount || dialog.unreadMentionId) && !menuOpen"
           data-testid="chat-unread"
-          :class="{ muted: dialog.muted }"
+          :class="{ muted: (dialog.muted || onlyMentions) && !dialog.unreadMentionId }"
         >
-          {{ dialog.unreadCount > 99 ? '99+' : dialog.unreadCount }}
+          <button
+            v-if="dialog.unreadMentionId"
+            type="button"
+            @keydown.stop
+            @click="prepareMentionJump"
+            data-testid="chat-mention"
+            :title="t('messenger.group.unreadMention')"
+            :aria-label="t('messenger.group.unreadMention')"
+          >
+            @
+          </button>
+          <span v-if="dialog.unreadCount">{{
+            dialog.unreadCount > 99 ? '99+' : dialog.unreadCount
+          }}</span>
         </SC_Badge>
         <SC_UnreadDot
           v-else-if="dialog.hasUnread && !menuOpen"
@@ -176,6 +192,7 @@
 </template>
 
 <script setup lang="ts">
+import { AtSign } from '@lucide/vue'
 import type { Dialog } from '@/features/messenger/types'
 import { useMessengerStore } from '@/features/messenger/store'
 import { useChatRow } from '@/features/messenger/list/use-chat-row'
@@ -267,7 +284,12 @@ const {
   canPin,
   pinned,
   onTogglePinned,
-  onToggleMuted,
+  toggleMuted,
+  onlyMentions,
+  canSetMentions,
+  mentionsLabel,
+  toggleMentions,
+  prepareMentionJump,
 } = useChatRow(props)
 function onToggleArchive() {
   Modal.confirm({ ...archiveConfirm(), centered: true })
@@ -298,6 +320,13 @@ const menuItems = computed<MenuActionItem[]>(() => {
       icon: icon(d.muted ? BellOutlined : BellOffOutlined),
     })
   }
+  if (canSetMentions.value) {
+    out.push({
+      key: 'mentions',
+      label: mentionsLabel.value,
+      icon: icon(onlyMentions.value ? BellOutlined : AtSign),
+    })
+  }
   if (canScreen.value) {
     out.push({
       key: 'screen',
@@ -324,7 +353,8 @@ const menuItems = computed<MenuActionItem[]>(() => {
 const MENU_ACTIONS: Record<string, () => void> = {
   pin: onTogglePinned,
   members: () => store.openGroupInfo(props.dialog.id),
-  mute: onToggleMuted,
+  mute: toggleMuted,
+  mentions: toggleMentions,
   screen: onToggleScreen,
   archive: onToggleArchive,
   delete: () => (showConfirm.value = true),

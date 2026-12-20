@@ -1,6 +1,6 @@
 import type { GetHierarchicalStripPost } from '@/types/rpc-responses/get-hierarchical-strip'
 import type { useFiltersStore } from '@/stores/filters-store'
-import { safeDecode } from '@/helpers/content/safe-decode'
+import { tagMatcher } from './tag-match'
 import type { Scope, useFeedFilters } from './use-feed-filters'
 import { buildFeedQueryByTab, type FeedQueryContext } from '@/composables/helpers/feed-queries'
 import { fetchDatePage, isSparseFeed, type DatePage } from '@/composables/helpers/date-feed'
@@ -27,7 +27,7 @@ export function createFeedPages(
   initialLimit: number,
   pageSize: number
 ) {
-  const { buildContentTypes, buildAllTags, tabLanguages, feedScopes } = filters
+  const { buildContentTypes, categoryFilterTags, tabLanguages, feedScopes } = filters
   let feedHeight = 0
   function setHeight(height: number) {
     feedHeight = height
@@ -111,21 +111,26 @@ export function createFeedPages(
     if (tab === 6) return null
     const min = REPUTATION_TABS.has(tab) ? filtersStore.minReputation : null
     const me = address()
-    if (min == null && !filtersStore.excludedCategories.length) return null
-    const exclusions = new Map(
+    const strict = filtersStore.matchAllTags && filtersStore.selectedTags.length > 0
+    if (min == null && !filtersStore.excludedCategories.length && !strict) return null
+    const matches = new Map(
       tabLanguages().map(
-        (lang) => [lang, new Set(buildAllTags(lang, true).map(safeDecode))] as const
+        (lang) =>
+          [
+            lang,
+            tagMatcher(
+              strict ? filtersStore.selectedTags : [],
+              strict ? categoryFilterTags(lang) : [],
+              categoryFilterTags(lang, true)
+            ),
+          ] as const
       )
     )
-    const fallback = exclusions.values().next().value
+    const fallback = matches.values().next().value
     return (post) => {
       if (min != null && !passesReputation(post, min, me)) return false
-      const blocked = exclusions.get(post.l) ?? fallback
-      return (
-        !blocked?.size ||
-        !Array.isArray(post.t) ||
-        !post.t.some((tag) => blocked.has(safeDecode(tag).toLowerCase()))
-      )
+      const match = matches.get(post.l) ?? fallback
+      return match?.(post.t) ?? true
     }
   }
 

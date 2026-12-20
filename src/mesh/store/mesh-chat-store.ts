@@ -16,6 +16,7 @@ import { computed, reactive, ref, toRaw } from 'vue'
 
 import { useAuthStore } from '@/blockchain'
 import { historyPages, readHistory, type HistoryRange } from './mesh-history'
+import { purgeRadio } from './radio-inbox'
 import { meshReceipts } from './mesh-receipts'
 import { meshAPI } from '@/db/apis/mesh-api'
 import type { MeshDialogRecord, MeshMessageRecord } from '@/db/types'
@@ -26,9 +27,10 @@ import { radioThread, nodeKey, nodeNumOf, directDialogId, parseMeshDialogId } fr
 import { unverifiedId } from '../reticulum/signature'
 import type { SessionChannel } from '../meshcore/session'
 import type { MtSessionChannel } from '../meshtastic/session'
+import { recoverInterrupted } from './mesh-delivery'
 import { meshOutbox } from './mesh-outbox'
-import { notifyIncoming, incomingRecord, meshReceive, type Incoming } from './mesh-receive'
-import { attachmentsLabel, shortKey, directFields, channelFields, roomFields } from './mesh-records'
+import { incomingRecord, meshReceive, type Incoming } from './mesh-receive'
+import { shortKey, directFields, channelFields, roomFields } from './mesh-records'
 import type { McContact } from '../meshcore/codec'
 import {
   forgetMeshMedia,
@@ -53,7 +55,9 @@ export const useMeshChatStore = defineStore('mesh-chat', () => {
   const recentKeys = new Set<string>()
   let loading: Promise<void> | null = null
 
-  const messengerDialogs = computed<Dialog[]>(() => dialogs.value.map(meshDialogToMessenger))
+  const messengerDialogs = computed<Dialog[]>(() =>
+    dialogs.value.map((d) => meshDialogToMessenger(d, messages[d.id]))
+  )
 
   function find(id: string): MeshDialogRecord | undefined {
     return dialogs.value.find((d) => d.id === id)
@@ -68,8 +72,16 @@ export const useMeshChatStore = defineStore('mesh-chat', () => {
     account.value = address
     const pending = meshAPI
       .dialogs(address)
-      .then((list) => {
-        if (loading === pending) dialogs.value = list
+      .then(async (list) => {
+        const active = () => loading === pending && useAuthStore().address === address
+        if (!active()) return
+        dialogs.value = list
+        await receipts.restore(address, active, (saved) => {
+          const existing = find(saved.id)
+          if (existing) return existing
+          dialogs.value.push({ ...saved, unread: 0, lastTs: 0, lastText: '', lastMine: false })
+          return find(saved.id)!
+        })
       })
       .finally(() => {
         if (loading === pending) loading = null
@@ -96,7 +108,8 @@ export const useMeshChatStore = defineStore('mesh-chat', () => {
     fields: Omit<
       MeshDialogRecord,
       'account' | 'lastTs' | 'lastText' | 'lastMine' | 'unread' | 'createdAt'
-    >
+    >,
+    saveWithMessage = false
   ): Promise<MeshDialogRecord> {
     if (
       fields.kind === 'direct' &&
@@ -122,7 +135,7 @@ export const useMeshChatStore = defineStore('mesh-chat', () => {
     dialogs.value = [...dialogs.value, record]
     // Тот же id радио может уже принадлежать другому аккаунту после await.
     const created = dialogs.value[dialogs.value.length - 1]!
-    await saveDialog(record)
+    if (!saveWithMessage) await saveDialog(record)
     return created
   }
 
@@ -292,9 +305,10 @@ export const useMeshChatStore = defineStore('mesh-chat', () => {
     if (!owner) return
     await ensureLoaded()
     if (account.value !== owner) return
-    const dialog =
+    // Save new threads in the same transaction as the first packet.
+    const dialog = await createDialog(
       m.kind === 'direct'
-        ? await createDialog({
+        ? {
             ...directFields(m.network, m.selfKey, m.peerKey!, m.dialogName),
             ...(m.lxmfSignature === 'unknown' ||
             (m.network === 'meshtastic' && (!m.pki || !m.peerPublicKey))
@@ -305,17 +319,22 @@ export const useMeshChatStore = defineStore('mesh-chat', () => {
                 }
               : {}),
             peerKey: m.peerFullKey ?? (m.network === 'meshtastic' ? m.peerKey! : null),
-          })
+          }
         : m.kind === 'room'
-          ? await createDialog({
+          ? {
               ...roomFields(m.network, m.selfKey, m.peerKey!, m.dialogName),
               peerKey: m.peerFullKey ?? null,
-            })
-          : await createDialog(channelFields(m.network, m.selfKey, m.channel!))
+            }
+          : channelFields(m.network, m.selfKey, m.channel!),
+      true
+    )
     if (dialog.account !== owner || find(dialog.id) !== dialog) return
     if (!dialog.unverified && m.network === 'meshtastic' && m.kind === 'direct') {
-      if (observePeer(dialog, m.peerPublicKey)) await saveDialog(dialog)
-      if (find(dialog.id) !== dialog || peerBlocked(dialog)) return
+      const changed = observePeer(dialog, m.peerPublicKey)
+      if (peerBlocked(dialog)) {
+        if (changed) await saveDialog(dialog)
+        return
+      }
     }
     const dedupKey = `${dialog.id}|${m.uniq}`
     const inflight = processing.get(dedupKey)
@@ -324,7 +343,7 @@ export const useMeshChatStore = defineStore('mesh-chat', () => {
       if (find(dialog.id) !== dialog) return
     }
     if (recentKeys.has(dedupKey) || receipts.has(dedupKey))
-      return receipts.repeat(dedupKey, m.receipt)
+      return receipts.repeat(dialog, dedupKey, m.receipt)
     const record = incomingRecord(dialog, m, dedupKey)
     // Повтор ЛС (радио шлёт копию, пока нет ACK) база не примет второй раз.
     const beforeWrite = messages[dialog.id]
@@ -338,14 +357,6 @@ export const useMeshChatStore = defineStore('mesh-chat', () => {
     // При открытии во время записи история с диска уже может содержать пакет.
     const live = messages[dialog.id]
     if (live && (beforeWrite === live || !live.some((m) => m.id === record.id))) live.push(record)
-    // Реакция не новое сообщение: без непрочитанного и звука.
-    if (record.reactionTo !== undefined || m.lxmfRelation?.kind === 'reaction') return
-    dialog.lastTs = record.ts
-    const shown = m.text || attachmentsLabel(m.attachments)
-    dialog.lastText = m.kind !== 'direct' && m.senderName ? `${m.senderName}: ${shown}` : shown
-    dialog.lastMine = false
-    notifyIncoming(dialog, record, shown)
-    await saveDialog(dialog)
   }
 
   // ─── Открытие ─────────────────────────────────────────────────────────────
@@ -359,15 +370,8 @@ export const useMeshChatStore = defineStore('mesh-chat', () => {
       const list = await readHistory(d, receipts)
       // Параллельное открытие или смена аккаунта во время чтения.
       if (find(id) !== d || messages[id]) return
-      // Приложение закрыли посреди отправки: судьба неизвестна.
-      for (const m of list) {
-        if (m.status === 'sending') {
-          m.status = 'failed'
-          if (d.network === 'lxmf') m.error = 'delivery_unknown'
-          void meshAPI.updateMessage(m.id, { status: 'failed', error: m.error })
-        }
-        rememberKey(m.dedupKey)
-      }
+      recoverInterrupted(d, list)
+      for (const m of list) rememberKey(m.dedupKey)
       messages[id] = list
     }
     if (!opts.routed || useMessengerUiStore().isChatOnScreen(id)) markRead(id)
@@ -404,6 +408,7 @@ export const useMeshChatStore = defineStore('mesh-chat', () => {
     pages.exhausted.delete(id)
     for (const key of recentKeys) if (key.startsWith(id + '|')) recentKeys.delete(key)
     receipts.clear(id)
+    purgeRadio(owner, id)
     delete messages[id]
     await meshAPI.deleteDialog(owner, id)
   }
@@ -424,11 +429,15 @@ export const useMeshChatStore = defineStore('mesh-chat', () => {
     processing.clear()
     recentKeys.clear()
     resetTransmission()
-    if (opts.purge && previous) void meshAPI.purgeAccount(previous)
+    if (opts.purge && previous) {
+      purgeRadio(previous)
+      void meshAPI.purgeAccount(previous)
+    }
   }
 
   async function purgeAccount(address: string): Promise<void> {
     if (account.value === address) reset()
+    purgeRadio(address)
     await meshAPI.purgeAccount(address)
   }
 

@@ -4,7 +4,7 @@ import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import { usePostsStore } from '@/stores/posts-store'
-import { safeDecode } from '@/helpers/content/safe-decode'
+import { tagMatcher } from './tag-match'
 import { useFiltersStore } from '@/stores/filters-store'
 import { useUIStore } from '@/stores/ui-store'
 import { useAuthStore } from '@/blockchain/store/auth-store'
@@ -226,19 +226,13 @@ export function useFeedStream() {
   const boostMatches = computed(() => {
     const tags = (ids: string[]) =>
       filtersStore.allCategories.filter((c) => ids.includes(c.id)).flatMap((c) => c.tags)
-    const excluded = new Set(tags(filtersStore.excludedCategories))
-    const included = new Set(
-      [...tags(filtersStore.selectedCategories), ...filtersStore.selectedTags].map((t) =>
-        t.toLowerCase()
-      )
+    const selected = filtersStore.selectedTags
+    const categories = tags(filtersStore.selectedCategories)
+    return tagMatcher(
+      filtersStore.matchAllTags ? selected : [],
+      filtersStore.matchAllTags ? categories : [...categories, ...selected],
+      tags(filtersStore.excludedCategories)
     )
-    return (raw: string[]) => {
-      const values = (raw ?? []).map((t) => safeDecode(t).toLowerCase())
-      return (
-        !values.some((t) => excluded.has(t)) &&
-        (!included.size || values.some((t) => included.has(t)))
-      )
-    }
   })
 
   const displayedPosts = computed<FeedItem[]>(() => {
@@ -411,9 +405,14 @@ export function useFeedStream() {
   const isFavoritesTab = computed<boolean>(() => filtersStore.activeTab === 6)
 
   // Лента по дате без фильтров пуста — значит, на этом языке постов нет.
+  const hasLocalTagFilter = computed(
+    () =>
+      filtersStore.excludedCategories.length > 0 ||
+      (filtersStore.matchAllTags && filtersStore.selectedTags.length > 0)
+  )
   const emptyText = computed<string>(() => {
     const min = filtersStore.minReputation
-    if (!filtersStore.excludedCategories.length && hiddenTotal.value > 0 && min !== null) {
+    if (!hasLocalTagFilter.value && hiddenTotal.value > 0 && min !== null) {
       return t('postCard.feedEmptyReputation', { n: formatTopReputation(min) })
     }
     return [1, 3, 4, 5].includes(Number(filtersStore.activeTab)) &&
@@ -430,8 +429,8 @@ export function useFeedStream() {
   })
 
   const hiddenPausedText = computed<string>(() =>
-    filtersStore.excludedCategories.length
-      ? t('postCard.feedEmpty')
+    hasLocalTagFilter.value
+      ? t('postCard.noMatchingTags')
       : t('postCard.reputationPaused', { n: formatTopReputation(filtersStore.minReputation ?? 0) })
   )
 

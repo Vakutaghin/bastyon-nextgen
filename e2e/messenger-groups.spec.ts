@@ -78,6 +78,8 @@ async function signedInWithDialogs(page: Page, dialogs: unknown[] = DIALOGS): Pr
   await dialog.locator('input, textarea').first().fill(MNEMONIC)
   await dialog.getByRole('button', { name: 'Войти' }).click()
   await expect(dialog).toBeHidden({ timeout: 30_000 })
+  const chats = page.getByRole('navigation').getByRole('button', { name: 'Чаты', exact: true })
+  if (await chats.isVisible()) await chats.click()
   await settleOfflineMessenger(page, DATA.profiles)
   await page.evaluate(async (dialogs) => {
     type Store = Record<string, (...a: unknown[]) => unknown>
@@ -123,6 +125,9 @@ async function checkGroups(page: Page): Promise<void> {
   // Фильтр: «Все» или личные, группы и каналы в любом сочетании.
   const chip = (name: RegExp) =>
     page.getByRole('group', { name: 'Что показать в списке' }).getByRole('button', { name })
+  await chip(/Непрочитанные/).click()
+  await expect(rows).toHaveCount(2)
+  await expect(chip(/Непрочитанные/)).toContainText('2')
   await chip(/Группы/).click()
   await expect(club).toBeVisible()
   await expect(direct).toHaveCount(0)
@@ -155,6 +160,8 @@ async function checkGroups(page: Page): Promise<void> {
   await expect(modal).toContainText('Группа · 5 участников')
   await expect(modal.getByText('Читаем по главе')).toBeVisible()
   await expect(modal.getByTestId('group-mute')).toContainText('Включить уведомления')
+  await expect(modal.getByTestId('group-mentions')).toHaveAttribute('aria-pressed', 'false')
+  await expect(modal.getByTestId('group-mentions')).toContainText('Только упоминания')
   // Комнаты на клиенте нет — состав появится после подключения.
   await expect(
     modal.getByText('Список участников появится, когда чат подключится к серверу.')

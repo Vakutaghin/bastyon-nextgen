@@ -120,6 +120,14 @@ const {
           <Ban v-if="item.excluded" :size="15" />{{ item.label }}<X :size="15" />
         </button>
         <button
+          v-if="filters.matchAllTags && filters.selectedTags.length"
+          type="button"
+          aria-pressed="true"
+          @click="dialog = 'tags'"
+        >
+          {{ t('sidebar.allTags') }}
+        </button>
+        <button
           v-for="tag in filters.selectedTags"
           :key="'tag:' + tag"
           type="button"

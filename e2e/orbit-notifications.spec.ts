@@ -195,6 +195,31 @@ test('Подписки, топ, поиск, переход из события �
   await expect(items(page)).toHaveCount(0)
 })
 for (const width of [320, 1440]) {
+  test('Счетчик уведомлений в одну строку при ширине ' + width, async ({ page }) => {
+    await setup(page, width, 7)
+    await login(page)
+    const badge = bell(page).locator('b')
+    async function checkBadge(text: string) {
+      await expect(badge).toHaveText(text)
+      await expect(badge).toBeInViewport({ ratio: 1 })
+      const lines = await badge.evaluate((element) => {
+        const range = document.createRange()
+        range.selectNodeContents(element)
+        return range.getClientRects().length
+      })
+      expect(lines).toBe(1)
+    }
+    await checkBadge('12')
+    await patchStore(page, 'notifications', {
+      items: Array.from({ length: 100 }, (_, i) => ({
+        id: 'subscription-' + i,
+        type: 'subscribe',
+        nblock: HEIGHT + i + 1,
+      })),
+    })
+    await checkBadge('99+')
+  })
+
   test('Очистка в шапке охватывает весь выбранный раздел при ширине ' + width, async ({ page }) => {
     await setup(page, width, 24)
     await login(page)

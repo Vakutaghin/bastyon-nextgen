@@ -1,0 +1,88 @@
+--- a/src/node.rs
++++ b/src/node.rs
+@@ -20,4 +20,5 @@
+
+ use lxmf_core::announce;
++use rns_core::stamp::StampCost;
+ use base64::Engine as _;
+ use lxmf_core::constants::{
+@@ -72,5 +73,5 @@
+ const IDS_PER_REQUEST: usize = 5;
+ /// Дороже этого штамп считать не берёмся (минуты работы процессора).
+-const MAX_STAMP_COST: u8 = 20;
++const MAX_STAMP_COST: StampCost = StampCost::from_whole(20);
+
+ const LXMF: &str = "lxmf";
+@@ -126,5 +127,5 @@
+     hops: u8,
+     heard: f64,
+-) -> Option<(RnsEvent, Option<u8>)> {
++) -> Option<(RnsEvent, Option<StampCost>)> {
+     let aspect = aspect_of(&dest, &identity)?;
+     let mut pn_cost = None;
+@@ -506,5 +507,5 @@
+     cv: Condvar,
+     /// Стоимость штампа узлов доставки — из их announce.
+-    pn_costs: Mutex<HashMap<[u8; 16], u8>>,
++    pn_costs: Mutex<HashMap<[u8; 16], StampCost>>,
+ }
+
+@@ -1090,5 +1091,5 @@
+     }
+
+-    fn stamp(&self, material: &[u8], cost: u8, rounds: u32) -> Result<[u8; STAMP_SIZE], String> {
++    fn stamp(&self, material: &[u8], cost: StampCost, rounds: u32) -> Result<[u8; STAMP_SIZE], String> {
+         if cost > MAX_STAMP_COST {
+             return Err(err("rns_stamp_too_expensive"));
+@@ -1105,5 +1106,5 @@
+     /// Стоимость штампа узла доставки: из announce; если его не слышали —
+     /// запросить путь (ответ несёт announce) и подождать.
+-    fn pn_cost(&self, pn: [u8; 16]) -> Result<u8, String> {
++    fn pn_cost(&self, pn: [u8; 16]) -> Result<StampCost, String> {
+         let deadline = Instant::now() + PATH_TIMEOUT;
+         loop {
+@@ -1130,5 +1131,5 @@
+     /// шифрование адресату и штамп узла.
+     fn prepare(&self, job: &SendJob) -> Result<OutboundMessage, String> {
+-        let cost = self.router().get_stamp_cost(&job.dest).filter(|c| *c > 0);
++        let cost = self.router().get_stamp_cost(&job.dest).filter(|c| *c > StampCost::ZERO);
+         let stamp = match cost {
+             Some(cost) => Some(self.stamp(&job.id, cost, WORKBLOCK_EXPAND_ROUNDS)?),
+@@ -1152,5 +1153,5 @@
+                     .recall_key(job.dest)
+                     .ok_or_else(|| err("rns_unknown_destination"))?;
+-                let recipient = Identity::from_public_key(&key);
++                let recipient = Identity::from_public_key(&key).map_err(|_| err("rns_bad_key"))?;
+                 let encrypted = recipient
+                     .encrypt(&packed.packed[DESTINATION_LENGTH..], &mut OsRng)
+@@ -1178,4 +1179,7 @@
+         }
+         Ok(OutboundMessage {
++            link_packet: None,
++            tracking: Default::default(),
++            include_ticket: false,
+             destination_hash: job.dest,
+             source_hash: self.delivery_hash,
+@@ -1803,5 +1807,5 @@
+     /// писать ему можно, не дожидаясь его announce. Ключ должен давать этот адрес.
+     pub fn learn(&self, dest: [u8; 16], public_key: [u8; 64]) -> Result<(), String> {
+-        let identity = Identity::from_public_key(&public_key);
++        let identity = Identity::from_public_key(&public_key).map_err(|_| err("rns_bad_key"))?;
+         if delivery_hash_of(identity.hash()) != dest {
+             return Err(err("rns_bad_key"));
+@@ -1884,5 +1888,5 @@
+         };
+         let packed = self.ctx.sign_pack(&job, None)?;
+-        let recipient = Identity::from_public_key(&key);
++        let recipient = Identity::from_public_key(&key).map_err(|_| err("rns_bad_key"))?;
+         let paper = message::paper_pack(&packed.packed, |data| {
+             recipient
+@@ -2258,4 +2262,8 @@
+         ] {
+             let event = message_event(&LxmDelivery {
++                lxmf_bytes: vec![],
++                stamp_valid: None,
++                stamp_value: None,
++                unverified_reason: None,
+                 destination_hash: [0; 16],
+                 source_hash: [1; 16],

@@ -8,6 +8,7 @@
 
 import type { Channel } from '@tauri-apps/api/core'
 import { radioErrorFrom } from '../radio/types'
+import { confirmedCommand } from './confirmed-command'
 
 /** Интерфейс Reticulum: хаб сообщества по TCP, LAN или RNode по USB. */
 export type RnsInterface =
@@ -124,6 +125,7 @@ export type RnsEvent =
   | {
       kind: 'sync'
       request?: number
+      reason?: 'rns_sync_refused' | 'mesh_module_stopped'
       state: 'idle' | 'requesting' | 'receiving' | 'done' | 'failed'
       received: number
     }
@@ -237,10 +239,14 @@ export const rnsSetPropagationNode = async (hash: string | null): Promise<void> 
     : invoke('rns_set_propagation_node', { hash })
 
 export const rnsSync = async (request: number): Promise<void> =>
-  onAndroid() ? (await android()).sync(request) : invoke('rns_sync', { request })
+  onAndroid()
+    ? (await android()).syncConfirmed(request)
+    : confirmedCommand(() => invoke('rns_sync_confirmed', { request }))
 
 export const rnsStored = async (receipt: string): Promise<void> =>
-  onAndroid() ? (await android()).stored(receipt) : invoke('rns_stored', { receipt })
+  onAndroid()
+    ? (await android()).stored(receipt)
+    : confirmedCommand(() => invoke('rns_stored', { receipt }))
 
 /** Страница NomadNet: запрос `path` у узла по Link; ответ — micron или файл. */
 export const rnsPage = async (

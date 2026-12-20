@@ -9,6 +9,7 @@ import { registerLocalMedia, releaseLocalMedia } from '@/features/messenger/serv
 import { t } from '@/i18n'
 import { hashId } from '../relations'
 import { parseMeshDialogId } from '../ids'
+import { unknownDelivery } from './mesh-delivery'
 import { canPlayOggOpus } from '../voice'
 
 function transportOf(dialogId: string): ChatTransport | undefined {
@@ -71,7 +72,7 @@ export function meshMessageToMessenger(m: MeshMessageRecord): Message {
     read: true,
     status: m.status === 'received' ? 'sent' : m.status,
     transport: transportOf(m.dialogId),
-    deliveryUnknown: m.error === 'delivery_unknown',
+    deliveryUnknown: unknownDelivery(m),
     meshReplyable:
       m.packetId || (hashId(m.lxmfId) && (m.mine || m.lxmfSignature === 'verified'))
         ? true
@@ -131,7 +132,23 @@ export function meshMessagesToMessenger(list: MeshMessageRecord[]): Message[] {
   })
 }
 
-export function meshDialogToMessenger(d: MeshDialogRecord): Dialog {
+function lastOutgoing(d: MeshDialogRecord, list?: MeshMessageRecord[]) {
+  if (!d.lastMine || !list) return
+  for (let i = list.length - 1; i >= 0; i--) {
+    const m = list[i]!
+    if (m.ts < d.lastTs) break
+    if (
+      m.mine &&
+      m.ts === d.lastTs &&
+      m.reactionTo === undefined &&
+      m.lxmfRelation?.kind !== 'reaction'
+    )
+      return m
+  }
+}
+
+export function meshDialogToMessenger(d: MeshDialogRecord, list?: MeshMessageRecord[]): Dialog {
+  const last = lastOutgoing(d, list)
   return {
     id: d.id,
     partner: { id: d.id, name: d.unverified ? t('mesh.chat.unverified') + ' - ' + d.name : d.name },
@@ -139,14 +156,15 @@ export function meshDialogToMessenger(d: MeshDialogRecord): Dialog {
     lastMessage:
       d.lastTs > 0
         ? {
-            id: `${d.id}|last`,
+            id: last?.id ?? `${d.id}|last`,
             chatId: d.id,
             senderId: d.lastMine ? 'me' : d.id,
             text: d.lastText,
             type: 'text',
             timestamp: d.lastTs,
             read: true,
-            status: 'sent',
+            status: last && last.status !== 'received' ? last.status : 'sent',
+            deliveryUnknown: last && unknownDelivery(last),
             transport: d.network,
           }
         : undefined,

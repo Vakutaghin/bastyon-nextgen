@@ -28,6 +28,8 @@ import { groupMembers, membersTitle, previewMemberIds, readGroupState } from '..
 import { PCRYPTO_DIALOG_TIMEOUT } from '../consts'
 import { groupPlaintextReason } from '../messenger-chat-store/encryption-rule'
 import type { MessengerStoreContext } from './types'
+import { findUnreadMention } from './unread-mentions'
+import { hasMentionsTag } from '../../lib/group-notifications'
 import { pinOrderFromTags } from '../../lib/chat-pins'
 
 /**
@@ -84,11 +86,49 @@ export function useDialogMapping(ctx: MessengerStoreContext) {
    * приглашение легко было не заметить.
    */
   const unreadCountOf = (room: LooseRoom): number => {
-    if (uiStore.activeChatId === room.roomId) return 0
+    if (uiStore.isChatOnScreen(room.roomId)) return 0
     const count =
       room.getUnreadNotificationCount('total') || room.getUnreadNotificationCount('ns.total') || 0
     if (room.getMyMembership?.() === 'invite') return Math.max(count, 1)
     return count > 0 && isReadToEnd(room) ? 0 : count
+  }
+
+  // Карточка заменяется при изменении ленты. Не повторяем расшифровку на
+  // каждую чужую квитанцию и не задерживаем открытие списка остальных комнат.
+  const scanned = new WeakSet<Dialog>()
+  function refreshReadState(dialog: Dialog, room: LooseRoom) {
+    if (dialog.invite || (!dialog.group && !dialog.hasUnread)) return
+    const me = matrixService.getClient()?.getUserId?.()
+    if (!me) return
+    const isRead =
+      typeof room.hasUserReadEvent === 'function'
+        ? (id: string) => !!room.hasUserReadEvent(me, id)
+        : undefined
+    if (dialog.hasUnread && dialog.lastMessage && isRead?.(dialog.lastMessage.id))
+      delete dialog.hasUnread
+    if (!dialog.group) return
+    const cleared = () =>
+      uiStore.isChatOnScreen(dialog.id) || (!dialog.unreadCount && !dialog.hasUnread)
+    if (cleared() || (dialog.unreadMentionId && isRead?.(dialog.unreadMentionId))) {
+      delete dialog.unreadMentionId
+      if (cleared()) return
+    }
+    if (scanned.has(dialog)) return
+    scanned.add(dialog)
+    const list = uiStore.dialogs
+    const canceled = () => cleared() || list !== uiStore.dialogs
+    void findUnreadMention(
+      dialog,
+      getRoomTimelineEvents(room),
+      me,
+      isRead,
+      chatStore.mapEventToMessage,
+      canceled
+    ).then((id) => {
+      if (canceled()) return
+      if (id && !isRead?.(id)) dialog.unreadMentionId = id
+      else delete dialog.unreadMentionId
+    })
   }
 
   /**
@@ -106,6 +146,7 @@ export function useDialogMapping(ctx: MessengerStoreContext) {
       if (dialog.invite && room.getMyMembership?.() === 'join') delete dialog.invite
       const count = unreadCountOf(room)
       if (dialog.unreadCount !== count) dialog.unreadCount = count
+      refreshReadState(dialog, room)
     }
   }
 
@@ -331,12 +372,13 @@ export function useDialogMapping(ctx: MessengerStoreContext) {
     const startedByMe = !!creator && creator === myUserId
 
     const muted = matrixService.isRoomMuted(room.roomId)
+    const mentionsOnly = !!group && !invited && hasMentionsTag(room.tags)
     const pinned = invited ? undefined : pinOrderFromTags(room.tags)
     // Без звука сервер непрочитанные не считает: новое видно по отметке прочтения.
     // Приглашение считается само (unreadCountOf).
     const hasUnread =
-      uiStore.activeChatId !== room.roomId &&
-      muted &&
+      !uiStore.isChatOnScreen(room.roomId) &&
+      (muted || (mentionsOnly && !unreadCount)) &&
       !!lastMessage &&
       !!myUserId &&
       lastMessage.senderId !== myUserId &&
@@ -352,6 +394,7 @@ export function useDialogMapping(ctx: MessengerStoreContext) {
       ...(group ? { group } : {}),
       ...(departedDirectPeer(room, myUserId) ? { peerLeft: true } : {}),
       ...(muted ? { muted } : {}),
+      ...(mentionsOnly ? { mentionsOnly } : {}),
       ...(hasUnread ? { hasUnread } : {}),
       ...(invited ? { invite: { by: invitedBy } } : {}),
       ...(startedByMe ? { startedByMe } : {}),

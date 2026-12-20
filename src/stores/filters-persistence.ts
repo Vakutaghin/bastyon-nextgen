@@ -10,6 +10,7 @@ export interface FiltersSnapshot {
   mutedCategoryIds: string[]
   customCategories: Category[]
   selectedTags: string[]
+  matchAllTags?: boolean
   topFirst: boolean
   /** «Новые посты сразу»: новые встают наверх ленты сами. */
   liveFeed: boolean
@@ -29,6 +30,7 @@ interface PersistedFilters {
   excludedCategories?: string[]
   mutedCategoryIds?: string[]
   selectedTags?: string[]
+  matchAllTags?: boolean
   topFirst?: boolean
   liveFeed?: boolean
   minReputation?: number | null
@@ -64,6 +66,7 @@ export async function loadFiltersFromSettings(): Promise<Partial<FiltersSnapshot
       snapshot.selectedTags = settings.selectedTags
     }
     // Как и liveFeed: строка "false" из битой записи иначе читалась бы как «да».
+    if (typeof settings.matchAllTags === 'boolean') snapshot.matchAllTags = settings.matchAllTags
     if (typeof settings.topFirst === 'boolean') {
       snapshot.topFirst = settings.topFirst
     }
@@ -88,6 +91,7 @@ export async function saveFiltersToSettings(snapshot: FiltersSnapshot): Promise<
       selectedCategories: JSON.parse(JSON.stringify(snapshot.selectedCategories)),
       customCategories: JSON.parse(JSON.stringify(snapshot.customCategories)),
       selectedTags: JSON.parse(JSON.stringify(snapshot.selectedTags)),
+      matchAllTags: snapshot.matchAllTags,
       topFirst: snapshot.topFirst,
       liveFeed: snapshot.liveFeed,
       minReputation: snapshot.minReputation,

@@ -105,6 +105,7 @@
 </template>
 
 <script setup lang="ts">
+import { formatTopReputation } from '@/helpers/common/top-format'
 import { computed, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
@@ -255,13 +256,7 @@ const authorAvatar = computed<string | null>(() =>
   userAvatar(displayAuthor.value.address, displayAuthor.value.avatar)
 )
 
-const formattedReputation = computed<string>(() => {
-  const rep = displayAuthor.value.reputation || 0
-  if (Math.abs(rep) < 1000) return rep.toString()
-  const val = rep / 1000
-  const rounded = Math.round(val * 10) / 10
-  return `${rounded}K`
-})
+const formattedReputation = computed(() => formatTopReputation(displayAuthor.value.reputation))
 
 // ── Подписка (follow) из ленты ──────────────────────────────────────
 const authorAddress = computed<string>(() => displayAuthor.value?.address || '')

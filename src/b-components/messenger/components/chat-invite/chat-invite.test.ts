@@ -133,6 +133,16 @@ describe('окно приглашения в чат', () => {
     expect(wrapper!.find('[data-testid="invite-accept"]').exists()).toBe(true)
   })
 
+  it('при отказе от приглашения убирает прежнюю ошибку принятия', async () => {
+    mocks.acceptInvite.mockRejectedValueOnce(new Error('network'))
+    open(direct())
+    await wrapper!.find('[data-testid="invite-accept"]').trigger('click')
+    await flushPromises()
+    expect(text()).toContain('Не удалось принять приглашение')
+    await wrapper!.find('[data-testid="invite-decline"]').trigger('click')
+    expect(text()).not.toContain('Не удалось принять приглашение')
+  })
+
   it('сервер отказал (пригласивший вышел) — только убрать из списка', async () => {
     mocks.acceptInvite.mockRejectedValueOnce({ errcode: 'M_FORBIDDEN', httpStatus: 403 })
     open(direct())

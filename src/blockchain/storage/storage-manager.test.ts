@@ -131,12 +131,14 @@ describe('clearAllUserData', () => {
     localStorage.setItem('BST_MESH_DEVICE_P1', '{"meshtastic":{"transport":"tcp"}}')
     localStorage.setItem('BST_RNS_P1', '{"interfaces":[]}')
     localStorage.setItem('BST_MESH_ROUTES_P1', '{}')
+    localStorage.setItem('BST_MESH_INBOX_P1:one', '{}')
 
     clearAllUserData()
 
     expect(localStorage.getItem('BST_MESH_DEVICE_P1')).toBeNull()
     expect(localStorage.getItem('BST_RNS_P1')).toBeNull()
     expect(localStorage.getItem('BST_MESH_ROUTES_P1')).toBeNull()
+    expect(localStorage.getItem('BST_MESH_INBOX_P1:one')).toBeNull()
   })
 })
 
@@ -158,7 +160,9 @@ describe('clearAccountScopedLocalData', () => {
     localStorage.setItem('BST_RNS_P1', '{}')
     localStorage.setItem('BST_RNS_P2', '{}')
     localStorage.setItem('BST_MESH_ROUTES_P1', '{}')
+    localStorage.setItem('BST_MESH_INBOX_P1:one', '{}')
     localStorage.setItem('BST_MESH_ROUTES_P2', '{}')
+    localStorage.setItem('BST_MESH_INBOX_P2:two', '{}')
 
     clearAccountScopedLocalData('P1')
 
@@ -166,7 +170,9 @@ describe('clearAccountScopedLocalData', () => {
     expect(localStorage.getItem('BST_RNS_P1')).toBeNull()
     expect(localStorage.getItem('BST_RNS_P2')).not.toBeNull()
     expect(localStorage.getItem('BST_MESH_ROUTES_P1')).toBeNull()
+    expect(localStorage.getItem('BST_MESH_INBOX_P1:one')).toBeNull()
     expect(localStorage.getItem('BST_MESH_ROUTES_P2')).not.toBeNull()
+    expect(localStorage.getItem('BST_MESH_INBOX_P2:two')).not.toBeNull()
   })
 })
 

@@ -1,15 +1,13 @@
 import * as sdk from 'matrix-js-sdk'
+import { matrixFailure, type MatrixFailure } from '../lib/sync-error'
+import { MATRIX_LOGIN_TIMEOUT } from '../lib/matrix-timeouts'
 
 import type { KeyPair } from '@/blockchain/types/keys'
 import { matrixFetch } from '@/helpers/api/request'
 import { addressToHex, hexToAddress } from './matrix-service/address-codec'
 import { setUserIgnored } from './matrix-service/ignored-users'
 import { resolveMxcHttpUrl } from './matrix-service/mxc-resolver'
-import {
-  loginFailureDetail,
-  normalizeLoginAddress,
-  performMatrixLogin,
-} from './matrix-service/auth'
+import { normalizeLoginAddress, performMatrixLogin } from './matrix-service/auth'
 import {
   getDefaultMatrixBaseUrl,
   createIndexedDbStore,
@@ -53,6 +51,7 @@ import { logger } from '@/services/logger'
 import type { MatrixClient, MatrixEventContent } from './matrix-service/types'
 import type { MatrixClient as SdkMatrixClient, ICreateClientOpts } from 'matrix-js-sdk'
 import { Preset, PushRuleActionName, Visibility } from 'matrix-js-sdk'
+import { MENTIONS_TAG, type NotificationMode } from '../lib/group-notifications'
 import { PIN_TAG } from '../lib/chat-pins'
 import { isNotInRoomError } from '../lib/invite-error'
 import { isNotFoundError } from '../lib/archive-merge'
@@ -196,12 +195,17 @@ export class MatrixService {
     address: string,
     passwordOrKeyPair?: string | KeyPair,
     loginToken?: string,
-    onFailure?: (detail: string) => void
+    onFailure?: (failure: MatrixFailure) => void
   ) {
     const session = this.session
     let stage: 'login' | 'init' = 'login'
     try {
-      const loginOpts: ICreateClientOpts = { baseUrl: this.baseUrl }
+      // Сторож синхронизации включается только после входа. Пока ответа нет,
+      // SDK должен прервать запрос, чтобы стор мог предложить повтор.
+      const loginOpts: ICreateClientOpts = {
+        baseUrl: this.baseUrl,
+        localTimeoutMs: MATRIX_LOGIN_TIMEOUT,
+      }
       loginOpts.fetchFn = (input: RequestInfo | URL, init?: RequestInit) => matrixFetch(input, init)
 
       const tempClient = sdk.createClient(loginOpts)
@@ -251,7 +255,7 @@ export class MatrixService {
 
       return false
     } catch (e) {
-      onFailure?.(loginFailureDetail(stage, e))
+      onFailure?.(matrixFailure(stage, e))
       return false
     }
   }
@@ -739,9 +743,26 @@ export class MatrixService {
     }
   }
 
-  public async setRoomMuted(roomId: string, muted: boolean): Promise<void> {
-    if (!this.client) throw new Error('Client not initialized')
-    await this.client.setRoomMutePushRule('global', roomId, muted)
+  public async setRoomNotifications(
+    roomId: string,
+    mode: NotificationMode,
+    previous: { muted: boolean; mentionsOnly: boolean }
+  ): Promise<void> {
+    const client = this.client
+    if (!client) throw new Error('Client not initialized')
+    const changeTag = (on: boolean) =>
+      on ? client.setRoomTag(roomId, MENTIONS_TAG) : client.deleteRoomTag(roomId, MENTIONS_TAG)
+    const mentions = mode === 'mentions'
+    const mute = mode === 'muted'
+    // Снимаем полную тишину только после установки нужного фильтра.
+    if (mentions !== previous.mentionsOnly) await changeTag(mentions)
+    if (mute === previous.muted) return
+    try {
+      await client.setRoomMutePushRule('global', roomId, mute)
+    } catch (error) {
+      if (mentions !== previous.mentionsOnly) await changeTag(previous.mentionsOnly)
+      throw error
+    }
   }
 
   /**

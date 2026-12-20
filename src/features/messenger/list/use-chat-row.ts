@@ -14,6 +14,7 @@ import {
 } from '@/features/messenger/types'
 import { useAudioCallStore } from '@/features/messenger/store/audio-call-store'
 import { useMessengerStore } from '@/features/messenger/store'
+import { useMessengerUiStore } from '@/features/messenger/store/messenger-ui-store'
 import { useMessengerChatStore } from '@/features/messenger/store/messenger-chat-store'
 import { useMessengerArchiveStore } from '@/features/messenger/store/messenger-archive-store'
 import { useMessengerScreenStore } from '@/features/messenger/store/messenger-screen-store'
@@ -25,6 +26,7 @@ import {
 import { matrixService } from '@/features/messenger/services/matrix-service'
 import { chatUserName } from '@/features/messenger/helpers'
 import { ENCRYPTED_MESSAGE_PLACEHOLDER } from '@/features/messenger/store/consts'
+import { useDialogNotifications } from '../room/use-dialog-notifications'
 import { lastMessageMark } from './last-message-mark'
 export function useChatRow(props: { dialog: Dialog }) {
   const { t } = useI18n()
@@ -221,9 +223,10 @@ export function useChatRow(props: { dialog: Dialog }) {
     return m && isMine(m) && !m.deleted ? lastMessageMark(m, lastSeen.value, t) : null
   })
 
-  const lastFailed = computed<boolean>(() => {
+  const lastFailed = computed(() => {
     const m = lastMessage.value
-    return !!m && isMine(m) && m.status === 'failed'
+    if (!m || !isMine(m) || m.status !== 'failed') return null
+    return t(m.deliveryUnknown ? 'mesh.chat.deliveryUnknown' : 'messenger.notSent')
   })
 
   /**
@@ -237,8 +240,10 @@ export function useChatRow(props: { dialog: Dialog }) {
     void store.setDialogPinned(props.dialog.id, !pinned.value)
   }
 
-  function onToggleMuted(): void {
-    void store.setDialogMuted(props.dialog.id, !props.dialog.muted)
+  const ui = useMessengerUiStore()
+  function prepareMentionJump(): void {
+    const { id: chatId, unreadMentionId: id } = props.dialog
+    if (id) ui.mentionJump = { chatId, id }
   }
 
   return {
@@ -268,6 +273,7 @@ export function useChatRow(props: { dialog: Dialog }) {
     canPin,
     pinned,
     onTogglePinned,
-    onToggleMuted,
+    ...useDialogNotifications(() => props.dialog),
+    prepareMentionJump,
   }
 }

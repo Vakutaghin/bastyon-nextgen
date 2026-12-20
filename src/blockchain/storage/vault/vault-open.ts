@@ -54,7 +54,9 @@ async function decrypt(key: CryptoKey, env: VaultEnvelope): Promise<Uint8Array> 
   return secret
 }
 
-type DeviceResult = { secret: Uint8Array } | { issue: 'V-STORAGE' | 'V-KEY' | 'V-DECRYPT' }
+type DeviceResult =
+  | { secret: Uint8Array; env: VaultEnvelope }
+  | { issue: 'V-STORAGE' | 'V-KEY' | 'V-DECRYPT' }
 
 export async function openDevice(copies: Copies, store: VaultKeyStore): Promise<DeviceResult> {
   const { primary, backup } = copies
@@ -94,7 +96,7 @@ export async function openDevice(copies: Copies, store: VaultKeyStore): Promise<
       }
       if (!copies.current()) return { issue: 'V-STORAGE' }
       copies.repair(env)
-      return { secret }
+      return { secret, env }
     }
   }
   return { issue: copies.current() ? issue : 'V-STORAGE' }
@@ -122,5 +124,5 @@ export async function openPassphrase(copies: Copies, pw: string, env: Passphrase
     verified = backup
   }
   copies.repair(verified)
-  return secret
+  return { secret, env: verified }
 }

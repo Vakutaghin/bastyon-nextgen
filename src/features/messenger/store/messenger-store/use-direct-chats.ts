@@ -105,7 +105,8 @@ export function useDirectChats(
 
     const partnerId = partnerMatrixId(address)
 
-    let roomId = findExistingRoomByAddress(address)
+    let roomId = await findExistingRoomByAddress(address)
+    if (!current() || run !== session() || client !== matrixService.getClient()) return null
     if (!roomId) {
       roomId = await matrixService.createDirectRoom(partnerId)
       if (run !== session() || client !== matrixService.getClient()) return null
@@ -237,7 +238,8 @@ export function useDirectChats(
     if (!current()) return
     await waitForFirstSync()
     if (!current()) return
-    const existingRoomId = findExistingRoomByAddress(address, true)
+    const existingRoomId = await findExistingRoomByAddress(address, true)
+    if (!current()) return
     if (existingRoomId) {
       switchToChatAndLoad(existingRoomId, true)
       return

@@ -17,6 +17,31 @@ const TAG_WEIGHT_FONT: Record<number, string> = {
 
 export const SC_Tags = styled.div``
 
+export const SC_TagMode = styled.div`
+  display: flex;
+  gap: 3px;
+  padding: 3px;
+  margin-bottom: 10px;
+  background: var(--ui-bg-elevated);
+  border-radius: var(--ui-radius-md);
+
+  button {
+    flex: 1;
+    border: 0;
+    padding: 6px 3px;
+    font-size: 12px;
+    border-radius: var(--ui-radius-sm);
+    background: transparent;
+    color: var(--ui-text-toned);
+    cursor: pointer;
+  }
+
+  button[aria-pressed='true'] {
+    background: var(--ui-primary);
+    color: var(--ui-text-inverted);
+  }
+`
+
 export const SC_TagsHeader = styled.div`
   display: flex;
   align-items: center;

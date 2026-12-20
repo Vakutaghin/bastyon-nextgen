@@ -154,6 +154,8 @@ pub enum RnsEvent {
     },
     Sync {
         request: u32,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        reason: Option<&'static str>,
         state: String,
         received: u32,
     },

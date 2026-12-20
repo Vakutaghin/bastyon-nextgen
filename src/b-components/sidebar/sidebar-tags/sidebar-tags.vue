@@ -24,6 +24,17 @@
       </SC_TagsToggle>
     </SC_TagsHeader>
 
+    <SC_TagMode v-if="hasSelection" role="group" :aria-label="t('sidebar.trendingTags')">
+      <button
+        v-for="all in [false, true]"
+        :key="String(all)"
+        type="button"
+        :aria-pressed="filtersStore.matchAllTags === all"
+        @click="filtersStore.setMatchAllTags(all)"
+      >
+        {{ t(all ? 'sidebar.allTags' : 'sidebar.anyTag') }}
+      </button>
+    </SC_TagMode>
     <FilterEditor v-if="adding" tags-only @close="adding = false" />
     <SC_TagsList v-if="extraTags.length">
       <SC_TagsItem
@@ -80,6 +91,7 @@ import { useFiltersStore } from '@/stores/filters-store'
 import Spin from '@/components/spin/spin.vue'
 import { ICON_PRIMARY_24 } from '@/styles/icon-styles'
 import {
+  SC_TagMode,
   SC_Tags,
   SC_TagsHeader,
   SC_TagsControls,

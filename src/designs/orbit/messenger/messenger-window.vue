@@ -11,12 +11,12 @@ import {
   Search,
   X,
   MessagesSquare,
-  MailPlus,
 } from '@lucide/vue'
 import { useI18n } from 'vue-i18n'
 import { layerRoot } from '@/services/layers/layer-root'
 import { shortAddress } from '@/services/user-names'
 import { userMark } from '@/helpers/profile/user-mark'
+import { copyMatrixDiagnostic } from '@/features/messenger/list/copy-matrix-diagnostic'
 import { KIND_CHIPS } from '@/features/messenger/list/use-chat-list'
 import { useMessengerActivity } from '@/features/messenger/list/use-messenger-activity'
 import OrbitButton from '../controls/orbit-button.vue'
@@ -41,6 +41,8 @@ const {
   widget,
   store,
   screen,
+  unreadOnly,
+  unreadCount,
   invitesOnly,
   showAll,
   isOn,
@@ -207,7 +209,14 @@ onBeforeUnmount(() => {
             >{{ store.syncError }}
             <small v-if="store.syncErrorDetail">{{ store.syncErrorDetail }}</small></span
           >
-          <OrbitButton variant="soft" @click="store.retrySync()">{{
+          <OrbitButton
+            v-if="store.syncErrorDetail"
+            variant="soft"
+            @click="copyMatrixDiagnostic(store.syncErrorDetail)"
+          >
+            {{ t('appMsg.messenger.copyDiagnostic') }}
+          </OrbitButton>
+          <OrbitButton v-if="!store.loginLimited" variant="soft" @click="store.retrySync()">{{
             t('appMsg.messenger.syncRetry')
           }}</OrbitButton>
         </div>
@@ -243,38 +252,51 @@ onBeforeUnmount(() => {
               :aria-label="t('messenger.filterLabel')"
               class="filters"
             >
-              <button
-                type="button"
-                data-filter="all"
-                :aria-pressed="showAll"
-                @click="store.setChatFilter([])"
-              >
-                <MessagesSquare :size="16" /> {{ t('messenger.filterAll') }}
-              </button>
-              <button
-                type="button"
-                data-filter="invites"
-                :aria-pressed="invitesOnly"
-                @click="store.setChatFilter(invitesOnly ? [] : ['invites'])"
-              >
-                <MailPlus :size="16" /> {{ t('messenger.filterInvites') }}
-                <b v-if="inviteCount">{{ inviteCount }}</b>
-              </button>
-              <button
-                v-for="f in KIND_CHIPS"
-                :key="f.id"
-                type="button"
-                :data-filter="f.id"
-                :aria-pressed="isOn(f.id)"
-                @click="store.toggleChatKind(f.id)"
-              >
-                {{ t(f.label) }}
-                <b
-                  v-if="!showAll && !isOn(f.id) && hiddenNew[f.id]"
-                  :aria-label="t('messenger.filterHasNew', { n: hiddenNew[f.id] })"
-                  >{{ hiddenNew[f.id] }}</b
+              <div>
+                <button
+                  type="button"
+                  data-filter="all"
+                  :aria-pressed="showAll"
+                  @click="store.setChatFilter([])"
                 >
-              </button>
+                  {{ t('messenger.filterAll') }}
+                </button>
+                <button
+                  type="button"
+                  data-filter="unread"
+                  :aria-pressed="unreadOnly"
+                  @click="store.setChatFilter(unreadOnly ? [] : ['unread'])"
+                >
+                  {{ t('messenger.filterUnread') }}
+                  <b v-if="unreadCount">{{ unreadCount }}</b>
+                </button>
+                <button
+                  type="button"
+                  data-filter="invites"
+                  :aria-pressed="invitesOnly"
+                  @click="store.setChatFilter(invitesOnly ? [] : ['invites'])"
+                >
+                  {{ t('messenger.filterInvites') }}
+                  <b v-if="inviteCount">{{ inviteCount }}</b>
+                </button>
+              </div>
+              <div>
+                <button
+                  v-for="f in KIND_CHIPS"
+                  :key="f.id"
+                  type="button"
+                  :data-filter="f.id"
+                  :aria-pressed="isOn(f.id)"
+                  @click="store.toggleChatKind(f.id)"
+                >
+                  {{ t(f.label) }}
+                  <b
+                    v-if="!showAll && !isOn(f.id) && hiddenNew[f.id]"
+                    :aria-label="t('messenger.filterHasNew', { n: hiddenNew[f.id] })"
+                    >{{ hiddenNew[f.id] }}</b
+                  >
+                </button>
+              </div>
             </div>
             <div
               :key="isSearching ? 'search' : 'list'"

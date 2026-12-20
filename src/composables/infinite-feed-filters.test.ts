@@ -74,6 +74,63 @@ describe('useInfiniteFeed - filters', () => {
     }
   })
 
+  it('все теги, любая категория и исключения проверяются поверх выдачи старой ноды', async () => {
+    const rpc = vi.mocked(fetchDatePage)
+    const tags = ['лес', ...Array.from({ length: 10 }, (_, i) => 'tag' + i)]
+    filtersStore.selectedTags = [...tags, 'ЛЕС']
+    filtersStore.selectedCategories = ['c1']
+    filtersStore.excludedCategories = ['c2']
+    filtersStore.allCategories = [
+      { id: 'c1', tags: ['озеро', 'парк'] },
+      { id: 'c2', tags: ['скрыть'] },
+    ]
+    try {
+      const feed = mountFeed()
+      await deliver(page('before'))
+      filtersStore.matchAllTags = true
+      await nextTick()
+      expect(feed.allPosts.value).toEqual([])
+      rpc.mockClear()
+      rpc.mockResolvedValueOnce({
+        response: {
+          data: {
+            contents: [
+              { txid: 'partial', t: [...tags.slice(0, 10), 'парк'] },
+              { txid: 'missing-category', t: tags },
+              { txid: 'excluded', t: [...tags, 'парк', 'скрыть'] },
+            ],
+          },
+        },
+        requested: 3,
+      } as never)
+      rpc.mockResolvedValueOnce({
+        response: {
+          data: {
+            contents: [
+              { txid: 'match', t: [...tags.slice(1), encodeURIComponent('ЛЕС'), 'озеро'] },
+            ],
+          },
+        },
+        requested: 20,
+      } as never)
+      expect(await queryState.lastOptions!.queryFn!()).toMatchObject({
+        data: { contents: [{ txid: 'match' }] },
+      })
+      const expected = [
+        encodeURIComponent('лес'),
+        ...tags.slice(1, 10).map((tag) => 'required:' + tag),
+      ]
+      expect(rpc.mock.calls.map(([ctx]) => ctx.allTags)).toEqual([expected, expected])
+      expect(rpc.mock.calls[1]![0].currentTxid).toBe('excluded')
+    } finally {
+      filtersStore.matchAllTags = false
+      filtersStore.selectedTags = []
+      filtersStore.selectedCategories = []
+      filtersStore.excludedCategories = []
+      filtersStore.allCategories = []
+    }
+  })
+
   it('sends category and picked tags in lower case, like legacy', async () => {
     filtersStore.selectedCategories = ['c4', 'custom_x']
     filtersStore.allCategories = [{ id: 'c4', tags: ['криптовалюта'] }]

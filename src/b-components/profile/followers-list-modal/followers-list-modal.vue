@@ -64,7 +64,8 @@
             <SC_RowInfo>
               <SC_RowName data-testid="relations-name">{{ row.name }}</SC_RowName>
               <SC_RowMeta
-                >{{ t('relations.reputation') }}: {{ row.reputation.toFixed(1) }}</SC_RowMeta
+                >{{ t('relations.reputation') }}:
+                {{ formatTopReputation(row.reputation) }}</SC_RowMeta
               >
             </SC_RowInfo>
           </SC_RowMain>
@@ -110,6 +111,7 @@
 </template>
 
 <script setup lang="ts">
+import { formatTopReputation } from '@/helpers/common/top-format'
 import { computed, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'

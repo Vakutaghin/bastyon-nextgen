@@ -8,6 +8,7 @@ import {
   deriveMessengerKeys,
   generateKeyPairFromMnemonic,
 } from '../../src/blockchain/core/keys/key-generator'
+import { Buffer } from '../../src/blockchain/utils/buffer-polyfill'
 import { generatePocketnetAddress } from '../../src/blockchain/core/addresses/address-generator'
 import { signRevocation, type MeshBinding } from '../../src/mesh/binding'
 import { useMockNode } from './mock-node'
@@ -15,21 +16,27 @@ import { signIn, MNEMONIC } from './mock-mesh'
 
 const host = 'matrix.pocketnet.app'
 export const room = '!offline:' + host
-const privateKey = Buffer.from(Uint8Array.from({ length: 32 }, (_, i) => i + 45))
-const publicKey = Buffer.from(ECPairFactory(ecc).fromPrivateKey(privateKey).publicKey)
-const address = generatePocketnetAddress(publicKey).address
+const privateKey = Uint8Array.from({ length: 32 }, (_, i) => i + 45)
+const publicKey = ECPairFactory(ecc).fromPrivateKey(privateKey).publicKey
+const address = generatePocketnetAddress(Buffer.from(publicKey)).address
 export const contact = { privateKey, publicKey, address }
 const peer = '@' + Buffer.from(address).toString('hex') + ':' + host
 const profile = {
   id: 2,
   address,
   name: 'MeshPilot',
-  k: deriveMessengerKeys(privateKey)
+  k: deriveMessengerKeys(Buffer.from(privateKey))
     .map((k) => k.public)
     .join(','),
 }
 
-function initialSync(me: string, binding: MeshBinding, time: number, withdrawn: boolean) {
+function initialSync(
+  me: string,
+  binding: MeshBinding,
+  time: number,
+  withdrawn: boolean,
+  updates: MeshBinding[]
+) {
   const members = [me, peer].map((id, i) => ({
     type: 'm.room.member',
     state_key: id,
@@ -71,7 +78,15 @@ function initialSync(me: string, binding: MeshBinding, time: number, withdrawn: 
         },
         { ...message, event_id: '$replay', origin_server_ts: time + 2 },
       ]
-    : [message]
+    : [
+        message,
+        ...updates.map((update, index) => ({
+          ...message,
+          event_id: '$update' + index,
+          origin_server_ts: time + 10 + index,
+          content: { ...message.content, bastyonMesh: [update] },
+        })),
+      ]
   return {
     next_batch: 'first',
     rooms: {
@@ -91,6 +106,8 @@ function initialSync(me: string, binding: MeshBinding, time: number, withdrawn: 
 export class MeshMatrix {
   online = true
   readonly sent: string[] = []
+  // Subsequent signed bindings in arrival order, including stale replays.
+  readonly updates: MeshBinding[] = []
   readonly time = Date.now() - 60000
   logins = 0
   syncs = 0
@@ -116,7 +133,7 @@ export class MeshMatrix {
       if (path.endsWith('/sync')) {
         if (synced) return
         synced = true
-        const result = initialSync(me, this.binding, this.time, this.withdrawn)
+        const result = initialSync(me, this.binding, this.time, this.withdrawn, this.updates)
         const events = result.rooms.join[room]!.timeline.events
         // Exercise the same direct encryption format as a real peer. No
         // plaintext fallback or pre-populated decryption cache in this fixture.
@@ -133,7 +150,7 @@ export class MeshMatrix {
             )
           },
           {
-            keys: deriveMessengerKeys(privateKey),
+            keys: deriveMessengerKeys(Buffer.from(privateKey)),
             peer,
             users: [
               {

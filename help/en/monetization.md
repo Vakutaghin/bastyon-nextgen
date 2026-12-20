@@ -46,7 +46,7 @@ A payout arrives at your main wallet as a transfer from Bastyon. In the [transac
 
 According to the team, a payout is for activity on posts from the last two weeks. In 2026 payouts came irregularly: sometimes several in a week, and the longest gap was up to three weeks.
 
-In Orbit, the monetization page lists incoming transfers marked `a:monetization`. The total covers the loaded transactions and counts only your share of each payment. You can load earlier transfers. Anyone can add the marker. Open a payout to check the sender and amount.
+On the monetization page, "Latest payout" shows your share and the date of the latest incoming transfer marked `a:monetization`. Select the card to open the transaction. In both Classic and Orbit, the payout history appears below the card. The total covers the loaded transactions and counts only your share of each payment. You can load earlier transfers. Anyone can add the marker. Open a payout to check the sender and amount.
 
 ## How to cash out
 

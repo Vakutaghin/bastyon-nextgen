@@ -293,8 +293,19 @@ export default {
     designReload:
       'Diese Seite wird neu geladen. Deine Auswahl wird auf diesem Gerät gespeichert. Du kannst in der Kopfzeile zurückwechseln.',
     designConfirm: 'Wechseln',
-    designBusy:
-      'Speichere zuerst deine Änderungen und beende laufende Anrufe, Übertragungen oder Aktionen.',
+    designPending:
+      'Netzwerkbestätigung ausstehend ({total}). Klicke auf die Sanduhr in der Kopfzeile, um den Status zu prüfen.',
+    designLocked: 'Entsperre zuerst die App.',
+    designRestoring: 'Warte, bis deine Sitzung wiederhergestellt ist.',
+    designCall: 'Beende den Anruf vor dem Designwechsel.',
+    designRecording: 'Beende zuerst die Aufnahme oder das Diktat.',
+    designDraft: 'Sende oder lösche deine Chatentwürfe. Beim Designwechsel gehen sie verloren.',
+    designUpload: 'Schließe ausstehende Video-Uploads ab oder brich sie ab.',
+    designDownload: 'Warte, bis die Videos heruntergeladen oder verschoben wurden.',
+    designIpfs: 'Warte, bis IPFS gestartet ist.',
+    designOperation: 'Warte, bis der aktuelle Vorgang abgeschlossen ist und versuche es erneut.',
+    designEdits:
+      'Speichere deine Änderungen oder warte, bis die Verarbeitung im offenen Formular abgeschlossen ist.',
     designError: 'Die Designauswahl konnte nicht gespeichert werden.',
     menu: 'Menü',
     back: 'Zurück',
@@ -949,6 +960,7 @@ export default {
     },
   },
   monetization: {
+    latestPayout: 'Letzte Auszahlung',
     payouts: 'Auszahlungen an Autoren',
     loaded: 'Summe der geladenen Auszahlungen ({count})',
     marker:
@@ -1630,6 +1642,10 @@ export default {
     unpinFailed: 'Chat konnte nicht losgelöst werden',
     filterLabel: 'Was die Liste zeigt',
     filterAll: 'Alle',
+    filterUnread: 'Ungelesen',
+    filterUnreadEmpty: 'Keine ungelesenen Nachrichten oder neuen Beiträge',
+    notifyMentions: 'Nur Erwähnungen',
+    notifyAllMessages: 'Alle Nachrichten',
     filterInvites: 'Einladungen',
     filterInvitesEmpty: 'Keine offenen Einladungen',
     filterDirect: 'Persönlich',
@@ -1710,6 +1726,7 @@ export default {
       leaveConfirmTitle: 'Gruppe verlassen?',
       leaveConfirmText:
         'Sie verlassen „{name}“ und erhalten keine Nachrichten mehr daraus. In eine geschlossene Gruppe kommen Sie nur mit einer neuen Einladung zurück.',
+      unreadMention: 'Du wurdest erwähnt',
       unread: 'Neue Nachrichten',
       unencrypted: 'nicht verschlüsselt',
       unencryptedLarge:
@@ -2777,6 +2794,7 @@ export default {
     feedEmptyLanguage: 'Keine Beiträge in dieser Sprache',
     feedEmptyLanguages: 'Keine Beiträge in diesen Sprachen',
     feedEmptyReputation: 'Keine Beiträge von Autoren mit Reputation ab {n}',
+    noMatchingTags: 'Bisher keine Beiträge mit passenden Tags',
     reputationPaused: 'Lange keine Beiträge von Autoren mit Reputation ab {n}',
     reputationContinue: 'Weiter suchen',
     newPosts: 'Neue Beiträge anzeigen ({n})',
@@ -2839,6 +2857,8 @@ export default {
     deleteCategoryTitle: 'Kategorie löschen?',
     deleteCategoryConfirm: 'Möchtest du diese Kategorie wirklich löschen?',
     trendingTags: 'Angesagte Tags',
+    anyTag: 'Beliebiger Tag',
+    allTags: 'Alle Tags',
     resetTags: 'Tags zurücksetzen',
     lastComments: 'Neueste Kommentare',
     noComments: 'Keine Kommentare',
@@ -3583,8 +3603,16 @@ export default {
       deviceEncryption: 'verschlüsselt im Funkgerät, nicht in der App',
       openChannel: 'öffentlicher Kanal – alle können lesen',
       privateChannel: 'Kanal mit gemeinsamem Schlüssel',
+      retryBlocked:
+        'Erneutes Senden abgebrochen. Die ursprüngliche Route wurde geändert oder ist nicht verfügbar.',
+      retryOriginal: 'Über denselben Knoten erneut senden?',
       deliveryUnknown: 'Zustellung unklar. Erneutes Senden kann ein Duplikat erzeugen',
-      storagePending: 'Nachricht im Speicher. Automatischer Speicherversuch folgt',
+      storagePending:
+        'Eine vorläufige Kopie ist vorhanden. Speicherplatz freigeben. Neuer Versuch in 15 Sekunden.',
+      storageRisk:
+        'Die Nachricht ist nur im Arbeitsspeicher. Beim Schließen kann sie verloren gehen. Speicherplatz freigeben. Neuer Versuch in 15 Sekunden.',
+      storageUnreadable:
+        'Eine vorläufige Funknachricht konnte nicht gelesen werden. Die Kopie bleibt bis zum nächsten Start erhalten.',
       unverified: 'Absender ungeprüft',
       keyConflict: 'Meshtastic-Schlüssel geändert. Versand pausiert.',
       savedKey: 'Gespeicherter Schlüssel',
@@ -3695,6 +3723,8 @@ export default {
       rns_no_propagation_node: 'Wählen Sie zuerst einen Zustellknoten.',
       rns_stamp_too_expensive:
         'Der Empfänger verlangt eine zu lange Stempelberechnung: Die Nachricht wurde nicht gesendet.',
+      rns_update_required:
+        'Aktualisiere die App, um Nachrichten mit Speicherbestätigung abzurufen. Aktualisiere auf dem Computer auch das Mesh-Netzwerkmodul.',
       rns_sync_refused: 'Der Zustellknoten hat die Nachrichten nicht herausgegeben.',
       bad_interface: 'Ungültige Schnittstelleneinstellungen.',
       unsupported_link: 'Diese Art von Link lässt sich hier nicht öffnen.',
@@ -4939,8 +4969,12 @@ export default {
         'Dieser Benutzer hat noch keine Verschlüsselungsschlüssel veröffentlicht, daher kann die Nachricht für ihn nicht verschlüsselt werden. Bitte ihn, die App zu öffnen, und versuche es erneut.',
       recipientKeysUnavailable:
         'Die Verschlüsselungsschlüssel dieses Benutzers konnten nicht abgerufen werden: Der Knoten hat nicht geantwortet. Prüfe die Verbindung und versuche es erneut.',
-      loginFailed:
-        'Die Anmeldung beim Messenger ist fehlgeschlagen. Prüfe die Verbindung und öffne ihn erneut.',
+      loginFailed: 'Anmeldung beim Messenger fehlgeschlagen',
+      loginLimited:
+        'Der Chatserver begrenzt vorübergehend die Anmeldungen. Wir versuchen es automatisch wieder.',
+      loginRejected:
+        'Der Chatserver hat die Anmeldung abgelehnt. Bleibt das Problem bestehen, gib den Code an den Support weiter.',
+      copyDiagnostic: 'Für den Support kopieren',
       me: 'Ich',
       you: 'Du',
       chat: 'Chat',

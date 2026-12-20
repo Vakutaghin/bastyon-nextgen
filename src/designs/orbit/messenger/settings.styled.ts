@@ -28,6 +28,11 @@ export const SC_Settings = styled.div`
     flex-wrap: wrap;
   }
 
+  button.mentions-only[aria-pressed='true'] {
+    background: var(--ui-primary);
+    color: var(--ui-text-inverted);
+  }
+
   .options button {
     flex: 1 auto;
     font-size: inherit;

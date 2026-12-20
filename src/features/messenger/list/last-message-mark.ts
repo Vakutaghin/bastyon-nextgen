@@ -19,6 +19,8 @@ export function lastMessageMark(
   const status =
     message.status === 'sent' && message.id.startsWith('~') ? 'sending' : message.status
   const mesh = isMeshTransport(message.transport)
+  // A saved mesh preview does not contain an ACK status until history loads.
+  if (mesh && message.id.endsWith('|last')) return null
   return deliveryMark(
     {
       status,

@@ -50,6 +50,7 @@ function trimDialog(d: Dialog): Dialog {
     id: d.id,
     partner: { id, name, avatar, verified, mark },
     unreadCount: d.unreadCount,
+    unreadMentionId: d.unreadMentionId,
     lastMessage: d.lastMessage ? trimMessage(d.lastMessage) : undefined,
     createdAt: d.createdAt,
     invite: d.invite,
@@ -57,6 +58,7 @@ function trimDialog(d: Dialog): Dialog {
     // Группа остаётся группой и до первого синка: значок, мозаика, число участников.
     group: d.group,
     muted: d.muted,
+    mentionsOnly: d.mentionsOnly,
     hasUnread: d.hasUnread,
     // Иначе до первого синка фильтр входящих прятал бы чаты, начатые вами.
     startedByMe: d.startedByMe,
@@ -101,7 +103,7 @@ export function saveDialogsSnapshot(address: string, dialogs: Dialog[]): void {
     const json = JSON.stringify({
       v: VERSION,
       dialogs: dialogs
-        .filter((d, index) => index < MAX_DIALOGS || d.invite || d.muted)
+        .filter((d, index) => index < MAX_DIALOGS || d.invite || d.muted || d.mentionsOnly)
         .map(trimDialog),
     })
     // Список перестраивается на каждое новое сообщение, а меняется реже.

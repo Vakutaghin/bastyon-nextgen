@@ -6,7 +6,7 @@
  * - тестировать без зависимости от Pinia.
  */
 
-import { directInviteTime } from './lib/direct-invites'
+import { directInviteTime, resolveDirectInviteTimes } from './lib/direct-invites'
 import type { Room, RoomMember } from 'matrix-js-sdk'
 
 import { matrixService } from './services/matrix-service'
@@ -43,10 +43,26 @@ export const getPartnerMatrixId = (room: Room | null | undefined): string | null
  * Ищет существующую DM-комнату с указанным Bastyon-адресом.
  * Возвращает roomId или null, если такой комнаты нет.
  */
-export const findExistingRoomByAddress = (
+export const findExistingRoomByAddress = async (
   address: string,
   includeDeparted = false
-): string | null => {
+): Promise<string | null> => {
+  const client = matrixService.getClient()
+  const invites = new Map<string, string>()
+  const room = selectDirectRoom(address, includeDeparted, invites)
+  if (!room || !invites.has(room) || invites.size < 2 || client?.getSyncState?.() !== 'SYNCING')
+    return room
+  // Первый sync уже завершился, но список еще может ждать время приглашений.
+  await resolveDirectInviteTimes(client, invites)
+  if (client !== matrixService.getClient()) return null
+  return selectDirectRoom(address, includeDeparted)
+}
+
+function selectDirectRoom(
+  address: string,
+  includeDeparted: boolean,
+  invites?: Map<string, string>
+): string | null {
   const hex = matrixService.addressToHex(address).toLowerCase()
   const host = resolveMatrixHost()
   const partnerId = `@${hex}:${host}`
@@ -67,12 +83,10 @@ export const findExistingRoomByAddress = (
       const direct =
         event?.getContent?.()?.is_direct === true ||
         (tid && (room.name === `#${tid}` || alias === `#${tid}`))
+      if (!direct || event?.getSender?.() !== partnerId) continue
+      invites?.set(room.roomId, partnerId)
       const time = directInviteTime(event)
-      if (
-        direct &&
-        event?.getSender?.() === partnerId &&
-        (time > newest || (time === newest && room.roomId > (invite ?? '')))
-      ) {
+      if (time > newest || (time === newest && room.roomId > (invite ?? ''))) {
         invite = room.roomId
         newest = time
       }

@@ -73,7 +73,7 @@ describe('LXMF outbox', () => {
     const shown = chat.messengerMessages(id)
     h.rns.onEvent!({ kind: 'state', id: 'msg-1', state: 'failed' })
     await vi.waitFor(() => expect(chat.messengerMessages(id)[0]!.status).toBe('failed'))
-    expect(await chat.retry(id, shown[0]!.id)).toBe(true)
+    expect(await chat.retry(id, shown[0]!.id, async () => true)).toBe(true)
     await vi.waitFor(() => expect(h.rns.send).toHaveBeenCalledTimes(2))
   })
 
@@ -201,7 +201,7 @@ it('releases the queue on stop even if the native send never returns', async () 
   const first = chat.messages[id]![0]!
   expect(first).toMatchObject({ status: 'failed', error: 'delivery_unknown' })
   await rns.start()
-  expect(await chat.retry(id, first.id)).toBe(true)
+  expect(await chat.retry(id, first.id, async () => true)).toBe(true)
   await vi.waitFor(() => expect(first.lxmfId).toBe('msg-1'))
   expect(h.rns.send).toHaveBeenCalledTimes(2)
   await rns.stop()
@@ -299,7 +299,7 @@ it('exposes a failed reaction for retry and counts it only after resending', asy
   await vi.waitFor(() => expect(chat.messengerMessages(id)[1]?.status).toBe('failed'))
   expect(chat.messengerMessages(id)[0]?.reactions).toBeUndefined()
   const failed = chat.messengerMessages(id)[1]!
-  expect(await chat.retry(id, failed.id)).toBe(true)
+  expect(await chat.retry(id, failed.id, async () => true)).toBe(true)
   await vi.waitFor(() => expect(h.rns.send).toHaveBeenCalledTimes(2))
   h.rns.onEvent!({ kind: 'state', id: 'msg-1', state: 'delivered' })
   expect(chat.messengerMessages(id)).toHaveLength(1)

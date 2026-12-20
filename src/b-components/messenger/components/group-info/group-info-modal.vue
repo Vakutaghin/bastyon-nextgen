@@ -40,6 +40,15 @@
       </SC_GroupUnencrypted>
 
       <SC_GroupActions>
+        <SC_ActionBtn
+          v-if="canSetMentions"
+          type="button"
+          class="mentions-only"
+          data-testid="group-mentions"
+          :aria-pressed="onlyMentions"
+          @click="toggleMentions"
+          >{{ t('messenger.notifyMentions') }}</SC_ActionBtn
+        >
         <SC_ActionBtn type="button" data-testid="group-mute" @click="toggleMuted">
           <BellOutlined v-if="dialog.muted" />
           <BellOffOutlined v-else />
@@ -190,6 +199,9 @@ const {
   shown,
   memberSub,
   toggleMuted,
+  canSetMentions,
+  toggleMentions,
+  onlyMentions,
   leave,
   writeTo,
   SEARCH_FROM,

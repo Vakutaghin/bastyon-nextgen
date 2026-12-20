@@ -99,6 +99,22 @@ export const SC_Row = styled.div`
     padding-right: 10px;
   }
 
+  .mention {
+    border: 0;
+    background: transparent;
+    cursor: pointer;
+    padding: 8px 0;
+  }
+
+  .mention b,
+  .main b {
+    display: inline-flex;
+    flex: none;
+    justify-content: center;
+    gap: 3px;
+    white-space: nowrap;
+  }
+
   b.muted {
     background: var(--ui-text-muted);
     color: var(--ui-bg-panel);

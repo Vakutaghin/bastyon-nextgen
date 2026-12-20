@@ -52,6 +52,8 @@ impl SerialPort {
         let c_path = std::ffi::CString::new(config.path.as_str())
             .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "invalid path"))?;
 
+        // Bastyon: reject unsupported rates before opening the device.
+        let speed = baud_to_speed(config.baud)?;
         let fd = unsafe {
             libc::open(
                 c_path.as_ptr(),
@@ -121,7 +123,6 @@ impl SerialPort {
         termios.c_iflag &= !(libc::IXON | libc::IXOFF | libc::IXANY);
 
         // Baud rate
-        let speed = baud_to_speed(config.baud)?;
         unsafe {
             libc::cfsetispeed(&mut termios, speed);
             libc::cfsetospeed(&mut termios, speed);
@@ -329,11 +330,67 @@ mod tests {
 
     #[test]
     fn config_baud_rates() {
-        // Verify common baud rates map successfully
-        for &baud in &[9600, 19200, 38400, 57600, 115200, 230400, 460800, 921600] {
-            let speed = baud_to_speed(baud);
-            assert!(speed.is_ok(), "baud {} should be supported", baud);
+        // Bastyon: check the platform mapping, including Linux-only speeds.
+        for (baud, expected) in [
+            (9600, libc::B9600),
+            (19200, libc::B19200),
+            (38400, libc::B38400),
+            (57600, libc::B57600),
+            (115200, libc::B115200),
+            (230400, libc::B230400),
+            #[cfg(target_os = "linux")]
+            (460800, libc::B460800),
+            #[cfg(target_os = "linux")]
+            (921600, libc::B921600),
+        ] {
+            assert_eq!(baud_to_speed(baud).unwrap(), expected);
         }
+        #[cfg(not(target_os = "linux"))]
+        for baud in [460800, 921600] {
+            assert_eq!(
+                baud_to_speed(baud).unwrap_err().kind(),
+                io::ErrorKind::InvalidInput
+            );
+        }
+    }
+
+    #[test]
+    fn unsupported_baud_is_rejected_before_open() {
+        let config = SerialConfig {
+            baud: 12345,
+            ..Default::default()
+        };
+        assert_eq!(
+            SerialPort::open(&config).err().unwrap().kind(),
+            io::ErrorKind::InvalidInput
+        );
+    }
+
+    #[test]
+    fn configures_private_pty() {
+        // Bastyon: keep both ends alive until the configured port is closed.
+        let (master, slave) = open_pty_pair().unwrap();
+        let _master = unsafe { std::fs::File::from_raw_fd(master) };
+        let slave = unsafe { std::fs::File::from_raw_fd(slave) };
+        let mut path = [0u8; 256];
+        assert_eq!(
+            unsafe { libc::ttyname_r(slave.as_raw_fd(), path.as_mut_ptr().cast(), path.len()) },
+            0
+        );
+        let config = SerialConfig {
+            path: std::ffi::CStr::from_bytes_until_nul(&path)
+                .unwrap()
+                .to_str()
+                .unwrap()
+                .into(),
+            baud: 115200,
+            ..Default::default()
+        };
+        let port = SerialPort::open(&config).unwrap();
+        let mut attr = unsafe { std::mem::zeroed() };
+        assert_eq!(unsafe { libc::tcgetattr(port.as_raw_fd(), &mut attr) }, 0);
+        assert_eq!(unsafe { libc::cfgetispeed(&attr) }, libc::B115200);
+        assert_eq!(unsafe { libc::cfgetospeed(&attr) }, libc::B115200);
     }
 
     #[test]

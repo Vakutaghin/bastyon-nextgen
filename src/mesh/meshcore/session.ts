@@ -503,10 +503,11 @@ export class MeshCoreSession {
           () => !delivery.delivered && allowed()
         )
       } catch (e) {
-        if (delivery.delivered || !allowed()) break
+        if (delivery.delivered) break
         if (
           e instanceof MeshCoreError &&
           e.tableFull &&
+          allowed() &&
           !this.closed &&
           busyRetries < MAX_BUSY_RETRIES
         ) {
@@ -518,8 +519,9 @@ export class MeshCoreSession {
         }
         const code =
           e instanceof MeshCoreError ? (e.notFound ? 'not_in_contacts' : e.code) : 'send_failed'
+        // A refusal on a later attempt says nothing about earlier packets.
+        if (acks.length) break
         onUpdate({ status: 'failed', attempt, flood: lastFlood, error: code })
-        this.forgetAcks(acks)
         return 'failed'
       }
       lastFlood = sent.flood
@@ -549,7 +551,12 @@ export class MeshCoreSession {
       this.forgetAcks(acks)
       return 'delivered'
     }
-    onUpdate({ status: 'failed', attempt: delivery.attempt, flood: lastFlood })
+    onUpdate({
+      status: 'failed',
+      attempt: delivery.attempt,
+      flood: lastFlood,
+      error: acks.length ? 'delivery_unknown' : 'not_connected',
+    })
     // ACK может прийти и после: сообщение дошло, а ответ задержался.
     delivery.expiresAt = Date.now() + this.opts.lateAckMs
     return 'failed'

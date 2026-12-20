@@ -69,6 +69,9 @@ export const RNS_CONFIG_PREFIX = 'BST_RNS_'
  * адрес LXMF»): `BST_MESH_ROUTES_<ownAddress>`.
  */
 export const MESH_ROUTES_PREFIX = 'BST_MESH_ROUTES_'
+
+/** Зашифрованные входящие радио до записи в историю. */
+export const MESH_INBOX_PREFIX = 'BST_MESH_INBOX_'
 /**
  * Постоянные ссылки аккаунта — свои имена IPNS (номер, куда ведёт, номер
  * записи; ключей нет): `BST_IPNS_NAMES_<ownAddress>`.

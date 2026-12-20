@@ -24,9 +24,8 @@ import {
   unwrapSecret,
   bytesToB64,
   b64ToBytes,
-  randomBytes,
+  buildPassphraseEnvelope,
   DEFAULT_PBKDF2_ITERATIONS,
-  SALT_BYTES,
 } from './vault-crypto'
 import { createPlatformVaultKeyStore, type VaultKeyStore } from './vault-key-store'
 import { lsRemove } from './vault-ls'
@@ -40,7 +39,7 @@ import {
   hasAnyEncryptedPayload,
   listEncryptedPayloads,
   type DeviceEnvelope,
-  type PassphraseEnvelope,
+  type VaultEnvelope,
 } from './vault-envelope-store'
 import { recordFailedAttempt, clearAttempts } from './vault-attempts'
 import { forgetKeys, prewarmKeys } from '../encryption'
@@ -105,6 +104,7 @@ let deps: Deps = { keyStore: createPlatformVaultKeyStore() }
 // In-memory состояние (НЕ pinia/reactive — это модульный синглтон).
 let secret: Uint8Array | null = null
 let secretB64: string | null = null
+let unlockedCt: string | null = null
 let level: VaultLevel = 'none'
 let status: VaultStatus = 'unknown'
 let degraded = false
@@ -136,10 +136,11 @@ function isUnlocked(): boolean {
 function outcome(): VaultOutcome {
   return { status, level }
 }
-function setUnlocked(s: Uint8Array, lvl: VaultLevel): void {
+function setUnlocked(s: Uint8Array, env: VaultEnvelope): void {
+  unlockedCt = env.ct
   secret = s
   secretB64 = bytesToB64(s)
-  level = lvl
+  level = env.mode
   status = 'unlocked'
   degraded = false
 }
@@ -248,7 +249,7 @@ async function runReadyInner(): Promise<VaultOutcome> {
       }
       return failed(opened.issue, 'device')
     }
-    setUnlocked(opened.secret, 'device')
+    setUnlocked(opened.secret, opened.env)
     return outcome()
   }
 
@@ -311,7 +312,7 @@ async function createDeviceVault(migrated: boolean): Promise<VaultOutcome> {
   }
   // Ошибка записи в localStorage не даёт права очищать ни одну из копий.
   writeEnvelope(env)
-  setUnlocked(s, 'device')
+  setUnlocked(s, env)
   return outcome()
 }
 
@@ -325,7 +326,7 @@ async function createDeviceVault(migrated: boolean): Promise<VaultOutcome> {
 export function finalizeMigration(): void {
   if (!secretB64) return
   const env = readEnvelope()
-  if (env?.mode !== 'device' || env.migrated) return
+  if (env?.mode !== 'device' || env.migrated || env.ct !== unlockedCt) return
   const fp = readStoredFingerprint()
   if (!fp) {
     writeEnvelope({ ...env, migrated: true })
@@ -349,14 +350,15 @@ export async function submitPassphrase(pw: string): Promise<SubmitResult> {
   const copies = readCopies()
   const env = copies.primary ?? copies.backup
   if (env?.mode !== 'passphrase') return { ok: false, reason: 'no-vault' }
-  let s: Uint8Array
+  let opened
   try {
-    s = await openPassphrase(copies, pw, env)
+    opened = await openPassphrase(copies, pw, env)
   } catch {
     recordFailedAttempt()
     return { ok: false, reason: 'bad-passphrase' }
   }
-  setUnlocked(s, 'passphrase')
+  const s = opened.secret
+  setUnlocked(s, opened.env)
   readyPromise = Promise.resolve(outcome())
   clearAttempts()
   await prewarmPayloadKeys().catch(() => {})
@@ -365,7 +367,10 @@ export async function submitPassphrase(pw: string): Promise<SubmitResult> {
   // сбой оставляет старый конверт, который только что успешно развернулся.
   if (env.iter < DEFAULT_PBKDF2_ITERATIONS) {
     try {
-      writeEnvelope(await buildPassphraseEnvelope(pw, s))
+      const next = await buildPassphraseEnvelope(pw, s)
+      await withLock(async () => {
+        if (unlockedCt === opened.env.ct) commitMode(s, next)
+      })
     } catch {
       /* старый конверт валиден */
     }
@@ -373,21 +378,18 @@ export async function submitPassphrase(pw: string): Promise<SubmitResult> {
   return { ok: true }
 }
 
-/** Свежие соль/IV, текущие параметры KDF; общий для enablePassphrase и self-tuning. */
-async function buildPassphraseEnvelope(pw: string, s: Uint8Array): Promise<PassphraseEnvelope> {
-  const salt = randomBytes(SALT_BYTES)
-  const key = await derivePassphraseKey(pw, salt, DEFAULT_PBKDF2_ITERATIONS, 'SHA-256')
-  const wrap = await wrapSecret(key, s)
-  return {
-    v: 1,
-    mode: 'passphrase',
-    kdf: 'PBKDF2',
-    hash: 'SHA-256',
-    iter: DEFAULT_PBKDF2_ITERATIONS,
-    salt: bytesToB64(salt),
-    iv: wrap.iv,
-    ct: wrap.ct,
-  }
+// lockVault обнуляет массив на месте. Перед записью после await проверяем
+// и сам сеанс, и то, что другая вкладка не заменила открытый нами конверт.
+function assertCurrent(s: Uint8Array): void {
+  if (secret !== s || readEnvelope()?.ct !== unlockedCt) throw new VaultLockedError()
+}
+
+function commitMode(s: Uint8Array, env: VaultEnvelope): void {
+  assertCurrent(s)
+  writeEnvelope(env)
+  unlockedCt = env.ct
+  level = env.mode
+  readyPromise = Promise.resolve(outcome())
 }
 
 /**
@@ -401,6 +403,7 @@ export async function enablePassphrase(pw: string): Promise<void> {
     // ДО перехода в passphrase добиваем legacy-миграцию и сносим fingerprint —
     // иначе fingerprint-копия сида осталась бы навсегда (finalizeMigration
     // работает только в device-режиме) и «апгрейд» дал бы ложную защиту.
+    assertCurrent(s)
     finalizeMigration()
     // Если что-то так и не перешло под S (allOk=false → fingerprint остался),
     // passphrase-режим дал бы ложную защиту: fingerprint-копия сида лежала бы
@@ -412,9 +415,8 @@ export async function enablePassphrase(pw: string): Promise<void> {
       const vkey = await derivePassphraseKey(pw, b64ToBytes(env.salt), env.iter, env.hash)
       const s2 = await unwrapSecret(vkey, env)
       if (bytesToB64(s2) !== bytesToB64(s)) throw new Error('enablePassphrase verify failed')
-      writeEnvelope(env)
+      commitMode(s, env)
       await deps.keyStore.deleteKey().catch(() => {}) // только после verify
-      level = 'passphrase'
     } finally {
       clearMigrationMarker()
     }
@@ -434,7 +436,8 @@ export async function disablePassphrase(pw: string): Promise<void> {
     const env = copies.primary ?? copies.backup
     if (env?.mode !== 'passphrase') return
     const verified = await openPassphrase(copies, pw, env)
-    if (bytesToB64(verified) !== bytesToB64(s)) throw new VaultLockedError()
+    if (bytesToB64(verified.secret) !== bytesToB64(s)) throw new VaultLockedError()
+    assertCurrent(s)
     writeMigrationMarker('disable')
     try {
       const key = await deps.keyStore.createKey() // durable до commit
@@ -450,8 +453,7 @@ export async function disablePassphrase(pw: string): Promise<void> {
       if (!k2) throw new Error('key vanished')
       const s2 = await unwrapSecret(k2, devEnv)
       if (bytesToB64(s2) !== bytesToB64(s)) throw new Error('disablePassphrase verify failed')
-      writeEnvelope(devEnv)
-      level = 'device'
+      commitMode(s, devEnv)
     } finally {
       clearMigrationMarker()
     }
@@ -465,6 +467,7 @@ export function lockVault(): void {
   if (secret) secret.fill(0)
   secret = null
   secretB64 = null
+  unlockedCt = null
   level = 'none'
   status = 'unknown'
   degraded = false
@@ -488,6 +491,7 @@ export async function destroyVault(): Promise<void> {
 export function __resetVaultForTests(): void {
   secret = null
   secretB64 = null
+  unlockedCt = null
   level = 'none'
   status = 'unknown'
   degraded = false

@@ -295,8 +295,20 @@ export default {
     designReload:
       'La page sera rechargée et votre choix sera enregistré sur cet appareil. Vous pourrez revenir en arrière depuis la barre supérieure.',
     designConfirm: 'Changer',
-    designBusy:
-      'Enregistrez vos modifications et terminez les appels, transferts ou opérations en cours.',
+    designPending:
+      'En attente de confirmation du réseau ({total}). Cliquez sur le sablier en haut pour vérifier le statut.',
+    designLocked: "Déverrouillez d'abord l'application.",
+    designRestoring: 'Attendez la restauration de votre session.',
+    designCall: "Terminez l'appel avant de changer de thème.",
+    designRecording: "Arrêtez l'enregistrement ou la dictée.",
+    designDraft:
+      'Envoyez ou effacez vos brouillons de messages. Ils seront perdus lors du changement de thème.',
+    designUpload: 'Terminez ou annulez les envois de vidéos en attente.',
+    designDownload: 'Attendez la fin du téléchargement ou du déplacement des vidéos.',
+    designIpfs: "Attendez le démarrage d'IPFS.",
+    designOperation: "Attendez la fin de l'opération en cours et réessayez.",
+    designEdits:
+      'Enregistrez vos modifications ou attendez la fin du traitement du formulaire ouvert.',
     designError: 'Impossible de sauvegarder le choix du design.',
     menu: 'Menu',
     back: 'Précédent',
@@ -953,6 +965,7 @@ export default {
     },
   },
   monetization: {
+    latestPayout: 'Dernier versement',
     payouts: 'Versements aux créateurs',
     loaded: 'Total des versements chargés ({count})',
     marker:
@@ -1637,6 +1650,10 @@ export default {
     unpinFailed: 'Impossible de désépingler le chat',
     filterLabel: 'Que montrer dans la liste',
     filterAll: 'Tous',
+    filterUnread: 'Non lus',
+    filterUnreadEmpty: 'Aucun message non lu ni nouvelle publication',
+    notifyMentions: 'Mentions uniquement',
+    notifyAllMessages: 'Tous les messages',
     filterInvites: 'Invitations',
     filterInvitesEmpty: 'Aucune invitation en attente',
     filterDirect: 'Personnelles',
@@ -1718,6 +1735,7 @@ export default {
       leaveConfirmTitle: 'Quitter le groupe ?',
       leaveConfirmText:
         'Vous quitterez « {name} » et ne recevrez plus ses messages. On ne revient dans un groupe fermé qu’avec une nouvelle invitation.',
+      unreadMention: 'Vous avez été mentionné',
       unread: 'Nouveaux messages',
       unencrypted: 'non chiffré',
       unencryptedLarge:
@@ -2780,6 +2798,7 @@ export default {
     feedEmptyLanguage: 'Aucune publication dans cette langue',
     feedEmptyLanguages: 'Aucune publication dans ces langues',
     feedEmptyReputation: 'Aucune publication d’auteurs avec une réputation dès {n}',
+    noMatchingTags: 'Aucune publication correspondante pour le moment',
     reputationPaused: 'Longtemps aucune publication d’auteurs avec une réputation dès {n}',
     reputationContinue: 'Chercher plus loin',
     newPosts: 'Afficher les nouvelles publications ({n})',
@@ -2844,6 +2863,8 @@ export default {
     deleteCategoryTitle: 'Supprimer la catégorie ?',
     deleteCategoryConfirm: 'Voulez-vous vraiment supprimer cette catégorie ?',
     trendingTags: 'Tags tendance',
+    anyTag: 'Au moins un tag',
+    allTags: 'Tous les tags',
     resetTags: 'Réinitialiser les tags',
     lastComments: 'Derniers commentaires',
     noComments: 'Aucun commentaire',
@@ -3592,8 +3613,15 @@ export default {
       deviceEncryption: "chiffré dans la radio, pas dans l'application",
       openChannel: 'canal public — tout le monde peut lire',
       privateChannel: 'canal à clé partagée',
+      retryBlocked: 'Nouvel envoi annulé. La route initiale a changé ou est indisponible.',
+      retryOriginal: 'Renvoyer via le même noeud ?',
       deliveryUnknown: 'Livraison incertaine. Un nouvel envoi peut créer un doublon',
-      storagePending: 'Message en mémoire. Nouvelle tentative automatique',
+      storagePending:
+        'Une copie temporaire existe. Libérez de la place. Nouvel essai dans 15 secondes.',
+      storageRisk:
+        "Le message reste en mémoire vive. Si vous fermez l'application, il risque d'être perdu. Libérez de la place. Nouvel essai dans 15 secondes.",
+      storageUnreadable:
+        'Impossible de lire un message radio temporaire. Sa copie sera conservée pour le prochain démarrage.',
       unverified: 'Expéditeur non vérifié',
       keyConflict: 'Clé Meshtastic modifiée. Envoi suspendu.',
       savedKey: 'Clé enregistrée',
@@ -3703,6 +3731,8 @@ export default {
       rns_no_propagation_node: "Choisissez d'abord un nœud de relais.",
       rns_stamp_too_expensive:
         "Le destinataire exige un calcul de tampon trop long : le message n'a pas été envoyé.",
+      rns_update_required:
+        "Pour recevoir les messages avec confirmation de sauvegarde, mettez à jour l'application. Sur ordinateur, mettez aussi à jour le module de réseaux mesh.",
       rns_sync_refused: 'Le nœud de relais a refusé de remettre les messages.',
       bad_interface: "Réglages d'interface invalides.",
       unsupported_link: "Ce type de lien ne peut pas s'ouvrir ici.",
@@ -4938,8 +4968,12 @@ export default {
         'Cet utilisateur n’a pas encore publié de clés de chiffrement, le message ne peut donc pas être chiffré pour lui. Demandez-lui d’ouvrir l’application et réessayez.',
       recipientKeysUnavailable:
         'Impossible d’obtenir les clés de chiffrement de cet utilisateur : le nœud n’a pas répondu. Vérifiez la connexion et réessayez.',
-      loginFailed:
-        'Impossible de se connecter à la messagerie. Vérifiez la connexion et rouvrez-la.',
+      loginFailed: 'Impossible de se connecter à la messagerie',
+      loginLimited:
+        'Le serveur de discussion limite temporairement les connexions. Un nouvel essai sera effectué automatiquement.',
+      loginRejected:
+        'Le serveur de discussion a refusé la connexion. Si le problème persiste, transmettez le code au support.',
+      copyDiagnostic: 'Copier pour le support',
       me: 'Moi',
       you: 'Vous',
       chat: 'Discussion',

@@ -266,8 +266,8 @@ fn tcp_server_loop(
             return;
         }
 
-        let stream_result = listener.accept().map(|(stream, _)| stream);
-        let stream = match stream_result {
+        // Bastyon: the reader runs on its own thread.
+        let stream = match super::accept_blocking_client(&listener) {
             Ok(s) => s,
             Err(e) if e.kind() == io::ErrorKind::WouldBlock => {
                 thread::sleep(Duration::from_millis(50));
@@ -1138,23 +1138,30 @@ mod tests {
             interface_id: InterfaceId(74),
         };
 
-        start_server(config, tx, next_id).unwrap();
-        thread::sleep(Duration::from_millis(50));
+        let control = start_server(config, tx, next_id).unwrap();
 
-        let _client1 = connect_test_client(&instance_name, port);
-        let _client2 = connect_test_client(&instance_name, port);
-
-        let mut ids = Vec::new();
-        for _ in 0..2 {
-            let event = rx.recv_timeout(Duration::from_secs(2)).unwrap();
-            match event {
-                Event::InterfaceUp(id, _, _) => ids.push(id),
-                other => panic!("expected InterfaceUp, got {:?}", other),
-            }
-        }
-
-        assert_eq!(ids.len(), 2);
-        assert_ne!(ids[0], ids[1]);
+        // Bastyon: keep the first client idle while the second connects.
+        let mut first = connect_test_client(&instance_name, port);
+        assert!(matches!(
+            rx.recv_timeout(Duration::from_secs(2)),
+            Ok(Event::InterfaceUp(InterfaceId(7300), _, _))
+        ));
+        let _second = connect_test_client(&instance_name, port);
+        assert!(matches!(
+            rx.recv_timeout(Duration::from_secs(2)),
+            Ok(Event::InterfaceUp(InterfaceId(7301), _, _))
+        ));
+        assert!(matches!(
+            rx.recv_timeout(Duration::from_millis(100)),
+            Err(RecvTimeoutError::Timeout)
+        ));
+        let payload = vec![42; 32];
+        first.write_all(&hdlc::frame(&payload)).unwrap();
+        assert!(matches!(
+            rx.recv_timeout(Duration::from_secs(2)),
+            Ok(Event::Frame { interface_id: InterfaceId(7300), data, .. }) if data == payload
+        ));
+        control.request_stop();
     }
 
     #[test]

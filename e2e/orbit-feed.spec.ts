@@ -134,6 +134,27 @@ test('Свои группы и отдельные теги сохраняютс�
   await expect(main.getByRole('button', { name: '#маршрут' })).toHaveCount(0)
 })
 
+test('Все теги проверяются и на ответе старой ноды, режим сохраняется', async ({ page }) => {
+  await start(page, 390)
+  const main = page.getByRole('main')
+  const dialog = page.getByRole('dialog').last()
+  const button = (name: string) => dialog.getByRole('button', { name, exact: true })
+  await main.getByRole('button', { name: 'Теги', exact: true }).click()
+  await button('Добавить теги').click()
+  await dialog.getByRole('textbox').fill('#наука #город')
+  await button('Добавить').click()
+  await button('Все теги').click()
+  await button('Закрыть').click()
+  await expect(main.getByText('Как свет меняет город')).toBeVisible()
+  await expect(main.getByText('Наблюдение')).toHaveCount(0)
+  await page.reload()
+  await main.getByRole('button', { name: 'Все теги', exact: true }).click()
+  await expect(button('Все теги')).toHaveAttribute('aria-pressed', 'true')
+  await button('Любой тег').click()
+  await button('Закрыть').click()
+  await expect(main.getByText('Наблюдение')).toBeVisible()
+})
+
 test('Языки, репутация и сортировка меняют запросы ленты', async ({ page }) => {
   await start(page, 820)
   const main = page.getByRole('main')

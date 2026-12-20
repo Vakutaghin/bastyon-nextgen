@@ -89,8 +89,17 @@ pub fn start(
     tx: EventSender,
     next_id: Arc<AtomicU64>,
 ) -> io::Result<ListenerControl> {
-    let addr = format!("{}:{}", config.listen_ip, config.listen_port);
-    let listener = TcpListener::bind(&addr)?;
+    start_with_addr(config, tx, next_id).map(|(control, _)| control)
+}
+
+// Bastyon: tests use the address assigned by bind, without releasing the port.
+fn start_with_addr(
+    config: TcpServerConfig,
+    tx: EventSender,
+    next_id: Arc<AtomicU64>,
+) -> io::Result<(ListenerControl, std::net::SocketAddr)> {
+    let listener = TcpListener::bind(format!("{}:{}", config.listen_ip, config.listen_port))?;
+    let addr = listener.local_addr()?;
     listener.set_nonblocking(true)?;
 
     log::info!("[{}] TCP server listening on {}", config.name, addr);
@@ -116,7 +125,7 @@ pub fn start(
             );
         })?;
 
-    Ok(control)
+    Ok((control, addr))
 }
 
 /// Listener thread: accepts connections and spawns reader threads.
@@ -136,8 +145,8 @@ fn listener_loop(
             return;
         }
 
-        let stream_result = listener.accept().map(|(stream, _)| stream);
-        let stream = match stream_result {
+        // Bastyon: the reader runs on its own thread.
+        let stream = match super::accept_blocking_client(&listener) {
             Ok(s) => s,
             Err(e) if e.kind() == io::ErrorKind::WouldBlock => {
                 thread::sleep(std::time::Duration::from_millis(50));
@@ -163,8 +172,6 @@ fn listener_loop(
                 continue;
             }
         }
-
-        active_connections.fetch_add(1, Ordering::Relaxed);
 
         let client_id = InterfaceId(next_id.fetch_add(1, Ordering::Relaxed));
         let peer_addr = stream.peer_addr().ok();
@@ -227,16 +234,21 @@ fn listener_loop(
             return;
         }
 
-        // Spawn reader thread for this client
+        // Bastyon: only count registered clients, release the slot on spawn failure.
+        active_connections.fetch_add(1, Ordering::Relaxed);
         let client_tx = tx.clone();
         let client_name = name.clone();
         let client_active = active_connections.clone();
-        thread::Builder::new()
+        if let Err(e) = thread::Builder::new()
             .name(format!("tcp-server-reader-{}", client_id.0))
             .spawn(move || {
                 client_reader_loop(stream, client_id, client_name, client_tx, client_active);
             })
-            .ok();
+        {
+            log::warn!("[{}] failed to spawn client reader: {}", name, e);
+            active_connections.fetch_sub(1, Ordering::Relaxed);
+            let _ = tx.send(Event::InterfaceDown(client_id));
+        }
     }
 }
 
@@ -356,373 +368,4 @@ pub(crate) fn runtime_handle_from_config(config: &TcpServerConfig) -> TcpServerR
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use std::net::TcpStream;
-    use std::sync::mpsc::RecvTimeoutError;
-    use std::time::Duration;
-
-    fn find_free_port() -> u16 {
-        TcpListener::bind("127.0.0.1:0")
-            .unwrap()
-            .local_addr()
-            .unwrap()
-            .port()
-    }
-
-    fn make_server_config(
-        port: u16,
-        interface_id: u64,
-        max_connections: Option<usize>,
-    ) -> TcpServerConfig {
-        let mut config = TcpServerConfig {
-            name: "test-server".into(),
-            listen_ip: "127.0.0.1".into(),
-            listen_port: port,
-            interface_id: InterfaceId(interface_id),
-            max_connections,
-            ingress_control: IngressControlConfig::enabled(),
-            runtime: Arc::new(Mutex::new(TcpServerRuntime {
-                max_connections: None,
-            })),
-        };
-        let startup = TcpServerRuntime::from_config(&config);
-        config.runtime = Arc::new(Mutex::new(startup));
-        config
-    }
-
-    #[test]
-    fn accept_connection() {
-        let port = find_free_port();
-        let (tx, rx) = crate::event::channel();
-        let next_id = Arc::new(AtomicU64::new(1000));
-
-        let config = make_server_config(port, 1, None);
-
-        start(config, tx, next_id).unwrap();
-
-        // Give server time to start listening
-        thread::sleep(Duration::from_millis(50));
-
-        // Connect a client
-        let _client = TcpStream::connect(format!("127.0.0.1:{}", port)).unwrap();
-
-        // Should receive InterfaceUp with InterfaceInfo (dynamic)
-        let event = rx.recv_timeout(Duration::from_secs(2)).unwrap();
-        match event {
-            Event::InterfaceUp(id, writer, info) => {
-                assert_eq!(id, InterfaceId(1000));
-                assert!(writer.is_some());
-                assert!(info.is_some());
-            }
-            other => panic!("expected InterfaceUp, got {:?}", other),
-        }
-    }
-
-    #[test]
-    fn spawned_client_inherits_ingress_control_config() {
-        let port = find_free_port();
-        let (tx, rx) = crate::event::channel();
-        let next_id = Arc::new(AtomicU64::new(1100));
-
-        let mut config = make_server_config(port, 11, None);
-        config.ingress_control = IngressControlConfig::disabled();
-        config.ingress_control.max_held_announces = 17;
-        config.ingress_control.burst_hold = 1.5;
-        config.ingress_control.burst_freq_new = 2.5;
-        config.ingress_control.burst_freq = 3.5;
-        config.ingress_control.new_time = 4.5;
-        config.ingress_control.burst_penalty = 5.5;
-        config.ingress_control.held_release_interval = 6.5;
-
-        start(config, tx, next_id).unwrap();
-        thread::sleep(Duration::from_millis(50));
-
-        let _client = TcpStream::connect(format!("127.0.0.1:{}", port)).unwrap();
-
-        let event = rx.recv_timeout(Duration::from_secs(2)).unwrap();
-        match event {
-            Event::InterfaceUp(_, _, Some(info)) => {
-                assert!(!info.ingress_control.enabled);
-                assert_eq!(info.ingress_control.max_held_announces, 17);
-                assert_eq!(info.ingress_control.burst_hold, 1.5);
-                assert_eq!(info.ingress_control.burst_freq_new, 2.5);
-                assert_eq!(info.ingress_control.burst_freq, 3.5);
-                assert_eq!(info.ingress_control.new_time, 4.5);
-                assert_eq!(info.ingress_control.burst_penalty, 5.5);
-                assert_eq!(info.ingress_control.held_release_interval, 6.5);
-            }
-            other => panic!("expected InterfaceUp with InterfaceInfo, got {:?}", other),
-        }
-    }
-
-    #[test]
-    fn listener_stop_prevents_new_accepts() {
-        let port = find_free_port();
-        let (tx, rx) = crate::event::channel();
-        let next_id = Arc::new(AtomicU64::new(1500));
-
-        let config = make_server_config(port, 15, None);
-        let control = start(config, tx, next_id).unwrap();
-
-        thread::sleep(Duration::from_millis(50));
-        control.request_stop();
-        thread::sleep(Duration::from_millis(120));
-
-        let connect_result = TcpStream::connect(format!("127.0.0.1:{}", port));
-        if let Ok(stream) = connect_result {
-            drop(stream);
-        }
-
-        match rx.recv_timeout(Duration::from_millis(200)) {
-            Err(RecvTimeoutError::Timeout) | Err(RecvTimeoutError::Disconnected) => {}
-            other => panic!(
-                "expected no InterfaceUp after listener stop, got {:?}",
-                other
-            ),
-        }
-    }
-
-    #[test]
-    fn receive_frame_from_client() {
-        let port = find_free_port();
-        let (tx, rx) = crate::event::channel();
-        let next_id = Arc::new(AtomicU64::new(2000));
-
-        let config = make_server_config(port, 2, None);
-
-        start(config, tx, next_id).unwrap();
-        thread::sleep(Duration::from_millis(50));
-
-        let mut client = TcpStream::connect(format!("127.0.0.1:{}", port)).unwrap();
-
-        // Drain InterfaceUp
-        let _ = rx.recv_timeout(Duration::from_secs(1)).unwrap();
-
-        // Send an HDLC frame (>= 19 bytes)
-        let payload: Vec<u8> = (0..32).collect();
-        let framed = hdlc::frame(&payload);
-        client.write_all(&framed).unwrap();
-
-        // Should receive Frame event
-        let event = rx.recv_timeout(Duration::from_secs(2)).unwrap();
-        match event {
-            Event::Frame {
-                interface_id,
-                data,
-                rssi: _,
-                snr: _,
-            } => {
-                assert_eq!(interface_id, InterfaceId(2000));
-                assert_eq!(data, payload);
-            }
-            other => panic!("expected Frame, got {:?}", other),
-        }
-    }
-
-    #[test]
-    fn send_frame_to_client() {
-        let port = find_free_port();
-        let (tx, rx) = crate::event::channel();
-        let next_id = Arc::new(AtomicU64::new(3000));
-
-        let config = make_server_config(port, 3, None);
-
-        start(config, tx, next_id).unwrap();
-        thread::sleep(Duration::from_millis(50));
-
-        let mut client = TcpStream::connect(format!("127.0.0.1:{}", port)).unwrap();
-        client
-            .set_read_timeout(Some(Duration::from_secs(2)))
-            .unwrap();
-
-        // Get the writer from InterfaceUp
-        let event = rx.recv_timeout(Duration::from_secs(1)).unwrap();
-        let mut writer = match event {
-            Event::InterfaceUp(_, Some(w), _) => w,
-            other => panic!("expected InterfaceUp with writer, got {:?}", other),
-        };
-
-        // Send a frame via writer
-        let payload: Vec<u8> = (0..24).collect();
-        writer.send_frame(&payload).unwrap();
-
-        // Read from client side
-        let mut buf = [0u8; 256];
-        let n = client.read(&mut buf).unwrap();
-        let expected = hdlc::frame(&payload);
-        assert_eq!(&buf[..n], &expected[..]);
-    }
-
-    #[test]
-    fn multiple_clients() {
-        let port = find_free_port();
-        let (tx, rx) = crate::event::channel();
-        let next_id = Arc::new(AtomicU64::new(4000));
-
-        let config = make_server_config(port, 4, None);
-
-        start(config, tx, next_id).unwrap();
-        thread::sleep(Duration::from_millis(50));
-
-        // Connect two clients
-        let _client1 = TcpStream::connect(format!("127.0.0.1:{}", port)).unwrap();
-        let _client2 = TcpStream::connect(format!("127.0.0.1:{}", port)).unwrap();
-
-        // Collect InterfaceUp events
-        let mut ids = Vec::new();
-        for _ in 0..2 {
-            let event = rx.recv_timeout(Duration::from_secs(2)).unwrap();
-            match event {
-                Event::InterfaceUp(id, _, _) => ids.push(id),
-                other => panic!("expected InterfaceUp, got {:?}", other),
-            }
-        }
-
-        // Should have unique IDs
-        assert_eq!(ids.len(), 2);
-        assert_ne!(ids[0], ids[1]);
-    }
-
-    #[test]
-    fn client_disconnect() {
-        let port = find_free_port();
-        let (tx, rx) = crate::event::channel();
-        let next_id = Arc::new(AtomicU64::new(5000));
-
-        let config = make_server_config(port, 5, None);
-
-        start(config, tx, next_id).unwrap();
-        thread::sleep(Duration::from_millis(50));
-
-        let client = TcpStream::connect(format!("127.0.0.1:{}", port)).unwrap();
-
-        // Drain InterfaceUp
-        let _ = rx.recv_timeout(Duration::from_secs(1)).unwrap();
-
-        // Disconnect
-        drop(client);
-
-        // Should receive InterfaceDown
-        let event = rx.recv_timeout(Duration::from_secs(2)).unwrap();
-        assert!(
-            matches!(event, Event::InterfaceDown(InterfaceId(5000))),
-            "expected InterfaceDown(5000), got {:?}",
-            event
-        );
-    }
-
-    #[test]
-    fn server_bind_port() {
-        let port = find_free_port();
-        let (tx, _rx) = crate::event::channel();
-        let next_id = Arc::new(AtomicU64::new(6000));
-
-        let config = make_server_config(port, 6, None);
-
-        // Should not error
-        start(config, tx, next_id).unwrap();
-    }
-
-    #[test]
-    fn max_connections_rejects_excess() {
-        let port = find_free_port();
-        let (tx, rx) = crate::event::channel();
-        let next_id = Arc::new(AtomicU64::new(7000));
-
-        let config = make_server_config(port, 7, Some(2));
-
-        start(config, tx, next_id).unwrap();
-        thread::sleep(Duration::from_millis(50));
-
-        // Connect two clients (at limit)
-        let _client1 = TcpStream::connect(format!("127.0.0.1:{}", port)).unwrap();
-        let _client2 = TcpStream::connect(format!("127.0.0.1:{}", port)).unwrap();
-
-        // Drain both InterfaceUp events
-        for _ in 0..2 {
-            let event = rx.recv_timeout(Duration::from_secs(2)).unwrap();
-            assert!(matches!(event, Event::InterfaceUp(_, _, _)));
-        }
-
-        // Third connection should be accepted at TCP level but immediately dropped by server
-        let client3 = TcpStream::connect(format!("127.0.0.1:{}", port)).unwrap();
-        client3
-            .set_read_timeout(Some(Duration::from_millis(500)))
-            .unwrap();
-
-        // Give server time to reject
-        thread::sleep(Duration::from_millis(100));
-
-        // Should NOT receive a third InterfaceUp
-        let result = rx.recv_timeout(Duration::from_millis(500));
-        assert!(
-            result.is_err(),
-            "expected no InterfaceUp for rejected connection, got {:?}",
-            result
-        );
-    }
-
-    #[test]
-    fn max_connections_allows_after_disconnect() {
-        let port = find_free_port();
-        let (tx, rx) = crate::event::channel();
-        let next_id = Arc::new(AtomicU64::new(7100));
-
-        let config = make_server_config(port, 71, Some(1));
-
-        start(config, tx, next_id).unwrap();
-        thread::sleep(Duration::from_millis(50));
-
-        // Connect first client
-        let client1 = TcpStream::connect(format!("127.0.0.1:{}", port)).unwrap();
-        let event = rx.recv_timeout(Duration::from_secs(2)).unwrap();
-        assert!(matches!(event, Event::InterfaceUp(_, _, _)));
-
-        // Disconnect first client
-        drop(client1);
-
-        // Wait for InterfaceDown
-        let event = rx.recv_timeout(Duration::from_secs(2)).unwrap();
-        assert!(matches!(event, Event::InterfaceDown(_)));
-
-        // Now a new connection should be accepted
-        let _client2 = TcpStream::connect(format!("127.0.0.1:{}", port)).unwrap();
-        let event = rx.recv_timeout(Duration::from_secs(2)).unwrap();
-        assert!(
-            matches!(event, Event::InterfaceUp(_, _, _)),
-            "expected InterfaceUp after slot freed, got {:?}",
-            event
-        );
-    }
-
-    #[test]
-    fn runtime_max_connections_updates_live() {
-        let port = find_free_port();
-        let (tx, rx) = crate::event::channel();
-        let next_id = Arc::new(AtomicU64::new(7200));
-
-        let config = make_server_config(port, 72, None);
-        let runtime = Arc::clone(&config.runtime);
-
-        start(config, tx, next_id).unwrap();
-        thread::sleep(Duration::from_millis(50));
-
-        let _client1 = TcpStream::connect(format!("127.0.0.1:{}", port)).unwrap();
-        let event = rx.recv_timeout(Duration::from_secs(2)).unwrap();
-        assert!(matches!(event, Event::InterfaceUp(_, _, _)));
-
-        {
-            let mut runtime = runtime.lock().unwrap();
-            runtime.max_connections = Some(1);
-        }
-
-        let _client2 = TcpStream::connect(format!("127.0.0.1:{}", port)).unwrap();
-        let result = rx.recv_timeout(Duration::from_millis(400));
-        assert!(
-            result.is_err(),
-            "expected no InterfaceUp after lowering max_connections, got {:?}",
-            result
-        );
-    }
-}
+mod tests;

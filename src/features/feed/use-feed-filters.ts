@@ -30,6 +30,7 @@ export function useFeedFilters(
       filtersStore.selectedCategories,
       filtersStore.excludedCategories,
       filtersStore.selectedTags,
+      filtersStore.matchAllTags && filtersStore.selectedTags.length > 0,
       filtersStore.customCategories,
     ])
   )
@@ -57,9 +58,13 @@ export function useFeedFilters(
     return categoriesForLanguage(language).find((c) => c.id === id)?.tags ?? category.tags
   }
 
-  const buildAllTags = (language: string, exclude = false): string[] => {
+  const categoryFilterTags = (language: string, exclude = false): string[] => {
     const ids = exclude ? filtersStore.excludedCategories : filtersStore.selectedCategories
-    const tags = ids.flatMap((id) => categoryTags(id, language))
+    return ids.flatMap((id) => categoryTags(id, language))
+  }
+
+  const buildAllTags = (language: string, exclude = false): string[] => {
+    const tags = categoryFilterTags(language, exclude)
     if (!exclude) tags.push(...filtersStore.selectedTags)
     return [...new Set(tags.map((tag) => encodeURIComponent(tag.toLowerCase())))]
   }
@@ -69,8 +74,17 @@ export function useFeedFilters(
   function feedScopes(): Scope[] {
     if (Number(filtersStore.activeTab) === 6) return [{ lang: '', allTags: [] }]
     return tabLanguages().flatMap((lang) => {
-      const tags = buildAllTags(lang)
       const excludedTags = buildAllTags(lang, true).slice(0, RPC_TAG_LIMIT)
+      if (filtersStore.matchAllTags && filtersStore.selectedTags.length) {
+        // Обычный первый тег оставляет выборку и на старых нодах. Остальные
+        // обязательны в Core. На клиенте проверяем весь набор и категории.
+        const selected = [...new Set(filtersStore.selectedTags.map((tag) => tag.toLowerCase()))]
+        const allTags = selected
+          .slice(0, RPC_TAG_LIMIT)
+          .map((tag, index) => (index ? 'required:' : '') + encodeURIComponent(tag))
+        return [{ lang, allTags, excludedTags }]
+      }
+      const tags = buildAllTags(lang)
       const scopes: Scope[] = []
       for (let i = 0; i < Math.max(1, tags.length); i += RPC_TAG_LIMIT) {
         scopes.push({ lang, allTags: tags.slice(i, i + RPC_TAG_LIMIT), excludedTags })
@@ -83,5 +97,12 @@ export function useFeedFilters(
   const tabLanguages = (): string[] =>
     ANY_LANGUAGE_TABS.has(Number(filtersStore.activeTab)) ? [''] : languages.value
 
-  return { filterKey, buildContentTypes, buildAllTags, tabLanguages, feedScopes }
+  return {
+    filterKey,
+    buildContentTypes,
+    buildAllTags,
+    categoryFilterTags,
+    tabLanguages,
+    feedScopes,
+  }
 }

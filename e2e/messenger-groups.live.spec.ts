@@ -105,6 +105,7 @@ test('группа видна в списке, у неё участники, «�
   }
   const a = await signedIn(browser, alice!, data)
   const b = await signedIn(browser, bob!, data)
+  b.setDefaultTimeout(15000)
   // Кэролайн входит один раз — чтобы у неё был аккаунт в Matrix — и группу не открывает.
   const c = await signedIn(browser, carol!, data)
   await Promise.all([matrixReady(a), matrixReady(b), matrixReady(c)])
@@ -184,9 +185,19 @@ test('группа видна в списке, у неё участники, «�
     .poll(async () => (await roomState(b, club)).membership, { timeout: 30_000 })
     .toBe('join')
   await expect(title).toContainText('3 участника', { timeout: 60_000 })
-  await expect(b.getByPlaceholder('Поиск в переписке…')).toBeVisible({ timeout: 60_000 })
+  await b.getByRole('button', { name: 'Поиск в переписке…' }).click({ timeout: 15000 })
+  await expect(b.getByTestId('chat-search')).toBeVisible()
+  await b.getByTestId('chat-search').press('Escape')
   // ⊘ рядом с поиском скрыл бы случайного участника — в группе его нет.
   await expect(b.getByRole('button', { name: 'Скрыть сообщения' })).toHaveCount(0)
+
+  // Упоминание в формате прежнего клиента проходит через сервер и после
+  // расшифровки у получателя отображается именем с подсветкой.
+  await send(a, `@${BOB.slice(1).split(':')[0]}:bob_e2e как глава?`)
+  const mention = b.getByTestId('message-list').getByTestId('mention')
+  await expect(mention).toHaveText('@bob_e2e', { timeout: 30000 })
+  await expect(mention).toHaveClass(/\bme\b/)
+  await expect(mention.locator('..')).not.toContainText(BOB.slice(1, 17))
 
   // В списке: мозаика из двух других участников и кто написал последним.
   await b.keyboard.press('Escape')

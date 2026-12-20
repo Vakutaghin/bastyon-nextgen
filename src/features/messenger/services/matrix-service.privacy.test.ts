@@ -4,6 +4,7 @@
 
 import { describe, expect, it, vi } from 'vitest'
 
+import { MENTIONS_TAG } from '../lib/group-notifications'
 import { MatrixService } from './matrix-service'
 import { RECORDING_EVENT, RECORDING_MAX_RECIPIENTS } from '../lib/chat-privacy'
 
@@ -16,6 +17,36 @@ function serviceWith(client: Record<string, unknown>) {
   ;(svc as unknown as { client: unknown }).client = client
   return svc
 }
+
+describe('MatrixService.setRoomNotifications', () => {
+  const id = '!group:test'
+  function setup() {
+    const client = { setRoomTag: vi.fn(), deleteRoomTag: vi.fn(), setRoomMutePushRule: vi.fn() }
+    return { client, service: serviceWith(client) }
+  }
+
+  it('сохраняет личную метку группы до включения звука и снимает при выборе всех сообщений', async () => {
+    const { client, service } = setup()
+    await service.setRoomNotifications(id, 'mentions', { muted: true, mentionsOnly: false })
+    expect(client.setRoomTag).toHaveBeenCalledWith(id, MENTIONS_TAG)
+    expect(client.setRoomMutePushRule).toHaveBeenCalledWith('global', id, false)
+    expect(client.setRoomTag.mock.invocationCallOrder[0]).toBeLessThan(
+      client.setRoomMutePushRule.mock.invocationCallOrder[0]!
+    )
+    await service.setRoomNotifications(id, 'all', { muted: false, mentionsOnly: true })
+    expect(client.deleteRoomTag).toHaveBeenCalledWith(id, MENTIONS_TAG)
+    expect(client.setRoomMutePushRule).toHaveBeenCalledTimes(1)
+  })
+
+  it('откатывает метку, если сервер не дал снять полную тишину', async () => {
+    const { client, service } = setup()
+    client.setRoomMutePushRule.mockRejectedValueOnce(new Error('offline'))
+    await expect(
+      service.setRoomNotifications(id, 'mentions', { muted: true, mentionsOnly: false })
+    ).rejects.toThrow('offline')
+    expect(client.deleteRoomTag).toHaveBeenCalledWith(id, MENTIONS_TAG)
+  })
+})
 
 describe('MatrixService.setPresenceVisible', () => {
   it('до входа только запоминает: первый синк уйдёт уже с нужным set_presence', async () => {

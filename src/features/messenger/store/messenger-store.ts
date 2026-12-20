@@ -3,7 +3,7 @@
 
 import type { MatrixEvent } from 'matrix-js-sdk'
 import { defineStore, storeToRefs } from 'pinia'
-import { computed, onScopeDispose, watch } from 'vue'
+import { computed, onScopeDispose, ref, watch } from 'vue'
 
 import { useAuthStore } from '@/blockchain'
 import type { Dialog } from '../types'
@@ -14,7 +14,11 @@ import { logger } from '@/services/logger'
 import { t } from '@/i18n'
 
 import { matrixService } from '../services/matrix-service'
+import { matrixDiagnostic, matrixFailureMessage } from '../lib/matrix-diagnostics'
+import { matrixFailure, type MatrixFailure } from '../lib/sync-error'
+import { MATRIX_LOGIN_TIMEOUT } from '../lib/matrix-timeouts'
 import { isMeshDialogId } from '@/mesh/ids'
+import { countsForBadge, type NotificationMode } from '../lib/group-notifications'
 import { nextPinOrder } from '../lib/chat-pins'
 import { useMeshChatStore } from '@/mesh/store/mesh-chat-store'
 import { useMeshConnectionStore } from '@/mesh/store/mesh-connection-store'
@@ -125,6 +129,8 @@ export const useMessengerStore = defineStore('messenger', () => {
 
   /** Сколько «Начать чат» ждёт первого ответа сервера, прежде чем решить, что чата нет. */
   const FIRST_SYNC_WAIT = 15_000
+  const loginPending = ref(false)
+  const loginLimited = ref(false)
 
   /**
    * Дождаться первого синка с сервера. Сразу после запуска клиент ещё не знает
@@ -153,13 +159,20 @@ export const useMessengerStore = defineStore('messenger', () => {
         clearTimeout(timer)
         resolve()
       }
+      // У входа свой таймаут. Отсчёт для синка приглашения начинается
+      // после входа, даже если профиль с ноды ещё загружается.
+      const waitingForLogin = () => requireLive && loginPending.value
+      let timer = setTimeout(finish, waitingForLogin() ? MATRIX_LOGIN_TIMEOUT : FIRST_SYNC_WAIT)
       const stop = watch(
-        () => [uiStore.syncState, uiStore.isInitInProgress],
-        () => {
-          if (settled()) finish()
+        [waitingForLogin, () => uiStore.syncState, () => uiStore.isInitInProgress],
+        ([pending], [wasPending]) => {
+          if (settled()) return finish()
+          if (wasPending && !pending) {
+            clearTimeout(timer)
+            timer = setTimeout(finish, FIRST_SYNC_WAIT)
+          }
         }
       )
-      const timer = setTimeout(finish, FIRST_SYNC_WAIT)
     })
   }
 
@@ -380,6 +393,7 @@ export const useMessengerStore = defineStore('messenger', () => {
   const markActiveChatRead = () => {
     const id = uiStore.activeChatId
     if (id) {
+      if (uiStore.isChatOnScreen(id) && !uiStore.activeDialog?.invite) uiStore.markDialogRead(id)
       meshRoutes.markRoutedRead(id)
       void markRoomRead(id)
     }
@@ -432,6 +446,7 @@ export const useMessengerStore = defineStore('messenger', () => {
   let stopRetryOnNetworkBack: (() => void) | null = null
 
   const retryLoginNow = () => {
+    if (loginLimited.value || loginPending.value) return
     cancelLoginRetry()
     void initMatrix()
   }
@@ -479,6 +494,7 @@ export const useMessengerStore = defineStore('messenger', () => {
   }
 
   const cancelLoginRetry = () => {
+    loginLimited.value = false
     window.removeEventListener('online', retryLoginNow)
     if (loginRetryTimer) clearTimeout(loginRetryTimer)
     loginRetryTimer = null
@@ -487,14 +503,19 @@ export const useMessengerStore = defineStore('messenger', () => {
     stopRetryOnNetworkBack = null
   }
 
-  const scheduleLoginRetry = () => {
-    if (loginRetryTimer) return
+  const scheduleLoginRetry = (retryAfterMs?: number) => {
+    if (loginRetryTimer) clearTimeout(loginRetryTimer)
+    loginLimited.value = !!retryAfterMs
     // Пауза дорастает до 5 мин: связь вернулась — не ждём её.
     stopRetryOnNetworkBack ??= onNetworkBack(retryLoginNow)
-    loginRetryTimer = setTimeout(() => {
-      loginRetryTimer = null
-      void initMatrix()
-    }, loginRetryDelay)
+    loginRetryTimer = setTimeout(
+      () => {
+        loginRetryTimer = null
+        loginLimited.value = false
+        void initMatrix()
+      },
+      Math.max(loginRetryDelay, retryAfterMs ?? 0)
+    )
     loginRetryDelay = Math.min(loginRetryDelay * 2, LOGIN_RETRY_MAX_DELAY)
   }
 
@@ -518,7 +539,7 @@ export const useMessengerStore = defineStore('messenger', () => {
       void useMeshtasticConnectionStore().autostart()
       void useReticulumStore().autostart()
     }
-    if (uiStore.isInitInProgress) return
+    if (uiStore.isInitInProgress || loginLimited.value) return
     uiStore.isInitInProgress = true
     const run = session
     if (!matrixService.getClient()) showDialogsSnapshot(authStore.address)
@@ -532,6 +553,7 @@ export const useMessengerStore = defineStore('messenger', () => {
     try {
       if (!matrixService.getClient()) {
         uiStore.isLoading = true
+        let failure: MatrixFailure | undefined
         try {
           // Подписка на события (Room.timeline / sync) — до login, matrixService
           // копит подписки до создания клиента. Ровно один раз (S37).
@@ -565,7 +587,8 @@ export const useMessengerStore = defineStore('messenger', () => {
               'accountData',
               (event: { getType?: () => string; getContent?: () => unknown }) => {
                 const type = event?.getType?.()
-                if (type === CHANNELS_ACCOUNT_DATA) channels.applyRemote(event.getContent?.())
+                if (type === 'm.push_rules') scheduleLoadDialogs()
+                else if (type === CHANNELS_ACCOUNT_DATA) channels.applyRemote(event.getContent?.())
                 // Личные списки видео и аудио поменяли на другом устройстве.
                 else if (type === MEDIA_LIBRARY_ACCOUNT_DATA)
                   mediaLibrary.applyRemote(event.getContent?.())
@@ -581,17 +604,23 @@ export const useMessengerStore = defineStore('messenger', () => {
           if (isOfflineNow()) {
             uiStore.syncState = 'ERROR'
             uiStore.setSyncError(() => t('common.offline'))
+            uiStore.syncErrorDetail = matrixDiagnostic({
+              stage: 'login',
+              kind: 'network',
+              detail: 'offline',
+            })
             uiStore.dialogsLoadedOnce = true
             window.addEventListener('online', retryLoginNow, { once: true })
             return
           }
-          uiStore.syncErrorDetail = null
+          // Последняя причина остаётся видимой, пока повторная попытка в пути.
+          loginPending.value = true
           const success = await matrixService.login(
             authStore.address,
             authStore.keyPair,
             undefined,
-            (detail) => {
-              if (run === session) uiStore.syncErrorDetail = detail
+            (reason) => {
+              failure = reason
             }
           )
           // Пока шёл вход, аккаунт сменили: этот вход уже чужой.
@@ -607,20 +636,26 @@ export const useMessengerStore = defineStore('messenger', () => {
           }
           cancelLoginRetry()
           uiStore.syncError = null
-        } catch {
+          uiStore.syncErrorDetail = null
+        } catch (error) {
           if (run !== session) return
-          log.error('Ошибка инициализации Matrix:', uiStore.syncErrorDetail ?? 'init')
+          const reason = failure ?? matrixFailure(loginPending.value ? 'login' : 'init', error)
+          uiStore.syncErrorDetail = matrixDiagnostic(reason)
+          log.error('Ошибка инициализации Matrix:', reason.stage, reason.detail)
           // Провал логина был виден только в консоли — пользователь смотрел на
           // вечную «Загрузку диалогов» (S37).
           uiStore.syncState = 'ERROR'
-          uiStore.setSyncError(() => t('appMsg.messenger.loginFailed'))
+          uiStore.setSyncError(() => matrixFailureMessage(reason))
           uiStore.dialogsLoadedOnce = true
-          if (!matrixService.getClient()) scheduleLoginRetry()
+          if (!matrixService.getClient()) scheduleLoginRetry(reason.retryAfterMs)
           // Пока ждали профиль ноды после неудачного входа, isInitInProgress
           // блокировал и таймер, и немедленный повтор при возврате сети.
           return
         } finally {
-          if (run === session) uiStore.isLoading = false
+          if (run === session) {
+            loginPending.value = false
+            uiStore.isLoading = false
+          }
         }
       }
 
@@ -823,23 +858,29 @@ export const useMessengerStore = defineStore('messenger', () => {
     deleteDialog(chatId)
   }
 
-  /**
-   * «Без звука» для чата: правило уведомлений на сервере, общее с прежним
-   * клиентом и другими устройствами. В списке меняется сразу; сервер не
-   * принял — возвращаем как было.
-   */
-  const setDialogMuted = async (chatId: string, muted: boolean): Promise<void> => {
-    if (isMeshDialogId(chatId)) return
-    const was = !!uiStore.dialogs.find((d) => d.id === chatId)?.muted
-    if (was === muted) return
-    uiStore.setDialogMuted(chatId, muted)
+  const changingNotifications = new Set<string>()
+  const setDialogNotifications = async (chatId: string, mode: NotificationMode): Promise<void> => {
+    const dialog = uiStore.dialogs.find((d) => d.id === chatId)
+    if (!dialog || isMeshDialogId(chatId) || changingNotifications.has(chatId)) return
+    if (mode === 'mentions' && (!dialog.group || dialog.invite)) return
+    const previous = { muted: !!dialog.muted, mentionsOnly: !!dialog.mentionsOnly }
+    const run = session
+    const apply = () =>
+      uiStore.setDialogNotifications(chatId, mode === 'muted', mode === 'mentions')
+    changingNotifications.add(chatId)
+    apply()
     try {
-      await matrixService.setRoomMuted(chatId, muted)
+      await matrixService.setRoomNotifications(chatId, mode, previous)
+      if (run !== session) return
+      apply()
       persistDialogs()
     } catch (e) {
+      if (run !== session) return
       log.error('Не удалось изменить уведомления чата:', e)
-      uiStore.setDialogMuted(chatId, was)
+      uiStore.setDialogNotifications(chatId, previous.muted, previous.mentionsOnly)
       appToast.error({ message: t('messenger.notifyToggleFailed') })
+    } finally {
+      if (run === session) changingNotifications.delete(chatId)
     }
   }
 
@@ -878,6 +919,7 @@ export const useMessengerStore = defineStore('messenger', () => {
     const userId = matrixService.getClient()?.getUserId() || undefined
     session++
     lastTokenRecovery = 0
+    loginPending.value = false
     // Серверную сессию отзываем всегда (N21): следующий вход всё равно делает
     // новый login, а без отзыва на homeserver'е копятся device'ы с токенами.
     // Остановка синхронная (initMatrix сразу после должен увидеть «клиента нет»),
@@ -891,6 +933,7 @@ export const useMessengerStore = defineStore('messenger', () => {
     showingSnapshot = false
     direct.reset()
     removedChats.clear()
+    changingNotifications.clear()
     uiStore.reset()
     chatStore.reset()
     profileCache.reset()
@@ -969,9 +1012,7 @@ export const useMessengerStore = defineStore('messenger', () => {
    * без звука в число не входят. Приглашение — как новое сообщение.
    */
   const unreadChats = computed<number>(
-    () =>
-      allDialogs.value.filter((d) => d.unreadCount > 0 && !d.muted && !screen.hiddenIds.has(d.id))
-        .length
+    () => allDialogs.value.filter((d) => countsForBadge(d) && !screen.hiddenIds.has(d.id)).length
   )
 
   const { sendMessage, retryMessage, sendMeshDraft, replyToMessage } = useRoutedSending({
@@ -1080,6 +1121,7 @@ export const useMessengerStore = defineStore('messenger', () => {
     groupInfoChatId: computed(() => uiStore.groupInfoChatId),
     /** Ошибка синка, когда она уже не мимолётная (SYNC_ERROR_GRACE_MS): красная полоса. */
     syncError: computed(() => uiStore.shownSyncError),
+    loginLimited: computed(() => loginLimited.value),
     syncErrorDetail: computed(() => uiStore.syncErrorDetail),
     userProfiles: computed(() => profileCache.userProfiles),
     // ВАЖНО: `pcryptoService` инициализируется как `ref(null)`, поэтому при auto-unwrap
@@ -1151,7 +1193,7 @@ export const useMessengerStore = defineStore('messenger', () => {
     /** Можно удалять у всех и чужие сообщения: уровень прав в комнате (lib/redaction-rights). */
     canDeleteOthers: (chatId: string): boolean =>
       canRedactOthers(matrixService.getRoom(chatId), matrixService.getClient()?.getUserId() ?? ''),
-    setDialogMuted,
+    setDialogNotifications,
     setDialogPinned,
     setChatFilter: uiStore.setChatFilter,
     toggleChatKind: uiStore.toggleChatKind,

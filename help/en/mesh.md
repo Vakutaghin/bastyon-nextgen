@@ -68,7 +68,7 @@ The node name is changed there too: other nodes see the long name, and radio scr
 
 The **Nodes** list shows everyone your radio has heard: the name, how many hops away the node is, when it was heard and its battery. Nodes marked "via the internet (MQTT)" came through an internet gateway, not over the radio.
 
-Direct messages in Meshtastic are encrypted with the recipient's key, and the radio will not send one without it. A node shares its key itself, in its announcements (every few hours). If a node has no key yet (marked **no key**):
+On Meshtastic radios with PKI, direct messages are encrypted with the recipient's key. Firmware 2.7 with PKI rejects messages sent without a key. Protection may differ on older devices. A node shares its key itself, in its announcements (every few hours). If a node has no key yet (marked **no key**):
 
 - the app asks the node for it when you send;
 - you can click **Request key** on the page.
@@ -80,7 +80,7 @@ When a key changes, Bastyon pauses sending and retries to that node. Expand the 
 
 ### Meshtastic channels
 
-- **Primary channel** (usually named after the preset, for example `LongFast`) — the shared channel of the network. Its key is known to everyone, so anyone can read it.
+- **Primary channel** usually takes its name from the preset, for example `LongFast`. Anyone can read it by default. If the owner changes the key, access depends on the new key.
 - **Private channel** — for your people. Enter a name and click **Create**: a random key is made. The **Link** button copies an invitation link `meshtastic.org/e/#…` that official Meshtastic apps understand too.
 - **Add by link** — paste a channel link someone gave you.
 
@@ -113,7 +113,7 @@ A room does not reject a wrong password — it stays silent, and an error appear
 
 ## Reticulum
 
-Reticulum is a network that runs over any links: LoRa radios with RNode firmware, your local network and community hubs on the internet. Its chats (LXMF) are **end-to-end encrypted with keys in the app**, not on a radio — the only one of the three networks where a chat gets real Bastyon protection. It is available in the app for macOS, Linux, Windows and Android.
+Reticulum works over LoRa radios running RNode firmware, your local network (LAN) and community hubs on the internet. The app encrypts direct LXMF messages for the recipient. The app holds the decryption keys. Reticulum is available on macOS, Linux, Windows and Android.
 
 ### Your node and address
 
@@ -136,13 +136,19 @@ If the hub was unreachable or the RNode was not plugged in when the node started
 On Android, connect the RNode over USB using an OTG adapter. On first launch, grant access to the device and tap **Start** again.
 
 > [!NOTE]
-> In Tor mode hubs and the local network are switched off so your address is not exposed: only RNode works.
+> **Tor cannot hide a radio signal.** Someone listening can locate the transmitter even if the message is encrypted and you never shared your coordinates. This applies to RNode, Meshtastic and MeshCore.
+>
+> When you turn on [Tor](tor.md), Bastyon disables Reticulum TCP hubs and local network discovery. Of these three connections, only RNode over USB remains available if connected and supported. With Tor off, a hub sees the IP address you connect from and others on your LAN can discover your node.
 
 ### Contacts and propagation node
 
 **Contacts** lists everyone who announced themselves on the network; **Message** opens a chat. You can also write to an address someone gave you.
 
 If the other person is offline, a message can wait for them on a **propagation node** for up to 30 days. Choose a node from the list. Outgoing messages for offline contacts go through it. **Get messages** collects messages addressed to you.
+
+NextGen confirms receipt after saving a message to your history. During the next sync, it asks the propagation node to remove the confirmed copy. If the connection drops before then, select **Get messages** again. A repeat delivery leaves one copy in your history.
+
+If you see a prompt to update for storage confirmation, update NextGen. On desktop, wait for the mesh networks module to download and restart the app. On Android the module is included in the app. Try **Get messages** again after updating.
 
 The default is **Manual only**. Choose an interval to check when connectivity returns and then every 5, 15, 30 or 60 minutes while Reticulum is running and connected. Repeated reconnections trigger at most one automatic request per minute. Wait for a transfer to finish before retrying or switching nodes. Select **Manual only** to stop automatic checks.
 
@@ -171,7 +177,7 @@ Before going offline, exchange addresses and open the chat to check that the rou
 
 If the route is unavailable, the text stays in the input field. Once Matrix reconnects, new messages use the server again. If you selected mesh manually in this chat, switch back using the server button. Restarting the app restores automatic selection.
 
-Retrying a mesh message uses the same node. If the acknowledgement was lost, the recipient may already have the message.
+Retry uses the original mesh node even after you switch to Matrix. The app never forwards a copy to Matrix automatically. A revoked address or a changed binding blocks the retry. Check the address with your contact before sending a new message.
 
 You both need a network in common: a Reticulum node, or radios of the same network within reach. Over a radio a long message goes in parts. Messages sent over the mesh stay on this device only and never reach the server. If the other person has not received your Reticulum address yet, your first message over Reticulum brings it along.
 
@@ -211,7 +217,7 @@ Marks on your messages:
 - `✓` — the radio sent it into the air;
 - `✓✓` — in a direct chat: the recipient's radio confirmed delivery; in a Meshtastic channel: the message was heard and passed on.
 
-An undelivered message is repeated automatically: by the radio in Meshtastic, and by the app in MeshCore, up to four attempts with the last one across the whole network. If it never gets through, **Retry** appears.
+In Meshtastic the radio handles retries. In a direct MeshCore chat the app makes up to four attempts with the same timestamp. If the acknowledgement was lost, your contact may already have the message. The app warns about possible duplicates before a manual retry. Select "Cancel" to check with your contact first. If confirmation arrives while the prompt is open, the app skips the retry.
 
 In Meshtastic you can reply to a message and react to it: the reply and the reaction go over the radio and show up in the official apps. MeshCore has neither.
 
@@ -223,23 +229,23 @@ Meshtastic accepts at most one message every 2 seconds from the app, so parts of
 
 ## How private it is
 
-Chats over radio are less protected than [ordinary chats](chat-encryption.md):
+- **Reticulum.** A hub or propagation node can forward an encrypted direct LXMF message without reading its contents. Announcements can reveal your Reticulum address and display name.
+- **Meshtastic and MeshCore.** The radio encrypts and decrypts direct messages. It exchanges plain text with the app. Wi-Fi connections to the radio are direct even when Tor is on. Use a trusted network, USB or Bluetooth.
+- **Meshtastic direct messages.** Sending with PKI requires the node's public key. If it changes, verify it with your contact. Incoming messages without confirmed public key encryption (PKI) or a known key appear separately with a warning.
+- **Channels.** Meshtastic channels with no encryption or a publicly known key are open. In MeshCore, Public and hashtag channels are open. Anyone with the shared key can read a private channel. Share the key or a link containing it only with people you trust. A name in a channel does not prove who wrote a message.
 
-- The radio itself encrypts and decrypts messages, not the app. The keys live on the radio, and anyone who connects to it can read them.
-- Meshtastic direct messages are encrypted with node keys — sturdier than MeshCore, whose encryption is simple, with no key rotation and a short authenticity check.
-- Who writes to whom and when can be seen in the air from the packet headers.
-- The Meshtastic primary channel and the MeshCore Public and hashtag channels are open to everyone.
-- Nobody checks the sender's name in a channel.
-
-That is why these chats have no Bastyon lock: the chat says how the messages are protected. For anything important, use ordinary chats when there is internet.
+Check the network at the bottom of the chat before sending. Switching from an [ordinary chat](chat-encryption.md) to radio changes how your message is protected.
 
 ## Address conflicts and delivery problems
 
 - If two contacts share the same radio address, automatic routing through it pauses. Confirm the address with both people. Open "Mesh addresses" in the chat and forget the incorrect route. Earlier radio history stays separate to preserve authorship.
 - Meshtastic direct messages without confirmed PKI or a node key appear separately with a warning. The sender name is unverified.
-- If saving fails, keep the app open and free up space. The app retries after 15 seconds. Closing the app can lose unsaved radio messages. Reticulum requests removal of stored copies from the propagation node during the next sync after saving.
+- If a message could not be saved to your history, free up space and keep the app open. It will try again in 15 seconds. New message notifications are sent after saving if the message is still unread.
+- **A temporary copy is available.** When possible, the app keeps an encrypted copy of incoming MeshCore and Meshtastic messages on your device. After a restart, open the same account. Saving to history, deleting the chat or signing out removes the temporary copy.
+- **The message is only in memory.** Copy any important text before closing the app. If there is no space for a temporary copy, closing the app can lose the message.
+- For Reticulum messages fetched from a propagation node, the app requests removal of the copy on the next sync after saving to history. If the app closed earlier, select **Get messages** again. Direct messages sent without a propagation node have no such copy.
 - If delivery is unknown, check with the recipient before retrying. A manual retry can send a duplicate.
-- Other MeshCore clients can send two identical texts with the same timestamp in seconds. The radio cannot distinguish them from retries of a single packet.
+- NextGen distinguishes two separate sends of identical text over MeshCore even within one second. If another client sends identical text twice in the same chat with the same sender and second-level timestamp, it looks like one packet sent twice. Only one entry appears in the history.
 
 ## Limitations
 

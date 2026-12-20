@@ -2,6 +2,7 @@ import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { logger } from '@/services/logger'
 import { chatUserName, getAddressFromMatrixId } from '@/features/messenger/helpers'
+import { syncErrorReason } from '../lib/sync-error'
 import { isInviteGone } from '@/features/messenger/lib/invite-error'
 import { useMessengerStore } from '@/features/messenger/store'
 import type { Dialog } from '@/features/messenger/types'
@@ -62,7 +63,7 @@ export function useChatInvite(props: {
       await store.acceptInvite(chatId)
     } catch (e) {
       if (props.chatId !== chatId) return
-      log.warn('Приглашение не принято:', e)
+      log.warn('Приглашение не принято:', syncErrorReason(e).detail)
       state.value = isInviteGone(e) ? 'gone' : 'failed'
     }
   }
@@ -70,6 +71,7 @@ export function useChatInvite(props: {
   async function decline(): Promise<void> {
     if (state.value === 'accepting' || declining.value) return
     const chatId = props.chatId
+    if (state.value === 'failed') state.value = 'idle'
     declining.value = true
     try {
       await store.declineInvite(chatId)

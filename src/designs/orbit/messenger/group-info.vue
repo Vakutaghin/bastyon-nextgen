@@ -22,6 +22,9 @@ const {
   shown,
   memberSub,
   toggleMuted,
+  canSetMentions,
+  toggleMentions,
+  onlyMentions,
   leave,
   writeTo,
   SEARCH_FROM,
@@ -66,6 +69,15 @@ async function ignore() {
         }}
       </p>
       <div class="options">
+        <OrbitButton
+          v-if="canSetMentions"
+          variant="soft"
+          class="mentions-only"
+          data-testid="group-mentions"
+          :aria-pressed="onlyMentions"
+          @click="toggleMentions"
+          >{{ t('messenger.notifyMentions') }}</OrbitButton
+        >
         <OrbitButton variant="soft" data-testid="group-mute" @click="toggleMuted">{{
           t(dialog.muted ? 'messenger.notifyOn' : 'messenger.notifyOff')
         }}</OrbitButton>

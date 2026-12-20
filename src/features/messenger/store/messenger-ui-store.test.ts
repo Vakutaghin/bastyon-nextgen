@@ -18,6 +18,19 @@ afterEach(() => {
   setI18nLocale(initial)
 })
 
+it('режим непрочитанных сохраняется и сбрасывается при выборе вида чата', () => {
+  const ui = useMessengerUiStore()
+  ui.setChatFilter(['unread'])
+  try {
+    const restored = useMessengerUiStore(createPinia())
+    expect(restored.chatFilter).toEqual(['unread'])
+    restored.toggleChatKind('groups')
+    expect(restored.chatFilter).toEqual(['groups'])
+  } finally {
+    ui.setChatFilter([])
+  }
+})
+
 describe('ошибка синка', () => {
   it('сменили язык — баннер на новом языке', () => {
     const ui = useMessengerUiStore()
