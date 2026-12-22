@@ -1,0 +1,57 @@
+{
+  "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
+  "productName": "Barteron NextGen",
+  "version": "../package.json",
+  "identifier": "club.barteron.desktop",
+  "build": {
+    "frontendDist": "../dist-native/tauri",
+    "devUrl": "http://127.0.0.1:5181",
+    "beforeDevCommand": "pnpm tauri:dev:frontend",
+    "beforeBuildCommand": "pnpm tauri:build:frontend"
+  },
+  "app": {
+    "windows": [
+      {
+        "create": false,
+        "label": "main",
+        "title": "Barteron NextGen",
+        "width": 1200,
+        "height": 800,
+        "minWidth": 800,
+        "minHeight": 600,
+        "dragDropEnabled": false
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self' ipc: http://ipc.localhost https:; img-src 'self' https: data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; media-src 'self' blob: https:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; frame-src 'none'; form-action 'self'",
+      "capabilities": [
+        {
+          "identifier": "desktop",
+          "windows": ["main"],
+          "permissions": [
+            {
+              "identifier": "opener:allow-open-url",
+              "allow": [{ "url": "https://*" }, { "url": "mailto:*" }]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["appimage", "deb", "nsis", "app", "dmg"],
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "linux": {
+      "deb": { "conflicts": ["barteron"], "replaces": ["barteron"] },
+      "appimage": { "bundleMediaFramework": true }
+    },
+    "macOS": { "signingIdentity": "-" }
+  }
+}

@@ -1,0 +1,37 @@
+_docs-todo
+
+node_modules
+dist
+coverage
+*.tsbuildinfo
+.eslintcache
+
+# Playwright
+test-results
+playwright-report
+
+# Public Vite defaults only
+.env*
+!.env
+!.env.development
+!.env.https
+!.env.test
+
+# Editors and OS
+.vscode/*
+!.vscode/extensions.json
+.idea
+.DS_Store
+Thumbs.db
+
+dist-stand/
+dist-mock/
+dist-native/
+src-tauri/target/
+src-tauri/gen/
+
+# Android signing material
+*.keystore
+*.jks
+*.p12
+*.pfx

@@ -1,0 +1,15 @@
+packages:
+  - 'apps/*'
+  - 'packages/*'
+
+onlyBuiltDependencies:
+  - esbuild
+ignoredBuiltDependencies:
+  - bufferutil
+  - core-js
+  - utf-8-validate
+  - vue-demi
+
+peerDependencyRules:
+  allowedVersions:
+    'vue-router>vite': '6'

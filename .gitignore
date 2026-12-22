@@ -31,15 +31,15 @@ coverage/
 _bst_orig
 
 # Capacitor
-ios/App/Pods/
-ios/App/Podfile.lock
-android/.gradle/
-android/app/build/
-android/build/
-android/.idea/
-android/local.properties
-android/.DS_Store
-# Ключ подписи Android хранится вне репозитория (scripts/android-signing-key.sh)
+apps/bastyon/ios/App/Pods/
+apps/bastyon/ios/App/Podfile.lock
+apps/bastyon/android/.gradle/
+apps/bastyon/android/app/build/
+apps/bastyon/android/build/
+apps/bastyon/android/.idea/
+apps/bastyon/android/local.properties
+apps/bastyon/android/.DS_Store
+# Ключ подписи Android хранится вне репозитория (apps/bastyon/scripts/android-signing-key.sh)
 *.keystore
 *.jks
 

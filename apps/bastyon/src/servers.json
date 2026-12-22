@@ -1,0 +1,27 @@
+{
+  "servers": {
+    "production": {
+      "translateProxy": {
+        "host": "2.pocketnet.app",
+        "port": 8899,
+        "wss": 8099
+      },
+      "matrix": "matrix.pocketnet.app",
+      "matrixMirrors": [
+        "matrix.2.pocketnet.app"
+      ],
+      "monetization": {
+        "url": "pnettool.pocketnet.app",
+        "auth": "dXNlcjE6R2ZoamttIDQuLg=="
+      }
+    },
+    "test": {
+      "translateProxy": {
+        "host": "2.pocketnet.app",
+        "port": 8899,
+        "wss": 8099
+      },
+      "matrix": "test.matrix.pocketnet.app"
+    }
+  }
+}

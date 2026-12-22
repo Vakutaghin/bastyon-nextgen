@@ -1,0 +1,33 @@
+{
+  "name": "@nextgen/messenger",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./group": "./src/group.ts",
+    "./group-text": "./src/group-text.ts",
+    "./group-encryption": "./src/group-encryption.ts",
+    "./uuid": "./src/uuid.ts",
+    "./direct": "./src/direct.ts",
+    "./address-codec": "./src/address-codec.ts",
+    "./pcrypto": "./src/pcrypto.ts",
+    "./key-pinning": "./src/key-pinning.ts",
+    "./login": "./src/login.ts",
+    "./sync-error": "./src/sync-error.ts",
+    "./yield-to-main": "./src/yield-to-main.ts",
+    "./inbox": "./src/inbox.ts"
+  },
+  "dependencies": {
+    "bn.js": "^5.2.2",
+    "buffer": "^6.0.3",
+    "crypto-js": "^4.2.0",
+    "matrix-js-sdk": "^40.1.0",
+    "miscreant": "^0.3.2",
+    "pbkdf2": "^3.1.5",
+    "tiny-secp256k1": "^2.2.4"
+  },
+  "devDependencies": {
+    "@types/bn.js": "^5.2.0",
+    "@types/crypto-js": "^4.2.2",
+    "@types/pbkdf2": "^3.1.2"
+  }
+}

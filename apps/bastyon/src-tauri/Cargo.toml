@@ -1,0 +1,179 @@
+# Крейты mesh-сетей: узел Reticulum (общий для модуля и Android), JNI-обёртка
+# для Android и модуль для компьютера — отдельная программа, которую
+# приложение скачивает по просьбе человека (src/mesh). bastyon-tor — Tor
+# (общий для компьютера и Android). vendor/rns-net,
+# vendor/rns-crypto — с правками (VENDORED.md в каждом): не члены workspace,
+# подменяют версии с crates.io через [patch.crates-io] ниже.
+[workspace]
+members = ["crates/bastyon-rns", "crates/bastyon-rns-jni", "crates/bastyon-mesh", "crates/bastyon-asr-jni", "crates/bastyon-tor", "crates/bastyon-tor-jni"]
+exclude = ["vendor/rns-net", "vendor/rns-crypto"]
+
+[package]
+name = "app"
+version = "0.47.0"
+description = "A Tauri App"
+authors = ["you"]
+license = ""
+repository = ""
+edition = "2021"
+rust-version = "1.88"
+
+# See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
+
+[lib]
+name = "app_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[features]
+# Инспектор WebView в release-сборке — ТОЛЬКО по явному запросу
+# (`tauri build -- --features devtools`). В debug он доступен и без фичи.
+# Раньше фича стояла безусловно: инспектор + ОС-глобальные хоткеи F12/Ctrl+Shift+I
+# уезжали в прод (аудит P3-5/V19).
+devtools = ["tauri/devtools"]
+# Голосовой ввод: `BASTYON_ASR_FILE=фраза.wav` подменяет микрофон записью —
+# для проверки всей цепочки без живой речи. В релиз не входит.
+asr-file-source = []
+
+[build-dependencies]
+tauri-build = { version = "2.6.3", features = [] }
+
+[dependencies]
+serde_json = "1.0"
+serde = { version = "1.0", features = ["derive"] }
+log = "0.4"
+# tray-icon — значок в трее на Windows и Linux (src/tray.rs).
+# 2.11.6 и новее: исправления GHSA-7gmj-67g7-phm9 и GHSA-w28w-mhc8-qvjv.
+# Внутренние крейты (tauri-runtime-wry, wry, tao, tauri-utils…) закреплены в
+# Cargo.lock на линейке 2.11: 2.11 объявляет их через ^, и простой
+# `cargo update` подтянул бы крейты 2.12. На 2.12 переходить целиком.
+tauri = { version = "2.11.6", features = ["protocol-asset", "tray-icon"] }
+tauri-plugin-log = "2"
+tauri-plugin-global-shortcut = "2"
+tauri-plugin-dialog = "2"
+tauri-plugin-fs = "2"
+tauri-plugin-http = "2"
+tokio = { version = "1", features = ["full"] }
+
+# --- Tor stack ---
+bastyon-tor = { path = "crates/bastyon-tor" }
+reqwest = { version = "0.12", default-features = false, features = ["json", "socks", "rustls-tls", "stream", "gzip", "brotli", "deflate"] }
+tokio-socks = "0.5"
+tokio-tungstenite = { version = "0.24", features = ["rustls-tls-native-roots"] }
+# ring — явно: его же берёт reqwest, а провайдер по умолчанию при двух
+# включённых (aws-lc-rs идёт фичей по умолчанию) rustls не выбирает и падает.
+tokio-rustls = { version = "0.26", features = ["ring"] }
+rustls-native-certs = "0.8"
+rustls-pki-types = "1"
+# Подпись рукопожатия нод проверяется ключом из их сертификата: он версии 1,
+# webpki такие не разбирает (node_link). Та же версия, что у rustls.
+ring = "0.17"
+http = "1"
+futures-util = "0.3"
+flate2 = "1"
+tar = "0.4"
+# Только deflate: им сжаты zip Kubo и Tor для Windows. С default-фичами zip
+# тянул lzma-sys, а тот на ARM-раннере находил liblzma из Homebrew и линковал
+# её динамически: приложение для Apple Silicon (0.9.0–0.9.4) не запускалось на
+# Mac без Homebrew.
+zip = { version = "2", default-features = false, features = ["deflate"] }
+sha2 = "0.10"
+hex = "0.4"
+aes-gcm = "0.10"
+base64 = "0.22"
+url = "2"
+# Имя файла из адреса шлюза в окне просмотра IPFS. Та же версия, что у url.
+percent-encoding = "2"
+dashmap = "6"
+once_cell = "1"
+thiserror = "1"
+tauri-plugin-opener = "2"
+tauri-plugin-deep-link = "2"
+tauri-plugin-single-instance = { version = "2", features = ["deep-link"] }
+# Размер и позиция окна между запусками (десктоп).
+tauri-plugin-window-state = "2"
+# Автозапуск при входе в систему (десктоп).
+tauri-plugin-autostart = "2"
+# Голосовой ввод (src/asr): запись с микрофона. На Linux нужен libasound2-dev.
+cpal = "0.18"
+# Обновление изнутри приложения (use-app-update): скачать подписанную сборку
+# из релиза, поставить поверх и перезапуститься. Версии закреплены: следующие
+# требуют tauri 2.12, а связка 2.11 держится Cargo.lock.
+tauri-plugin-updater = "=2.12.0"
+tauri-plugin-process = "=2.3.1"
+# reqwest 0.13 нужен только апдейтеру. Фича `socks` — чтобы при включённом Tor
+# проверка и загрузка обновления шли через Tor, а не напрямую (V20).
+reqwest-updater = { package = "reqwest", version = "0.13", default-features = false, features = ["socks"] }
+
+# Голосовой ввод: распознавание whisper.cpp прямо на устройстве. ggml
+# собирается переносимо (GGML_NATIVE=OFF в .cargo/config.toml), на macOS
+# считает Metal. Логи whisper.cpp идут в log.
+[target.'cfg(target_os = "macos")'.dependencies]
+whisper-rs = { version = "0.16", features = ["metal", "log_backend"] }
+# Диктовка не усыпляется App Nap (src/asr/keep_awake.rs), автоисправление
+# в полях ввода выключено (src/main.rs). Версии — те же,
+# что уже тянет Tauri.
+objc2 = "0.6"
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSProcessInfo", "NSString", "NSSet", "NSDate", "NSDictionary", "NSValue", "NSUserDefaults"] }
+# Очистка кэша WKWebView (src/storage.rs) — те же версии, что тянет wry.
+objc2-web-kit = { version = "0.3", default-features = false, features = ["std", "objc2-app-kit", "block2", "WKWebView", "WKWebViewConfiguration", "WKWebsiteDataStore", "WKWebsiteDataRecord"] }
+block2 = "0.6"
+
+# Свободное место для скачанных роликов (src/offline/space.rs). Та же версия,
+# что уже в дереве зависимостей.
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[target.'cfg(not(target_os = "macos"))'.dependencies]
+whisper-rs = { version = "0.16", features = ["log_backend"] }
+
+# Linux: до создания значка в трее проверяем, что appindicator вообще есть
+# (иначе tray-icon паникует). Та же версия, что уже тянет tray-icon.
+[target.'cfg(target_os = "linux")'.dependencies]
+libloading = "0.7"
+# Очистка кэша WebKitGTK (src/storage.rs). Ровно та версия, что у wry.
+webkit2gtk = { version = "=2.0.2", features = ["v2_38"] }
+# Счётчик непрочитанных у значка в доке (src/app_badge.rs): сигнал
+# com.canonical.Unity.LauncherEntry по сессионной шине. Та же версия и фичи, что
+# у tauri-plugin-single-instance и opener: новых крейтов не добавляет.
+zbus = "5.9"
+
+# Mock-рантайм Tauri для теста ACL (acl_tests в src/lib.rs).
+[dev-dependencies]
+tokio = { version = "1", features = ["test-util"] }
+tauri = { version = "2.11.6", features = ["test"] }
+
+# Номер сборки Windows для сведений в поддержку (src/system_info.rs). Та же
+# версия, что уже тянут tao и wry.
+[target.'cfg(windows)'.dependencies]
+windows-version = "0.1"
+# Очистка кэша WebView2 (src/storage.rs) — те же версии, что у wry.
+# Win32_Storage_FileSystem — свободное место для скачанных роликов (src/offline/space.rs).
+webview2-com = "0.38"
+windows = { version = "0.61", features = ["Win32_Storage_FileSystem"] }
+
+# Криптография Reticulum (штампы LXMF, подписи) и в debug-сборке — с
+# оптимизацией: без неё штамп узла доставки считается минутами.
+[profile.dev.package.rns-crypto]
+opt-level = 2
+
+[profile.dev.package.rns-core]
+opt-level = 2
+
+# whisper.cpp (голосовой ввод) в debug-сборке. Build-скрипт whisper-rs-sys с
+# debug_assertions задаёт CMAKE_BUILD_TYPE=RelWithDebInfo, а собирает
+# конфигурацию Release. На Windows cmake-rs кладёт /MT от crt-static
+# (.cargo/config.toml) во флаги RelWithDebInfo, Release собирается с /MD, и
+# debug-сборка (cargo test, tauri dev) не линкуется: __imp_fgetc, __imp_realloc…
+# Без debug_assertions скрипт задаёт Release, как в релизной сборке. opt-level:
+# флаги cmake-rs заменяют флаги Release целиком, без него whisper.cpp собрался
+# бы без /O2 и диктовка в debug шла бы в разы медленнее.
+[profile.dev.package.whisper-rs-sys]
+debug-assertions = false
+opt-level = 2
+
+# rns-net и rns-crypto с правками Bastyon (ресурсы и keepalive как у Python,
+# файлы NomadNet, ключ из сети без паники) — те же версии, на которых
+# закреплён lxmf-rs.
+[patch.crates-io]
+rns-net = { path = "vendor/rns-net" }
+rns-crypto = { path = "vendor/rns-crypto" }

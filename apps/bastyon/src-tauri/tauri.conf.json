@@ -1,0 +1,112 @@
+{
+  "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
+  "productName": "Bastyon NextGen",
+  "version": "0.47.0",
+  "identifier": "com.bastyon.app",
+  "build": {
+    "frontendDist": "../dist",
+    "devUrl": "http://localhost:1990",
+    "beforeDevCommand": "npm run tauri:dev:frontend",
+    "beforeBuildCommand": "npm run tauri:build:frontend"
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "Bastyon NextGen",
+        "width": 1200,
+        "height": 800,
+        "minWidth": 800,
+        "minHeight": 600,
+        "resizable": true,
+        "fullscreen": false,
+        "maximized": false,
+        "center": false,
+        "zoomHotkeysEnabled": false,
+        "dragDropEnabled": false,
+        "backgroundThrottling": "disabled"
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self' ipc: ipc://localhost http://ipc.localhost https://asset.localhost http://tauri.localhost; script-src 'self' 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' tauri: https://asset.localhost http://tauri.localhost; connect-src 'self' blob: asset: bastyon-offline: ipc: ipc://localhost http://ipc.localhost http://asset.localhost https://* http://* wss://* https://*.pocketnet.app https://*.pocketnet.app:8899 wss://*.pocketnet.app:8099 https://matrix.pocketnet.app https://*.matrix.pocketnet.app https://matrix.bastyon.com wss://matrix.pocketnet.app wss://*.matrix.pocketnet.app; style-src 'self' 'unsafe-inline' tauri:; img-src 'self' https: data: blob: bastyon-offline: http://bastyon-offline.localhost bastyon-tor: http://bastyon-tor.localhost; frame-src 'self' https: http://127.0.0.1:* https://www.youtube.com https://youtube.com https://*.youtube.com https://player.vimeo.com; media-src 'self' blob: tauri: https: http://127.0.0.1:* bastyon-offline: http://bastyon-offline.localhost; font-src 'self' data:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'",
+      "assetProtocol": {
+        "enable": true,
+        "scope": ["$RESOURCE/**", "$TEMP/**"]
+      }
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["appimage", "deb", "nsis", "app", "dmg"],
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "resources": [],
+    "externalBin": [],
+    "copyright": "",
+    "category": "Utility",
+    "shortDescription": "Bastyon Desktop Application",
+    "longDescription": "Bastyon - Decentralized Social Network Desktop Application",
+    "macOS": {
+      "minimumSystemVersion": "10.15",
+      "signingIdentity": "-",
+      "entitlements": "./entitlements.plist",
+      "files": {
+        "Resources/ru.lproj/InfoPlist.strings": "macos/ru.lproj/InfoPlist.strings",
+        "Resources/en.lproj/InfoPlist.strings": "macos/en.lproj/InfoPlist.strings",
+        "Resources/de.lproj/InfoPlist.strings": "macos/de.lproj/InfoPlist.strings",
+        "Resources/es.lproj/InfoPlist.strings": "macos/es.lproj/InfoPlist.strings",
+        "Resources/fr.lproj/InfoPlist.strings": "macos/fr.lproj/InfoPlist.strings",
+        "Resources/it.lproj/InfoPlist.strings": "macos/it.lproj/InfoPlist.strings",
+        "Resources/ko.lproj/InfoPlist.strings": "macos/ko.lproj/InfoPlist.strings",
+        "Resources/sr.lproj/InfoPlist.strings": "macos/sr.lproj/InfoPlist.strings",
+        "Resources/zh-Hans.lproj/InfoPlist.strings": "macos/zh-Hans.lproj/InfoPlist.strings"
+      }
+    },
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser",
+        "template": "windows/installer.nsi",
+        "languages": [
+          "English",
+          "Russian",
+          "German",
+          "Spanish",
+          "French",
+          "Italian",
+          "Korean",
+          "SimpChinese"
+        ],
+        "displayLanguageSelector": false
+      }
+    },
+    "linux": {
+      "appimage": {
+        "bundleMediaFramework": true
+      },
+      "deb": {
+        "depends": ["gstreamer1.0-libav"],
+        "recommends": ["libayatana-appindicator3-1"]
+      }
+    }
+  },
+  "plugins": {
+    "deep-link": {
+      "desktop": {
+        "schemes": ["bastyon", "pocketnet"]
+      }
+    },
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDgxRUNEQzlGMDlGNEFGQQpSV1Q2U3Avd3ljMGVDRWRYM3hnMjN2dUdEUlE0RUttalFjRG50K0Ztdjk5eW9pRVlCT2JvdFNlVQo=",
+      "endpoints": [
+        "https://github.com/Vakutaghin/bastyon-nextgen/releases/latest/download/latest.json"
+      ],
+      "windows": {
+        "installMode": "passive"
+      }
+    }
+  }
+}

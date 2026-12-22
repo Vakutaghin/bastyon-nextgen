@@ -1,0 +1,3 @@
+{
+  "{src,build,e2e}/**/*.{ts,vue}": ["pnpm exec eslint --fix", "pnpm exec prettier --write"]
+}

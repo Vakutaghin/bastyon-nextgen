@@ -1,0 +1,53 @@
+# Disabled until the previous deployment for this site is stopped. See apps/barteron/LAUNCH.md.
+name: barteron.club
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: barteron.club
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    environment: barteron.club
+    runs-on: mirror.barteron.club
+    timeout-minutes: 30
+    steps:
+      - name: Checkout git repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Install pnpm
+        uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+      - name: Install Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+      - name: Check the workspace
+        run: |
+          pnpm install --frozen-lockfile
+          node scripts/check-release.mjs barteron
+          pnpm barteron:check
+      - name: Build and verify the destination
+        env:
+          BARTERON_STAND: ''
+          VITE_ALLOW_MOCK: 'false'
+          VITE_SHOWCASE: 'false'
+          VITE_SDK_HOST: bastyon.com
+        run: |
+          pnpm barteron:build:web
+          node -e "const m = require('./apps/barteron/dist/b_manifest.json'); if (m.id !== 'barteron.pocketnet.app' || m.scope !== 'barteron.club') process.exit(1)"
+          test -s apps/barteron/dist/index.php
+      - name: Keep the current version
+        run: |
+          backup="/data/barteron-old-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          test -s /data/barteron/index.php
+          test ! -e "$backup"
+          cp -a /data/barteron "$backup"
+          echo "Backup $backup"
+      - name: Copy
+        run: rsync -ah --delay-updates ./apps/barteron/dist/ /data/barteron/

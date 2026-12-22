@@ -1,0 +1,29 @@
+{
+  "id": "barteron.pocketnet.app",
+  "scope": "barteron.club",
+  "name": "Barteron NextGen",
+  "previousNames": ["Barteron", "Бартерон"],
+  "manifestVersion": "1.0.0",
+  "icon": "b_icon.png",
+  "fetchHosts": [
+    "https://pocketnet.app:8092",
+    "https://peertube.archive.pocketnet.app",
+    "https://api.coingecko.com",
+    "https://api.nbrb.by",
+    "https://min-api.cryptocompare.com",
+    "https://nominatim.openstreetmap.org",
+    "https://tile.openstreetmap.org",
+    "https://p2p.back.pocketnet.app"
+  ],
+  "descriptions": {
+    "en": "Marketplace for goods, services and barter. Buy, sell or exchange with other people.",
+    "ru": "Маркетплейс товаров и услуг. Покупайте, продавайте и предлагайте обмен.",
+    "de": "Marktplatz für Waren und Dienstleistungen. Kaufen, verkaufen und tauschen.",
+    "es": "Mercado de bienes y servicios. Compra, vende e intercambia con otras personas.",
+    "fr": "Marché de biens et de services. Achetez, vendez et échangez entre particuliers.",
+    "it": "Mercato di beni e servizi. Compra, vendi e scambia con altre persone.",
+    "sr": "Огласник за робу и услуге. Купујте, продајте и размењујте.",
+    "kr": "상품과 서비스를 사고팔거나 물물교환할 수 있는 마켓입니다.",
+    "zh": "商品和服务市场。购买、出售或与他人交换。"
+  }
+}

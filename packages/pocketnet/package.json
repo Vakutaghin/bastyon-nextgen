@@ -1,0 +1,36 @@
+{
+  "name": "@nextgen/pocketnet",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./network": "./src/network/index.ts",
+    "./servers": "./src/network/servers.json",
+    "./account/paths": "./src/account/paths.ts",
+    "./account/derivation": "./src/account/derivation.ts",
+    "./account/keys": "./src/account/keys.ts",
+    "./account/session": "./src/account/session.ts",
+    "./account/qr": "./src/account/qr.ts",
+    "./registration/user-info": "./src/registration/user-info.ts",
+    "./registration/profile-tx": "./src/registration/profile-tx.ts",
+    "./registration": "./src/registration/index.ts",
+    "./account/address": "./src/account/address.ts",
+    "./registration/nickname": "./src/registration/nickname.ts",
+    "./wallet/transfer-fee": "./src/wallet/transfer-fee.ts",
+    "./wallet/amounts": "./src/wallet/amounts.ts",
+    "./actions/objects": "./src/actions/objects.ts",
+    "./actions/journal": "./src/actions/journal.ts",
+    "./actions/publish": "./src/actions/publish.ts",
+    "./wallet/inputs": "./src/wallet/inputs.ts",
+    "./wallet/content": "./src/wallet/content.ts",
+    "./network/images": "./src/network/images.ts"
+  },
+  "dependencies": {
+    "@noble/curves": "1.9.7",
+    "@noble/hashes": "1.8.0",
+    "@scure/base": "1.2.6",
+    "@scure/bip32": "1.7.0",
+    "@scure/bip39": "1.6.0",
+    "bip39russian": "1.0.7",
+    "jsqr": "1.4.0"
+  }
+}

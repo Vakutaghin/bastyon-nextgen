@@ -1,0 +1,16 @@
+_docs-todo
+dist
+coverage
+test-results
+playwright-report
+PLAN.md
+e2e/fixtures
+# Data copied from the old app by a script, kept minified
+src/data
+
+dist-stand/
+dist-mock/
+dist-native/
+src-tauri/target/
+src-tauri/gen/
+android/

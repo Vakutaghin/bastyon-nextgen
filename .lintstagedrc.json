@@ -1,6 +1,6 @@
 {
-  "*.{ts,tsx,vue}": ["eslint --fix"],
-  "*styled.ts": ["stylelint --fix"],
-  "**/styled/*.ts": ["stylelint --fix"],
+  "apps/bastyon/**/*.{ts,tsx,vue}": ["pnpm --filter bst exec eslint --fix"],
+  "apps/bastyon/**/*styled.ts": ["pnpm --filter bst exec stylelint --config-basedir . --fix"],
+  "apps/bastyon/**/styled/*.ts": ["pnpm --filter bst exec stylelint --config-basedir . --fix"],
   "*.{ts,tsx,vue,js,css,json}": ["prettier --write"]
 }

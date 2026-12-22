@@ -1,0 +1,218 @@
+/* Reset, page defaults and the type scale from foundations.html. */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: var(--page);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 20px;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  /* The host's header overlaps the iframe by `margintop` (appinfo); sdk.js sets the variable. */
+  padding-top: var(--app-margin-top, 0);
+}
+
+h1,
+h2,
+h3,
+h4,
+p,
+ol,
+ul,
+dl,
+dd,
+figure {
+  margin: 0;
+}
+
+ol,
+ul {
+  padding: 0;
+  list-style: none;
+}
+
+a {
+  color: var(--link);
+  text-decoration: none;
+}
+
+a:hover {
+  text-decoration: underline;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+img,
+svg {
+  display: block;
+}
+
+:focus-visible {
+  outline: 3px solid var(--ring);
+  outline-offset: 1px;
+}
+
+/* Type scale: «Типографика · Onest» */
+.t-display {
+  font-size: 40px;
+  line-height: 48px;
+  font-weight: 800;
+  letter-spacing: -0.5px;
+}
+.t-h1 {
+  font-size: 32px;
+  line-height: 40px;
+  font-weight: 700;
+}
+.t-h2 {
+  font-size: 24px;
+  line-height: 32px;
+  font-weight: 700;
+}
+.t-h3 {
+  font-size: 20px;
+  line-height: 28px;
+  font-weight: 600;
+}
+.t-price-l {
+  font-size: 28px;
+  line-height: 36px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+.t-price-m {
+  font-size: 18px;
+  line-height: 24px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.t-title {
+  font-size: 16px;
+  line-height: 22px;
+  font-weight: 500;
+}
+.t-body-l {
+  font-size: 16px;
+  line-height: 24px;
+  font-weight: 400;
+}
+.t-body {
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 400;
+}
+.t-label {
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 600;
+}
+.t-caption {
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 400;
+}
+.t-mono {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 500;
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Content container: 1248 px plus side padding. */
+.container {
+  width: 100%;
+  max-width: calc(var(--container) + 2 * var(--page-pad));
+  margin: 0 auto;
+  padding-left: var(--page-pad);
+  padding-right: var(--page-pad);
+}
+
+.visually-hidden {
+  position: absolute !important;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Temporary scaffold layout for the stage 0 pages (home status, stubs). */
+.page {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 24px 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 16px;
+}
+
+.page h1 {
+  font-size: 24px;
+  line-height: 32px;
+}
+
+.page h2 {
+  font-size: 18px;
+  line-height: 24px;
+}
+
+.muted {
+  color: var(--text2);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Leaflet maps (AreaMap, OffersMap): our font and background; dark tiles in the dark theme. */
+/* :root raises the weight over leaflet.css, which loads later with the map chunk. */
+:root .leaflet-container {
+  font: inherit;
+  background: var(--map-land);
+}
+
+:root[data-theme='dark'] .leaflet-tile-pane {
+  filter: invert(1) hue-rotate(180deg) brightness(0.85) contrast(0.9);
+}
+
+:root[data-theme='dark'] .leaflet-control-attribution {
+  background: rgba(22, 22, 29, 0.8);
+  color: var(--text3);
+}

@@ -1,0 +1,18 @@
+[package]
+name = "barteron"
+version = "2.0.2"
+description = "Barteron NextGen desktop marketplace"
+edition = "2021"
+rust-version = "1.88"
+publish = false
+
+[build-dependencies]
+tauri-build = { version = "2.6.3", features = [] }
+
+[dependencies]
+tauri = { version = "2.11.6", features = [] }
+tauri-plugin-opener = "2.5.5"
+tauri-plugin-window-state = "2.4.1"
+
+[profile.dev]
+debug = 0

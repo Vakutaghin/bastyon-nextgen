@@ -22,8 +22,6 @@ jobs:
 
       - name: Setup pnpm
         uses: pnpm/action-setup@v4
-        with:
-          version: 10
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -34,6 +32,11 @@ jobs:
       - name: Install
         run: pnpm install --frozen-lockfile
 
+      - run: pnpm check:release
+
+      - name: Workspace boundaries
+        run: pnpm check:boundaries
+
       - name: Lint
         run: pnpm lint
 
@@ -43,6 +46,15 @@ jobs:
       - name: Unit tests
         run: pnpm test
 
+      - name: Tor interface and route changes (mock transport)
+        env:
+          VITE_BARTERON_MODE: embedded
+          E2E_ORBIT_CLIENT: '1'
+        run: |
+          pnpm --filter bst exec playwright install --with-deps --only-shell chromium
+          pnpm test:e2e e2e/design-tor.spec.ts --project=chromium --reporter=list
+          pnpm test src/integrations/barteron src/features/mini-apps src/mini-apps/store src/mini-apps/core/bridge.test.ts
+
       - name: Orbit preview isolation
         env:
           NODE_OPTIONS: --max-old-space-size=4096
@@ -50,6 +62,35 @@ jobs:
 
       - name: Build
         run: pnpm build
+
+      - name: Build embedded Bastyon
+        run: VITE_BARTERON_MODE=embedded pnpm build
+
+  barteron:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: 'pnpm'
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm barteron:check
+      - run: pnpm barteron:build:web
+      - working-directory: apps/barteron
+        run: |
+          node build/engines-check.mjs
+          node build/og-check.mjs --php "$(command -v php)"
+          python3 -IB build/yadisk_test.py
+          BARTERON_STAND=test pnpm build
+          pnpm build:test
+      - run: pnpm barteron:build:desktop
+      - run: pnpm barteron:build:android
 
   rust:
     runs-on: ubuntu-22.04
@@ -62,7 +103,7 @@ jobs:
       - name: Rust cache
         uses: swatinem/rust-cache@v2
         with:
-          workspaces: './src-tauri -> target'
+          workspaces: './apps/bastyon/src-tauri -> target'
 
       - name: Install Linux dependencies
         run: |
@@ -74,7 +115,7 @@ jobs:
 
       # --workspace: и крейты mesh-сетей (src-tauri/crates): узел Reticulum и модуль.
       - name: Rust tests
-        working-directory: src-tauri
+        working-directory: apps/bastyon/src-tauri
         run: cargo test --workspace --lib
 
   # Обе библиотеки исключены из workspace. На macOS проверяем в том числе
@@ -91,11 +132,11 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
 
       - name: Test rns-crypto
-        working-directory: src-tauri/vendor/rns-crypto
+        working-directory: apps/bastyon/src-tauri/vendor/rns-crypto
         run: cargo test --lib
 
       - name: Test rns-net
-        working-directory: src-tauri/vendor/rns-net
+        working-directory: apps/bastyon/src-tauri/vendor/rns-net
         run: cargo test --lib
 
   # Windows: программа не должна требовать рантайм Visual C++ (MSVCP140.dll) —
@@ -113,11 +154,11 @@ jobs:
       - name: Rust cache
         uses: swatinem/rust-cache@v2
         with:
-          workspaces: './src-tauri -> target'
+          workspaces: './apps/bastyon/src-tauri -> target'
 
       # И модуль mesh-сетей: его скачивают на ту же чистую Windows.
       - name: Build
-        working-directory: src-tauri
+        working-directory: apps/bastyon/src-tauri
         env:
           STATIC_VCRUNTIME: 'true'
         run: |
@@ -125,6 +166,7 @@ jobs:
           cargo build --release --locked -p bastyon-mesh
 
       - name: Check native dependencies
+        working-directory: apps/bastyon
         shell: bash
         run: |
           scripts/check-native-deps.sh src-tauri/target/release/app.exe

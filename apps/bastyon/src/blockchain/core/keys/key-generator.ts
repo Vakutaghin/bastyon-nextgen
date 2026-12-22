@@ -1,0 +1,223 @@
+/**
+ * Генерация ключей и мнемонических фраз
+ */
+
+// Buffer polyfill для браузера (side-effect: устанавливает globalThis.Buffer)
+import { Buffer } from '../../utils/buffer-polyfill'
+
+import { bip39, getBip39Russian } from './bip39-loader'
+import { deriveAccountKey, messengerKeys } from '@nextgen/pocketnet/account/derivation'
+import * as ecc from 'tiny-secp256k1'
+import { ECPairFactory } from 'ecpair'
+import { POCKETNET_NETWORK } from '../../constants/network'
+
+// Инициализируем ECPair
+const ECPair = ECPairFactory(ecc)
+
+import type {
+  Mnemonic,
+  Seed,
+  KeyPair,
+  KeyGenerationResult,
+  KeyGenerationOptions,
+} from '../../types/keys'
+import { getMainAddressPath } from '@nextgen/pocketnet/account/paths'
+import { detectMnemonicWordlist, validateMnemonic } from './key-validator'
+
+// Кеш для оптимизации (в памяти)
+const seedCache = new Map<string, Seed>()
+const keyPairCache = new Map<string, KeyPair>()
+
+/**
+ * Генерирует ключи для мессенджера (12 ключей)
+ * Использует legacy путь m/33'/0'/0'/n'
+ * @param privateKey - Приватный ключ (32 байта)
+ * @returns Массив ключей (private/public hex)
+ */
+export function deriveMessengerKeys(privateKey: Buffer): { private: string; public: string }[] {
+  return messengerKeys(privateKey, (child) => ({
+    private: Buffer.from(child.privateKey!).toString('hex'),
+    public: Buffer.from(child.publicKey!).toString('hex'),
+  }))
+}
+
+export function generateMnemonic(): Mnemonic {
+  // Генерируем 128 бит энтропии для 12 слов
+  return bip39.generateMnemonic(128)
+}
+
+/**
+ * Конвертирует мнемоническую фразу в seed (512 бит)
+ * @param mnemonic - Мнемоническая фраза
+ * @param useCache - Использовать кеш (по умолчанию true)
+ * @param wordlist - Wordlist для мнемоники (опционально, определяется автоматически)
+ * @returns Seed (512 бит Buffer)
+ */
+export function mnemonicToSeed(
+  mnemonic: Mnemonic,
+  useCache: boolean = true,
+  wordlist?: string[]
+): Seed {
+  if (!mnemonic) {
+    throw new Error('Mnemonic is required')
+  }
+
+  const normalized = mnemonic.toLowerCase().trim()
+
+  // Проверка кеша
+  if (useCache && seedCache.has(normalized)) {
+    return seedCache.get(normalized)!
+  }
+
+  // Получаем bip39russian из валидатора (если он там загружен)
+  const bip39Russian = getBip39Russian()
+
+  // Определяем wordlist если не указан
+  const detectedWordlist = wordlist || detectMnemonicWordlist(normalized)
+
+  // Валидация мнемоники с правильным wordlist
+  if (detectedWordlist === null) {
+    // Если wordlist не определен, пробуем стандартную валидацию
+    if (!validateMnemonic(normalized)) {
+      throw new Error('Invalid mnemonic phrase')
+    }
+  } else {
+    // Валидируем с определенным wordlist
+    const isValid = detectedWordlist
+      ? bip39.validateMnemonic(normalized, detectedWordlist)
+      : bip39.validateMnemonic(normalized)
+
+    if (!isValid) {
+      throw new Error('Invalid mnemonic phrase')
+    }
+  }
+
+  // Генерация seed через PBKDF2 (2048 итераций)
+  // Если используется русский wordlist и доступен bip39russian, используем его
+  let seed: Seed
+  if (bip39Russian && bip39Russian.mnemonicToSeedSync && detectedWordlist) {
+    // Проверяем, является ли это русским wordlist
+    const isRussian = detectedWordlist === bip39Russian.wordlists?.russian
+    if (isRussian) {
+      seed = bip39Russian.mnemonicToSeedSync(normalized)
+    } else {
+      seed = bip39.mnemonicToSeedSync(normalized)
+    }
+  } else {
+    seed = bip39.mnemonicToSeedSync(normalized)
+  }
+
+  // Сохранение в кеш
+  if (useCache) {
+    seedCache.set(normalized, seed)
+  }
+
+  return seed
+}
+
+/**
+ * Генерирует ключевую пару из seed по BIP32 пути
+ * @param seed - Seed из мнемоники
+ * @param derivationPath - BIP32 путь (по умолчанию m/44'/0'/0'/0')
+ * @param useCache - Использовать кеш (по умолчанию true)
+ * @returns Ключевая пара
+ */
+export function seedToKeyPair(
+  seed: Seed,
+  derivationPath: string = getMainAddressPath(0),
+  useCache: boolean = true
+): KeyPair {
+  if (!seed || !Buffer.isBuffer(seed)) {
+    throw new Error('Valid seed is required')
+  }
+
+  const cacheKey = `${seed.toString('hex')}:${derivationPath}`
+
+  // Проверка кеша
+  if (useCache && keyPairCache.has(cacheKey)) {
+    return keyPairCache.get(cacheKey)!
+  }
+
+  try {
+    const ecPair = ECPair.fromPrivateKey(deriveAccountKey(seed, derivationPath), {
+      network: POCKETNET_NETWORK,
+    })
+
+    // Получаем приватный и публичный ключи из ECPair
+    const privateKey = Buffer.isBuffer(ecPair.privateKey)
+      ? ecPair.privateKey
+      : Buffer.from(ecPair.privateKey as Uint8Array)
+    const publicKey = Buffer.isBuffer(ecPair.publicKey)
+      ? ecPair.publicKey
+      : Buffer.from(ecPair.publicKey as Uint8Array)
+
+    const keyPair: KeyPair = {
+      privateKey,
+      publicKey,
+      ecPair,
+    }
+
+    // Сохранение в кеш
+    if (useCache) {
+      keyPairCache.set(cacheKey, keyPair)
+    }
+
+    return keyPair
+  } catch (error) {
+    throw new Error(
+      `Failed to generate key pair: ${error instanceof Error ? error.message : String(error)}`,
+      { cause: error }
+    )
+  }
+}
+
+/**
+ * Генерирует ключевую пару из мнемонической фразы
+ * @param mnemonic - Мнемоническая фраза
+ * @param options - Опции генерации
+ * @returns Результат генерации с мнемоникой, seed и ключевой парой
+ */
+export function generateKeyPairFromMnemonic(
+  mnemonic: Mnemonic,
+  options: KeyGenerationOptions = {}
+): KeyPair {
+  const { useCache = true, derivationPath = getMainAddressPath(0) } = options
+
+  // Конвертируем мнемонику в seed
+  const seed = mnemonicToSeed(mnemonic, useCache)
+
+  // Генерируем ключевую пару из seed
+  return seedToKeyPair(seed, derivationPath, useCache)
+}
+
+/**
+ * Полная генерация: создает новую мнемонику и ключевую пару
+ * @param options - Опции генерации
+ * @returns Результат генерации
+ */
+export function generateKeys(options: KeyGenerationOptions = {}): KeyGenerationResult {
+  const { useCache = true, derivationPath = getMainAddressPath(0) } = options
+
+  // Генерируем новую мнемоническую фразу
+  const mnemonic = generateMnemonic()
+
+  // Конвертируем в seed
+  const seed = mnemonicToSeed(mnemonic, useCache)
+
+  // Генерируем ключевую пару
+  const keyPair = seedToKeyPair(seed, derivationPath, useCache)
+
+  return {
+    mnemonic,
+    seed,
+    keyPair,
+  }
+}
+
+/**
+ * Очищает кеш ключей и seed
+ */
+export function clearKeyCache(): void {
+  seedCache.clear()
+  keyPairCache.clear()
+}

@@ -1,0 +1,16 @@
+{
+  "author": "PUJjhGLa7KesEa3Ee8K9pi49u1mW9xqQZB",
+  "develop": true,
+  "start_url": "index.html",
+  "permissions": [
+    "account",
+    "notifications",
+    "chat",
+    "messaging",
+    "payment",
+    "sign",
+    "mobilecamera",
+    "geolocation",
+    "externallink"
+  ]
+}
