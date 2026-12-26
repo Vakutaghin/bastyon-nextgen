@@ -4,7 +4,7 @@ Classic and Orbit now share a map of your mesh networks. Reticulum lets you brow
 
 ## Reticulum and NomadNet
 
-- Fixed a 15-second delay that could hide a peer when two nodes started together. A propagation node response and a relay echo of your own announce could trigger the delay.
+- Fixed a 15-second delay that could hide a peer when two nodes started together. A propagation node response and a relay echo of your own announce could trigger the delay. If the first path request to the propagation node goes unanswered, the client retries once at the next connection check.
 - Added a local TCP server and improved reconnection. Direct Reticulum TCP connections and LAN discovery remain disabled while Tor is on.
 - NomadNet supports bookmarks, cached pages, forms and cancellable downloads. Publish pages from My Site and choose who can read them. The site name and address remain visible on the network even with restricted access.
 - Choose Codec2 for direct LXMF voice messages if the recipient supports it. RRC rooms require a hub. The hub and room participants can read room messages.

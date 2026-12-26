@@ -81,7 +81,7 @@ def age(router, key, seconds):
     router.clean_message_store()
 
 
-def serve(root, transport=False, storage=False, listen=0, upstream=0, inbox=False, upload=None):
+def serve(root, transport=False, storage=False, listen=0, upstream=0, inbox=False, upload=None, drop_first_response=False):
     os.umask(0o077)
     binds = start(root, transport, listen, upstream)
     ready = dict(transport=transport, binds=binds, pn=None)
@@ -101,6 +101,16 @@ def serve(root, transport=False, storage=False, listen=0, upstream=0, inbox=Fals
         router.set_authentication(required=True)
         router.enable_propagation()
         ready["pn"] = router.propagation_destination.hash.hex()
+        if drop_first_response:
+            # Lose one reply on the relay, without modifying either client.
+            destination = router.propagation_destination
+            announce = destination.announce
+            def drop_once(*args, **kwargs):
+                if kwargs.get("path_response"):
+                    destination.announce = announce
+                    return
+                return announce(*args, **kwargs)
+            destination.announce = drop_once
     print(json.dumps(dict(ready=ready)), flush=True)
     for line in sys.stdin:
         req = json.loads(line)

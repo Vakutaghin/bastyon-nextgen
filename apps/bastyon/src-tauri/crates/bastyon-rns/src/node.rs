@@ -1287,6 +1287,7 @@ impl Ctx {
         let mut last_jobs = started;
         let mut last_ifaces: Option<Instant> = None;
         let mut last_announce: Option<Instant> = None;
+        let mut retry_pn = None;
         let mut replayed = false;
         let mut online = HashMap::new();
         while self.hub.running.load(Ordering::SeqCst) {
@@ -1304,15 +1305,24 @@ impl Ctx {
             if last_ifaces.is_none_or(|t| t.elapsed() >= IFACES_EVERY) {
                 if let Ok(node) = self.node() {
                     let came_up = self.poll_interfaces(&node, &mut online);
-                    // До подключения TCP первый запрос пути может уйти в пустоту.
-                    // При восстановлении связи используем тот же лимит, что для announce.
-                    if came_up && last_announce.is_none_or(|t| t.elapsed() >= MIN_REANNOUNCE) {
+                    // Запрашиваем путь только после подключения. Если ответ потерялся,
+                    // повторяем один раз при следующем опросе, пока выбран тот же узел.
+                    let announce = came_up
+                        && last_announce.is_none_or(|t| t.elapsed() >= MIN_REANNOUNCE);
+                    let retry = retry_pn.take();
+                    if (announce || retry.is_some()) && online.values().any(|up| *up) {
                         let pn = self.router().outbound_propagation_node;
-                        if let Some(dest) = pn.map(DestHash) {
+                        if let Some(hash) = pn.filter(|h| announce || Some(*h) == retry) {
+                            let dest = DestHash(hash);
                             if matches!(node.has_path(&dest), Ok(false)) {
                                 let _ = node.request_path(&dest);
+                                if announce {
+                                    retry_pn = Some(hash);
+                                }
                             }
                         }
+                    }
+                    if announce {
                         self.announce();
                         last_announce = Some(Instant::now());
                     }
