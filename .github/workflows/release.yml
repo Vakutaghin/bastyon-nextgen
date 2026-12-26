@@ -40,6 +40,11 @@ on:
         required: false
         type: boolean
         default: false
+      intel_only:
+        description: 'Дособрать только macOS Intel на macos-15 для существующего черновика без публикации'
+        required: false
+        type: boolean
+        default: false
 
 # При обоих триггерах нужен один способ узнать целевой тег.
 # При push -> github.ref_name (e.g. v0.1.0). При dispatch -> inputs.tag.
@@ -68,6 +73,8 @@ jobs:
 
   create-release:
     needs: validate
+    outputs:
+      targets: ${{ steps.targets.outputs.targets }}
     permissions:
       contents: write
     runs-on: ubuntu-latest
@@ -75,6 +82,27 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: refs/tags/${{ env.TAG }}
+
+      - name: Select desktop targets
+        id: targets
+        env:
+          INTEL_ONLY: ${{ inputs.intel_only }}
+          ANDROID_ONLY: ${{ inputs.android_only }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          targets='[
+            {"platform":"macos-latest","args":"--target aarch64-apple-darwin","variant":"Apple-Silicon"},
+            {"platform":"macos-latest","args":"--target x86_64-apple-darwin","variant":"Intel"},
+            {"platform":"ubuntu-22.04","args":"","variant":"x86_64"},
+            {"platform":"windows-latest","args":"","variant":"x64"}
+          ]'
+          if [[ "$INTEL_ONLY" == true ]]; then
+            [[ "$ANDROID_ONLY" != true ]]
+            [[ "$(gh release view "$TAG" --json isDraft -q .isDraft)" == true ]]
+            targets=$(jq 'map(select(.variant == "Intel"))' <<<"$targets")
+          fi
+          echo "targets=$(jq -c . <<<"$targets")" >> "$GITHUB_OUTPUT"
 
       # Тело релиза собирает тот же скрипт, которым его можно перегенерировать
       # руками: инструкция «что скачать и как поставить» на двух языках плюс
@@ -85,6 +113,7 @@ jobs:
       # когда все сборки зальют файлы. Раньше релиз публиковался сразу, и
       # пока шли сборки, «последней» была версия без установщиков.
       - name: Create or refresh the release
+        if: ${{ !inputs.intel_only }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -109,20 +138,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - platform: macos-latest
-            args: --target aarch64-apple-darwin
-            variant: Apple-Silicon
-          - platform: macos-latest
-            args: --target x86_64-apple-darwin
-            variant: Intel
-          - platform: ubuntu-22.04
-            args: ''
-            variant: x86_64
-          - platform: windows-latest
-            args: ''
-            variant: x64
-    runs-on: ${{ matrix.platform }}
+        include: ${{ fromJSON(needs.create-release.outputs.targets) }}
+    # platform задает шаги подписи и упаковки. Меняется только машина.
+    runs-on: ${{ inputs.intel_only && 'macos-15' || matrix.platform }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -534,6 +552,7 @@ jobs:
           if-no-files-found: error
 
   android:
+    if: ${{ !inputs.intel_only }}
     permissions:
       contents: write
     needs: create-release
@@ -673,7 +692,7 @@ jobs:
   # Падение зеркала релиз не держит: приложение скачает Tor с torproject.org.
   tor-mirror:
     needs: validate
-    if: ${{ !inputs.android_only }}
+    if: ${{ !inputs.android_only && !inputs.intel_only }}
     permissions:
       contents: write
     runs-on: ubuntu-latest
@@ -725,7 +744,7 @@ jobs:
   # «последняя», залитое не перезаливается, падение релиз не держит.
   kubo-mirror:
     needs: validate
-    if: ${{ !inputs.android_only }}
+    if: ${{ !inputs.android_only && !inputs.intel_only }}
     permissions:
       contents: write
     runs-on: ubuntu-latest
@@ -778,7 +797,7 @@ jobs:
   # «последняя», залитое не перезаливается, падение релиз не держит.
   ffmpeg-mirror:
     needs: validate
-    if: ${{ !inputs.android_only }}
+    if: ${{ !inputs.android_only && !inputs.intel_only }}
     permissions:
       contents: write
     runs-on: ubuntu-latest
@@ -827,7 +846,7 @@ jobs:
   # уже опубликованному релизу, ей это не нужно.
   publish:
     needs: [desktop, android]
-    if: ${{ !inputs.android_only }}
+    if: ${{ !inputs.android_only && !inputs.intel_only }}
     permissions:
       contents: write
     runs-on: ubuntu-latest
