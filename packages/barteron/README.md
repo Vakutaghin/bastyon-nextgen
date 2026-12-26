@@ -24,7 +24,7 @@
 
 ## Предпросмотр в Bastyon
 
-Запустите `VITE_BARTERON_MODE=embedded pnpm dev` из корня и откройте `/miniapps`. В Classic и Orbit используется [одна точка входа](../../apps/bastyon/src/integrations/barteron/embedded-root.vue). Обе оболочки сохраняют общий маршрут и свои кнопки выхода. По умолчанию используется iframe. Для закрытой сборки выполните `VITE_BARTERON_MODE=embedded pnpm build`. При ошибке начальной загрузки можно явно открыть сайт на одно посещение. [Порядок проверки](../../docs/barteron/rehearsal.md).
+Запустите `pnpm dev` из корня и откройте `/miniapps`. В Classic и Orbit используется [одна точка входа](../../apps/bastyon/src/integrations/barteron/embedded-root.vue). Обе оболочки сохраняют общий маршрут и свои кнопки выхода. Команда `pnpm build` включает модуль в сборку Bastyon. При ошибке начальной загрузки можно явно открыть сайт на одно посещение. [Порядок проверки](../../docs/barteron/rehearsal.md).
 
 [Адаптер Bastyon](../../apps/bastyon/src/integrations/barteron/host.ts) разрешает публичные запросы. [Проверка доступа](../../apps/bastyon/src/integrations/barteron/use-market-access.ts) передает адрес только при действующем праве account. В этом случае доступны черновики, фото, доступный баланс, профиль Barteron, создание и изменение объявлений, продление, снятие и удаление, отзывы и оценки. [Журнал операций](../pocketnet/README.md#публикации) восстанавливает статусы после перезапуска. Для [переписки](../messenger/README.md) нужно отдельное разрешение chat. Bastyon открывает свое окно мессенджера, а отдельный клиент показывает [список и переписку](src/components/chat/DirectInbox.vue). Во встроенном режиме с доступом к аккаунту открываются варианты обмена, цепочка из трех объявлений и безопасная сделка. Модерация доступна по роли. Для видео используются загрузчик и подтверждение удаления Bastyon. [Матрица SDK и режимов](../../docs/barteron/capabilities.md) описывает различия версий. [Фильтр экранов](src/router/embedded.ts) действует и для прямых ссылок.
 
@@ -46,7 +46,7 @@
 Перед запуском браузерных тестов освободите порт 1980. Playwright переиспользует запущенный сервер вместе с его режимом.
 
 ```sh
-VITE_BARTERON_MODE=embedded E2E_ORBIT_CLIENT=1 pnpm test:e2e e2e/design-barteron-embedded.spec.ts e2e/design-barteron.spec.ts --workers=1
+E2E_ORBIT_CLIENT=1 pnpm test:e2e e2e/design-barteron-embedded.spec.ts e2e/design-barteron.spec.ts --workers=1
 ```
 
 Для проверки той же карточки на собранных фронтендах из каталога `apps/barteron` нужны PHP и Chromium. Команды создают только временные каталоги без подписи и публикации.

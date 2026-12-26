@@ -12,11 +12,9 @@
       <router-view :key="pageKey" />
     </SC_Appcnt>
 
-    <BottomNav
-      v-if="isMobileOrTablet && !isMarketPreview(router.currentRoute.value.params.appId)"
-    />
+    <BottomNav v-if="isMobileOrTablet && !isBarteron(router.currentRoute.value.params.appId)" />
 
-    <MiniPlayer v-if="!isMarketPreview(router.currentRoute.value.params.appId)" />
+    <MiniPlayer v-if="!isBarteron(router.currentRoute.value.params.appId)" />
 
     <MessengerWrapper />
 
@@ -33,7 +31,7 @@
 </template>
 
 <script setup lang="ts">
-import { isMarketPreview } from '@/mini-apps/registry/barteron'
+import { isBarteron } from '@/mini-apps/registry/barteron'
 import { useI18n } from 'vue-i18n'
 import AppHeader from '@/b-components/header/app-header/app-header.vue'
 import MessengerWrapper from '@/b-components/messenger/components/messenger-wrapper/messenger-wrapper.vue'

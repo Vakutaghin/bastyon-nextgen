@@ -461,7 +461,7 @@ const hasText = computed<boolean>(
   () => !!messageText(props.message, (address) => store.userProfiles[address]?.name)
 )
 const canShowActions = computed<boolean>(
-  () => canReplyTo(props.message) || (isRealMessage.value && !isMesh.value) || hasText.value
+  () => isMesh.value || canReplyTo(props.message) || isRealMessage.value || hasText.value
 )
 
 function onActionsClick(e: MouseEvent): void {

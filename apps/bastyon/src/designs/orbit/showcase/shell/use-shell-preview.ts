@@ -82,7 +82,7 @@ export function useShellPreview() {
     header,
     blocks,
     pinned,
-    version,
+    version: `v${version}`,
     messenger: true,
     badges: user.value < 0 ? {} : badges.value,
   }))

@@ -1,4 +1,4 @@
-import { occupiesBarteron, previewBarteron } from '../registry/barteron'
+import { occupiesBarteron } from '../registry/barteron'
 /**
  * Чистые helpers установки мини-приложений: fetch манифеста + сборка
  * {@link InstalledApp}, синтез built-in/remote-сессий, версии.
@@ -60,7 +60,7 @@ export async function doInstall(
  *     (его `scope`/`tscope`).
  *  2. Уже установленный id нельзя переустановить с другого origin.
  *
- * В предпросмотре локальная установка не может заменить зарезервированный Barteron.
+ * Локальная установка не может заменить зарезервированный Barteron.
  * Для остальных записей проверяем расхождение origin (оба резолвятся и различны),
  * чтобы не блокировать легитимные, но нестандартные scope. Вызывается из
  * `apps-store.install()` перед записью в `installed[]`.
@@ -71,7 +71,6 @@ export function assertInstallIdentity(
 ): void {
   const id = app.manifest.id
   if (
-    previewBarteron &&
     app.source !== 'built-in' &&
     occupiesBarteron({ id, scope: app.scope, name: app.manifest.name, publicId: app.publicId })
   )

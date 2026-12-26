@@ -1,7 +1,10 @@
 import styled from 'vue3-styled-components'
-import { Z_INDEX } from '@/styles/design-tokens'
+import { CLOSE_PETAL, Z_INDEX } from '@/styles/design-tokens'
 
 export const SC_Market = styled.section`
+  /* Подпись выезжает поверх страницы. Отступ шапки всегда один и тот же. */
+  --host-corner: ${() => CLOSE_PETAL.VISIBLE + 8}px;
+  --host-button-bottom: ${() => CLOSE_PETAL.TOP + CLOSE_PETAL.HEIGHT + 4}px;
   position: fixed;
   inset: var(--safe-top, env(safe-area-inset-top, 0))
     var(--safe-right, env(safe-area-inset-right, 0)) var(--keyboard-height, 0)

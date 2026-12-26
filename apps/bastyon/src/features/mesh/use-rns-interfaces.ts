@@ -1,4 +1,5 @@
 /** Интерфейсы Reticulum: хабы сообщества по TCP, локальная сеть, RNode по USB. */
+import { useTorStore } from '@/stores/tor-store'
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { storeToRefs } from 'pinia'
@@ -25,6 +26,10 @@ export function useRnsInterfaces() {
   }
 
   function meta(i: RnsInterface): string {
+    if (i.kind !== 'rnode') {
+      if (useTorStore().wantsTor) return t('mesh.blockedTor')
+      if (rns.status === 'running' && rns.startedWithTor) return t('mesh.restartTor')
+    }
     if (i.kind === 'tcp') return t('mesh.rns.ifaces.hubKind')
     if (i.kind === 'auto') return t('mesh.rns.ifaces.lanKind')
     return `${(i.frequency / 1e6).toFixed(3)} MHz · ${i.bandwidth / 1000} kHz · SF${i.spreadingFactor} · CR${i.codingRate} · ${i.txPower} dBm`

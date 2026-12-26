@@ -2,6 +2,7 @@ import { compose, fillValidPost, flush, mocks, ME, TEXT } from './composer-test-
 import { describe, expect, it, vi } from 'vitest'
 import { UserError } from '@/helpers/common/user-error'
 import { ImageUploadError } from '@/services/image-upload-service'
+import { readRecentPostTags } from './recent-post-tags'
 import { postDraftKey } from './post-draft'
 import { prefetchFeeUnspents } from '@/blockchain/core/transactions/unspents-manager'
 
@@ -237,6 +238,7 @@ describe('публикация', () => {
     const c = compose()
     fillValidPost(c)
     await c.publish()
+    expect(readRecentPostTags(ME, 'ru')).toEqual([])
     expect(mocks.toastError).toHaveBeenCalledWith({ message: 'Дневной лимит постов исчерпан' })
     expect(c.message.value).toBe(TEXT)
     expect(c.submitting.value).toBe(false)

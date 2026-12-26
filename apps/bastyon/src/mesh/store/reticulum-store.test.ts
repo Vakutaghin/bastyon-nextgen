@@ -351,3 +351,64 @@ describe('reticulum chats', () => {
     await vi.waitFor(async () => expect(await db.meshMessages.count()).toBe(1))
   })
 })
+
+it.each(['direct', 'propagated'])(
+  'filters %s before learning, notification or sending, even after restart',
+  async (method) => {
+    const { notifyMessage } = await import('@/composables/use-browser-notifications')
+    const rns = useReticulumStore()
+    const chat = useMeshChatStore()
+    const routes = useMeshRoutesStore()
+    const privateKey = new Uint8Array(32).fill(63)
+    const publicKey = new Uint8Array(ECPairFactory(ecc).fromPrivateKey(privateKey).publicKey)
+    const address = generatePocketnetAddress(Buffer.from(publicKey)).address
+    const binding = signBinding({
+      address,
+      publicKey,
+      privateKey,
+      identity: await deriveRnsIdentity(privateKey),
+    })
+    const receipt = method === 'propagated' ? 'ab'.repeat(32) : undefined
+    const packet = {
+      kind: 'message',
+      id: 'abcd',
+      from: binding.dest,
+      title: '',
+      content: 'filtered',
+      timestamp: 100,
+      signed: true,
+      method,
+      receipt,
+      custom: { kind: BINDING_KIND, data: JSON.stringify(binding) },
+    }
+    routes.setLxmfRule(binding.dest, 'block')
+    routes.reset()
+    await rns.start()
+    const saved = trackIncoming()
+    h.rns.onEvent!(packet)
+    routes.setLxmfRule(binding.dest, null)
+    routes.setKnownOnly(true)
+    h.rns.onEvent!(packet)
+    await saved()
+    expect(routes.routeFor(address)).toBeNull()
+    expect(chat.dialogs).toEqual([])
+    expect(await db.meshMessages.count()).toBe(0)
+    expect(h.rns.send).not.toHaveBeenCalled()
+    expect(notifyMessage).not.toHaveBeenCalled()
+    expect(h.rns.stored).toHaveBeenCalledTimes(receipt ? 2 : 0)
+    routes.setLxmfRule(binding.dest, 'allow')
+    const accepted = trackIncoming()
+    h.rns.onEvent!({ ...packet, signature: 'unknown', signed: false, id: 'unverified' })
+    h.rns.onEvent!(packet)
+    await accepted()
+    expect(await db.meshMessages.count()).toBe(1)
+    expect(routes.routeFor(address)?.binding.dest).toBe(binding.dest)
+    const id = chat.dialogs[0]!.id
+    expect(chat.canSend(id)).toBe(true)
+    routes.setLxmfRule(binding.dest, 'block')
+    expect(chat.canSend(id)).toBe(false)
+    expect((await chat.send(id, 'disabled')).ok).toBe(false)
+    expect(h.rns.send).not.toHaveBeenCalled()
+    await rns.stop()
+  }
+)

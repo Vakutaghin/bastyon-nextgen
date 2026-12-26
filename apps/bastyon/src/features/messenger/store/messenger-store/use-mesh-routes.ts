@@ -97,9 +97,12 @@ export function useMeshRoutes(ctx: {
   }
 
   /** Собеседник личного диалога Bastyon и его mesh-маршруты. */
-  function routeOf(chatId: string | null): { dialog: Dialog; routes: MeshRoute[] } | null {
+  function routeOf(
+    chatId: string | null,
+    known?: Dialog
+  ): { dialog: Dialog; routes: MeshRoute[] } | null {
     if (!chatId || chatId.startsWith('mesh:')) return null
-    const dialog = dialogOf(chatId)
+    const dialog = known ?? dialogOf(chatId)
     const partnerId = dialog?.partner.id
     if (!dialog || dialog.group || !partnerId?.startsWith('@')) return null
     const list = routes.routesFor(getAddressFromMatrixId(partnerId)).filter((r) => !r.conflict)
@@ -288,7 +291,7 @@ export function useMeshRoutes(ctx: {
 
   function dialogsOf(matrix: Dialog[], mesh: Dialog[]): Dialog[] {
     return mergeRoutedDialogs(matrix, mesh, (d) => {
-      const r = routeOf(d.id)
+      const r = routeOf(d.id, d)
       return r ? historyIds(r.routes) : []
     })
   }

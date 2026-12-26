@@ -3,7 +3,6 @@ import { setActivePinia, createPinia } from 'pinia'
 import { usePermissionsStore } from './permissions-store'
 import { seedPreinstalledGrants } from './apps-permission-sync'
 import { createMemoryStore, type KeyValueStore } from '../storage/key-value-store'
-import { previewBarteron } from '../registry/barteron'
 import type { BuiltInApp } from '../registry/built-in'
 
 const BUILT_IN: BuiltInApp = {
@@ -30,7 +29,7 @@ describe('seedPreinstalledGrants', () => {
     setActivePinia(createPinia())
   })
 
-  it('первый запуск и повторный вход учитывают режим Barteron', async () => {
+  it('при первом и повторном запуске Barteron не получает права автоматически', async () => {
     const kv = createMemoryStore()
     const app = {
       ...BUILT_IN,
@@ -42,7 +41,7 @@ describe('seedPreinstalledGrants', () => {
       const store = await boot(kv, app)
       for (const perm of app.grantedPermissions!) {
         expect(store.wasSeeded(app.id, perm)).toBe(true)
-        expect(store.stateOf(app.id, perm)).toBe(previewBarteron ? null : 'granted')
+        expect(store.stateOf(app.id, perm)).toBeNull()
       }
     }
   })

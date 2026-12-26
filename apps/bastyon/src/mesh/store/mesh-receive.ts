@@ -3,8 +3,11 @@ import { notifyMessage } from '@/composables/use-browser-notifications'
 import { playSound } from '@/services/app-sounds'
 import { useMessengerUiStore } from '@/features/messenger/store/messenger-ui-store'
 import { isAppHidden } from '@/helpers/common/app-foreground'
-import { showRadioNotification } from '../radio/platform'
-import { useMeshRoutesStore } from './mesh-routes-store'
+import { sha256 } from '@noble/hashes/sha2'
+import { toHex, utf8, fromBase64 } from '../bytes'
+import { showRadioNotification, cancelRadioNotification } from '../radio/platform'
+import { verifyBinding } from '../binding'
+import { BINDING_KIND, useMeshRoutesStore } from './mesh-routes-store'
 import { meshSenderId } from '../ids'
 import { attachmentsLabel, newId } from './mesh-records'
 import { hashId } from '../relations'
@@ -13,10 +16,16 @@ import { nodeKey, type MeshNetwork } from '../ids'
 import type { SessionMessage } from '../meshcore/session'
 import type { MtIncoming } from '../meshtastic/session'
 import type { RnsEvent } from '../reticulum/rns-api'
+import { discardLxmf } from './lxmf-policy'
 import { lxmfSignature } from '../reticulum/signature'
-import { fromBase64 } from '../bytes'
-import { readRelation, type LxmfRelation } from '../relations'
+import { lxmfContent, type LxmfRelation } from '../relations'
 import { shortKey, type ChannelKind } from './mesh-records'
+
+// A delayed database retry must never acknowledge a packet on a different node.
+export interface DeliveryReceipt {
+  id: string
+  active: () => boolean
+}
 
 /** Входящее сообщение любой сети — в том виде, в каком его пишет стор. */
 export interface Incoming {
@@ -45,7 +54,8 @@ export interface Incoming {
   reactionTo?: number
   pki?: boolean
   lxmfRelation?: LxmfRelation
-  receipt?: string
+  lxmfRenderer?: number
+  receipt?: DeliveryReceipt
   lxmfSignature?: 'verified' | 'unknown'
   attachments?: MeshAttachment[]
 }
@@ -123,11 +133,31 @@ export function meshReceive(ingest: (msg: Incoming) => Promise<void>) {
   async function receiveLxmf(
     m: Extract<RnsEvent, { kind: 'message' }>,
     self: string,
-    fromName: string | null
+    fromName: string | null,
+    active: () => boolean = () => true
   ): Promise<void> {
     const signature = lxmfSignature(m)
     if (signature === 'invalid') return
-    const text = m.title && m.content ? `${m.title}\n${m.content}` : m.content || m.title
+    const routes = useMeshRoutesStore()
+    if (!routes.acceptsLxmf(m.from, signature === 'verified')) return discardLxmf(m.receipt)
+    // Filter before learning a return route, decoding attachments or touching
+    // the inbox. Standalone and routed conversations share this entry point.
+    if (signature === 'verified' && m.custom?.kind === BINDING_KIND) {
+      let data: unknown
+      try {
+        data = JSON.parse(m.custom.data)
+      } catch {
+        /* Ignore invalid metadata, keep the message. */
+      }
+      const binding = verifyBinding(data)
+      if (binding?.net === 'lxmf' && binding.dest === m.from.toLowerCase()) {
+        if (routes.blockedContact(binding.bastyon)) return discardLxmf(m.receipt)
+        routes.learn(binding, 'lxmf', { net: 'lxmf', dest: m.from })
+      }
+    }
+    const { content, relation } =
+      signature === 'verified' ? lxmfContent(m) : { content: m.content, relation: undefined }
+    const text = m.title && content ? `${m.title}\n${content}` : content || m.title
     const attachments: MeshAttachment[] = (m.attachments ?? []).map((a) => ({
       kind: a.kind,
       name: a.name,
@@ -142,9 +172,10 @@ export function meshReceive(ingest: (msg: Incoming) => Promise<void>) {
       peerKey: m.from,
       peerFullKey: m.from,
       senderKey: m.from,
-      receipt: m.receipt,
+      receipt: m.receipt ? { id: m.receipt, active } : undefined,
       lxmfSignature: signature,
-      lxmfRelation: signature === 'verified' ? readRelation(m.custom) : undefined,
+      lxmfRelation: relation,
+      lxmfRenderer: signature === 'verified' ? m.fields?.renderer : undefined,
       senderName: signature === 'unknown' ? null : fromName,
       dialogName: signature === 'unknown' ? shortKey(m.from) : fromName || shortKey(m.from),
       senderTs: Math.floor(m.timestamp),
@@ -192,6 +223,7 @@ export function incomingRecord(
     lxmfSignature: m.lxmfSignature,
     lxmfId: m.lxmfSignature === 'verified' && hashId(m.uniq) ? m.uniq : undefined,
     lxmfRelation: m.lxmfRelation,
+    lxmfRenderer: m.lxmfRenderer,
     attachments: m.attachments,
   }
 }
@@ -203,9 +235,31 @@ export function incomingPreview(dialog: MeshDialogRecord, record: MeshMessageRec
   return { lastText, lastTs: record.ts, lastMine: false }
 }
 
+// Browser notifications use a single replaceable tag. Never close the next one.
+let lastNotice: { id: string; notice: Notification } | undefined
+const notificationTag = (id: string) => 'mesh-' + toHex(sha256(utf8(id)))
+export function dismissIncoming(id: string) {
+  cancelRadioNotification(notificationTag(id))
+  if (lastNotice?.id === id) {
+    const { notice } = lastNotice
+    lastNotice = undefined
+    try {
+      notice.close()
+    } catch {
+      // The history transaction already succeeded. Notification cleanup is best effort.
+    }
+  }
+}
+
 export function notifyIncoming(dialog: MeshDialogRecord, record: MeshMessageRecord) {
   const shown = record.text || attachmentsLabel(record.attachments)
   const owner = dialog.account
+  if (
+    dialog.network === 'lxmf' &&
+    dialog.peerKey &&
+    !useMeshRoutesStore().acceptsLxmf(dialog.peerKey, record.lxmfSignature === 'verified')
+  )
+    return
   const ui = useMessengerUiStore()
   if (!ui.isChatOnScreen(dialog.id)) {
     if (
@@ -220,8 +274,11 @@ export function notifyIncoming(dialog: MeshDialogRecord, record: MeshMessageReco
       return
     // На Android — системное уведомление (Web Notification в WebView нет).
     const title = record.senderName || dialog.name
-    const native = showRadioNotification(title, shown)
+    const native = showRadioNotification(title, shown, notificationTag(record.id))
     if (!native || !isAppHidden()) playSound('message')
-    if (!native) notifyMessage(title, shown)
+    if (!native) {
+      const notice = notifyMessage(title, shown)
+      if (notice) lastNotice = { id: record.id, notice }
+    }
   }
 }

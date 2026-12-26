@@ -384,6 +384,27 @@ describe('теги в окне поста', () => {
     await w.find('textarea').setValue(value)
   }
 
+  it('после публикации предлагает свой тег без ответа ноды, но не добавляет сам', async () => {
+    mocks.sendPost.mockResolvedValue('tx1')
+    const w = await render()
+    await setText(w, 'Доброе утро!')
+    await tagField(w).setValue('Будильник')
+    await publish(w)
+    expect(mocks.sendPost.mock.calls[0]![0].tags).toEqual(['будильник'])
+    w.unmount()
+
+    const next = await render()
+    await tagField(next).trigger('focus')
+    expect(chips(next)).toEqual([])
+    expect(next.get('li').text()).toBe('#будильник')
+    await tagField(next).setValue('БУД')
+    await tagField(next).trigger('keydown', { key: 'ArrowDown' })
+    await tagField(next).trigger('keydown', { key: 'Enter' })
+    expect(chips(next)).toEqual(['будильник'])
+    expect(next.find('li').exists()).toBe(false)
+    next.unmount()
+  })
+
   it('список тегов вставлен в текст — все встали в поле, подчёркивание на месте', async () => {
     const w = await render()
     await setText(w, 'О крипте\n\n#крипта_пкоин #Blockchain #новости_дня')

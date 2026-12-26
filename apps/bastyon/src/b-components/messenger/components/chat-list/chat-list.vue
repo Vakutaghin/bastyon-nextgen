@@ -31,7 +31,23 @@
         <CloseOutlined />
       </SC_SearchClose>
     </SC_SearchBar>
-    <SC_ChatFilter v-else role="group" :aria-label="t('messenger.filterLabel')">
+    <SC_ChatFilter
+      v-if="!searchOpen && showNetworks"
+      role="group"
+      :aria-label="t('mesh.networks.label')"
+      ><SC_FilterChip
+        v-for="net in filters"
+        :key="net"
+        type="button"
+        :data-network="net"
+        :aria-pressed="networkFilter === net"
+        :class="{ active: networkFilter === net }"
+        @click="filterNetwork(net)"
+      >
+        {{ net === 'all' ? t('messenger.filterAll') : net === 'mesh' ? 'Mesh' : 'Bastyon' }}
+      </SC_FilterChip></SC_ChatFilter
+    >
+    <SC_ChatFilter v-if="!searchOpen" role="group" :aria-label="t('messenger.filterLabel')">
       <SC_FilterChip
         type="button"
         :aria-pressed="showAll"
@@ -278,6 +294,10 @@ const {
   unreadOnly,
   unreadCount,
   invitesOnly,
+  networkFilter,
+  filterNetwork,
+  showNetworks,
+  filters,
   showAll,
   isOn,
   chatsLoading,

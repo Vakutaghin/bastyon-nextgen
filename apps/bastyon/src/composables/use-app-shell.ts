@@ -1,4 +1,5 @@
-import { onBeforeUnmount, onMounted } from 'vue'
+import { embeddedMarketKey } from './use-chat-launcher'
+import { onBeforeUnmount, onMounted, provide, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useUIStore } from '@/stores/ui-store'
 import { classifyContentLink } from '@/helpers/common/content-link'
@@ -12,6 +13,7 @@ export function useAppShell() {
   const uiStore = useUIStore()
   const router = useRouter()
   useShellEnvironment()
+  provide(embeddedMarketKey, ref(false))
   // Сменили аккаунт — на ленту, страница собирается заново.
   const pageKey = useAccountSwitchReset()
 

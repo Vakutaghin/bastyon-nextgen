@@ -223,3 +223,96 @@ it('rolls back the message if the dialog update fails and retries the transactio
   expect(await db.meshMessages.count()).toBe(1)
   expect(notifyMessage).toHaveBeenCalledTimes(1)
 })
+
+it.each([false, true])(
+  'removes only the selected packet and suppresses replays after restart, room=%s',
+  async (room) => {
+    const chat = useMeshChatStore()
+    const msg = { ...radio, room }
+    await chat.receive(msg, SELF)
+    await chat.receive({ ...msg, senderTimestamp: 13 }, SELF)
+    const id = chat.dialogs[0]!.id
+    await chat.openDialog(id)
+    const selected = chat.messages[id]![1]!
+    await chat.deleteMessage(id, selected.id)
+    const receipt = await db.meshMessages.get(selected.id)
+    expect(receipt?.locallyDeleted).toBe(true)
+    expect(JSON.stringify(receipt)).not.toContain(radio.text)
+    chat.reset()
+    await chat.receive({ ...msg, senderTimestamp: 13 }, SELF)
+    await chat.openDialog(id)
+    expect(chat.messages[id]?.map((m) => m.senderTs)).toEqual([12])
+    expect(await chat.exportMessages(id)).toHaveLength(1)
+    expect(chat.dialogs[0]?.lastText).toContain(radio.text)
+  }
+)
+
+it('removes LXMF attachments with their packet and acknowledges a replay without restoring text', async () => {
+  const chat = useMeshChatStore()
+  const msg = {
+    ...packet,
+    attachments: [{ kind: 'file' as const, name: 'example.txt', mime: 'text/plain', data: 'YQ==' }],
+  }
+  await chat.receiveLxmf(msg, SELF, 'Bob')
+  const id = chat.dialogs[0]!.id
+  await chat.openDialog(id)
+  const row = chat.messages[id]![0]!
+  await chat.deleteMessage(id, row.id + '#0')
+  expect(chat.messengerMessages(id)).toEqual([])
+  const receipt = await db.meshMessages.get(row.id)
+  expect(receipt?.attachments).toBeUndefined()
+  expect(receipt?.text).toBe('')
+  chat.reset()
+  h.rns.stored.mockClear()
+  await chat.receiveLxmf(msg, SELF, 'Bob')
+  await chat.openDialog(id)
+  expect(h.rns.stored).toHaveBeenCalledWith(packet.receipt)
+  expect(chat.dialogs[0]).toMatchObject({ unread: 0, lastText: '', lastTs: 0 })
+  expect(chat.messengerMessages(id)).toEqual([])
+})
+
+it('preserves newer unread packets when removing an earlier message', async () => {
+  const chat = useMeshChatStore()
+  await chat.receive(radio, SELF)
+  const id = chat.dialogs[0]!.id
+  await chat.openDialog(id)
+  const earlier = chat.messages[id]![0]!
+  vi.spyOn(Date, 'now').mockReturnValue(earlier.ts + 100)
+  await chat.receive({ ...radio, senderTimestamp: 13, text: 'new packet' }, SELF)
+  expect(chat.dialogs[0]?.unread).toBe(1)
+  await chat.deleteMessage(id, earlier.id)
+  expect(chat.dialogs[0]).toMatchObject({ unread: 1, lastText: 'new packet' })
+  await chat.deleteMessage(id, chat.messages[id]![0]!.id)
+  expect(chat.dialogs[0]?.unread).toBe(0)
+})
+
+it('keeps local history if deletion fails or the account changes', async () => {
+  const chat = useMeshChatStore()
+  await chat.receive(radio, SELF)
+  const id = chat.dialogs[0]!.id
+  await chat.openDialog(id)
+  const row = chat.messages[id]![0]!
+  vi.spyOn(db.meshDialogs, 'update').mockRejectedValueOnce(quota)
+  await expect(chat.deleteMessage(id, row.id)).rejects.toBeTruthy()
+  expect(chat.messengerMessages(id)).toHaveLength(1)
+  h.auth.address = 'PSecondAccount'
+  await expect(chat.deleteMessage(id, row.id)).rejects.toBeTruthy()
+  expect((await db.meshMessages.get(row.id))?.text).toBe(radio.text)
+})
+
+it('does not restore a temporary radio copy after deletion', async () => {
+  const chat = useMeshChatStore()
+  vi.spyOn(db.meshMessages, 'add').mockRejectedValueOnce(quota)
+  await chat.receive(radio, SELF)
+  const id = chat.dialogs[0]!.id
+  await chat.openDialog(id)
+  const slot = copies()[0]!
+  const old = localStorage.getItem(slot)!
+  await chat.deleteMessage(id, chat.messages[id]![0]!.id)
+  expect(copies()).toHaveLength(0)
+  chat.reset()
+  localStorage.setItem(slot, old)
+  await chat.openDialog(id)
+  expect(chat.messages[id]).toEqual([])
+  expect(copies()).toHaveLength(0)
+})

@@ -1,4 +1,4 @@
-import { previewBarteron, occupiesBarteron, isBarteronSlot } from '../registry/barteron'
+import { occupiesBarteron, isBarteronSlot } from '../registry/barteron'
 import { barteronPin } from './resolve-visible-apps'
 /**
  * Популярные сервисы для полки в ленте: каталог ноды по рейтингу, без
@@ -23,7 +23,7 @@ export function pickShelfApps(apps: readonly RemoteAppEntry[]): RemoteAppEntry[]
   let shown = false
   for (const app of apps) {
     if ((app.rating ?? 0) <= 0 || !isShelfAllowed(app.tags ?? [])) continue
-    if (previewBarteron && occupiesBarteron(app)) {
+    if (occupiesBarteron(app)) {
       if (shown || !isBarteronSlot(app)) continue
       shown = true
       result.push({ ...barteronPin })

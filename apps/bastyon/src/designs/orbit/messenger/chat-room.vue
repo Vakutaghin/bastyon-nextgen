@@ -280,14 +280,14 @@ defineExpose({ toggleSearch, back })
       v-if="
         !mesh &&
         !selection.active &&
-        (routed.counter || routed.quote || routed.pending || routed.voice.recording)
+        (routed.counter || routed.canQuote || routed.pending || routed.voice.recording)
       "
       class="notice"
       role="status"
       data-testid="route-draft"
     >
       <span v-if="routed.counter">{{ routed.counter }}</span>
-      <OrbitButton v-if="routed.quote" variant="soft" @click="routed.insertQuote">{{
+      <OrbitButton v-if="routed.canQuote" variant="soft" @click="routed.insertQuote">{{
         t('mesh.route.quote')
       }}</OrbitButton>
       <span v-if="routed.pending"

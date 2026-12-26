@@ -120,6 +120,7 @@ def on_message(m):
         "from": RNS.hexrep(m.source_hash, delimit=False),
         "title": m.title_as_string(),
         "content": m.content_as_string(),
+        "hash": m.hash.hex(),
         "signature": m.signature_validated,
         "method": m.method,
         "fields": jsonable(m.fields or {}),
@@ -211,6 +212,11 @@ for line in sys.stdin:
             continue
         to = RNS.Destination(ident, RNS.Destination.OUT, RNS.Destination.SINGLE, "lxmf", "delivery")
         m = LXMF.LXMessage(to, dest, cmd.get("text", ""), "", desired_method=LXMF.LXMessage.PAPER)
+        # Optional fixture for Playwright, generated the same way as Sideband.
+        if qr := os.environ.get("RNS_TEST_QR"):
+            m.as_qr().save(qr + ".png")
+            with open(qr + ".txt", "w") as uri_file:
+                uri_file.write(m.as_uri())
         out({"paper": m.as_uri()})
     if "ingest" in cmd:
         out({"ingested": bool(router.ingest_lxm_uri(cmd["ingest"]))})
@@ -236,6 +242,14 @@ for line in sys.stdin:
         method = {"opportunistic": LXMF.LXMessage.OPPORTUNISTIC, "direct": LXMF.LXMessage.DIRECT,
                   "propagated": LXMF.LXMessage.PROPAGATED}[cmd.get("method", "opportunistic")]
         fields = {}
+        if "reply" in cmd:
+            fields[LXMF.FIELD_REPLY_TO] = bytes.fromhex(cmd["reply"])
+            fields[LXMF.FIELD_REPLY_QUOTE] = cmd["quote"].encode()
+            fields[LXMF.FIELD_RENDERER] = LXMF.RENDERER_MARKDOWN
+            fields[0x106] = ["webp", b"unrecognised"]  # must not alias FIELD_IMAGE
+        if "react" in cmd:
+            fields[LXMF.FIELD_REACTION] = {LXMF.REACTION_TO: bytes.fromhex(cmd["react"]),
+                                           LXMF.REACTION_CONTENT: cmd["emoji"].encode()}
         if "image" in cmd:
             fmt, data = cmd["image"]
             fields[LXMF.FIELD_IMAGE] = [fmt, base64.b64decode(data)]

@@ -2,10 +2,20 @@
   <SC_MeshCard>
     <SC_MeshCardHead>
       <SC_MeshCardTitle>{{ t('mesh.rns.node.title') }}</SC_MeshCardTitle>
-      <Button variant="soft" v-if="status === 'running'" @click="rns.stop()">{{
-        t('mesh.rns.node.stop')
-      }}</Button>
-      <Button v-else variant="primary" :busy="status === 'starting'" @click="start">
+      <Button
+        variant="soft"
+        v-if="status === 'running' || rns.stopFailed"
+        :disabled="status === 'stopping'"
+        @click="rns.stop()"
+        >{{ t('mesh.rns.node.stop') }}</Button
+      >
+      <Button
+        v-else
+        :disabled="status === 'stopping'"
+        variant="primary"
+        :busy="status === 'starting'"
+        @click="start"
+      >
         {{ t('mesh.rns.node.start') }}
       </Button>
     </SC_MeshCardHead>
@@ -43,9 +53,19 @@
     <SC_MeshNote>{{ t('mesh.rns.node.announceHint') }}</SC_MeshNote>
 
     <label>
-      <input v-model="autostart" type="checkbox" />
+      <input v-model="autostart" type="checkbox" :disabled="status === 'stopping'" />
       {{ t('mesh.rns.node.autostart') }}
     </label>
+    <SC_MeshNote>{{ t('mesh.rns.node.oneDevice') }}</SC_MeshNote>
+    <SC_MeshError v-if="rns.unsaved" role="alert">{{ t('mesh.rns.node.unsaved') }}</SC_MeshError>
+    <SC_MeshError v-if="rns.stopFailed" role="alert">{{
+      t('mesh.errors.rns_stop_failed')
+    }}</SC_MeshError>
+    <SC_MeshRow v-if="(autostart && status === 'running') || rns.unsaved">
+      <SC_MeshLinkButton type="button" :disabled="status === 'stopping'" @click="rns.relinquish()">
+        {{ t('mesh.rns.node.relinquish') }}
+      </SC_MeshLinkButton>
+    </SC_MeshRow>
   </SC_MeshCard>
 </template>
 

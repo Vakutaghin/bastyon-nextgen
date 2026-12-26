@@ -103,6 +103,25 @@ pub struct Custom {
     pub data: String,
 }
 
+#[derive(Debug, Default, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LxmfFields {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reply_to: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub quote: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reaction_to: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reaction: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub comment_for: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub continuation_of: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub renderer: Option<u8>,
+}
+
 /// Вложение LXMF: картинка (FIELD_IMAGE), файл (FIELD_FILE_ATTACHMENTS) или
 /// голос Opus (FIELD_AUDIO). Байты — в base64: так они идут через IPC.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -142,6 +161,8 @@ pub enum RnsEvent {
         /// Данные приложения (поля FIELD_CUSTOM_TYPE/DATA): у Bastyon — запись
         /// связки с аккаунтом.
         custom: Option<Custom>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        fields: Option<LxmfFields>,
     },
     State {
         id: String,

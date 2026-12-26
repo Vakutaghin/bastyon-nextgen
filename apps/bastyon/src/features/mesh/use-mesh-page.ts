@@ -219,8 +219,8 @@ export function useMeshOpenChat() {
 /** Подпись узла Reticulum в списке: начало адреса и сколько до него хопов. */
 export function useRnsPeerMeta() {
   const { t } = useI18n()
-  return (p: RnsPeer): string => {
-    const parts = [p.dest.slice(0, 12)]
+  return (p: RnsPeer, full = false): string => {
+    const parts = [full ? p.dest : p.dest.slice(0, 12)]
     if (p.hops !== null) {
       parts.push(
         p.hops === 0 ? t('mesh.contacts.direct') : t('mesh.contacts.hops', { n: p.hops }, p.hops)

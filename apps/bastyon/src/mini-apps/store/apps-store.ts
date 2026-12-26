@@ -1,4 +1,4 @@
-import { visibleRemote } from '../catalog/resolve-visible-apps'
+import { occupiesBarteron } from '../registry/barteron'
 /**
  * Pinia-store установленных мини-приложений.
  *
@@ -167,6 +167,10 @@ export const useAppsStore = defineStore('mini-apps:apps', {
         if (inflightSame && !opts.force) return inflightSame
       }
 
+      // Ignore legacy overrides before fetching their manifest. Preserve the stored record.
+      if (occupiesBarteron({ id: opts.id ?? '', scope })) {
+        throw new Error('id-impersonation: reserved Barteron identity')
+      }
       const promise = this._doInstall(scope, opts)
         .then((app) => {
           // P0-3: не даём чужому origin занять id built-in/уже установленного
@@ -228,7 +232,7 @@ export const useAppsStore = defineStore('mini-apps:apps', {
      * возвращает существующий.
      */
     installFromRemoteEntry(entry: RemoteAppEntry): InstalledApp | null {
-      if (!visibleRemote(entry)) return null
+      if (occupiesBarteron(entry)) return null
       const existing = this.installed[entry.id]
       if (existing) return existing
 

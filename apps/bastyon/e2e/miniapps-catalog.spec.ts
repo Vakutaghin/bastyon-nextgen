@@ -5,8 +5,8 @@ import { useMockNode, type MockApp } from './support/mock-node'
  * Каталог «Сервисов» догружается при прокрутке: кнопку «Загрузить ещё» внизу
  * длинной страницы не видели, и приложения дальше первых двадцати оставались
  * ненайденными. Нода подменная: 120 приложений, страницы по 20 — больше, чем
- * догружается заранее, без прокрутки. Встроенные в Bastyon приложения на
- * странице не показываются, даже если нода отдаёт их в каталоге.
+ * догружается заранее, без прокрутки. Для Barteron отображается только
+ * локальная карточка, остальные встроенные приложения в сетку не попадают.
  */
 
 const APPS: MockApp[] = Array.from({ length: 120 }, (_, i) => ({
@@ -44,7 +44,7 @@ test('каталог догружается прокруткой, без «За�
   await expect(page.getByTestId('miniapps-load-more-sentinel')).toHaveCount(0)
 })
 
-test('встроенных приложений на странице нет', async ({ page }) => {
+test('каталог скрывает дубли встроенных приложений от ноды', async ({ page }) => {
   test.setTimeout(120_000)
   // Swipelux встроен в Bastyon; нода может отдать его и в каталоге.
   const swipelux: MockApp = {
@@ -60,4 +60,20 @@ test('встроенных приложений на странице нет', a
   for (const name of ['Swipelux', 'WPKOIN', 'PKOIN Exchange', 'Block Explorer']) {
     await expect(main.getByRole('button', { name: new RegExp(name) })).toHaveCount(0)
   }
+})
+
+test('после страницы старых регистраций видны встроенный Barteron и другие сервисы', async ({
+  page,
+}) => {
+  test.setTimeout(90000)
+  const duplicates = Array.from({ length: 21 }, (_, index) => ({
+    id: index.toString(16).padStart(64, '0'),
+    scope: index % 2 ? 'barteron.club' : 'other.example',
+    name: index % 2 ? 'Old shop' : 'Бартерон',
+  }))
+  await openServices(page, [...duplicates, APPS[0]!])
+  const main = page.getByRole('main')
+  await expect(main.getByText('Catalog App 001')).toBeVisible({ timeout: 30000 })
+  await expect(main.getByRole('button', { name: /Barteron NextGen.*Встроено/ })).toHaveCount(1)
+  await expect(main.getByText(/^(Old shop|Бартерон)$/)).toHaveCount(0)
 })

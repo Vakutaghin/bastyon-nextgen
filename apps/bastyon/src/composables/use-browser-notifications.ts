@@ -28,8 +28,8 @@ export async function ensureBrowserNotifPermission(): Promise<void> {
 
 /** Текст тела по списку новых уведомлений. */
 function bodyFor(items: NotificationItem[]): string {
-  if (items.length === 1) {
-    const it = items[0]
+  const it = items[0]
+  if (items.length === 1 && it) {
     const title = t(it.title)
     return it.description ? `${title} — ${it.description}` : title
   }
@@ -47,7 +47,12 @@ function canShow(): boolean {
   }
 }
 
-function show(title: string, body: string, tag: string, onOpen?: () => void): void {
+function show(
+  title: string,
+  body: string,
+  tag: string,
+  onOpen?: () => void
+): Notification | undefined {
   try {
     const n = new Notification(title, { body, tag, icon: APP_ICON })
     n.onclick = () => {
@@ -59,6 +64,7 @@ function show(title: string, body: string, tag: string, onOpen?: () => void): vo
       n.close()
       onOpen?.()
     }
+    return n
   } catch {
     /* конструктор Notification может бросить в некоторых окружениях — игнорируем */
   }
@@ -90,7 +96,7 @@ export function notifyNewNotifications(
 }
 
 /** Браузерное уведомление о новом сообщении мессенджера (вкладка в фоне). */
-export function notifyMessage(senderName: string, text: string): void {
+export function notifyMessage(senderName: string, text: string): Notification | undefined {
   if (!canShow()) return
-  show(senderName || APP_NAME, text || '', 'bastyon-message')
+  return show(senderName || APP_NAME, text || '', 'bastyon-message')
 }

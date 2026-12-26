@@ -289,4 +289,83 @@ it('drops network interfaces on a pending Tor route and restarts with RNode only
   expect(h.start).toHaveBeenCalledTimes(2)
   expect(h.start.mock.lastCall?.[0]).toMatchObject({ interfaces: [radio] })
   expect(rns.config.interfaces).toHaveLength(3)
+  expect(rns.startedWithTor).toBe(true)
+  tor.enabled = false
+  await vi.advanceTimersByTimeAsync(0)
+  expect(h.start).toHaveBeenCalledTimes(2)
+  expect(rns.startedWithTor).toBe(true)
+  await rns.stop()
+  tor.enabled = true
+  tor.enabled = false
+  await vi.advanceTimersByTimeAsync(0)
+  expect(rns.status).toBe('idle')
+  await rns.start()
+  expect(rns.startedWithTor).toBe(false)
+  expect(h.start.mock.lastCall?.[0]).toMatchObject({
+    interfaces: [{ kind: 'auto' }, { kind: 'tcp' }, radio],
+  })
+})
+
+it('relinquishes only this profile, cancels sync and keeps its delivery configuration', async () => {
+  const rns = useReticulumStore()
+  await rns.updateConfig({ autostart: true, propagationNode: node, syncMinutes: 5 })
+  await rns.autostart()
+  await vi.advanceTimersByTimeAsync(0)
+  expect(h.sync).toHaveBeenCalledOnce()
+  const old = h.emit
+  await rns.relinquish()
+  old({ kind: 'interface', name: h.hub.name, online: true })
+  old({ kind: 'sync', state: 'done', received: 1 })
+  await rns.sync()
+  await vi.advanceTimersByTimeAsync(900000)
+  expect(h.sync).toHaveBeenCalledOnce()
+  expect(rns.syncState).toBeNull()
+  expect(vi.getTimerCount()).toBe(0)
+  await rns.reset()
+  await rns.autostart()
+  expect(h.start).toHaveBeenCalledOnce()
+  expect(rns.config).toMatchObject({ autostart: false, propagationNode: node, syncMinutes: 5 })
+  await rns.start()
+  expect(h.start).toHaveBeenCalledTimes(2)
+})
+
+it('reports failed persistence and native stop separately, allows retry while idle', async () => {
+  const rns = useReticulumStore()
+  await rns.updateConfig({ autostart: true })
+  await rns.start()
+  const save = vi.spyOn(localStorage, 'setItem').mockImplementationOnce(() => {
+    throw new Error('quota')
+  })
+  h.stop.mockRejectedValueOnce(new Error('timeout'))
+  try {
+    await rns.relinquish()
+    expect(rns.unsaved).toBe(true)
+    expect(rns.stopFailed).toBe(true)
+    expect(await rns.start()).toBe('rns_stop_failed')
+    expect(h.start).toHaveBeenCalledOnce()
+    await rns.relinquish()
+    expect(rns.unsaved).toBe(false)
+    expect(rns.stopFailed).toBe(false)
+    expect(h.stop).toHaveBeenCalledTimes(2)
+    await rns.reset()
+    await rns.autostart()
+    expect(rns.status).toBe('idle')
+  } finally {
+    save.mockRestore()
+  }
+})
+
+it('does not start a queued client after an unconfirmed native stop', async () => {
+  const rns = useReticulumStore()
+  await rns.start()
+  h.stop.mockRejectedValueOnce(new Error('offline'))
+  const stopping = rns.stop()
+  const next = rns.start()
+  await stopping
+  expect(await next).toBe('rns_stop_failed')
+  expect(rns.status).toBe('idle')
+  expect(rns.stopFailed).toBe(true)
+  expect(h.start).toHaveBeenCalledOnce()
+  await rns.stop()
+  expect(rns.stopFailed).toBe(false)
 })

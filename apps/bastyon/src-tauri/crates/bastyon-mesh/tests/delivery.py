@@ -93,11 +93,17 @@ def check(current, root):
                        interfaces=[dict(kind="tcp", host="127.0.0.1", port=port)],
                        propagationNode=relay)
 
-        def start(module):
+        def start(module, profile="node"):
             assert module.wait(lambda m: "hello" in m)["hello"]["protocol"] == 1
-            address = module.command("rns_start", dict(options=options, base_dir=str(root / "node"), sink=1))["address"]
+            settings = dict(options, displayName=profile if profile != "node" else "Test")
+            args = dict(options=settings, base_dir=str(root / profile), sink=1)
+            address = module.command("rns_start", args)["address"]
             module.wait(lambda m: m.get("ev", {}).get("online"))
             peer.send(announce=True)
+            # Repeat after the first automatic announcement. RNS compares
+            # path timestamps at whole-second resolution on a quick switch.
+            if profile != "node":
+                time.sleep(1.05)
             module.command("rns_announce")
             module.wait(lambda m: m.get("ev", {}).get("dest") == relay)
             module.wait(lambda m: m.get("ev", {}).get("dest") == ready["ready"])
@@ -153,6 +159,36 @@ def check(current, root):
             count(0)
             module.command("rns_stop")
             print("Interrupted receipt, restart, replay, confirmation and purge passed")
+        # Same identity, separate processes and storage. No receipt on A before
+        # stopping. Starting B must not require a copy of A's local state.
+        with Process(current) as first, Process(current) as second:
+            assert start(first, "first") == address
+            peer.wait(lambda m: m.get("announce", {}).get("name") == "first"
+                      and m["announce"]["dest"] == address)
+            peer.send(store_for=address, text="Profile switch")
+            receipt = peer.wait(lambda m: "stored" in m)["stored"]
+            sync(first, 6, 1)
+            packet = first.wait(lambda m: m.get("ev", {}).get("receipt") == receipt)["ev"]
+            assert packet["content"] == "Profile switch"
+            first.command("rns_stop")
+            first.command("rns_stored", receipt, "rns_not_running")
+            count(1)
+            assert start(second, "second") == address
+            peer.wait(lambda m: m.get("announce", {}).get("name") == "second"
+                      and m["announce"]["dest"] == address)
+            sync(second, 7, 1)
+            replay = second.wait(lambda m: m.get("ev", {}).get("receipt") == receipt)["ev"]
+            assert replay["id"] == packet["id"] and replay["content"] == packet["content"]
+            count(1)
+            history = root / "second" / "test-history.json"
+            history.write_text(json.dumps(replay))
+            assert json.loads(history.read_text()) == replay
+            second.command("rns_stored", receipt)
+            count(1)
+            sync(second, 8, 0)
+            count(0)
+            second.command("rns_stop")
+            print("Profile switch: same address and packet, one copy until confirmed sync")
         peer.send(quit=True)
 
 

@@ -86,7 +86,9 @@ export interface ShellState {
   badges?: Partial<Record<Command, number>>
   messenger: boolean
   version?: string
-  downloads?: number
+  downloadLabel?: string
+  updateStatus?: string
+  checking?: boolean
 }
 
 export interface Action {

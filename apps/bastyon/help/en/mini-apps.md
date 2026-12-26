@@ -39,25 +39,27 @@ If you change the theme or the language, an open app learns about it and can swi
 
 ## Favorites
 
-The star on a card is **“Add to favorites”**: the app appears in the left panel, one click away. Barteron NextGen is always there. To remove it, press the star again — **“Remove from favorites”**.
+The star on a card is **“Add to favorites”**: the app appears in the left panel, one click away. Press the star again to remove a favorite. The built-in Barteron NextGen stays pinned.
 
 ## Barteron NextGen
 
-By default, Bastyon opens barteron.club. If the catalog says "Built-in", the Barteron interface updates with Bastyon. The standalone Barteron app has its own updates. Keep both apps installed when updating.
+In Services, select Open on the Barteron NextGen card marked "Built-in". In both Classic and Orbit, the marketplace updates with Bastyon. Existing listing links open here too. The standalone Barteron app has its own updates.
 
 If the built-in version fails to load, check your connection and select "Retry". If available, "Open web version once" opens the site inside Bastyon until you leave the service. Bastyon tries the built-in version again on your next visit. Your local drafts stay in Bastyon. The site may ask for permission again. If a payment or listing is awaiting confirmation, check its status in the original window before taking any further action. Do not submit it again or clear app data.
 
-Sign in to Bastyon to use your account in the embedded preview. You do not need to enter a recovery phrase in the mini app. A separately installed copy of Barteron manages its own sign-in on that device.
+Sign in to Bastyon to use your account in the built-in marketplace. You do not need to enter a recovery phrase in the mini app. A separately installed copy of Barteron manages its own sign-in on that device.
 
-In the embedded preview you can browse the catalog as a guest. If you are signed in to Bastyon, allow account access to manage your listings. When leaving the form, you can save a draft on this device, keep editing or leave without saving.
+In the built-in marketplace you can browse the catalog as a guest. If you are signed in to Bastyon, allow account access to manage your listings. When leaving the form, you can save a draft on this device, keep editing or leave without saving.
 
-Open Wallet in your profile to top up or view your history. The embedded preview opens the corresponding Bastyon tab. The standalone app shows your balance.
+Open Wallet in your profile to top up or view your history. The built-in marketplace opens the corresponding Bastyon tab. The standalone app shows your balance.
 
 To attach a video, use the listing form in Bastyon with Tor off. Wait for processing to finish. If you cancel removal, the uploaded clip stays in your draft. The standalone app keeps an existing video when you save the listing.
 
-Open Notifications and choose Telegram or VK to check your subscription. The embedded preview asks you to sign each request to the notification service. Declining leaves your subscription unchanged. The survey in Settings includes your account address with your answers.
+Open Notifications and choose Telegram or VK to check your subscription. The built-in marketplace asks you to sign each request to the notification service. Declining leaves your subscription unchanged. The survey in Settings includes your account address with your answers.
 
-To arrange a purchase, select a delivery option and open the chat. The embedded preview requests chat access separately. If you decline, no message is sent. The seller receives the listing link and delivery choice in one message. If the message was sent but the window did not open, look for it in your conversations.
+To arrange a purchase, select a delivery option and open the chat. The built-in marketplace requests chat access separately. If you decline, no message is sent. The seller receives the listing link and delivery choice in one message. If the message was sent but the window did not open, look for it in your conversations.
+
+On desktop, use the button at the bottom right of built-in Barteron to open Bastyon messages. It appears when you are signed in and the chat button is enabled in General settings. Opening the widget does not grant Barteron access to your chats.
 
 In the standalone app, open Chats on your phone or select the message icon in the header. You can accept a direct invitation, open a listing from a message and reply. If the other person left, confirm before inviting them again. For a three-way exchange, open the link in the group chat to see what each participant gives and receives.
 
@@ -69,7 +71,9 @@ Photos upload when you add them to the form. Check the photos, category, price a
 
 If you see "Checking submission", wait for the network. After a restart, open Barteron on the same device with the same account. The app will check the transaction ID. Avoid creating a second listing while the outcome is unknown. If the app could not save the transaction record, nothing was sent. Allow storage or free some space and try again.
 
-In the preview, choose a city manually or use the location button. Location permission lasts until you close the service. If you decline, you can still enter an address. Search sends the address text to Nominatim. The map loads the visible area from OpenStreetMap.
+In Barteron, choose a city manually or use the location button. Location permission lasts until you close the service. If you decline, you can still enter an address. Search sends the address text to Nominatim. The map loads the visible area from OpenStreetMap.
+
+Favorites and drafts from the website do not transfer automatically. If the older version has no export option, save important information manually before updating.
 
 **Transfer data** is in the profile menu and settings of updated Barteron clients. In your original window, choose "Prepare export". Check the address and record counts. Save the file or copy the entire text. In the new window, open the same section with the same account, choose the file or paste the text, review it and select "Add to this device". You can cancel before importing.
 

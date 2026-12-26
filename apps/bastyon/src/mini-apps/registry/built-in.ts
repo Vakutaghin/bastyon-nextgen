@@ -1,5 +1,5 @@
 import { barteron } from '@nextgen/barteron/identity'
-import { barteronIcon, previewBarteron } from './barteron'
+import { barteronIcon } from './barteron'
 /**
  * Built-in реестр мини-приложений — портированный `developapps` из legacy
  * [index_el.html:225](../../../../___original-repos/pocketnet.gui/index_el.html#L225).
@@ -109,7 +109,7 @@ export function findImpersonatedApp(entry: { id: string; scope: string; name: st
 
 /** Возвращает иконку через scope-соглашение: `https://<scope>/b_icon.png`. */
 export function getBuiltInIconUrl(scope: string): string {
-  if (previewBarteron && scope === barteron.scope) return barteronIcon
+  if (scope === barteron.scope) return barteronIcon
   // scope может уже содержать путь (`bastyon.com/blockexplorer`) — это валидно для legacy.
   // Схема — как у окна приложения: у dev-сервера на localhost иконка тоже по http.
   return `${appBaseUrl(scope)}/b_icon.png`

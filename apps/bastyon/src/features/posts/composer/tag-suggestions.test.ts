@@ -9,6 +9,12 @@ describe('filterTagSuggestions', () => {
     expect(filterTagSuggestions(cloud, '', [], 3)).toEqual(['news', 'crypto', 'newyork'])
   })
 
+  it('тег автора не дублируется в трендах и не вытесняет последний тег облака', () => {
+    const tags = ['будильник', ...Array.from({ length: 100 }, (_, i) => 'тег' + i)]
+    expect(filterTagSuggestions([...tags, 'Будильник'], '', [])).toEqual(tags)
+    expect(filterTagSuggestions([...tags, 'Будильник'], 'буд', ['БУДИЛЬНИК'])).toEqual([])
+  })
+
   it('приоритет совпадений по началу строки над вхождением', () => {
     // 'new' начинают news/newyork/newsletter; 'crypto' не содержит — не попадёт
     const result = filterTagSuggestions(cloud, 'new', [])

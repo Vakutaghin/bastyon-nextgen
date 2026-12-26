@@ -1,6 +1,6 @@
 import { barteron } from '@nextgen/barteron/identity'
 import type { SearchHistoryEntry } from '@/stores/search-store-consts'
-import { barteronIcon, occupiesBarteron, previewBarteron } from '../registry/barteron'
+import { barteronIcon, occupiesBarteron } from '../registry/barteron'
 import type { RemoteAppEntry } from '../registry/remote-registry'
 import { categoryById, type MiniAppCategoryId } from './categories'
 
@@ -39,7 +39,7 @@ export function marketplaceCard(
 }
 
 export function visibleRemote(entry: RemoteAppEntry) {
-  return !previewBarteron || !occupiesBarteron(entry)
+  return !occupiesBarteron(entry)
 }
 
 export function searchApps(
@@ -48,7 +48,6 @@ export function searchApps(
   locale: string,
   limit: number
 ) {
-  if (!previewBarteron) return entries
   const local = marketplaceCard(query, null, locale)
   const remote = entries.filter(visibleRemote)
   return (local ? [local, ...remote] : remote).slice(0, limit)
@@ -56,7 +55,6 @@ export function searchApps(
 
 // Project on read only. The stored ids, timestamps and permissions stay untouched.
 export function visibleHistory(entries: SearchHistoryEntry[]) {
-  if (!previewBarteron) return entries
   let shown = false
   const result: SearchHistoryEntry[] = []
   for (const entry of entries) {

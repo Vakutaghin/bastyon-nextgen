@@ -1,4 +1,7 @@
+import { attachmentsLabel } from '@/mesh/store/mesh-records'
 import { readMeshDialogs } from './lxmf-history'
+import { sha256 } from '@noble/hashes/sha2'
+import { toHex, utf8 } from '@/mesh/bytes'
 import Dexie from 'dexie'
 import { db, withDb } from '../database'
 import type { MeshDialogRecord, MeshMessageRecord } from '../types'
@@ -22,6 +25,11 @@ function storageId(account: string, id: string): string {
   return id.startsWith('mesh:lx:') ? id : account + '|' + id
 }
 
+// MeshCore keys include the plaintext. Keep only a digest for repeat packets.
+function receiptKey(account: string, storedKey: string) {
+  return 'removed:' + toHex(sha256(utf8(JSON.stringify([account, storedKey]))))
+}
+
 async function removeOwnedRow(account: string, id: string): Promise<void> {
   if ((await db.meshDialogs.get(id))?.account === account) await db.meshDialogs.delete(id)
 }
@@ -29,7 +37,10 @@ async function removeOwnedRow(account: string, id: string): Promise<void> {
 export const meshAPI = {
   async hasIncoming(dialog: MeshDialogRecord, dedupKey: string): Promise<boolean> {
     return withDb(false, async () => {
-      const row = await db.meshMessages.get({ dedupKey: storageId(dialog.account, dedupKey) })
+      const key = storageId(dialog.account, dedupKey)
+      const row =
+        (await db.meshMessages.get({ dedupKey: key })) ??
+        (await db.meshMessages.get({ dedupKey: receiptKey(dialog.account, key) }))
       return row?.account === dialog.account && row.dialogId === dialog.id && !row.mine
     })
   },
@@ -84,7 +95,12 @@ export const meshAPI = {
         .where('[dialogId+ts]')
         .between([dialogId, Dexie.minKey], [dialogId, before?.ts ?? Dexie.maxKey], true, true)
         .reverse()
-        .filter((m) => m.account === account && (!before || m.ts < before.ts || m.id < before.id))
+        .filter(
+          (m) =>
+            !m.locallyDeleted &&
+            m.account === account &&
+            (!before || m.ts < before.ts || m.id < before.id)
+        )
         .limit(limit)
         .toArray()
     )
@@ -106,7 +122,7 @@ export const meshAPI = {
       .where('[dialogId+ts]')
       .between([dialogId, since], [dialogId, until])
       .each((m) => {
-        if (m.account !== account) return
+        if (m.locallyDeleted || m.account !== account) return
         result.push(m)
         if (result.length % MESH_HISTORY_LIMIT === 0) check?.()
       })
@@ -133,7 +149,9 @@ export const meshAPI = {
           if (legacy?.account === account && legacy.dialogId === message.dialogId && !legacy.mine)
             return false
         }
-        await db.transaction('rw', db.meshMessages, db.meshDialogs, async () => {
+        return await db.transaction('rw', db.meshMessages, db.meshDialogs, async () => {
+          if (!message.mine && (await db.meshMessages.get({ dedupKey: receiptKey(account, key) })))
+            return false
           await db.meshMessages.add({ ...message, dedupKey: key })
           if (dialog) {
             const id = storageId(account, dialog.id)
@@ -154,8 +172,8 @@ export const meshAPI = {
               unread: (previous?.unread ?? 0) + Number(unread),
             })
           }
+          return true
         })
-        return true
       } catch (e) {
         if ((e as { name?: string })?.name === 'ConstraintError') {
           // An id collision alone does not establish durable delivery.
@@ -171,6 +189,91 @@ export const meshAPI = {
         if ((e as { name?: string })?.name === 'QuotaExceededError') return null
         throw e
       }
+    })
+  },
+
+  async deleteMessage(dialog: MeshDialogRecord, record: MeshMessageRecord) {
+    const { account, id } = dialog
+    return db.transaction('rw', db.meshMessages, db.meshDialogs, async () => {
+      const row = await db.meshMessages.get(record.id)
+      if (row && (row.account !== account || row.dialogId !== id || row.mine !== record.mine))
+        throw new Error('Mesh message owner changed')
+      const key = storageId(account, id)
+      const saved = (await db.meshDialogs.get(key)) ?? (await db.meshDialogs.get(id))
+      if (!saved || saved.account !== account || (!row && !record.mine))
+        throw new Error('Mesh history unavailable')
+      if (row?.mine) await db.meshMessages.delete(row.id)
+      else if (row && !row.locallyDeleted) {
+        const stored =
+          key === id || row.dedupKey.startsWith(account + '|')
+            ? row.dedupKey
+            : storageId(account, row.dedupKey)
+        await db.meshMessages.put({
+          id: row.id,
+          dialogId: id,
+          account,
+          ts: row.ts,
+          mine: false,
+          senderId: '',
+          senderName: null,
+          senderTs: 0,
+          status: 'received',
+          text: '',
+          locallyDeleted: true,
+          dedupKey: receiptKey(account, stored),
+        })
+      }
+      const last = await db.meshMessages
+        .where('[dialogId+ts]')
+        .between([id, Dexie.minKey], [id, Dexie.maxKey])
+        .reverse()
+        .filter(
+          (m) =>
+            m.account === account &&
+            !m.locallyDeleted &&
+            m.reactionTo === undefined &&
+            m.lxmfRelation?.kind !== 'reaction'
+        )
+        .first()
+      // A new packet can arrive while the confirmation dialog is open.
+      // Only decrement if the removed incoming packet is in the unread tail.
+      let unread = saved.unread
+      if (
+        unread > 0 &&
+        row &&
+        !row.mine &&
+        !row.locallyDeleted &&
+        row.reactionTo === undefined &&
+        row.lxmfRelation?.kind !== 'reaction'
+      ) {
+        const newer = await db.meshMessages
+          .where('[dialogId+ts]')
+          .between([id, row.ts], [id, Dexie.maxKey])
+          .filter(
+            (m) =>
+              m.account === account &&
+              !m.mine &&
+              !m.locallyDeleted &&
+              m.reactionTo === undefined &&
+              m.lxmfRelation?.kind !== 'reaction' &&
+              (m.ts > row.ts || m.id > row.id)
+          )
+          .limit(unread)
+          .count()
+        if (newer < unread) unread--
+      }
+      const preview = {
+        lastTs: last?.ts ?? 0,
+        lastMine: last?.mine ?? false,
+        lastText: last
+          ? (dialog.kind !== 'direct' && !last.mine && last.senderName
+              ? last.senderName + ': '
+              : '') + (last.text || attachmentsLabel(last.attachments))
+          : '',
+        unread,
+      }
+      await db.meshDialogs.update(saved.id, preview)
+      return preview
     })
   },
 

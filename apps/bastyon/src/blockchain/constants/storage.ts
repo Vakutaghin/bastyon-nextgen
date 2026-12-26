@@ -60,6 +60,7 @@ export const PENDING_COLLECTIONS_PREFIX = 'BST_PENDING_COLLECTIONS_'
 export const AUDIO_POSITIONS_PREFIX = 'BST_AUDIO_POSITIONS_'
 /** Оценки постов, ждущие отправки (несколько секунд на «передумать»): `BST_HELD_RATINGS_<ownAddress>`. */
 export const HELD_RATINGS_PREFIX = 'BST_HELD_RATINGS_'
+export const MESH_VIEW_PREFIX = 'BST_MESH_VIEW_'
 /** Последнее подключённое mesh-радио (порт, адрес, BLE-id): `BST_MESH_DEVICE_<ownAddress>`. */
 export const MESH_LAST_DEVICE_PREFIX = 'BST_MESH_DEVICE_'
 /** Настройки Reticulum аккаунта (хабы, LAN, RNode, узел доставки): `BST_RNS_<ownAddress>`. */
@@ -103,6 +104,7 @@ export const POST_DRAFT_KEY = 'bastyon_post_draft'
  */
 export const POST_DRAFT_FIELDS_KEY = `${POST_DRAFT_KEY}_fields`
 export const POST_DRAFT_IMAGES_KEY = `${POST_DRAFT_KEY}_images`
+export const RECENT_POST_TAGS_PREFIX = 'bastyon_recent_post_tags:'
 export const COMMENT_DRAFT_PREFIX = 'bastyon_comment_draft:'
 
 /**

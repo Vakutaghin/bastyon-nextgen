@@ -19,6 +19,7 @@
         <MeshModuleSection page />
       </template>
 
+      <MeshPrivacy />
       <template v-if="availability.serial && meshModule.ready">
         <SC_MeshNetworks role="tablist" :aria-label="t('mesh.networks.label')">
           <SC_MeshNetwork
@@ -32,6 +33,13 @@
           >
             <SC_MeshDot :state="n.status" />
             {{ n.label }}
+            <span
+              v-if="n.saved"
+              :title="t('mesh.configured')"
+              :aria-label="t('mesh.configured')"
+              role="img"
+              >&#10003;</span
+            >
           </SC_MeshNetwork>
         </SC_MeshNetworks>
 
@@ -80,6 +88,7 @@
 </template>
 
 <script setup lang="ts">
+import MeshPrivacy from './mesh-privacy.vue'
 import RnsInterfaces from './rns-interfaces.vue'
 import RnsNetwork from './rns-network.vue'
 import RnsNomad from './rns-nomad.vue'

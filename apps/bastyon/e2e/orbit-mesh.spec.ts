@@ -1,3 +1,4 @@
+import { checkPaperQr } from './support/mesh-paper'
 import { checkDeliverySchedule, checkRadioAutostart } from './support/mesh-resume'
 import { checkUntrustedLxmf, checkRadioKeyChange } from './support/mesh-trust'
 import { test, expect } from '@playwright/test'
@@ -63,6 +64,10 @@ for (const net of ['meshcore', 'meshtastic']) {
       .getByRole('button', { name: 'Подключить' })
       .click()
     await expect(page.getByRole('heading', { name: 'Radio Test' })).toBeVisible({ timeout: 20000 })
+    if (net === 'meshcore') {
+      await expect(page.getByText(/BW .*SF .*CR /)).toBeVisible()
+      await expect(page.getByText('0 / 8')).toBeVisible()
+    }
     await checkRadioAutostart(page)
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360)
     await page.getByRole('button', { name: 'Отключить', exact: true }).click()
@@ -79,9 +84,12 @@ test('Reticulum - запуск узла и смена вкладки', async ({ 
   await expect(page.getByText(RnsBridge.ADDRESS)).toBeVisible()
   await expect(page.getByText('на связи 1 из 1')).toBeVisible()
   await checkDeliverySchedule(page, rns)
+  await checkPaperQr(page, rns)
   await checkUntrustedLxmf(page, rns, 'b1'.repeat(16))
   await page.getByRole('tab', { name: 'MeshCore' }).click()
   await expect(page).toHaveURL(/#\/mesh\?net=meshcore$/)
+  await goTo(page, '/mesh')
+  await expect(page.getByRole('tab', { name: 'MeshCore' })).toHaveAttribute('aria-selected', 'true')
 })
 
 test('Meshtastic - смена ключа сохраняет черновик', async ({ page }) => {

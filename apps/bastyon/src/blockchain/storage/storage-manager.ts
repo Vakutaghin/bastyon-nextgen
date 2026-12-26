@@ -24,6 +24,7 @@ import {
   MESSENGER_DIALOGS_PREFIX,
   MESSENGER_CHANNELS_PREFIX,
   MESSENGER_SCREEN_PREFIX,
+  MESH_VIEW_PREFIX,
   MESH_LAST_DEVICE_PREFIX,
   RNS_CONFIG_PREFIX,
   MESH_ROUTES_PREFIX,
@@ -35,6 +36,7 @@ import {
   PEERTUBE_TOKEN_PREFIX,
   PEERTUBE_RESUME_PREFIX,
   POST_DRAFT_KEY,
+  RECENT_POST_TAGS_PREFIX,
   COMMENT_DRAFT_PREFIX,
   HELD_RATINGS_PREFIX,
   PENDING_REGISTRATION_KEY,
@@ -123,6 +125,7 @@ export function clearAllUserData(): void {
         MESSENGER_DIALOGS_PREFIX,
         MESSENGER_CHANNELS_PREFIX,
         MESSENGER_SCREEN_PREFIX,
+        MESH_VIEW_PREFIX,
         MESH_LAST_DEVICE_PREFIX,
         RNS_CONFIG_PREFIX,
         MESH_ROUTES_PREFIX,
@@ -132,6 +135,7 @@ export function clearAllUserData(): void {
         BACKUP_VERIFIED_PREFIX,
         PEERTUBE_TOKEN_PREFIX,
         PEERTUBE_RESUME_PREFIX,
+        RECENT_POST_TAGS_PREFIX,
         COMMENT_DRAFT_PREFIX,
         HELD_RATINGS_PREFIX,
       ]
@@ -187,11 +191,13 @@ export function clearAccountScopedLocalData(address: Address): void {
   try {
     if (typeof localStorage === 'undefined') return
     localStorage.removeItem(`${POST_DRAFT_KEY}:${address}`)
+    removeLocalKeysWithPrefix(`${RECENT_POST_TAGS_PREFIX}${address}:`)
     removeLocalKeysWithPrefix(`${COMMENT_DRAFT_PREFIX}${address}:`)
     localStorage.removeItem(`${HELD_RATINGS_PREFIX}${address}`)
     localStorage.removeItem(`${MESSENGER_DIALOGS_PREFIX}${address}`)
     localStorage.removeItem(`${MESSENGER_CHANNELS_PREFIX}${address}`)
     localStorage.removeItem(`${MESSENGER_SCREEN_PREFIX}${address}`)
+    removeLocalKeysWithPrefix(`${MESH_VIEW_PREFIX}${address}:`)
     localStorage.removeItem(`${MESH_LAST_DEVICE_PREFIX}${address}`)
     localStorage.removeItem(`${RNS_CONFIG_PREFIX}${address}`)
     localStorage.removeItem(`${MESH_ROUTES_PREFIX}${address}`)

@@ -9,7 +9,7 @@ export function useMeshRouteLabel(
 ) {
   const { t } = useI18n()
 
-  const text = computed<string>(() => {
+  const stateLabel = computed<string>(() => {
     const r = props.route
     if (!r.nets.length) return t('mesh.route.matrixOnly')
     if (r.blockedByKey) return t('mesh.chat.keyConflict')
@@ -19,6 +19,12 @@ export function useMeshRouteLabel(
       return r.online ? t('mesh.route.forced', { net }) : t('mesh.route.offline', { net })
     }
     return r.online ? t('mesh.route.available') : t('mesh.route.offlineNoNode')
+  })
+
+  const text = computed(() => {
+    const { nets, viaMesh } = props.route
+    if (!nets.length || (viaMesh && nets.length === 1)) return stateLabel.value
+    return stateLabel.value + ' · ' + nets.map((net) => t('mesh.networks.' + net)).join(' / ')
   })
 
   const action = computed<{ label: string; run: () => void } | null>(() => {

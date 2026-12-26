@@ -5,7 +5,7 @@ import { unknownDelivery } from './mesh-delivery'
 import { meshAPI } from '@/db/apis/mesh-api'
 import { hasRadioCollision, parseMeshDialogId } from '../ids'
 import { rnsPaper } from '../reticulum/rns-api'
-import { fitsLxmf, hashId, meshTarget, mtLimit, LXMF_TEXT } from '../relations'
+import { fitsLxmf, lxmfReply, hashId, meshTarget, mtLimit, LXMF_TEXT } from '../relations'
 import { peerBlocked } from './meshtastic-trust'
 import { meshTransmission, errorCode } from './mesh-transmission'
 import { newId, attachmentsLabel } from './mesh-records'
@@ -85,7 +85,12 @@ export function meshOutbox({
     }
     if (d.network === 'lxmf') {
       const rns = useReticulumStore()
-      return rns.status === 'running' && rns.address?.toLowerCase() === d.selfKey
+      return (
+        !!d.peerKey &&
+        !useMeshRoutesStore().blockedDest(d.peerKey) &&
+        rns.status === 'running' &&
+        rns.address?.toLowerCase() === d.selfKey
+      )
     }
     const conn = useMeshConnectionStore()
     if (d.peerKey && hasRadioCollision(conn.contacts, d.peerKey)) return false
@@ -115,7 +120,11 @@ export function meshOutbox({
   }
   function stillAllowed(d: MeshDialogRecord, m: MeshMessageRecord) {
     return (
-      find(d.id) === d && useAuthStore().address === m.account && canSend(d.id) && sameRoute(d, m)
+      messages[d.id]?.includes(m) === true &&
+      find(d.id) === d &&
+      useAuthStore().address === m.account &&
+      canSend(d.id) &&
+      sameRoute(d, m)
     )
   }
   /**
@@ -146,9 +155,8 @@ export function meshOutbox({
       return { ok: false, error: 'not_connected' }
     const target = opts.replyTo ? meshTarget(messages[dialogId], opts.replyTo) : undefined
     const replyToPacket = dialog.network === 'meshtastic' ? target?.packetId : undefined
-    const hash = dialog.network === 'lxmf' ? target?.lxmfId : undefined
-    if (opts.replyTo && !replyToPacket && !hashId(hash))
-      return { ok: false, error: 'not_supported' }
+    const relation = dialog.network === 'lxmf' ? lxmfReply(target) : undefined
+    if (opts.replyTo && !replyToPacket && !relation) return { ok: false, error: 'not_supported' }
     if (!sameRoute(dialog, route)) return { ok: false, error: 'not_connected' }
     for (const [i, part] of parts.entries()) {
       const now = Date.now()
@@ -170,7 +178,7 @@ export function meshOutbox({
         status: 'sending',
         // Ответом помечается первая часть — с неё начинается сообщение.
         ...route,
-        lxmfRelation: i === 0 && hashId(hash) ? { kind: 'reply', target: hash } : undefined,
+        lxmfRelation: i === 0 ? relation : undefined,
         replyToPacket: i === 0 ? replyToPacket : undefined,
       }
       if (dialog.network === 'meshcore') writing.add(record)
@@ -219,8 +227,8 @@ export function meshOutbox({
     if (!messages[dialogId]) await openDialog(dialogId)
     if (find(dialogId) !== dialog || !canSend(dialogId) || !sameRoute(dialog, route))
       return { ok: false, error: 'not_connected' }
-    const hash = replyTo ? meshTarget(messages[dialogId], replyTo)?.lxmfId : undefined
-    if (replyTo && !hashId(hash)) return { ok: false, error: 'not_supported' }
+    const relation = replyTo ? lxmfReply(meshTarget(messages[dialogId], replyTo)) : undefined
+    if (replyTo && !relation) return { ok: false, error: 'not_supported' }
     const now = Date.now()
     const id = newId(dialogId)
     const record: MeshMessageRecord = {
@@ -234,7 +242,7 @@ export function meshOutbox({
       senderId: 'me',
       senderName: null,
       ...route,
-      lxmfRelation: hashId(hash) ? { kind: 'reply', target: hash } : undefined,
+      lxmfRelation: relation,
       text: caption,
       status: 'sending',
       attachments,
@@ -323,7 +331,7 @@ export function meshOutbox({
     if (
       dialog.network === 'meshtastic'
         ? !target.packetId
-        : dialog.network !== 'lxmf' || !hashId(target.lxmfId)
+        : dialog.network !== 'lxmf' || !lxmfReply(target)
     )
       return false
     const now = Date.now()

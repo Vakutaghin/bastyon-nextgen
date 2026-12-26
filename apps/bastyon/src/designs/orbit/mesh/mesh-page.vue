@@ -21,6 +21,7 @@
         <MeshModuleSection page />
       </template>
 
+      <MeshPrivacy />
       <template v-if="availability.serial && meshModule.ready">
         <SC_MeshNetworks role="tablist" :aria-label="t('mesh.networks.label')">
           <SC_MeshNetwork
@@ -34,6 +35,13 @@
           >
             <SC_MeshDot :state="n.status" />
             {{ n.label }}
+            <span
+              v-if="n.saved"
+              :title="t('mesh.configured')"
+              :aria-label="t('mesh.configured')"
+              role="img"
+              >&#10003;</span
+            >
           </SC_MeshNetwork>
         </SC_MeshNetworks>
 
@@ -83,6 +91,7 @@
 </template>
 
 <script setup lang="ts">
+import MeshPrivacy from './mesh-privacy.vue'
 import OrbitShell from '../layout/orbit-shell.vue'
 import GlobalSearch from '../search/global-search.vue'
 import FeedFilters from '../feed/feed-filters.vue'

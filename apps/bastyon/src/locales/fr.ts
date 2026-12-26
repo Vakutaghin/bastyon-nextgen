@@ -2523,6 +2523,7 @@ export default {
     pendingTitle: 'Inscription en cours',
     pendingDescription:
       'Votre compte est en cours d’enregistrement dans la blockchain. Cela prend généralement quelques minutes. Ensuite, le profil sera entièrement disponible.',
+    tryAgain: 'Réessayer',
     userNotFound: 'Utilisateur introuvable',
     loadFailed: 'Impossible de charger le profil',
     reputation: 'Réputation',
@@ -3200,7 +3201,20 @@ export default {
   },
   mesh: {
     title: 'Réseaux mesh',
-    lead: 'Discuter par radio LoRa, sans internet ni réseau mobile. Connectez une radio Meshtastic ou MeshCore en USB, Bluetooth ou Wi-Fi : ses discussions apparaissent dans la messagerie à côté des autres.',
+    lead: 'Connectez une radio Meshtastic ou MeshCore ou lancez Reticulum via le réseau ou RNode. Ouvrez Messages pour discuter.',
+    removeLocal: 'Supprimer pour moi',
+    removeNotice:
+      'Le message et ses pièces jointes seront supprimés sur cet appareil. Un transfert en cours peut aboutir. Les autres gardent leur copie.',
+    peerChanged: 'Le lien LXMF a changé. Sélectionnez à nouveau le destinataire.',
+    checkPeer: 'Vérifier le destinataire LXMF',
+    announced: 'Nom non vérifié',
+    linked: 'Adresse liée à Bastyon',
+    blockedTor: 'Désactivé sous Tor pour protéger votre IP',
+    restartTor:
+      'Redémarrez le nœud pour utiliser TCP et le réseau local après avoir désactivé Tor.',
+    morePeers: 'Afficher plus',
+    slots: 'Emplacements utilisés',
+    configured: 'Réglages enregistrés',
     desktopOnly:
       "Une radio se connecte dans l'application pour ordinateur (macOS, Windows, Linux) et sur Android.",
     module: {
@@ -3293,7 +3307,7 @@ export default {
       model: 'Appareil',
       firmware: 'Firmware',
       radio: 'Radio',
-      radioValue: '{freq} MHz · bande {bw} kHz · SF{sf}',
+      radioValue: 'F {freq} MHz · BW {bw} kHz · SF {sf} · CR {cr}',
       battery: 'Batterie',
       batteryValue: '{volts} V',
       key: 'Clé du nœud',
@@ -3474,7 +3488,29 @@ export default {
       matrix: 'Depuis Matrix',
       lxmf: 'Depuis LXMF',
       shared: 'Mon adresse',
-      pending: 'Révocation en attente, réception non confirmée',
+      pending: 'Révocation préparée, envoi non confirmé',
+      sent: 'Révocation envoyée, en attente de confirmation',
+      confirmed: 'Le contact a confirmé la révocation effective',
+      acknowledged: 'Confirmation envoyée',
+      acknowledge: 'Confirmer la révocation effective',
+      ackText: "J'ai appliqué la révocation de l'adresse {net}.",
+      privacy: 'Adresses et confidentialité',
+      recipients: 'Destinataires de mes adresses',
+      person: 'Nom ou adresse',
+      date: 'Date',
+      allNets: 'Tous les réseaux',
+      empty: 'Aucun résultat',
+      chat: 'Ouvrir la discussion',
+      permissions: 'Autorisations uniques',
+      auto: "Lors de la prochaine mise à jour de l'adresse {net} dans cette discussion, envoyer une fois mon adresse sur ce réseau. Expire à la déconnexion ou au redémarrage.",
+      knownOnly: 'Accepter uniquement les expéditeurs connus',
+      knownHint:
+        'Accepter les messages signés des adresses des discussions privées Matrix ou de la liste autorisée. Les blocages sont prioritaires. Les messages refusés sont supprimés.',
+      allow: 'Autoriser',
+      blocked: 'Bloqué',
+      allowed: 'Autorisé',
+      unsaved:
+        "Impossible d'enregistrer les paramètres. Les modifications ne durent que jusqu'au redémarrage.",
       received: 'Révocation reçue',
       revoke: 'Révoquer via Matrix',
       resend: 'Réessayer via Matrix',
@@ -3525,6 +3561,10 @@ export default {
         announce: "S'annoncer",
         announceHint:
           "L'annonce donne au réseau votre adresse et votre nom : on vous trouve ensuite dans les listes de contacts.",
+        oneDevice:
+          'Ce compte possède une seule adresse LXMF. Chaque appareil conserve son historique. Désactivez le démarrage automatique et arrêtez ce nœud avant de changer d’appareil.',
+        relinquish: 'Arrêter et désactiver le démarrage auto',
+        unsaved: 'Réglages non enregistrés. Le nœud peut redémarrer à la prochaine connexion.',
         autostart: 'Démarrer le nœud à la connexion',
       },
       ifaces: {
@@ -3740,6 +3780,8 @@ export default {
       login_timeout: "Le salon n'a pas répondu : mauvais mot de passe ou il n'entend pas la radio.",
       login_failed: 'Le salon a refusé la connexion.',
       no_account_key: 'Pas de clé de compte : reconnectez-vous.',
+      rns_stop_failed:
+        'Arrêt du nœud non confirmé. Réessayez de l’arrêter avant de changer d’appareil.',
       rns_not_running: "Le nœud Reticulum n'est pas démarré.",
       mesh_module_missing:
         'Le module réseaux mesh n’est pas installé : téléchargez-le sur la page « Réseaux mesh ».',

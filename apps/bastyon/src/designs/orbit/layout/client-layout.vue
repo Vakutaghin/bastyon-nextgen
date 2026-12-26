@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { isMarketPreview } from '@/mini-apps/registry/barteron'
+import { isBarteron } from '@/mini-apps/registry/barteron'
 import { provide, computed, defineAsyncComponent, shallowRef, watch } from 'vue'
 import { useAppLockStore } from '@/stores/app-lock-store'
 import { useHelpHotkey } from '@/composables/use-help-hotkey'
@@ -77,7 +77,7 @@ const lockReady = props.standalone && getVaultStatus() === 'unlocked'
 </script>
 <template>
   <UploadQueue
-    v-if="owner && route.name !== 'my-videos' && !isMarketPreview(route.params.appId)"
+    v-if="owner && route.name !== 'my-videos' && !isBarteron(route.params.appId)"
     floating
   />
   <UploadDialog v-if="owner && uploads.dialogOpen" :key="owner" />
@@ -88,7 +88,7 @@ const lockReady = props.standalone && getVaultStatus() === 'unlocked'
       v-if="messenger.isOpen || messenger.isFullScreen"
       :key="chatOwner"
     />
-    <MessengerButton v-else-if="!isMarketPreview(route.params.appId)" />
+    <MessengerButton v-else />
   </template>
   <LockScreen v-if="lockReady" />
   <LockConfirm v-if="lockReady" />
@@ -107,5 +107,5 @@ const lockReady = props.standalone && getVaultStatus() === 'unlocked'
   <router-view :key="pageKey" />
   <OfflinePlayer v-if="offline.opened" />
   <QualityDialog v-if="offline.sheet || offline.batchSheet" />
-  <OrbitMiniPlayer v-if="queue.active && !isMarketPreview(route.params.appId)" />
+  <OrbitMiniPlayer v-if="queue.active && !isBarteron(route.params.appId)" />
 </template>

@@ -1,9 +1,15 @@
-import { test, expect } from '@playwright/test'
+import { test, expect, type Page } from '@playwright/test'
 import { useMockNode } from './support/mock-node'
 import { DATA, signIn, goTo, installTauriMock, RnsBridge } from './support/mock-mesh'
 import { voiceAttachment } from '../src/mesh/voice'
 import { readFileSync } from 'node:fs'
 import { skipWithoutWebKitMedia } from './support/webkit-media'
+async function verifyRecipient(page: Page, dest: string, cancel = false) {
+  const confirm = page.getByRole('dialog').filter({ hasText: 'Проверьте получателя LXMF' })
+  await expect(confirm).toContainText(dest)
+  await confirm.getByRole('button', { name: cancel ? 'Отмена' : 'Отправить', exact: true }).click()
+  await expect(confirm).toBeHidden()
+}
 test.describe('reticulum', () => {
   // Свой узел есть в десктопе на macOS и Linux; профиль «Desktop Chrome» —
   // это Windows, где узла нет.
@@ -45,8 +51,26 @@ test.describe('reticulum', () => {
       name: 'Боб',
       hops: 1,
     })
-    const bobRow = page.getByRole('listitem').filter({ hasText: 'Боб' })
+    const bobRow = page.getByRole('listitem').filter({ hasText: BOB })
     await expect(bobRow).toContainText('1 хоп')
+    // Еще один Боб, анонимный адрес и новые объявления сдвигают строку
+    // за первую страницу. Выбираем исходного Боба по полному адресу.
+    for (let i = 1; i <= 50; i++) {
+      rns.emit({
+        kind: 'announce',
+        aspect: 'lxmf.delivery',
+        dest: i.toString(16).padStart(32, '0'),
+        identity: i.toString(16).padStart(32, 'a'),
+        name: i === 1 ? 'Боб' : i === 2 ? null : 'Peer ' + i,
+        hops: 2,
+      })
+    }
+    const more = page.getByRole('button', { name: 'Показать еще', exact: true })
+    await expect(more).toBeVisible()
+    await expect(bobRow).toHaveCount(0)
+    await more.click()
+    await expect(page.getByRole('listitem').filter({ hasText: 'Боб' })).toHaveCount(2)
+    await expect(page.getByText('2'.padStart(32, '0'), { exact: false }).first()).toBeVisible()
 
     // Чат: сквозное шифрование, отправка и подтверждение.
     await bobRow.getByRole('button', { name: 'Написать' }).click()
@@ -54,6 +78,11 @@ test.describe('reticulum', () => {
     const input = page.getByPlaceholder('Сообщение по радио')
     await input.fill('Привет по Reticulum')
     await input.press('Enter')
+    await verifyRecipient(page, BOB, true)
+    expect(rns.sent).toEqual([])
+    await expect(input).toHaveValue('Привет по Reticulum')
+    await input.press('Enter')
+    await verifyRecipient(page, BOB)
     await expect
       .poll(() => rns.sent.map((m) => [m.to, m.content]))
       .toEqual([[BOB, 'Привет по Reticulum']])
@@ -73,6 +102,14 @@ test.describe('reticulum', () => {
     })
     await expect(page.getByText('Слышу тебя через Reticulum')).toBeVisible()
 
+    const reply = page.getByText('Слышу тебя через Reticulum', { exact: true }).last()
+    await reply.click({ button: 'right' })
+    await page.getByText('Удалить у меня', { exact: true }).click()
+    const remove = page.getByRole('dialog').filter({ hasText: 'Уже начатая передача' })
+    await remove.getByRole('button', { name: 'Удалить у меня' }).click()
+    await expect(reply).toBeHidden()
+    expect(rns.sent).toHaveLength(1)
+
     // Адрес lxmf@… в сообщении — кнопка «Написать через Reticulum» открывает чат.
     const CAROL = 'e7'.repeat(16)
     rns.emit({
@@ -89,6 +126,7 @@ test.describe('reticulum', () => {
     await expect(page.getByText('Слышу тебя через Reticulum')).toBeHidden()
     await page.getByPlaceholder('Сообщение по радио').fill('Привет, Кэрол')
     await page.getByPlaceholder('Сообщение по радио').press('Enter')
+    await verifyRecipient(page, CAROL)
     await expect.poll(() => rns.sent.map((m) => m.to)).toContain(CAROL)
   })
 
@@ -125,7 +163,7 @@ test.describe('reticulum', () => {
       'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='
     rns.emit({
       kind: 'message',
-      id: 'from-bob-img',
+      id: 'c4'.repeat(32),
       from: BOB,
       title: '',
       content: 'Вид из окна',
@@ -141,11 +179,17 @@ test.describe('reticulum', () => {
     await expect(page.locator('img[alt="image.png"]')).toHaveAttribute('src', /^blob:/)
     await expect(page.getByText('route.gpx')).toBeVisible()
 
+    await page.getByText('Вид из окна', { exact: true }).last().click({ button: 'right' })
+    await page.getByRole('menuitem', { name: 'Ответить', exact: true }).click()
+    await page.getByRole('button', { name: 'Вставить текстовую цитату' }).click()
+    await expect(page.getByPlaceholder('Сообщение по радио')).toHaveValue('> Вид из окна\n')
+
     // Свой файл: через «Прикрепить», текст из поля — подписью.
     await page.getByPlaceholder('Сообщение по радио').fill('Держи план')
     await page
       .locator('input[type="file"]:not([accept])')
       .setInputFiles({ name: 'plan.txt', mimeType: 'text/plain', buffer: Buffer.from('plan') })
+    await verifyRecipient(page, BOB)
     await expect
       .poll(() =>
         rns.sent.map((m) => [m.content, m.attachments?.map((a) => [a.kind, a.name, a.data])])
@@ -232,6 +276,30 @@ test.describe('reticulum', () => {
     })
     await expect(page.getByRole('button', { name: 'Воспроизвести' })).toBeEnabled()
 
+    // Chromium MeshChat sends the MediaRecorder container unchanged under 0x10.
+    rns.emit({
+      kind: 'message',
+      id: 'ab'.repeat(32),
+      from: BOB,
+      title: '',
+      content: '',
+      timestamp: 1790000001,
+      signed: true,
+      method: 'direct',
+      attachments: [
+        {
+          kind: 'audio',
+          name: 'voice.webm',
+          mime: 'audio/webm',
+          data: readFileSync('src/mesh/testdata/voice-chrome.webm').toString('base64'),
+        },
+      ],
+    })
+    await expect(page.getByRole('button', { name: 'Воспроизвести' })).toHaveCount(2)
+    for (const player of await page.getByTestId('audio-message').all()) {
+      await player.getByRole('button', { name: 'Воспроизвести' }).click()
+      await player.getByRole('button', { name: 'Пауза' }).click()
+    }
     // Своё: запись, «■» — отправить; уходит Ogg Opus в поле голоса.
     const record = page.getByRole('button', { name: 'Записать голосовое' })
     const canRecord = await page.evaluate(() =>
@@ -247,6 +315,7 @@ test.describe('reticulum', () => {
     await expect(page.getByText(/● 0:0\d \/ 2:00/)).toBeVisible()
     await page.waitForTimeout(1_500)
     await page.getByRole('button', { name: 'Отправить голосовое' }).click()
+    await verifyRecipient(page, BOB)
     await expect.poll(() => rns.sent.length).toBe(1)
     const [voice] = rns.sent[0]!.attachments!
     expect([voice!.kind, voice!.name]).toEqual(['audio', 'voice.ogg'])
@@ -254,6 +323,6 @@ test.describe('reticulum', () => {
     const bytes = Buffer.from(voice!.data, 'base64')
     expect(bytes.subarray(0, 4).toString()).toBe('OggS')
     expect(bytes.subarray(28, 36).toString()).toBe('OpusHead')
-    await expect(page.getByRole('button', { name: 'Воспроизвести' })).toHaveCount(2)
+    await expect(page.getByRole('button', { name: 'Воспроизвести' })).toHaveCount(3)
   })
 })

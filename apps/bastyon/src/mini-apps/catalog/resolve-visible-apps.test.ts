@@ -9,11 +9,6 @@ import { pickShelfApps, loadPopularApps, resetPopularAppsCache } from './popular
 import { barteronPin, marketplaceCard, searchApps, visibleHistory } from './resolve-visible-apps'
 import { miniAppImage } from './mini-app-image'
 
-vi.mock('../registry/barteron', async (load) => ({
-  ...(await load<typeof import('../registry/barteron')>()),
-  previewBarteron: true,
-}))
-
 const old = {
   id: barteron.id,
   scope: barteron.scope,
@@ -42,7 +37,7 @@ const collisions = [
   { ...other, publicId: old.id },
 ]
 
-describe('Barteron catalog preview', () => {
+describe('Built-in Barteron catalog', () => {
   it('resolves both registry shapes and cached results without trusting their presentation', async () => {
     const page = await new RemoteAppsLoader(async () => [wire, ...collisions, other, stand]).load({
       pageSize: 8,

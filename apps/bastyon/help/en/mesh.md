@@ -4,20 +4,32 @@ keywords: [mesh, Meshtastic, MeshCore, Reticulum, LXMF, NomadNet, micron, RNode,
 
 # Chatting over radio (mesh)
 
-How to connect a Meshtastic or MeshCore LoRa radio and chat through it with no internet or cell service — right in the messenger, next to your usual chats.
+In Mesh networks, connect a Meshtastic or MeshCore radio or start a Reticulum node. Reticulum can use TCP, a local network or USB RNode on supported devices. The app remembers your last selected tab per account. A check mark means settings are saved. The dot indicates connection status.
+
+## Finding a conversation
+
+Start Reticulum, find the person in the LXMF contact list, check the destination and choose Write. You can also enter a known address manually. Hubs, propagation nodes and NomadNet pages are separate from personal destinations. An announcement alone does not create an unread message.
+
+Different peers can announce the same name. In a separate LXMF chat, check the full destination before your first send if the recipient is ambiguous or has no verified Bastyon link. Cancelling keeps your text. If the binding changes, select the peer again.
+
+Tor blocks direct TCP connections and LAN discovery in Reticulum to protect your IP address. USB RNode remains available on supported platforms. If you turn off Tor and see the restart prompt, stop and start the node again.
+
+When you have mesh chats or routes, choose All, Bastyon or Mesh in Messages. A linked chat appears under both networks and once in All. This device remembers the filter per account. With Mesh selected, chat names are searched locally. "Matrix sync" refers to the regular messenger.
+
+Long press or right-click a mesh message and confirm **Delete for me** to remove the text and all its attachments from this device. Other participants keep their copies. A transmission already accepted by a radio may finish. Matrix messages in the linked conversation stay intact.
 
 ## What it is
 
 A mesh network is made of radios that pass messages to each other along a chain. It needs no internet: a message travels through the air from radio to radio, over kilometres and further. Enthusiasts build such networks in and around cities, and people take them hiking or keep them for times when there is no signal.
 
-Bastyon connects to your radio and shows the chats that go through it in the messenger, like ordinary chats, just marked with the network. Two networks are supported:
+Bastyon connects to your radio and shows the chats that go through it in the messenger, like ordinary chats, just marked with the network. You can connect two types of radio.
 
 - **Meshtastic** — the most widespread one. Nodes pass each other's messages on, and direct messages are encrypted with node keys.
 - **MeshCore** — messages travel through repeaters along a discovered path instead of going to everyone.
 
 These are different networks: Meshtastic and MeshCore radios cannot hear each other. You can connect one radio of each network at the same time.
 
-## What you need
+## What you need for radio
 
 - The desktop or Android app: a radio can be connected only there (not in a browser or on an iPhone).
 - In the desktop app, the mesh networks module, see below. On Android everything is built in.
@@ -123,6 +135,16 @@ On the **Reticulum** tab click **Start**. The node runs right in the app; while 
 
 To bring the node up by itself when you sign in, tick **Start the node when signing in**. The node remembers contacts from earlier runs.
 
+### One account on two devices
+
+You can sign in to Bastyon on your phone and computer at the same time. Choose one device to run Reticulum. Both clients have the same LXMF address. If both nodes run, either can announce that address and collect messages. Starting one does not stop the other. Each device keeps its own history.
+
+1. On the old device, open "Mesh networks" and select "Reticulum". If automatic startup is enabled, select "Stop and disable auto-start". Otherwise select "Stop". Wait until "Start" is available. Resolve any warnings about saving settings or stopping the node before switching.
+2. Check the incoming message rules and block list on the new device. Open the relevant Bastyon direct chat and let it load the address and withdrawal messages. Until a withdrawal arrives, the other client can still use the old binding. Unsent withdrawals stay on the old device.
+3. Start Reticulum on the new device. The node announces the same address when it connects. If your contact cannot find you, wait a few seconds and select "Announce". Select the same propagation node and choose "Get messages". Enable automatic startup only here if desired.
+
+The second device can fetch a message while the propagation node still holds a copy. This does not transfer previously purged messages or direct messages received on the first device. Repeat deliveries within one profile appear only once.
+
 ### Interfaces
 
 The node reaches others through interfaces, and several can be on at once:
@@ -167,11 +189,23 @@ From then on it is one chat:
 
 A single connected radio with a key is enough to exchange addresses. Open "Mesh addresses" in a direct chat to check the network, address, signature time and source. "Forget on this device" removes the local route. History remains in a separate conversation. Replaying the old binding cannot restore the route.
 
-To withdraw your address, select "Revoke via Matrix" while using Matrix and confirm. The signature covers one recipient and one network. Retry from the same panel if sending failed. Pending means there is no confirmation from the receiving device. A compatible client removes the route when it verifies the revocation. This cannot erase copies of your address or prevent direct radio contact. Share addresses manually to reconnect.
+### Addresses and privacy
+
+Open "Mesh networks" and expand "Addresses and privacy". The list shows the latest known share or withdrawal per contact and network. Filter by name, address, network or local signature date. If a direct chat is available, select "Open chat", then "Mesh addresses". The local list updates as encrypted history loads. Acceptance by an LXMF node or the Matrix server does not prove receipt.
+
+To withdraw an address for one contact, select "Revoke via Matrix" and confirm. Retry if sending is unconfirmed. Once sent, the app waits for a reply. A compatible client removes the route after checking the signature. The recipient may select "Confirm application". Only a signed reply for this withdrawal marks it as confirmed. Older clients may never reply. Other copies of your address and direct radio contact remain possible. Share the address manually to reconnect.
+
+In "Mesh addresses", you can enable a one-time reply next to a contact's address. The next time that contact manually updates the address for the same network in this direct chat, Bastyon sends your address for that network over encrypted Matrix. This is off by default. An attempt consumes the permission. Disconnecting, changing a key, blocking, revoking, forgetting the route or restarting also cancels it. Cancel in the chat or in "Addresses and privacy". Your first LXMF message over a linked route in a session still includes your signed Reticulum return address unless withdrawn.
+
+To restrict incoming LXMF messages, turn on "Only accept known senders". The app accepts verified messages from addresses unambiguously linked through a Matrix direct chat or explicitly allowed. An announcement or first LXMF message alone does not qualify. Enter the 32-character LXMF address and select "Allow" or "Block". You can also block someone in a standalone LXMF chat or under "Mesh addresses" in the linked Bastyon direct chat. If the address uniquely identifies a linked account, the block also covers its new address. Unblock in the list or the chat.
+
+Rules apply to this account on this device. Rejected messages, including those from a propagation node, are discarded without a notification. Unblocking cannot recover them. Blocking preserves existing history and does not cancel transfers already in progress or suppress transport-level receipts.
 
 The composer shows the network and byte count. MeshCore supports text and quotes. Meshtastic can reference packet IDs for replies and reactions. Reticulum supports photos, files and Ogg Opus voice messages. The combined attachment limit is 900000 bytes, with up to 8000 bytes for the caption. After selecting files or finishing a recording, review your caption and press send. If the network changes, the attachment stays in the open conversation until you return to the original route or cancel it. PKOIN transfers are unavailable over mesh.
 
-LXMF replies and reactions use Bastyon application fields. Other clients may display plain text. If there is no compatible message ID, choose "Insert text quote". Check the text and network before sending, especially after switching back to Matrix.
+An LXMF reply includes a reference to the original message and a short excerpt of its text. Bastyon shows the local original when available. Otherwise, the sender's excerpt appears with a `>` prefix. Incoming comments and continuations link to their original message. Formatting markup appears as plain text.
+
+Other apps may show a reaction as a separate message or omit the link to the original. To include a visible excerpt for these readers, choose "Reply" and then "Insert text quote". You can edit or remove the excerpt before sending. Check the text and network, especially after switching back to Matrix.
 
 Before going offline, exchange addresses and open the chat to check that the route was saved. On desktop, install the mesh module in advance. When you launch the app offline, you can open the chat from the saved list and connect your radio afterwards.
 
@@ -187,11 +221,13 @@ An `lxmf@…` address from Sideband or NomadNet still opens with **Message via R
 
 In a Reticulum chat, **Attach** sends a picture or a file; the text in the field goes as its caption. A picture is scaled down before sending, up to 900 KB in total at a time. Attachments work with Sideband and MeshChat. Over radio (RNode) a large attachment takes a long time, so keep them small.
 
-The 🎤 button records a voice message: press it again (■) to send, ✕ to cancel. A recording can be up to two minutes long. It goes in the Sideband format (Opus): Sideband and MeshChat play it, and their voice messages play right in the Bastyon chat. A minute of voice is about 120 KB, three times that on macOS, so keep it short for radio. Sideband voice messages in Codec2 mode arrive only as a 🎤 mark and cannot be played in Bastyon.
+The 🎤 button records a voice message: press it again (■) to send, ✕ to cancel. A recording can be up to two minutes long. Voice messages are sent as Ogg Opus. Bastyon also accepts WebM Opus from MeshChat. If playback is unavailable on your device, you can save the recording as a file. A minute of voice is about 120 KB, three times that on macOS, so keep it short for radio. Sideband voice messages in Codec2 mode arrive only as a 🎤 mark and cannot be played in Bastyon.
 
 ### Paper messages
 
 The 🧾 button in a Reticulum chat turns the text in the field into a **paper message**: a QR code and an `lxm://` link encrypted for the other person. Pass them on any way you like — print, photograph, send as text: only they can read it. To open a paper message from someone else (from Bastyon, Sideband or NomadNet), go to the **Reticulum** tab, **Paper message**, and paste the link or scan the QR code.
+
+For a QR code saved in a file, choose "Scan QR", then "Upload image" and select the file.
 
 ### Network overview
 

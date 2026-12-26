@@ -15,9 +15,13 @@ import { SC_Tools } from './tools.styled'
 const props = defineProps<{ dialogId: string; actions: ReturnType<typeof useRoomActions> }>()
 const {
   t,
+  insertQuote,
   networkName,
   network,
   dialog,
+  recipient,
+  blocked,
+  toggleBlock,
   securityText,
   isOpenChannel,
   canSend,
@@ -82,10 +86,14 @@ defineExpose({ back, focusInput })
 </script>
 <template>
   <div class="notice" data-testid="mesh-status">
+    <span v-if="recipient" dir="ltr">{{ recipient }}</span>
+    <OrbitButton v-if="recipient" variant="ghost" @click="toggleBlock">{{
+      t(blocked ? 'messenger.unblockUser' : 'messenger.blockUser')
+    }}</OrbitButton>
     <span :role="isOpenChannel ? 'alert' : 'status'"
       ><RadioTower :size="14" /> {{ networkName }} - {{ securityText }}</span
     >
-    <span v-if="!canSend && !dialog?.unverified && !dialog?.pendingPublicKey"
+    <span v-if="!blocked && !canSend && !dialog?.unverified && !dialog?.pendingPublicKey"
       >{{ radioStateText }}
       <RouterLink
         :to="{ path: '/mesh', query: { net: network === 'lxmf' ? 'reticulum' : network } }"
@@ -101,7 +109,14 @@ defineExpose({ back, focusInput })
   </div>
   <MeshKeyWarning :id="dialogId" />
   <template v-if="!actions.selection.active && !dialog?.unverified">
-    <SC_Tools v-if="network === 'lxmf'">
+    <OrbitButton
+      v-if="network === 'lxmf' && actions.replyId.value"
+      variant="soft"
+      :disabled="sending"
+      @click="insertQuote"
+      >{{ t('mesh.route.quote') }}</OrbitButton
+    >
+    <SC_Tools :class="{ 'mesh-tools': !recording }" v-if="network === 'lxmf'">
       <input ref="files" hidden type="file" multiple @change="picked" />
       <template v-if="!recording">
         <OrbitButton

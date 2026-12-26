@@ -8,7 +8,7 @@
  * (S45). Явное состояние пользователя (granted/denied) тоже не перезаписываем.
  */
 
-import { isMarketPreview } from '../registry/barteron'
+import { isBarteron } from '../registry/barteron'
 import { safeNormalizeOrigin } from '../core/origin-guard'
 import type { BuiltInApp } from '../registry/built-in'
 import type { usePermissionsStore } from './permissions-store'
@@ -22,7 +22,7 @@ export async function seedPreinstalledGrants(
   const origin = safeNormalizeOrigin(builtIn.scope) ?? undefined
   for (const perm of builtIn.grantedPermissions ?? []) {
     if (permsStore.wasSeeded(builtIn.id, perm)) continue
-    if (!isMarketPreview(builtIn.id) && permsStore.stateOf(builtIn.id, perm) === null) {
+    if (!isBarteron(builtIn.id) && permsStore.stateOf(builtIn.id, perm) === null) {
       await permsStore.set(builtIn.id, perm, 'granted', 'preinstalled', origin)
     }
     await permsStore.markSeeded(builtIn.id, perm)

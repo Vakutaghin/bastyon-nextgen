@@ -2517,6 +2517,7 @@ export default {
     pendingTitle: 'Registrierung läuft',
     pendingDescription:
       'Dein Konto wird in der Blockchain registriert. Das dauert meist ein paar Minuten. Danach ist das Profil vollständig verfügbar.',
+    tryAgain: 'Erneut versuchen',
     userNotFound: 'Benutzer nicht gefunden',
     loadFailed: 'Das Profil konnte nicht geladen werden',
     reputation: 'Reputation',
@@ -3194,7 +3195,19 @@ export default {
   },
   mesh: {
     title: 'Mesh-Netze',
-    lead: 'Chatten über LoRa-Funk – ohne Internet und Mobilfunk. Verbinde ein Meshtastic- oder MeshCore-Funkgerät über USB, Bluetooth oder WLAN: Die Chats darüber erscheinen im Messenger neben den gewohnten.',
+    lead: 'Verbinde ein Meshtastic- oder MeshCore-Funkgerät oder starte Reticulum über das Netzwerk oder RNode. Chats findest du unter Nachrichten.',
+    removeLocal: 'Für mich löschen',
+    removeNotice:
+      'Nachricht und Anhänge werden auf diesem Gerät gelöscht. Laufende Übertragungen können enden. Andere behalten ihre Kopien.',
+    peerChanged: 'Die LXMF-Verknüpfung hat sich geändert. Wähle den Empfänger erneut.',
+    checkPeer: 'LXMF-Empfänger prüfen',
+    announced: 'Unbestätigter Name',
+    linked: 'Adresse mit Bastyon verknüpft',
+    blockedTor: 'Im Tor-Modus zum Schutz deiner IP-Adresse deaktiviert',
+    restartTor: 'Starte den Knoten nach dem Abschalten von Tor neu, um TCP und LAN zu nutzen.',
+    morePeers: 'Mehr anzeigen',
+    slots: 'Belegte Plätze',
+    configured: 'Einstellungen gespeichert',
     desktopOnly:
       'Ein Funkgerät lässt sich in der Desktop-App (macOS, Windows, Linux) und unter Android verbinden.',
     module: {
@@ -3285,7 +3298,7 @@ export default {
       model: 'Gerät',
       firmware: 'Firmware',
       radio: 'Funk',
-      radioValue: '{freq} MHz · Bandbreite {bw} kHz · SF{sf}',
+      radioValue: 'F {freq} MHz · BW {bw} kHz · SF {sf} · CR {cr}',
       battery: 'Akku',
       batteryValue: '{volts} V',
       key: 'Knotenschlüssel',
@@ -3466,7 +3479,28 @@ export default {
       matrix: 'Aus Matrix',
       lxmf: 'Aus LXMF',
       shared: 'Meine Adresse',
-      pending: 'Widerruf ausstehend, Empfang unbestätigt',
+      pending: 'Widerruf vorbereitet, Versand unbestätigt',
+      sent: 'Widerruf gesendet, Bestätigung ausstehend',
+      confirmed: 'Anwendung des Widerrufs bestätigt',
+      acknowledged: 'Bestätigung gesendet',
+      acknowledge: 'Anwendung bestätigen',
+      ackText: 'Ich habe den Widerruf der Adresse für {net} angewendet.',
+      privacy: 'Adressen und Datenschutz',
+      recipients: 'Empfänger meiner Adressen',
+      person: 'Name oder Adresse',
+      date: 'Datum',
+      allNets: 'Alle Netzwerke',
+      empty: 'Keine Treffer',
+      chat: 'Chat öffnen',
+      permissions: 'Einmalige Berechtigungen',
+      auto: 'Beim nächsten Adressupdate für {net} in diesem Chat einmal meine Adresse für dieses Netz senden. Gilt bis zur Trennung oder zum Neustart.',
+      knownOnly: 'Nur bekannte Absender zulassen',
+      knownHint:
+        'Signierte Nachrichten von Adressen aus Matrix-Direktchats und der Zulassungsliste annehmen. Sperren haben Vorrang. Abgelehnte Nachrichten werden verworfen.',
+      allow: 'Zulassen',
+      blocked: 'Blockiert',
+      allowed: 'Zugelassen',
+      unsaved: 'Speichern fehlgeschlagen. Änderungen gelten nur bis zum Neustart.',
       received: 'Widerruf erhalten',
       revoke: 'Über Matrix widerrufen',
       resend: 'Über Matrix erneut senden',
@@ -3516,6 +3550,11 @@ export default {
         announce: 'Ankündigen',
         announceHint:
           'Eine Ankündigung teilt dem Netz deine Adresse und deinen Namen mit – danach findet man dich in den Kontaktlisten.',
+        oneDevice:
+          'Dieses Konto hat eine LXMF-Adresse. Der Verlauf bleibt auf jedem Gerät lokal. Deaktiviere den Autostart und stoppe diesen Knoten vor dem Gerätewechsel.',
+        relinquish: 'Stopp und Autostart aus',
+        unsaved:
+          'Einstellungen nicht gespeichert. Der Knoten könnte bei der nächsten Anmeldung wieder starten.',
         autostart: 'Knoten bei der Anmeldung starten',
       },
       ifaces: {
@@ -3733,6 +3772,8 @@ export default {
         'Der Raum hat nicht geantwortet: Das Passwort passte nicht oder er hört das Funkgerät nicht.',
       login_failed: 'Der Raum hat die Anmeldung abgelehnt.',
       no_account_key: 'Kein Kontoschlüssel: melde dich erneut an.',
+      rns_stop_failed:
+        'Der Stopp wurde nicht bestätigt. Stoppe den Knoten vor dem Gerätewechsel erneut.',
       rns_not_running: 'Der Reticulum-Knoten läuft nicht.',
       mesh_module_missing:
         'Das Modul für Mesh-Netze ist nicht installiert — laden Sie es auf der Seite „Mesh-Netze“ herunter.',

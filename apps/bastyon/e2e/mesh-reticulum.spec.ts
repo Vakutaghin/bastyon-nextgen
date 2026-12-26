@@ -1,3 +1,4 @@
+import { checkPaperQr } from './support/mesh-paper'
 import { checkDeliverySchedule } from './support/mesh-resume'
 import { checkUntrustedLxmf } from './support/mesh-trust'
 import { test, expect } from '@playwright/test'
@@ -197,7 +198,17 @@ test.describe('reticulum', () => {
       signed: true,
       method: 'direct',
     })
-    await expect(page.getByText('Получил, отвечаю тоже через mesh')).toBeVisible()
+    const reply = page.getByText('Получил, отвечаю тоже через mesh')
+    await expect(reply).toBeVisible()
+    await reply.click({ button: 'right' })
+    await page.getByText('Удалить у меня', { exact: true }).click()
+    await page
+      .getByRole('dialog')
+      .filter({ hasText: 'Уже начатая передача' })
+      .getByRole('button', { name: 'Удалить у меня' })
+      .click()
+    await expect(reply).toBeHidden()
+    expect(rns.sent).toHaveLength(1)
     await expect(
       page.getByText('Нет связи с сервером — сообщения уйдут через Reticulum.')
     ).toBeVisible()
@@ -224,6 +235,7 @@ test.describe('reticulum', () => {
     await link.locator('xpath=ancestor::form').getByRole('button', { name: 'Открыть' }).click()
     await expect.poll(() => rns.ingested).toEqual(['lxm://QbtgND2PxKlhqJt8Zm3Od8Ym'])
     await expect(onScreen(page).getByText('Сообщение открыто — оно в чатах.')).toBeVisible()
+    await checkPaperQr(page, rns)
   })
 
   test('browse a NomadNet node: pages, links, a form, back', async ({ page }) => {

@@ -1,6 +1,6 @@
 import { toRaw } from 'vue'
 import { useMessengerUiStore } from '@/features/messenger/store/messenger-ui-store'
-import { incomingPreview, notifyIncoming } from './mesh-receive'
+import { incomingPreview, notifyIncoming, type DeliveryReceipt } from './mesh-receive'
 import { stageRadio, discardRadio, loadRadio } from './radio-inbox'
 import { meshAPI } from '@/db/apis/mesh-api'
 import type { MeshDialogRecord, MeshMessageRecord } from '@/db/types'
@@ -13,7 +13,7 @@ export function meshReceipts(current: (d: MeshDialogRecord) => boolean) {
   type Entry = {
     dialog: MeshDialogRecord
     record: MeshMessageRecord
-    receipt?: string
+    receipt?: DeliveryReceipt
     slot?: string
     displayed?: boolean
     unread?: boolean
@@ -38,10 +38,10 @@ export function meshReceipts(current: (d: MeshDialogRecord) => boolean) {
     if (!next) appToast.close(warningKey)
     else appToast.error({ key: warningKey, duration: 0, message: t('mesh.chat.' + next) })
   }
-  function acknowledge(receipt?: string) {
-    if (!receipt) return
+  function acknowledge(receipt?: DeliveryReceipt) {
+    if (!receipt?.active()) return
     // A lost reply is safe: a replay will acknowledge the existing record again.
-    void rnsStored(receipt).catch((error) => {
+    void rnsStored(receipt.id).catch((error) => {
       if (!updateReported && radioErrorFrom(error).code === 'rns_update_required') {
         updateReported = true
         appToast.error({ message: t('mesh.errors.rns_update_required') })
@@ -117,10 +117,10 @@ export function meshReceipts(current: (d: MeshDialogRecord) => boolean) {
       }
     },
     has: (key: string) => pending.has(key),
-    async store(dialog: MeshDialogRecord, record: MeshMessageRecord, receipt?: string) {
+    async store(dialog: MeshDialogRecord, record: MeshMessageRecord, receipt?: DeliveryReceipt) {
       return await write({ dialog, record, receipt })
     },
-    async repeat(dialog: MeshDialogRecord, key: string, receipt?: string) {
+    async repeat(dialog: MeshDialogRecord, key: string, receipt?: DeliveryReceipt) {
       const entry = pending.get(key)
       if (entry) {
         entry.receipt = receipt ?? entry.receipt

@@ -1,5 +1,5 @@
 /**
- * Голосовые LXMF. Sideband и MeshChat ждут Opus в контейнере Ogg: поле AUDIO,
+ * Голосовые LXMF. Для совместимости отправляем Opus в контейнере Ogg: поле AUDIO,
  * режим AM_OPUS_OGG, другие режимы Opus Sideband не проигрывает. MediaRecorder
  * в Chromium и WKWebView пишет Opus в WebM. Здесь WebM перепаковывается в Ogg
  * без перекодирования: пакеты Opus те же, меняется только контейнер.
@@ -339,16 +339,17 @@ export function voiceAttachment(recorded: Uint8Array): MeshAttachment | null {
   return data ? { kind: 'audio', name: 'voice.ogg', mime: 'audio/ogg', data } : null
 }
 
-let oggPlayable: boolean | null = null
+const playable = new Map<string, boolean>()
 
-/** Проиграет ли WebView Ogg Opus: иначе голосовое показывается файлом. */
-export function canPlayOggOpus(): boolean {
-  if (oggPlayable === null) {
+/** MeshChat в Chromium может прислать WebM в поле AM_OPUS_OGG. */
+export function canPlayOpus(mime: string): boolean {
+  if (mime !== 'audio/ogg' && mime !== 'audio/webm') return false
+  if (!playable.has(mime)) {
     try {
-      oggPlayable = document.createElement('audio').canPlayType('audio/ogg; codecs=opus') !== ''
+      playable.set(mime, document.createElement('audio').canPlayType(mime + '; codecs=opus') !== '')
     } catch {
-      oggPlayable = false
+      return false
     }
   }
-  return oggPlayable
+  return playable.get(mime) === true
 }

@@ -48,6 +48,9 @@ interface InvitedRoom {
 const FOREGROUND_RETRY_WINDOW_MS = 10_000
 
 export interface MatrixListenerCallbacks {
+  checkMeshPermissions?: () => void
+  waitingForMesh?: (id: string) => boolean
+  replyToBinding?: (msg: import('../../types').Message) => Promise<void>
   /** Полная (silent) перезагрузка диалогов — на 'PREPARED'. */
   loadDialogs: (silent?: boolean) => Promise<void>
   /** Дебаунсированная перезагрузка — на каждое новое сообщение. */
@@ -176,6 +179,7 @@ export function registerMatrixListeners(
       // прийти раньше своего ключа и остаться заглушкой — пробуем ещё раз,
       // и превью в списке диалогов тоже.
       if (evType === 'm.room.encryption' || evType === 'm.room.member') {
+        if (evType === 'm.room.member') callbacks.checkMeshPermissions?.()
         const roomId = getEventRoomId(event)
         if (roomId) {
           chatStore.retryUndecrypted(roomId)
@@ -286,8 +290,14 @@ export function registerMatrixListeners(
             })()
           }
 
+          // Only a fresh timeline event can exercise a one-shot permission.
+          // History mapping, previews and archive recovery have no send side effects.
+          const exchange = senderId !== me && isRecent && callbacks.waitingForMesh?.(roomId)
+          const mapped = exchange ? chatStore.mapEventToMessage(event) : null
+          if (mapped)
+            void mapped.then((msg) => msg && callbacks.replyToBinding?.(msg)).catch(() => {})
           if (uiStore.activeChatId === roomId) {
-            const msg = await chatStore.mapEventToMessage(event)
+            const msg = await (mapped ?? chatStore.mapEventToMessage(event))
             if (!msg) return
             // Пока расшифровывали, копия своего события могла дойти до сервера и
             // получить настоящий id — иначе в ленту легла бы вторая, `~`-копия.
@@ -354,6 +364,7 @@ export function registerMatrixListeners(
   matrixService.on(
     'Room.myMembership',
     (room?: InvitedRoom, membership?: string, prevMembership?: string) => {
+      callbacks.checkMeshPermissions?.()
       // Приглашение приняли — число сразу, список соберётся позже.
       refreshUnreadCounts?.()
       reloadDialogs()

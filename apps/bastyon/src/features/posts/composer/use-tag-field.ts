@@ -2,6 +2,8 @@ import { useTemplateRef, computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRpcQuery } from '@/composables/use-rpc-query'
 import { rpcEndpoints } from '@nextgen/pocketnet/network'
+import { useAuthStore } from '@/blockchain'
+import { readRecentPostTags } from './recent-post-tags'
 import { useFiltersStore } from '@/stores/filters-store'
 import { categoriesForLanguage } from '@/features/feed/categories-data'
 import { normalizeTag, TAG_SEPARATORS } from '@/features/posts/post-tags'
@@ -30,6 +32,7 @@ export interface TagFieldEvents {
 }
 export function useTagField(props: TagFieldProps, emit: TagFieldEvents) {
   const { t } = useI18n()
+  const auth = useAuthStore()
   const filters = useFiltersStore()
   // В пост уходят только теги. Группа добавляется целиком, с учётом ещё набираемого тега.
   const choices = computed(() => {
@@ -112,8 +115,14 @@ export function useTagField(props: TagFieldProps, emit: TagFieldEvents) {
     return raw.map((item) => item.tag || item.name || '').filter(Boolean)
   })
 
+  // При каждом открытии поля подхватываем теги последней публикации.
+  const recent = computed(() =>
+    open.value && auth.isUserAuthenticated
+      ? readRecentPostTags(auth.getUserAddress, props.language)
+      : []
+  )
   const suggestions = computed(() =>
-    filterTagSuggestions(cloud.value, props.inputValue, props.tags)
+    filterTagSuggestions([...recent.value, ...cloud.value], props.inputValue, props.tags)
   )
 
   const focusInput = (): void => {

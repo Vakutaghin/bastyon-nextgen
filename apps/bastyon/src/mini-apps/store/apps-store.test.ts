@@ -5,7 +5,6 @@ import { usePermissionsStore } from './permissions-store'
 import { ManifestLoader } from '../registry/manifest-loader'
 import { LocalOverridesStore } from '../registry/local-overrides'
 import { createMemoryStore } from '../storage/key-value-store'
-import { previewBarteron } from '../registry/barteron'
 import { BUILT_IN_APPS } from '../registry/built-in'
 
 const VALID_AUTHOR = 'PQ8AiCHJaTZAThr2TnpkQYDyVd1Hidq4PM'
@@ -82,6 +81,18 @@ describe('useAppsStore', () => {
 
       await store.init()
       expect(store.byId('user.app')?.source).toBe('local')
+    })
+
+    it('ignores legacy Barteron overrides without fetching or erasing them', async () => {
+      const { store, overrides, fetchImpl } = setupStore()
+      const legacy = { id: 'old.app', scope: 'https://Barteron.club/legacy', addedAt: 1 }
+      await overrides.upsert(legacy)
+      await store.init()
+      expect(store.byId(legacy.id)).toBeUndefined()
+      expect(store.byId('barteron.pocketnet.app')?.source).toBe('built-in')
+      expect(await overrides.get(legacy.id)).toEqual(legacy)
+      await expect(store.addLocal('barteron.club')).rejects.toThrow(/id-impersonation/)
+      expect(fetchImpl).not.toHaveBeenCalled()
     })
 
     it('survives broken local override (does not block built-ins)', async () => {
@@ -340,7 +351,7 @@ describe('useAppsStore', () => {
       })
 
       // Встроенная версия скрывает запись еще до сопоставления с каталогом.
-      expect(result).toBe(previewBarteron ? null : builtIn)
+      expect(result).toBeNull()
       expect(store.byId(builtIn.manifest.id)).toBe(builtIn)
       expect(builtIn.scope).toBe('barteron.club')
       expect(builtIn.source).toBe('built-in')

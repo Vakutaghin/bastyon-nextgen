@@ -30,6 +30,12 @@ describe('пояснение при входе в мессенджер', () => {
     expect(matrixFailureMessage(failure)).toContain('rejected sign-in')
   })
 
+  it('identifies Matrix as the source of a sync timeout', () => {
+    expect(matrixDiagnostic(matrixFailure('sync', { name: 'TimeoutError' }))).toContain(
+      'Matrix sync timeout'
+    )
+  })
+
   it.each(['web', 'ios', 'android'])(
     'оставляет только безопасные сведения, платформа %s',
     (platform) => {

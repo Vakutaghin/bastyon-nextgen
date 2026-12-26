@@ -1,5 +1,4 @@
 import { barteron } from '@nextgen/barteron/identity'
-import { previewBarteron } from '@/mini-apps/registry/barteron'
 /**
  * Навигация по выбранному результату в header-search dropdown.
  * Каждый `onSelect*` коммитит выбор в `useSearchStore`, эмитит `close`
@@ -73,7 +72,7 @@ export function useSearchNavigation(
     // Открываем mini-app по той же схеме, что и mini-apps-grid:
     // если приложение ещё не установлено — регистрируем его в локальном
     // сторе, затем переходим на /app/<id>.
-    if (previewBarteron && entry.id === barteron.id) {
+    if (entry.id === barteron.id) {
       if (entry.scope !== barteron.scope) return
       searchStore.commitApp(barteron.id, barteron.name, undefined, barteron.scope)
       emitClose()

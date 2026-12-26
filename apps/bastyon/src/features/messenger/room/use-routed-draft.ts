@@ -27,6 +27,7 @@ export function useRoutedDraft(
   )
   const options = computed(() => routeCapabilities(route.value, target.value))
   const quote = computed(() => !!reply.value && (!target.value || options.value.reply === 'quote'))
+  const canQuote = computed(() => quote.value || (options.value.net === 'lxmf' && !!target.value))
   function insertQuote() {
     if (target.value && !target.value.deleted) text.value = withQuote(target.value, text.value)
     reply.value = ''
@@ -162,7 +163,7 @@ export function useRoutedDraft(
   preventReloadWhile(() => busy.value || pending.value || voice.recording.value)
   return reactive({
     options,
-    quote,
+    canQuote,
     insertQuote,
     handles,
     disabled,

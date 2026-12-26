@@ -250,6 +250,7 @@ export function useTextTransport(ctx: ChatContext, chatCrypto: ChatCrypto) {
         !owner ||
         owner !== ctx.authStore.address ||
         !current ||
+        (options.meshPartner && current.getMyMembership?.() !== 'join') ||
         (current.getInvitedAndJoinedMemberCount?.() ?? current.getJoinedMembers?.().length) !== 2 ||
         !ids ||
         ids.length !== 2 ||
@@ -260,9 +261,9 @@ export function useTextTransport(ctx: ChatContext, chatCrypto: ChatCrypto) {
         throw new Error('Mesh exchange participants changed')
     }
     await roomForSend(chatId)
-    // Если нас лишь пригласили в комнату — вступаем перед отправкой, иначе
-    // Matrix вернёт M_FORBIDDEN («not in room»). Идемпотентно для joined-комнат.
-    await matrixService.joinIfInvited(chatId)
+    // Address exchange must never accept an invitation on the user's behalf.
+    if (options.meshPartner) checkPartner()
+    else await matrixService.joinIfInvited(chatId)
     const room = matrixService.getRoom(chatId)
     // Без комнаты шифрование невозможно (нет участников/ключей). Не деградируем к
     // открытому тексту — бросаем, как это делает и медиа-путь.

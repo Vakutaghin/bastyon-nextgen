@@ -85,6 +85,9 @@ export const SC_LoadingProfile = styled.div`
 `
 
 export const SC_ErrorProfile = styled.div`
+  display: grid;
+  justify-items: center;
+  gap: 16px;
   text-align: center;
   padding: 40px;
   font-size: 18px;

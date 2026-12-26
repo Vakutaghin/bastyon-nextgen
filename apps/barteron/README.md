@@ -132,7 +132,7 @@ pnpm android:compare         # Сверка публичного APK с лока
 
 ## Как приложение подключается к Bastyon
 
-При штатной сборке Bastyon открывает Barteron NextGen в iframe. В закрытой сборке с `VITE_BARTERON_MODE=embedded` Bastyon загружает маркетплейс из своего дистрибутива. Далее описано подключение сайта. Приложение загружает `https://<VITE_SDK_HOST>/js/lib/apps/sdk.js` и общается с хостом через `window.BastyonSdk`. [Веб-адаптер](src/web/connect.ts) загружает SDK и получает `appinfo`. [Точка входа](src/connect.ts) выбирает адаптер. При запуске Tauri и Capacitor используется [локальный клиент](src/standalone/index.ts).
+Bastyon загружает Barteron NextGen из своего дистрибутива. Сайт нужен прежним клиентам и для разового открытия по явному выбору при сбое загрузки. Далее описано подключение сайта. Приложение загружает `https://<VITE_SDK_HOST>/js/lib/apps/sdk.js` и общается с хостом через `window.BastyonSdk`. [Веб-адаптер](src/web/connect.ts) загружает SDK и получает `appinfo`. [Точка входа](src/connect.ts) выбирает адаптер. При запуске Tauri и Capacitor используется [локальный клиент](src/standalone/index.ts).
 
 Общие типы определены в [контракте](../../packages/barteron/src/contracts/index.ts). Тестовая реализация находится в [testing](../../packages/barteron/src/testing/).
 

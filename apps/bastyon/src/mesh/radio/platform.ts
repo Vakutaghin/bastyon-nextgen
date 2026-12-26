@@ -68,10 +68,17 @@ export async function connectBle(id: string, label?: string): Promise<GattLink> 
  * Системное уведомление о сообщении по радио на Android (в фоне). На
  * десктопе уведомления показывает сам мессенджер — false.
  */
-export function showRadioNotification(title: string, body: string): boolean {
+export function showRadioNotification(title: string, body: string, tag: string): boolean {
   if (radioPlatform() !== 'android') return false
   void android()
-    .then((m) => m.showMessageNotification(title, body))
+    .then((m) => m.showMessageNotification(title, body, tag))
     .catch(() => {})
   return true
+}
+
+export function cancelRadioNotification(tag: string) {
+  if (radioPlatform() === 'android')
+    void android()
+      .then((m) => m.cancelMessageNotification(tag))
+      .catch(() => {})
 }

@@ -10,7 +10,7 @@ import { t } from '@/i18n'
 import { hashId } from '../relations'
 import { parseMeshDialogId } from '../ids'
 import { unknownDelivery } from './mesh-delivery'
-import { canPlayOggOpus } from '../voice'
+import { canPlayOpus } from '../voice'
 
 function transportOf(dialogId: string): ChatTransport | undefined {
   return parseMeshDialogId(dialogId)?.network
@@ -29,14 +29,17 @@ function mediaUrl(key: string, a: MeshAttachment): string {
 }
 
 /** Выход из аккаунта: ссылки на вложения больше не нужны. */
-export function forgetMeshMedia(): void {
-  for (const url of mediaUrls.values()) releaseLocalMedia(url)
-  mediaUrls.clear()
+export function forgetMeshMedia(id?: string): void {
+  for (const [key, url] of mediaUrls) {
+    if (id && !key.startsWith(id + '#')) continue
+    releaseLocalMedia(url)
+    mediaUrls.delete(key)
+  }
 }
 
 /**
  * Вложения — отдельными сообщениями перед текстом: мессенджер рисует
- * картинку, голос и файл своими компонентами. Голос (Opus в Ogg) — плеером,
+ * картинку, голос и файл своими компонентами. Голос (Opus в Ogg или WebM) — плеером,
  * если WebView его проиграет (WKWebView — с macOS 15, Chromium — всегда),
  * иначе файлом.
  */
@@ -44,7 +47,7 @@ function attachmentMessages(m: MeshMessageRecord, base: Message): Message[] {
   return (m.attachments ?? []).map((a, i) => {
     const key = `${m.id}#${i}`
     const type =
-      a.kind === 'image' ? 'image' : a.kind === 'audio' && canPlayOggOpus() ? 'audio' : 'file'
+      a.kind === 'image' ? 'image' : a.kind === 'audio' && canPlayOpus(a.mime) ? 'audio' : 'file'
     return {
       ...base,
       id: key,
@@ -113,15 +116,20 @@ export function meshMessagesToMessenger(list: MeshMessageRecord[]): Message[] {
     }
     const msg = meshMessageToMessenger(m)
     const replyTo =
-      m.lxmfRelation?.kind === 'reply'
+      m.lxmfRelation && m.lxmfRelation.kind !== 'reaction'
         ? byHash.get(m.lxmfRelation.target)
         : m.replyToPacket !== undefined
           ? byPacket.get(m.replyToPacket)
           : undefined
     if (replyTo) msg.replyTo = { id: replyTo }
+    else if (m.lxmfRelation?.quote && m.lxmfRelation.kind === 'reply') {
+      // The quoted excerpt comes from the sender. Never attribute it to
+      // another person or replace an available local original with it.
+      msg.text = '> ' + m.lxmfRelation.quote + '\n' + msg.text
+    }
     if (m.attachments?.length) {
       out.push(...attachmentMessages(m, msg))
-      if (!m.text) continue
+      if (!msg.text) continue
     }
     out.push(msg)
   }

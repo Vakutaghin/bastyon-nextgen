@@ -162,6 +162,8 @@ export interface MeshAttachment {
 }
 
 export interface MeshMessageRecord {
+  /** Content-free replay receipt, excluded from history. */
+  locallyDeleted?: true
   id: string
   dialogId: string
   account: string
@@ -197,7 +199,13 @@ export interface MeshMessageRecord {
   relayed?: boolean
   /** LXMF: id сообщения (хэш), по нему приходят статусы доставки. */
   lxmfId?: string
-  lxmfRelation?: { kind: 'reply' | 'reaction'; target: string }
+  lxmfRelation?: {
+    kind: 'reply' | 'reaction' | 'comment' | 'continuation'
+    target: string
+    quote?: string
+  }
+  /** Rendering hint only. Message bodies always remain plain text. */
+  lxmfRenderer?: number
   routeSignature?: string
   routedContact?: string
   lxmfSignature?: 'verified' | 'unknown'

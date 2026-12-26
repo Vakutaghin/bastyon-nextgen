@@ -2,6 +2,7 @@ import { computed, getCurrentScope, onScopeDispose, ref, watch } from 'vue'
 import type { SharePostData } from '@/blockchain/core/actions/post-action'
 import { useComposerForm, type UsePostComposerOptions } from './use-composer-form'
 import { useComposerDraft } from './use-composer-draft'
+import { rememberPostTags } from './recent-post-tags'
 import { usePostPayload } from './use-post-payload'
 import { UserError, userErrorText } from '@/helpers/common/user-error'
 import { useQueryClient } from '@tanstack/vue-query'
@@ -133,6 +134,7 @@ export function usePostComposer(options: UsePostComposerOptions = {}) {
       const txid = await sendPost(finalPost)
       if (!isCurrent()) return
 
+      rememberPostTags(ownAddress, finalPost.language, finalPost.tags ?? [])
       trackPendingPost(finalPost, txid)
 
       haptic('small')

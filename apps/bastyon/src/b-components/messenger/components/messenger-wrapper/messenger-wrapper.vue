@@ -102,7 +102,8 @@
     </MessengerWindow>
 
     <MessengerButton
-      v-if="prefs.chatButton && !isMarketPreview(route.params.appId)"
+      v-if="showLauncher"
+      data-testid="chat-launcher"
       :unread-count="totalUnreadCount"
       :is-open="isOpen"
       @click="toggleMessenger"
@@ -121,7 +122,7 @@
 </template>
 
 <script setup lang="ts">
-import { isMarketPreview } from '@/mini-apps/registry/barteron'
+import { useChatLauncher } from '@/composables/use-chat-launcher'
 import { computed, onMounted, onUnmounted, useId, watch } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useI18n } from 'vue-i18n'
@@ -153,7 +154,6 @@ import { useLayer } from '@/services/layers/use-layer'
 import { useElementRef } from '@/services/layers/trigger'
 import { Z_INDEX } from '@/styles/design-tokens'
 import { pushBackHandler } from '@/composables/use-back-button'
-import { useAppPreferencesStore } from '@/stores/app-preferences-store'
 import { useModalStore } from '@/stores/modal-store'
 import {
   SC_MessengerWrapper,
@@ -198,7 +198,7 @@ useLayer(isFullScreen, {
 
 // Без входа чата нет. Круглую кнопку можно скрыть в настройках («Общие»):
 // окно чата тогда открывает значок в шапке.
-const prefs = useAppPreferencesStore()
+const showLauncher = useChatLauncher()
 const isVisible = computed<boolean>(() => authStore.isUserAuthenticated)
 
 // На мобилке/планшете НЕ показываем плавающий floating-widget — мессенджер

@@ -1,33 +1,21 @@
-/**
- * Фильтрация подсказок тегов из облака трендов (gettags не умеет префикс-поиск,
- * поэтому подгружаем облако и фильтруем на клиенте).
- *
- * Приоритет: сначала совпадения по началу строки, затем по вхождению.
- * Уже выбранные теги исключаются.
- */
-/**
- * По умолчанию не режем: облако приходит от ноды уже ограниченным (getTags с
- * count=100). Список из восьми подсказок не давал дотянуться до остальных
- * тегов — выпадашка скроллится сама, ограничивать её нечем.
- */
-const DEFAULT_LIMIT = 100
-
+/** Недавние теги автора идут перед трендами. Совпадения по началу слова
+ * выше вхождений. По умолчанию оставляем всё облако доступным для прокрутки. */
 export function filterTagSuggestions(
   cloud: string[],
   query: string,
   selected: string[],
-  limit: number = DEFAULT_LIMIT
+  limit: number = cloud.length
 ): string[] {
   const q = query.trim().toLowerCase()
-  const selectedSet = new Set(selected.map((t) => t.toLowerCase()))
-  const pool = cloud.filter((tag) => tag && !selectedSet.has(tag.toLowerCase()))
-
-  if (!q) return pool.slice(0, limit)
+  const seen = new Set(selected.map((t) => t.toLowerCase()))
 
   const starts: string[] = []
   const contains: string[] = []
-  for (const tag of pool) {
+  for (const tag of cloud) {
+    if (!tag) continue
     const lower = tag.toLowerCase()
+    if (seen.has(lower)) continue
+    seen.add(lower)
     if (lower.startsWith(q)) starts.push(tag)
     else if (lower.includes(q)) contains.push(tag)
   }

@@ -1,3 +1,4 @@
+import { useLxmfRecipient } from './use-lxmf-recipient'
 import { preventReloadWhile } from '@/features/navigation/reload-guard'
 import { withQuote } from './route-capabilities'
 import { computed, watch, onBeforeUnmount, ref, type Ref } from 'vue'
@@ -39,6 +40,7 @@ export function useMeshComposer(props: { dialogId: string }, reply: Ref<string>)
   const connection = computed(() => (network.value === 'meshtastic' ? meshtastic : meshcore))
 
   const dialog = computed(() => meshChat.dialogs.find((d) => d.id === props.dialogId) ?? null)
+  const { recipient, verify, blocked, toggleBlock } = useLxmfRecipient(dialog)
   const messages = computed(() => meshChat.messengerMessages(props.dialogId))
 
   const isOpenChannel = computed(
@@ -99,13 +101,17 @@ export function useMeshComposer(props: { dialogId: string }, reply: Ref<string>)
     inputRef.value = el as { $el?: HTMLTextAreaElement } | null
   }
 
-  watch(reply, (id) => {
-    const target = messages.value.find((m) => m.id === id)
-    if (target && !target.meshReplyable) {
-      inputValue.value = withQuote(target, inputValue.value)
-      reply.value = ''
-      focusInput()
-    }
+  const target = computed(() =>
+    reply.value ? messages.value.find((m) => m.id === reply.value) : undefined
+  )
+  function insertQuote() {
+    if (!target.value || target.value.deleted) return
+    inputValue.value = withQuote(target.value, inputValue.value)
+    reply.value = ''
+    focusInput()
+  }
+  watch(reply, () => {
+    if (target.value && !target.value.meshReplyable) insertQuote()
   })
   const usedBytes = computed(() => utf8Length(inputValue.value.trim()))
   const split = computed(() => splitForMesh(inputValue.value, limit.value))
@@ -125,13 +131,16 @@ export function useMeshComposer(props: { dialogId: string }, reply: Ref<string>)
     () => canSend.value && !!inputValue.value.trim() && !tooLong.value && !sending.value
   )
 
-  const sendTitle = computed<string>(() => (canSend.value ? '' : t('mesh.chat.noRadio')))
+  const sendTitle = computed<string>(() =>
+    canSend.value ? '' : t(blocked.value ? 'mesh.route.blocked' : 'mesh.chat.noRadio')
+  )
 
   async function submit(): Promise<void> {
     if (!canSubmit.value) return
     const id = props.dialogId
     sending.value = true
     try {
+      if (!(await verify()) || !active(id) || !canSend.value) return
       const result = await meshChat.send(props.dialogId, inputValue.value, {
         replyTo: reply.value || undefined,
       })
@@ -159,6 +168,7 @@ export function useMeshComposer(props: { dialogId: string }, reply: Ref<string>)
     try {
       const attachments = await meshAttachments(files)
       if (!active(id) || !canSend.value) return
+      if (!(await verify()) || !active(id) || !canSend.value) return
       const result = await meshChat.sendAttachments(
         id,
         attachments,
@@ -186,6 +196,7 @@ export function useMeshComposer(props: { dialogId: string }, reply: Ref<string>)
     const id = props.dialogId
     sending.value = true
     try {
+      if (!(await verify()) || !active(id) || !canSend.value) return
       const result = await meshChat.sendAttachments(
         props.dialogId,
         [recorded],
@@ -247,6 +258,7 @@ export function useMeshComposer(props: { dialogId: string }, reply: Ref<string>)
     const id = props.dialogId
     sending.value = true
     try {
+      if (!(await verify()) || !active(id) || !canSend.value) return
       const result = await meshChat.sendPaper(props.dialogId, inputValue.value)
       if (!active(id)) return
       if (result.ok) {
@@ -280,9 +292,13 @@ export function useMeshComposer(props: { dialogId: string }, reply: Ref<string>)
 
   return {
     t,
+    insertQuote,
     networkName,
     network,
     dialog,
+    recipient,
+    blocked,
+    toggleBlock,
     securityText,
     isOpenChannel,
     canSend,

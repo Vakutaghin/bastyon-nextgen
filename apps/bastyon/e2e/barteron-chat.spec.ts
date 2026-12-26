@@ -38,7 +38,7 @@ for (const mode of ['tauri', 'capacitor', 'Classic', 'Orbit'] as const) {
           ? ' - обмен втроем, приглашение и история'
           : ' - покупка, приглашение и ответ в личной комнате'),
       async ({ page, browser }) => {
-        test.skip(!builds || process.env.VITE_BARTERON_MODE !== 'embedded')
+        test.skip(!builds)
         test.setTimeout(100000)
         const standalone = mode === 'tauri' || mode === 'capacitor'
         const delivery = mode === 'Orbit' || mode === 'capacitor'

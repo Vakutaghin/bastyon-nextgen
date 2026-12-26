@@ -2475,6 +2475,7 @@ export default {
     pendingTitle: 'Registration in progress',
     pendingDescription:
       'Your account is being registered on the blockchain. This usually takes a few minutes. Once complete, the profile will be fully available.',
+    tryAgain: 'Try again',
     userNotFound: 'User not found',
     loadFailed: 'Failed to load profile',
     reputation: 'Reputation',
@@ -3143,7 +3144,19 @@ export default {
   },
   mesh: {
     title: 'Mesh networks',
-    lead: 'Chat over LoRa radio, with no internet or cellular network. Connect a Meshtastic or MeshCore radio over USB, Bluetooth or Wi-Fi: its chats appear in the messenger next to your usual ones.',
+    lead: 'Connect a Meshtastic or MeshCore radio or start Reticulum over a network or RNode. Open Messages to chat.',
+    removeLocal: 'Delete for me',
+    removeNotice:
+      'This removes the message and all its attachments from this device. A transfer in progress may finish. Others keep their copies.',
+    peerChanged: 'The LXMF link changed. Select the recipient again.',
+    checkPeer: 'Check LXMF recipient',
+    announced: 'Unverified name',
+    linked: 'Address linked to Bastyon',
+    blockedTor: 'Disabled by Tor to protect your IP address',
+    restartTor: 'Restart the node to use TCP and LAN after turning off Tor.',
+    morePeers: 'Show more',
+    slots: 'Slots used',
+    configured: 'Settings saved',
     desktopOnly:
       'A radio can be connected in the desktop app (macOS, Windows, Linux) and on Android.',
     module: {
@@ -3233,7 +3246,7 @@ export default {
       model: 'Device',
       firmware: 'Firmware',
       radio: 'Radio',
-      radioValue: '{freq} MHz · {bw} kHz bandwidth · SF{sf}',
+      radioValue: 'F {freq} MHz · BW {bw} kHz · SF {sf} · CR {cr}',
       battery: 'Battery',
       batteryValue: '{volts} V',
       key: 'Node key',
@@ -3412,7 +3425,28 @@ export default {
       matrix: 'From Matrix',
       lxmf: 'From LXMF',
       shared: 'My address',
-      pending: 'Revocation pending, receipt unconfirmed',
+      pending: 'Withdrawal prepared, sending unconfirmed',
+      sent: 'Withdrawal sent, awaiting peer confirmation',
+      confirmed: 'Peer confirmed applying the withdrawal',
+      acknowledged: 'Confirmation sent',
+      acknowledge: 'Confirm application',
+      ackText: 'I applied the {net} address withdrawal.',
+      privacy: 'Addresses and privacy',
+      recipients: 'Recipients of my addresses',
+      person: 'Name or address',
+      date: 'Date',
+      allNets: 'All networks',
+      empty: 'No matches',
+      chat: 'Open chat',
+      permissions: 'One-time permissions',
+      auto: 'On the next {net} address update in this chat, send my address on that network once. Expires on disconnect or restart.',
+      knownOnly: 'Only accept known senders',
+      knownHint:
+        'Accept signed messages from addresses in Matrix direct chats or the allow list. Blocks take priority. Rejected messages are discarded.',
+      allow: 'Allow',
+      blocked: 'Blocked',
+      allowed: 'Allowed',
+      unsaved: 'Could not save settings. Changes apply only until restart.',
       received: 'Revocation received',
       revoke: 'Revoke via Matrix',
       resend: 'Retry via Matrix',
@@ -3463,6 +3497,10 @@ export default {
         announce: 'Announce',
         announceHint:
           'An announcement tells the network your address and name, so people can find you in their contact lists.',
+        oneDevice:
+          'This account has one LXMF address. Each device keeps its own history. Disable automatic startup and stop this node before starting another device.',
+        relinquish: 'Stop and disable auto-start',
+        unsaved: 'Settings were not saved. This node may start again at sign-in.',
         autostart: 'Start the node when signing in',
       },
       ifaces: {
@@ -3676,6 +3714,8 @@ export default {
       login_timeout: 'The room did not answer: the password was wrong or it cannot hear the radio.',
       login_failed: 'The room refused the login.',
       no_account_key: 'No account key: sign in again.',
+      rns_stop_failed:
+        'Could not confirm the node stopped. Try stopping it again before switching devices.',
       rns_not_running: 'The Reticulum node is not running.',
       mesh_module_missing:
         'The mesh networks module is not installed — download it on the “Mesh networks” page.',

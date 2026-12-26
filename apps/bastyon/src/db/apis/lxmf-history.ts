@@ -23,7 +23,7 @@ export async function readMeshDialogs(account: string): Promise<MeshDialogRecord
         db.meshMessages
           .where('[dialogId+ts]')
           .between([base, Dexie.minKey], [base, Dexie.maxKey])
-          .filter((m) => m.account === account)
+          .filter((m) => !m.locallyDeleted && m.account === account)
       const separate: MeshDialogRecord = {
         ...dialog,
         id: storedId,

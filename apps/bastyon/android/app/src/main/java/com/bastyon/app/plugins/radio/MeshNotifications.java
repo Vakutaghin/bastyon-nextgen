@@ -15,12 +15,17 @@ import com.bastyon.app.R;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.PluginCall;
 
-import java.util.concurrent.atomic.AtomicInteger;
 
 @SuppressLint("MissingPermission")
 final class MeshNotifications {
     private MeshNotifications() {}
-    private static final AtomicInteger messageNotificationId = new AtomicInteger(9000);
+    // Tag is an opaque per-message digest. The same pair works after a restart.
+    private static final int MESSAGE_ID = 9000;
+
+    static void cancel(Context ctx, PluginCall call) {
+        NotificationManagerCompat.from(ctx).cancel(call.getString("tag", "mesh"), MESSAGE_ID);
+        call.resolve();
+    }
 
     private static boolean canNotify(Context ctx) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
@@ -55,7 +60,7 @@ final class MeshNotifications {
                 .setContentIntent(MeshRadioService.openApp(ctx));
         try {
             NotificationManagerCompat.from(ctx).notify(call.getString("tag", "mesh"),
-                    messageNotificationId.incrementAndGet(), b.build());
+                    MESSAGE_ID, b.build());
         } catch (SecurityException ignored) {
             // Permission revoked between check and notify.
         }

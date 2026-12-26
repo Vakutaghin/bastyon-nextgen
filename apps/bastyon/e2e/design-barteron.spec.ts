@@ -15,7 +15,7 @@ for (const design of designs) {
         profiles: [ME],
         posts: [],
         comments: [],
-        apps: [old, demo],
+        apps: [old, { ...old, id: 'f'.repeat(64) }, demo],
       })
       // Состояние до переименования. В избранном старое имя, доступ к чату отозван.
       await page.addInitScript((app) => {
@@ -23,7 +23,10 @@ for (const design of designs) {
         sessionStorage.setItem('legacy-fixture', '1')
         const save = (key: string, value: unknown) =>
           localStorage.setItem('mini-apps:' + key, JSON.stringify(value))
-        save('favorites', [{ ...app, icon: '', addedAt: 1 }])
+        save('favorites', [
+          { ...app, icon: '', addedAt: 1 },
+          { ...app, id: 'f'.repeat(64), icon: '', addedAt: 2 },
+        ])
         save('perms-index', [app.id])
         save('perms-seeded', { [app.id]: ['account', 'chat'] })
         save('perms:' + app.id, [
@@ -36,13 +39,11 @@ for (const design of designs) {
           },
         ])
       }, old)
-      await page.route('https://barteron.club/**', (route) =>
-        route.fulfill({
-          contentType: 'text/html',
-          headers: { 'Cross-Origin-Embedder-Policy': 'credentialless' },
-          body: '<main>Test shop</main><script>parent.postMessage({event:"loaded"},"*")</script>',
-        })
-      )
+      const hits: string[] = []
+      await page.route('https://barteron.club/**', (route) => {
+        hits.push(route.request().url())
+        return route.abort()
+      })
       await visit('/')
       const main = page.getByRole('main')
       const pin = page.locator('button[title^="Barteron"]')
@@ -53,9 +54,7 @@ for (const design of designs) {
       }
       await goTo(page, '/miniapps')
       await expect(main.getByRole('button', { name: /Demo Lab/ })).toBeVisible({ timeout: 30000 })
-      await expect(main.getByText(/^Barteron/)).toHaveCount(
-        process.env.VITE_BARTERON_MODE === 'embedded' ? 1 : 0
-      )
+      await expect(main.getByText(/^Barteron/)).toHaveCount(1)
       await signInTestUser(page)
       await goTo(page, '/settings?tab=appPermissions')
       const grants = main.getByRole('group', { name: 'Barteron NextGen' })
@@ -64,10 +63,9 @@ for (const design of designs) {
       await goTo(page, '/')
       await pin.click()
       await expect(page).toHaveURL(/\/app\/barteron\.pocketnet\.app$/, { timeout: 30000 })
-      if (process.env.VITE_BARTERON_MODE === 'embedded') {
-        await expect(page.locator('[data-barteron] .shell')).toBeVisible({ timeout: 30000 })
-        await expect(page.locator('iframe')).toHaveCount(0)
-      } else await expect(page.frameLocator('iframe').getByText('Test shop')).toBeVisible()
+      await expect(page.locator('[data-barteron] .shell')).toBeVisible({ timeout: 30000 })
+      await expect(page.locator('iframe')).toHaveCount(0)
+      expect(hits).toEqual([])
       await fits()
     }
   )
@@ -75,13 +73,12 @@ for (const design of designs) {
 
 for (const design of designs) {
   test(design + ' - локальная карточка при задержке и отказе каталога', async ({ page }) => {
-    test.skip(process.env.VITE_BARTERON_MODE !== 'embedded', 'Только предпросмотр этапа 05')
     test.setTimeout(120000)
     const { visit, fits } = await prepareDesign(page, design, {
       profiles: [ME],
       posts: [],
       comments: [],
-      apps: [old, demo],
+      apps: [old, { ...old, id: 'f'.repeat(64) }, demo],
     })
     const hits: string[] = []
     await page.route('https://barteron.club/**', (route) => {
@@ -134,7 +131,6 @@ for (const design of designs) {
   test(
     design + ' - общий поиск открывает канонический Barteron без сетевой регистрации',
     async ({ page }) => {
-      test.skip(process.env.VITE_BARTERON_MODE !== 'embedded', 'Только предпросмотр этапа 05')
       test.setTimeout(90000)
       await page.setViewportSize({ width: 1440, height: 900 })
       const { visit } = await prepareDesign(page, design, {

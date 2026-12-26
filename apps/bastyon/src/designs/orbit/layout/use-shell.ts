@@ -63,7 +63,7 @@ export function useShell(command: (id: Command) => void) {
       panel.value = 'search'
       return
     }
-    close()
+    if (id !== 'update') close()
     command(id)
   }
   function toggleRight() {

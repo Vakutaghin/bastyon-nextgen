@@ -3,16 +3,22 @@
     <SC_MeshInfoBar>
       <SC_MeshInfoIcon><RadioTowerIcon /></SC_MeshInfoIcon>
       <SC_MeshInfoText>
+        <span v-if="recipient" dir="ltr">{{ recipient }}<br /></span>
         {{ networkName }} ·
         <SC_MeshOpenWarning v-if="isOpenChannel">{{ securityText }}</SC_MeshOpenWarning>
         <template v-else>{{ securityText }}</template>
       </SC_MeshInfoText>
-      <SC_MeshRadioState v-if="!canSend && !dialog?.unverified && !dialog?.pendingPublicKey">
+      <SC_MeshRadioState
+        v-if="!blocked && !canSend && !dialog?.unverified && !dialog?.pendingPublicKey"
+      >
         {{ radioStateText }}
         <SC_MeshConnectButton type="button" @click="goToMesh">
           {{ t('mesh.chat.connect') }}
         </SC_MeshConnectButton>
       </SC_MeshRadioState>
+      <SC_MeshConnectButton v-if="recipient" type="button" @click="toggleBlock">{{
+        t(blocked ? 'messenger.unblockUser' : 'messenger.blockUser')
+      }}</SC_MeshConnectButton>
       <ChatExport :key="dialogId" :room-id="dialogId" />
     </SC_MeshInfoBar>
 
@@ -40,6 +46,13 @@
         ×
       </SC_ReplyBannerClose>
     </SC_ReplyBanner>
+    <SC_MeshConnectButton
+      v-if="network === 'lxmf' && replyingTo && !selection.active"
+      type="button"
+      :disabled="sending"
+      @click="insertQuote"
+      >{{ t('mesh.route.quote') }}</SC_MeshConnectButton
+    >
 
     <!-- Выделены сообщения — вместо поля ввода их действия. -->
     <MessageSelectionBar
@@ -49,7 +62,10 @@
       @reply="onReplyTo"
     />
 
-    <SC_MessageInputArea v-show="!selection.active && !dialog?.unverified">
+    <SC_MessageInputArea
+      :data-lxmf="network === 'lxmf'"
+      v-show="!selection.active && !dialog?.unverified"
+    >
       <EmojiPicker v-if="showEmojiPicker" @select="onEmojiSelect" />
 
       <!-- Вложения — только LXMF: у радио-сетей на них нет места в пакете. -->
@@ -189,9 +205,13 @@ const reply = computed({
 })
 const {
   t,
+  insertQuote,
   networkName,
   network,
   dialog,
+  recipient,
+  blocked,
+  toggleBlock,
   securityText,
   isOpenChannel,
   canSend,

@@ -1,5 +1,4 @@
 import { marketplaceCard, visibleRemote } from '@/mini-apps/catalog/resolve-visible-apps'
-import { previewBarteron } from '@/mini-apps/registry/barteron'
 import { useTemplateRef, computed, onMounted, ref } from 'vue'
 import { bootMiniApps } from '@/mini-apps/core/use-mini-app-bridge'
 import { useRouter } from 'vue-router'
@@ -85,9 +84,7 @@ export function useMiniAppsGrid() {
   )
 
   const builtIn = computed(() =>
-    previewBarteron
-      ? marketplaceCard(search.value, activeCategory.value, String(locale.value))
-      : null
+    marketplaceCard(search.value, activeCategory.value, String(locale.value))
   )
   const nothingShown = computed(
     () =>

@@ -1,3 +1,4 @@
+import { VIEWPORT_HEIGHTS } from '@/styles/design-tokens'
 import styled from 'vue3-styled-components'
 import { SC_UserStats } from '@/b-components/profile/profile-sidebar/styled'
 
@@ -6,6 +7,13 @@ export const SC_ChatRoomContainer = styled.div`
   flex-direction: column;
   flex: 1;
   min-height: 0;
+
+  @media (max-height: ${() => VIEWPORT_HEIGHTS.KEYBOARD_OPEN}) {
+    html[data-keyboard='open'] & {
+      --chat-input-max-height: max(42px, 28vh);
+      justify-content: flex-end;
+    }
+  }
 
   &[data-drag='true'] {
     outline: 2px dashed var(--ui-primary);
@@ -116,6 +124,9 @@ export const SC_ChatRoomLoaderText = styled.span`
 `
 
 export const SC_ChatRoomEmptyHint = styled.div`
+  html[data-keyboard='open'] & {
+    display: none;
+  }
   padding: 12px 16px;
   color: var(--ui-text-dimmed);
   font-size: 14px;

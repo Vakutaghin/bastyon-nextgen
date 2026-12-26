@@ -14,6 +14,7 @@ const {
   selected,
   share,
   preparing,
+  localMesh,
   canRemove,
   canReact,
   editable,
@@ -74,7 +75,7 @@ const {
     <OrbitButton
       v-if="canRemove(selected)"
       variant="ghost"
-      :icon-label="t('messenger.deleteMessage')"
+      :icon-label="t(localMesh(selected) ? 'mesh.removeLocal' : 'messenger.deleteMessage')"
       @click="requestDelete(selected)"
       ><Trash2 :size="18"
     /></OrbitButton>
@@ -127,7 +128,9 @@ const {
         ><CheckCheck :size="17" />{{ t('messenger.select') }}</OrbitButton
       >
       <OrbitButton v-if="canRemove([current])" variant="ghost" @click="requestDelete([current])"
-        ><Trash2 :size="17" />{{ t('messenger.deleteMessage') }}</OrbitButton
+        ><Trash2 :size="17" />{{
+          t(localMesh([current]) ? 'mesh.removeLocal' : 'messenger.deleteMessage')
+        }}</OrbitButton
       >
     </SC_Tools>
   </OrbitDialog>
@@ -162,7 +165,7 @@ const {
         t('messenger.cancel')
       }}</OrbitButton>
       <OrbitButton variant="danger" :busy="removing" @click="remove">{{
-        t('messenger.deleteMessage')
+        t(localMesh(pending) ? 'mesh.removeLocal' : 'messenger.deleteMessage')
       }}</OrbitButton>
     </template>
   </OrbitDialog>

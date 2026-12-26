@@ -14,7 +14,7 @@ import { defineStore } from 'pinia'
 import { computed, ref, watch } from 'vue'
 
 import { useAuthStore } from '@/blockchain'
-import { RNS_CONFIG_PREFIX } from '@/blockchain/constants/storage'
+import { useRnsConfig, type RnsConfig } from './rns-config'
 import { useMeshModuleStore } from '@/stores/mesh-module-store'
 import { useTorStore } from '@/stores/tor-store'
 import { accountKeyBytes, deriveRnsIdentity } from '../reticulum/identity'
@@ -32,20 +32,12 @@ import {
 } from '../reticulum/rns-api'
 import { useMeshChatStore } from './mesh-chat-store'
 import { lxmfSignature } from '../reticulum/signature'
-import { BINDING_KIND, useMeshRoutesStore } from './mesh-routes-store'
+import { useMeshRoutesStore } from './mesh-routes-store'
 import { deliveryMinutes, useRnsDelivery } from './rns-delivery'
 import { meshErrorCode } from './radio-common'
 
+export type { RnsConfig }
 export type RnsStatusName = 'idle' | 'starting' | 'running' | 'stopping'
-
-export interface RnsConfig {
-  interfaces: RnsInterface[]
-  displayName: string
-  propagationNode: string | null
-  syncMinutes: number
-  /** Поднимать узел при входе в аккаунт. */
-  autostart: boolean
-}
 
 export interface RnsPeer {
   /** Адрес (destination hash), hex. */
@@ -56,14 +48,6 @@ export interface RnsPeer {
   /** Когда слышали announce, мс. */
   seen: number
   aspect: RnsAspect
-}
-
-const DEFAULT_CONFIG: RnsConfig = {
-  interfaces: [{ kind: 'auto' }],
-  displayName: '',
-  propagationNode: null,
-  syncMinutes: 0,
-  autostart: false,
 }
 
 /** Сколько объявившихся узлов помнить (самые свежие). */
@@ -78,24 +62,6 @@ const STATUS_EVERY_MS = 30_000
  */
 const RESTART_DELAYS_MS = [60_000, 120_000, 300_000, 600_000, 900_000]
 
-function configKey(address: string): string {
-  return `${RNS_CONFIG_PREFIX}${address}`
-}
-
-function loadConfig(address: string | null): RnsConfig {
-  if (!address) return { ...DEFAULT_CONFIG }
-  try {
-    const raw = localStorage.getItem(configKey(address))
-    if (!raw) return { ...DEFAULT_CONFIG }
-    const value = { ...DEFAULT_CONFIG, ...(JSON.parse(raw) as Partial<RnsConfig>) }
-    value.syncMinutes = deliveryMinutes(value.syncMinutes)
-    value.autostart = value.autostart === true
-    return value
-  } catch {
-    return { ...DEFAULT_CONFIG }
-  }
-}
-
 /** Интерфейсы, которые можно поднять в текущем режиме сети. */
 export function allowedInterfaces(list: RnsInterface[], tor: boolean): RnsInterface[] {
   return tor ? list.filter((i) => i.kind === 'rnode') : list
@@ -106,14 +72,16 @@ export const useReticulumStore = defineStore('reticulum', () => {
   const error = ref<string | null>(null)
   const address = ref<string | null>(null)
   const identityHash = ref<string | null>(null)
-  const config = ref<RnsConfig>({ ...DEFAULT_CONFIG })
+  const { config, unsaved, ensureConfig, saveConfig, resetConfig, owner } = useRnsConfig()
+  const stopFailed = ref(false)
+  const startedWithTor = ref(false)
   const interfaces = ref<RnsInterfaceStatus[]>([])
   const peers = ref<RnsPeer[]>([])
   let generation = 0
   let nativeQueue = Promise.resolve()
   let refreshing = false
   const choosing = ref(false)
-  const running = () => status.value === 'running' && account === useAuthStore().address
+  const running = () => status.value === 'running' && owner() === useAuthStore().address
   const delivery = useRnsDelivery(running)
   const { syncState, syncing } = delivery
   function enqueue<T>(action: () => Promise<T>) {
@@ -126,8 +94,6 @@ export const useReticulumStore = defineStore('reticulum', () => {
   }
   /** Ход ответа узла NomadNet (страница или файл), пока он идёт ресурсом. */
   const transfer = ref<{ received: number; total: number } | null>(null)
-  /** Для какого аккаунта загружены настройки. */
-  let account: string | null = null
   let statusTimer: ReturnType<typeof setInterval> | null = null
   let restartTimer: ReturnType<typeof setTimeout> | null = null
   let restartStep = 0
@@ -139,23 +105,6 @@ export const useReticulumStore = defineStore('reticulum', () => {
   const propagationNodes = computed(() =>
     peers.value.filter((p) => p.aspect === 'lxmf.propagation')
   )
-
-  function ensureConfig(): void {
-    const current = useAuthStore().address ?? null
-    if (current === account) return
-    account = current
-    config.value = loadConfig(current)
-  }
-
-  function saveConfig(): void {
-    if (!account) return
-    try {
-      localStorage.setItem(configKey(account), JSON.stringify(config.value))
-    } catch {
-      /* нет localStorage — настройки на этот запуск */
-    }
-  }
-
   function peerName(dest: string): string | null {
     return peers.value.find((p) => p.dest === dest)?.name ?? null
   }
@@ -181,21 +130,17 @@ export const useReticulumStore = defineStore('reticulum', () => {
         }
         break
       }
-      case 'message':
-        // Запись связки в сообщении: отправитель — собеседник Bastyon.
-        if (lxmfSignature(ev) === 'invalid') return
-        if (lxmfSignature(ev) === 'verified' && ev.custom?.kind === BINDING_KIND) {
-          try {
-            useMeshRoutesStore().learn(JSON.parse(ev.custom.data), 'lxmf', {
-              net: 'lxmf',
-              dest: ev.from,
-            })
-          } catch {
-            /* не JSON — не связка */
-          }
-        }
-        if (address.value) void chat.receiveLxmf(ev, address.value, peerName(ev.from))
+      case 'message': {
+        const id = generation
+        if (address.value && lxmfSignature(ev) !== 'invalid')
+          void chat.receiveLxmf(
+            ev,
+            address.value,
+            peerName(ev.from),
+            () => id === generation && running()
+          )
         break
+      }
       case 'state':
         chat.updateLxmfState(ev.id, ev.state, ev.reason)
         break
@@ -218,6 +163,7 @@ export const useReticulumStore = defineStore('reticulum', () => {
   async function start(): Promise<string | null> {
     ensureConfig()
     if (!isRnsAvailable()) return 'unsupported'
+    if (stopFailed.value) return 'rns_stop_failed'
     if (status.value === 'running' || status.value === 'starting') return null
     const auth = useAuthStore()
     const key = accountKeyBytes(auth.keyPair?.privateKey)
@@ -227,11 +173,17 @@ export const useReticulumStore = defineStore('reticulum', () => {
     }
     clearTimers()
     const id = ++generation
-    const current = () => id === generation && account === auth.address
+    const startedFor = owner()
+    const current = () => id === generation && startedFor === owner() && startedFor === auth.address
     status.value = 'starting'
     error.value = null
     return enqueue(async () => {
       if (!current()) return 'cancelled'
+      // A previous account's stop may still have been queued at start().
+      if (stopFailed.value) {
+        status.value = 'idle'
+        return 'rns_stop_failed'
+      }
       try {
         await useMeshChatStore().ensureLoaded()
         const identity = await deriveRnsIdentity(key)
@@ -252,6 +204,7 @@ export const useReticulumStore = defineStore('reticulum', () => {
           }
         )
         if (!current()) return 'cancelled'
+        startedWithTor.value = tor
         address.value = started.address
         identityHash.value = started.identityHash
         status.value = 'running'
@@ -288,14 +241,19 @@ export const useReticulumStore = defineStore('reticulum', () => {
     interfaces.value = []
     transfer.value = null
     if (!restarting) restartStep = 0
-    if (status.value === 'idle') return nativeQueue
+    if (status.value === 'idle' && !stopFailed.value) return nativeQueue
     if (status.value === 'stopping')
       return nativeQueue.then(() => {
         if (id === generation) status.value = 'idle'
       })
     status.value = 'stopping'
     return enqueue(async () => {
-      await rnsStop().catch(() => {})
+      try {
+        await rnsStop()
+        stopFailed.value = false
+      } catch {
+        stopFailed.value = true
+      }
       if (id === generation) status.value = 'idle'
     })
   }
@@ -304,16 +262,23 @@ export const useReticulumStore = defineStore('reticulum', () => {
     return stopNode(false)
   }
 
+  function relinquish() {
+    ensureConfig()
+    config.value = { ...config.value, autostart: false }
+    saveConfig()
+    return stop()
+  }
+
   async function restart() {
     const stopped = stopNode(true)
     const id = generation
     await stopped
-    if (id !== generation || account !== useAuthStore().address) return
+    if (id !== generation || stopFailed.value || owner() !== useAuthStore().address) return
     const result = await start()
     if (
       result &&
       generation === id + 1 &&
-      account === useAuthStore().address &&
+      owner() === useAuthStore().address &&
       ![
         'cancelled',
         'unsupported',
@@ -377,7 +342,7 @@ export const useReticulumStore = defineStore('reticulum', () => {
     const scheduled = generation
     restartTimer = setTimeout(() => {
       restartTimer = null
-      if (generation !== scheduled || account !== useAuthStore().address) return
+      if (generation !== scheduled || owner() !== useAuthStore().address) return
       void restart()
     }, delay)
   }
@@ -390,9 +355,10 @@ export const useReticulumStore = defineStore('reticulum', () => {
     ensureConfig()
     const id = generation
     const current = () =>
-      id === generation && account === useAuthStore().address && config.value.autostart
+      id === generation && owner() === useAuthStore().address && config.value.autostart
     // Не через computed `available`: он запомнил бы ответ на момент входа.
     if (
+      stopFailed.value ||
       !isRnsAvailable() ||
       !config.value.autostart ||
       !['idle', 'stopping'].includes(status.value)
@@ -447,7 +413,7 @@ export const useReticulumStore = defineStore('reticulum', () => {
   }
 
   async function announce(): Promise<void> {
-    await rnsAnnounce()
+    if (running()) await rnsAnnounce()
   }
 
   async function sync(): Promise<void> {
@@ -463,13 +429,16 @@ export const useReticulumStore = defineStore('reticulum', () => {
     syncState.value = null
     transfer.value = null
     error.value = null
-    account = null
-    config.value = { ...DEFAULT_CONFIG }
+    resetConfig()
     await stopped
   }
 
   return {
     available,
+    unsaved,
+    stopFailed,
+    relinquish,
+    startedWithTor,
     status,
     error,
     address,

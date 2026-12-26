@@ -16,6 +16,7 @@ import { computed, reactive, ref, toRaw } from 'vue'
 
 import { useAuthStore } from '@/blockchain'
 import { historyPages, readHistory, type HistoryRange } from './mesh-history'
+import { localRemoval } from './mesh-local-removal'
 import { purgeRadio } from './radio-inbox'
 import { meshReceipts } from './mesh-receipts'
 import { meshAPI } from '@/db/apis/mesh-api'
@@ -478,6 +479,7 @@ export const useMeshChatStore = defineStore('mesh-chat', () => {
       if (find(id) !== d) throw new Error('Mesh account changed')
       return meshMessagesToMessenger(all)
     },
+    deleteMessage: localRemoval(messages, find, receipts, recentKeys),
     deleteDialog,
     reset,
     purgeAccount,

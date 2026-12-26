@@ -210,6 +210,11 @@ public class MeshRadioPlugin extends Plugin {
     }
 
     @PluginMethod
+    public void cancelMessage(PluginCall call) {
+        MeshNotifications.cancel(getContext(), call);
+    }
+
+    @PluginMethod
     public void showMessage(PluginCall call) {
         MeshNotifications.show(getContext(), call);
     }

@@ -1,4 +1,5 @@
 import {
+  inject,
   shallowRef,
   type InjectionKey,
   type ShallowRef,
@@ -10,6 +11,8 @@ import {
   watch,
   type Ref,
 } from 'vue'
+import { embeddedMarketKey } from '@/composables/use-chat-launcher'
+import { useMessengerUiStore } from '@/features/messenger/store/messenger-ui-store'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { dialogs } from '@/services/dialogs'
@@ -36,6 +39,18 @@ export function useMiniAppShell(appId: Ref<string>, embedded: Ref<boolean>) {
   provide(closingKey, closing)
   const guard = shallowRef<FormGuard>()
   provide(formGuardKey, guard)
+  const market = inject(embeddedMarketKey, null)
+  const chat = useMessengerUiStore()
+  watch(
+    [embedded, broken, appId],
+    ([local, failed]) => {
+      if (market) market.value = local && !failed
+      // Сворачиваем открытый виджет при переходе в iframe. Явный запрос
+      // chat.openRoom по-прежнему может открыть разрешенную переписку.
+      if (!local && chat.isOpen) chat.closeWidget()
+    },
+    { immediate: true }
+  )
   let timer: ReturnType<typeof setTimeout>
   let entry: number | undefined
   let source: string | undefined
@@ -84,6 +99,7 @@ export function useMiniAppShell(appId: Ref<string>, embedded: Ref<boolean>) {
 
   onBeforeUnmount(() => {
     clearTimeout(timer)
+    if (market) market.value = false
     document.body.classList.remove('miniapp-fullscreen')
   })
   return { app, broken, showHint, askClose, leave }

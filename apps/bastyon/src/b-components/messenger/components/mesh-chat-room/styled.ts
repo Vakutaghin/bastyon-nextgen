@@ -1,9 +1,18 @@
+import { BREAKPOINTS, VIEWPORT_HEIGHTS } from '@/styles/design-tokens'
 import styled from 'vue3-styled-components'
 
 /** Полоса под шапкой: сеть, как защищены сообщения, состояние радио. */
 export const SC_MeshInfoBar = styled.div`
+  @media (max-height: ${() => VIEWPORT_HEIGHTS.KEYBOARD_OPEN}) {
+    html[data-keyboard='open'] & {
+      display: none;
+    }
+  }
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
+  max-height: 35%;
+  overflow: auto;
   gap: 8px;
   padding: 8px 12px;
   border-bottom: 1px solid var(--ui-border);
@@ -22,6 +31,7 @@ export const SC_MeshInfoIcon = styled.span`
 `
 
 export const SC_MeshInfoText = styled.span`
+  overflow-wrap: anywhere;
   flex: 1;
   min-width: 0;
 `
@@ -31,6 +41,11 @@ export const SC_MeshOpenWarning = styled.span`
 `
 
 export const SC_MeshRadioState = styled.span`
+  @media (max-width: ${() => BREAKPOINTS.MOBILE}) {
+    order: 1;
+    flex-basis: 100%;
+    flex-wrap: wrap;
+  }
   display: inline-flex;
   align-items: center;
   gap: 8px;

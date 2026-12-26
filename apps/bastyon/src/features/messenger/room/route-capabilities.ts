@@ -1,6 +1,5 @@
-import { truncateUtf8, utf8Length } from '@/mesh/bytes'
 import { MAX_TEXT_LEN } from '@/mesh/meshcore/constants'
-import { LXMF_FILES, LXMF_TEXT, mtLimit } from '@/mesh/relations'
+import { quotePreview, LXMF_FILES, LXMF_TEXT, mtLimit } from '@/mesh/relations'
 import type { ActiveMeshRoute } from '../store/messenger-store/use-mesh-routes'
 import type { Message } from '../types'
 import { isMeshReplyable, isServerMessage } from '../lib/message-selection'
@@ -52,6 +51,5 @@ export function canReactOnRoute(route: ActiveMeshRoute | null, room: string | nu
   return routeCapabilities(route, m).reaction
 }
 export function withQuote(m: Message, body: string) {
-  const text = (m.text || String(m.info?.name ?? '')).replace(/\s+/g, ' ').trim()
-  return '> ' + truncateUtf8(text, 96) + (utf8Length(text) > 96 ? '...' : '') + '\n' + body
+  return '> ' + quotePreview(m.text || String(m.info?.name ?? '')) + '\n' + body
 }

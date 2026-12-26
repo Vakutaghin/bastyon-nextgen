@@ -52,7 +52,7 @@ useProfileChatLink(profile)
       ><OrbitSkeleton
     /></SC_Notice>
     <SC_Notice v-else-if="error" role="alert"
-      >{{ error }}<OrbitButton @click="retry">{{ t('postCard.retry') }}</OrbitButton></SC_Notice
+      >{{ error }}<OrbitButton @click="retry">{{ t('profile.tryAgain') }}</OrbitButton></SC_Notice
     >
     <SC_Profile v-else-if="profile" :key="userAddress">
       <ProfileBio

@@ -5,7 +5,6 @@ import { ME } from './support/mock-album'
 test.use({ serviceWorkers: 'block' })
 const base = '/app/barteron.pocketnet.app'
 const pagePath = '/category/search?search=demo&barteronMode=iframe#offers'
-const embedded = process.env.VITE_BARTERON_MODE === 'embedded'
 
 for (const design of designs) {
   test(design + ' - Barteron, резервный сайт и возврат к локальной версии', async ({ page }) => {
@@ -39,15 +38,13 @@ for (const design of designs) {
       localStorage.setItem('barteron:fixture:offer_draft', 'demo')
     })
     await visit(base + pagePath)
-    if (embedded) {
-      const status = page.locator('[data-barteron] [role="alert"]')
-      await expect(status).toContainText('barteron.club', { timeout: 30000 })
-      expect(modules.length).toBeGreaterThan(0)
-      await expect(status.getByRole('button', { name: 'Повторить' })).toBeVisible()
-      await expect(page.locator('iframe')).toHaveCount(0)
-      expect(visits).toEqual([])
-      await status.getByRole('button', { name: 'Открыть веб-версию один раз' }).click()
-    }
+    const status = page.locator('[data-barteron] [role="alert"]')
+    await expect(status).toContainText('barteron.club', { timeout: 30000 })
+    expect(modules.length).toBeGreaterThan(0)
+    await expect(status.getByRole('button', { name: 'Повторить' })).toBeVisible()
+    await expect(page.locator('iframe')).toHaveCount(0)
+    expect(visits).toEqual([])
+    await status.getByRole('button', { name: 'Открыть веб-версию один раз' }).click()
     await expect(page.frameLocator('iframe').getByText('Web market')).toBeVisible({
       timeout: 30000,
     })
@@ -56,22 +53,15 @@ for (const design of designs) {
     expect(visits).toHaveLength(1)
     block = false
     await page.reload()
-    if (embedded) {
-      const shell = page.locator('[data-barteron] .shell')
-      const retry = page
-        .locator('[data-barteron] [role="alert"]')
-        .getByRole('button', { name: 'Повторить' })
-      await expect(shell.or(retry)).toBeVisible({ timeout: 30000 })
-      if (await retry.isVisible()) await retry.click()
-      await expect(shell).toBeVisible({ timeout: 30000 })
-      await expect(page.locator('iframe')).toHaveCount(0)
-      expect(visits).toHaveLength(1)
-    } else {
-      await expect(page.frameLocator('iframe').getByText('Web market')).toBeVisible({
-        timeout: 30000,
-      })
-      expect(modules).toEqual([])
-    }
+    const shell = page.locator('[data-barteron] .shell')
+    const retry = page
+      .locator('[data-barteron] [role="alert"]')
+      .getByRole('button', { name: 'Повторить' })
+    await expect(shell.or(retry)).toBeVisible({ timeout: 30000 })
+    if (await retry.isVisible()) await retry.click()
+    await expect(shell).toBeVisible({ timeout: 30000 })
+    await expect(page.locator('iframe')).toHaveCount(0)
+    expect(visits).toHaveLength(1)
     expect(await page.evaluate(() => localStorage.getItem('barteron:fixture:offer_draft'))).toBe(
       'demo'
     )

@@ -26,8 +26,9 @@
             </Spin>
           </SC_LoadingProfile>
 
-          <SC_ErrorProfile v-else-if="error">
-            {{ error }}
+          <SC_ErrorProfile v-else-if="error" role="alert">
+            <span>{{ error }}</span>
+            <Button type="primary" @click="retry">{{ t('profile.tryAgain') }}</Button>
           </SC_ErrorProfile>
 
           <SC_PendingProfile v-else-if="isOwnPendingProfile">
@@ -113,6 +114,7 @@ const {
   isOwnPendingProfile,
   onProfileLoaded,
   onProfileEdited,
+  retry,
 } = useProfilePage()
 const profileTab = useProfileTab()
 

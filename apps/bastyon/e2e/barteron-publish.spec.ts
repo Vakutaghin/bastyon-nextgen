@@ -152,7 +152,7 @@ for (const mode of ['Classic', 'Orbit', 'tauri', 'capacitor'] as const) {
           ? ' - оплата, отмена и поздний блок'
           : ' - фото, потеря ответа и сверка без повтора'),
       async ({ page }) => {
-        test.skip(native ? !builds : process.env.VITE_BARTERON_MODE !== 'embedded')
+        test.skip(native && !builds)
         test.setTimeout(90000)
         const shell = native ? null : await prepareDesign(page, mode, data)
         if (native) {

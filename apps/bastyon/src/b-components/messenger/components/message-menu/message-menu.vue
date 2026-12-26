@@ -239,7 +239,8 @@ const selectedText = computed<string>(() => props.request.selectedText?.trim() ?
  * чате у обоих есть, в группе — у админов и модераторов).
  */
 const canDelete = computed<boolean>(() => {
-  if (!isServerMessage(message.value) || isMesh.value) return false
+  if (isMesh.value) return true
+  if (!isServerMessage(message.value)) return false
   return isMine.value || store.canDeleteOthers(message.value.chatId)
 })
 
@@ -282,7 +283,7 @@ const items = computed<MenuItem[]>(() => {
     if (out.length) out.push({ type: 'divider' })
     out.push({
       key: 'delete',
-      label: t('messenger.deleteMessage'),
+      label: t(isMesh.value ? 'mesh.removeLocal' : 'messenger.deleteMessage'),
       icon: () => h(DeleteOutlined),
       danger: true,
     })
@@ -364,23 +365,27 @@ function confirmDelete(m: Message): void {
   const chatId = m.chatId
   if (!chatId) return
   // Сообщения нет на сервере — удаляется с устройства; чужое — у всех, с именем автора.
-  const content = m.localOnly
-    ? t('messenger.archive.deleteLocalOnly')
-    : isMine.value
-      ? t('messenger.deleteConfirmText')
-      : t('messenger.deleteOthersConfirmText', { name: senderName(m) })
+  const local = isMeshTransport(m.transport)
+  const content = local
+    ? t('mesh.removeNotice')
+    : m.localOnly
+      ? t('messenger.archive.deleteLocalOnly')
+      : isMine.value
+        ? t('messenger.deleteConfirmText')
+        : t('messenger.deleteOthersConfirmText', { name: senderName(m) })
   Modal.confirm({
     title: t('messenger.deleteConfirmTitle'),
     content,
-    okText: t('messenger.deleteMessage'),
+    okText: t(local ? 'mesh.removeLocal' : 'messenger.deleteMessage'),
     danger: true,
     cancelText: t('messenger.cancel'),
     centered: true,
     onOk: async () => {
       try {
-        await store.deleteMessage(chatId, m.id)
+        if (local) await useMeshChatStore().deleteMessage(chatId, m.id)
+        else await store.deleteMessage(chatId, m.id)
       } catch {
-        /* ошибка залогирована в сторе */
+        if (local) appToast.error({ message: t('messenger.selection.deleteFailed', { n: 1 }, 1) })
       }
     },
   })

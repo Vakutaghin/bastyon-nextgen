@@ -47,14 +47,13 @@ jobs:
       - name: Unit tests
         run: pnpm test
 
-      - name: Tor interface and route changes (mock transport)
+      - name: Tor and built-in Barteron in Classic and Orbit (mock transport)
         env:
-          VITE_BARTERON_MODE: embedded
           E2E_ORBIT_CLIENT: '1'
         run: |
           pnpm --filter bst exec playwright install --with-deps --only-shell chromium
-          pnpm test:e2e e2e/design-tor.spec.ts --project=chromium --reporter=list
-          pnpm test src/integrations/barteron src/features/mini-apps src/mini-apps/store src/mini-apps/core/bridge.test.ts
+          pnpm test:e2e e2e/design-tor.spec.ts e2e/design-barteron.spec.ts \
+            e2e/miniapps-catalog.spec.ts e2e/barteron-recovery.spec.ts --project=chromium --reporter=list
 
       - name: Orbit preview isolation
         env:
@@ -63,9 +62,6 @@ jobs:
 
       - name: Build
         run: pnpm build
-
-      - name: Build embedded Bastyon
-        run: VITE_BARTERON_MODE=embedded pnpm build
 
   barteron:
     runs-on: ubuntu-latest

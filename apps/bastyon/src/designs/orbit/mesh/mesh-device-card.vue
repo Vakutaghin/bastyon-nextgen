@@ -19,9 +19,16 @@
       <dt>{{ t('mesh.device.radio') }}</dt>
       <dd>
         {{
-          t('mesh.device.radioValue', { freq: self.radioFreq, bw: self.radioBw, sf: self.radioSf })
+          t('mesh.device.radioValue', {
+            freq: self.radioFreq,
+            bw: self.radioBw,
+            sf: self.radioSf,
+            cr: self.radioCr,
+          })
         }}
       </dd>
+      <dt>{{ t('mesh.slots') }}</dt>
+      <dd>{{ usedSlots }} / {{ device?.maxChannels ?? '?' }}</dd>
       <template v-if="battery">
         <dt>{{ t('mesh.device.battery') }}</dt>
         <dd>
@@ -77,6 +84,7 @@ const {
   t,
   self,
   device,
+  usedSlots,
   battery,
   label,
   transportText,

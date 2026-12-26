@@ -5,6 +5,7 @@ import { ref } from 'vue'
 const mesh = vi.hoisted(() => ({
   learn: vi.fn(),
   receiveRevocation: vi.fn(),
+  restoreAck: vi.fn(),
   direct: true,
   count: 2,
 }))
@@ -387,13 +388,19 @@ describe('mapEventToMessage — правка сообщения', () => {
 })
 
 it('only consumes decrypted direct exchanges with the actual partner', async () => {
-  const body = { body: 'route', bastyonMesh: { v: 1 }, bastyonMeshRevoke: { v: 1 } }
+  const body = {
+    body: 'route',
+    bastyonMesh: { v: 1 },
+    bastyonMeshRevoke: { v: 1 },
+    bastyonMeshAck: { v: 1 },
+  }
   const { mapEventToMessage } = mapping(async () => JSON.stringify(body))
   const encrypted = mxEvent('m.room.message', { msgtype: 'm.encrypted', body: secretsBody('test') })
   for (const direct of [false, true]) {
     mesh.direct = direct
     const plain = await mapEventToMessage(mxEvent('m.room.message', { msgtype: 'm.text', ...body }))
     expect(plain?.rawContent?.bastyonMesh).toBeUndefined()
+    expect(plain?.rawContent?.bastyonMeshAck).toBeUndefined()
     await mapEventToMessage(encrypted, true)
     if (!direct) await mapEventToMessage(encrypted)
   }
@@ -402,6 +409,7 @@ it('only consumes decrypted direct exchanges with the actual partner', async () 
   mesh.count = 2
   expect(mesh.learn).not.toHaveBeenCalled()
   expect(mesh.receiveRevocation).not.toHaveBeenCalled()
+  expect(mesh.restoreAck).not.toHaveBeenCalled()
   await mapEventToMessage(encrypted)
   expect(mesh.learn).toHaveBeenCalledWith(
     body.bastyonMesh,
@@ -409,4 +417,5 @@ it('only consumes decrypted direct exchanges with the actual partner', async () 
     expect.objectContaining({ contact: 'pabc' })
   )
   expect(mesh.receiveRevocation).toHaveBeenCalledTimes(1)
+  expect(mesh.restoreAck).toHaveBeenCalledWith(body.bastyonMeshAck, 'pabc', false)
 })

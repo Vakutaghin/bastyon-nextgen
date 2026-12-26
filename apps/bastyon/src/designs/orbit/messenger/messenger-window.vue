@@ -44,6 +44,10 @@ const {
   unreadOnly,
   unreadCount,
   invitesOnly,
+  networkFilter,
+  filterNetwork,
+  showNetworks,
+  filters,
   showAll,
   isOn,
   chatsLoading,
@@ -252,6 +256,21 @@ onBeforeUnmount(() => {
               :aria-label="t('messenger.filterLabel')"
               class="filters"
             >
+              <div v-if="showNetworks" role="group" :aria-label="t('mesh.networks.label')">
+                <button
+                  v-for="net in filters"
+                  :key="net"
+                  type="button"
+                  :data-network="net"
+                  :aria-pressed="networkFilter === net"
+                  :class="{ active: networkFilter === net }"
+                  @click="filterNetwork(net)"
+                >
+                  {{
+                    net === 'all' ? t('messenger.filterAll') : net === 'mesh' ? 'Mesh' : 'Bastyon'
+                  }}
+                </button>
+              </div>
               <div>
                 <button
                   type="button"

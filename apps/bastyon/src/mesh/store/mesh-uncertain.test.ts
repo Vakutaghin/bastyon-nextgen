@@ -148,3 +148,47 @@ it('keeps the original delivery uncertain if a later attempt is refused locally'
   expect(h.rns.send).toHaveBeenCalledTimes(2)
   await rns.stop()
 })
+
+it('drops the queued part and ignores a late ACK after local deletion', async () => {
+  const { chat, id, rns } = await start()
+  let finish!: (v: { id: string }) => void
+  h.rns.send.mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        finish = resolve
+      })
+  )
+  await chat.send(id, 'first')
+  await vi.waitFor(() => expect(h.rns.send).toHaveBeenCalledTimes(1))
+  await chat.send(id, 'second')
+  const [first, second] = chat.messages[id]!
+  await chat.deleteMessage(id, second!.id)
+  await chat.deleteMessage(id, first!.id)
+  finish({ id: 'late' })
+  await new Promise((resolve) => setTimeout(resolve, 10))
+  chat.updateLxmfState('late', 'delivered')
+  expect(h.rns.send).toHaveBeenCalledTimes(1)
+  expect(chat.messengerMessages(id)).toEqual([])
+  expect(await chat.exportMessages(id)).toEqual([])
+  expect(await chat.retry(id, second!.id)).toBe(false)
+  await rns.stop()
+})
+
+it('checks a block placed after preparing an LXMF return address before entering the native queue', async () => {
+  const { rns, chat, id } = await start()
+  const routes = useMeshRoutesStore()
+  routes.ensureLoaded()
+  routes.routes.test = {
+    lxmf: { contact: 'test', binding: { net: 'lxmf', dest: BOB, sig: 'first', ts: 1 } },
+  } as never
+  vi.spyOn(routes, 'customFor').mockImplementationOnce(async () => {
+    routes.setLxmfRule(BOB, 'block')
+    return { kind: 'bastyon.binding/1', data: '{}' }
+  })
+  await chat.send(id, 'never sent')
+  await vi.waitFor(() =>
+    expect(chat.messages[id]![0]).toMatchObject({ status: 'failed', error: 'not_connected' })
+  )
+  expect(h.rns.send).not.toHaveBeenCalled()
+  await rns.stop()
+})

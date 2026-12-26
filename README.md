@@ -1,6 +1,6 @@
 # Bastyon NextGen и Barteron NextGen
 
-Основной репозиторий обоих продуктов. Клиент Bastyon, его справка, тесты и нативные проекты находятся в [apps/bastyon](apps/bastyon/). Веб, Tauri и Android маркетплейса находятся в [apps/barteron](apps/barteron/README.md). Общий интерфейс и данные продукта находятся в [packages/barteron](packages/barteron/README.md). Оба приложения используют [общие операции Pocketnet](packages/pocketnet/README.md) для сети, ключей, регистрации, фотографий, публикаций и переводов по сделкам Barteron. В обычном режиме Bastyon открывает маркетплейс через iframe. В разработке и закрытой сборке можно включить [встроенный каталог](packages/barteron/README.md#предпросмотр-в-bastyon) с публикациями, черновиками, переносом данных, [личной и групповой перепиской](packages/messenger/README.md), обменом втроем и безопасной сделкой. Переключение описано в [плане](BARTERON_MIGRATION.md).
+Основной репозиторий обоих продуктов. Клиент Bastyon, его справка, тесты и нативные проекты находятся в [apps/bastyon](apps/bastyon/). Веб, Tauri и Android маркетплейса находятся в [apps/barteron](apps/barteron/README.md). Общий интерфейс и данные продукта находятся в [packages/barteron](packages/barteron/README.md). Оба приложения используют [общие операции Pocketnet](packages/pocketnet/README.md) для сети, ключей, регистрации, фотографий, публикаций и переводов по сделкам Barteron. В Classic и Orbit Bastyon открывает [встроенный каталог](packages/barteron/README.md#предпросмотр-в-bastyon) с публикациями, черновиками, переносом данных, [личной и групповой перепиской](packages/messenger/README.md), обменом втроем и безопасной сделкой. Переход со старой версии описан в [плане](BARTERON_MIGRATION.md).
 
 ## Локальная разработка
 
@@ -8,8 +8,7 @@
 
 ```sh
 pnpm install --frozen-lockfile
-pnpm dev                  # Bastyon, порт 1980
-VITE_BARTERON_MODE=embedded pnpm dev  # Встроенный каталог в Classic и Orbit, порт 1980
+pnpm dev                  # Bastyon со встроенным Barteron, порт 1980
 pnpm dev:orbit            # Витрина Orbit вместо обычного запуска
 pnpm barteron:dev         # В другом терминале, порт 5180, тестовые данные
 pnpm barteron:tauri:dev   # Отдельное окно, порт 5181
@@ -19,7 +18,6 @@ pnpm barteron:tauri:dev   # Отдельное окно, порт 5181
 | --- | --- |
 | `pnpm check:boundaries` | Проверка импортов и разрешения Vue в обоих приложениях |
 | `pnpm check:release` | Сверить версии, идентификаторы, канал Latest и разные сертификаты Android |
-| `VITE_BARTERON_MODE=embedded pnpm build` | Закрытая веб-сборка Bastyon, встроенный каталог Classic и Orbit |
 | `BARTERON_STAND=test pnpm barteron:build:web` | Тестовый сайт в `apps/barteron/dist-stand/` |
 | `pnpm check:all` | Проверки фронтенда и веб-сборки обоих продуктов без E2E |
 | `pnpm build` | Веб-клиент Bastyon в `apps/bastyon/dist/` |
@@ -41,6 +39,6 @@ pnpm barteron:tauri:dev   # Отдельное окно, порт 5181
 
 Отправка изменений в этот репозиторий не обновляет сайты Barteron. Шаблоны выключены до отдельной передачи каждого сайта по [инструкции](apps/barteron/LAUNCH.md). Подробности, границы ответственности и контрольные суммы приведены в [отчете о переносе](docs/barteron/import-2026-12-20.md).
 
-Выпуск Bastyon использует тег `vX.Y.Z` и GitHub Latest. Перед созданием черновика проверяются тег, версии и настройки приложения. В [release.yml](.github/workflows/release.yml) явно задан `VITE_BARTERON_MODE=iframe`. Для закрытой проверки передайте `VITE_BARTERON_MODE=embedded` в сборку нужного клиента. Встроенный интерфейс обновляется вместе с Bastyon. Для отката установленной версии соберите исправление с большим номером и прежним ключом, выбрав iframe. Не удаляйте пользовательские данные.
+Выпуск Bastyon использует тег `vX.Y.Z` и GitHub Latest. Перед созданием черновика проверяются тег, версии и настройки приложения. Веб, Tauri и Capacitor включают Barteron в сборку Bastyon. [Проверка сборки](apps/bastyon/scripts/barteron-assets.mjs) требует отдельный модуль с загрузкой при открытии. При сбое начальной загрузки пользователь может один раз открыть сайт. Для исправления установленной версии нужен больший номер версии и прежний ключ. Сохраняйте пользовательские данные.
 
-У отдельного Barteron своя версия и публикация на Яндекс Диске. Для его метки зарезервирован префикс `barteron-v`. Метка ничего не публикует. Проверка конкретного канала из корня выполняется командой `node scripts/check-release.mjs bastyon v0.47.0` или `node scripts/check-release.mjs barteron barteron-v2.0.2`. Подставляйте версию соответствующего приложения. [Пробный прогон и ограничения](docs/barteron/rehearsal.md).
+У отдельного Barteron своя версия и публикация на Яндекс Диске. Для его метки зарезервирован префикс `barteron-v`. Метка ничего не публикует. Проверка конкретного канала из корня выполняется командой `node scripts/check-release.mjs bastyon v0.48.0` или `node scripts/check-release.mjs barteron barteron-v2.0.2`. Подставляйте версию соответствующего приложения. [Пробный прогон и ограничения](docs/barteron/rehearsal.md).

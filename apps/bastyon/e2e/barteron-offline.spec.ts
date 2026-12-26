@@ -5,11 +5,7 @@ test('PWA загружает Barteron по запросу и сохраняет 
   page,
   browserName,
 }) => {
-  test.skip(
-    browserName !== 'chromium' ||
-      process.env.E2E_DESIGN_PWA !== '1' ||
-      process.env.VITE_BARTERON_MODE !== 'embedded'
-  )
+  test.skip(browserName !== 'chromium' || process.env.E2E_DESIGN_PWA !== '1')
   test.setTimeout(120000)
   const { visit } = await prepareDesign(page, 'Classic', { profiles: [], posts: [] })
   await visit('/')

@@ -13,7 +13,7 @@ export function marketOnlyAssets(bundle) {
       )
       .map((file) => file.fileName)
   )
-  if (!entries.size) return new Set()
+  if (!entries.size) throw new Error('Missing embedded Barteron in Bastyon build')
   const host = new Set()
   const lazy = new Set()
   function visit(name, seen) {

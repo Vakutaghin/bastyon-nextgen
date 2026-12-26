@@ -1,8 +1,18 @@
 import type { MatrixFailure } from '@nextgen/messenger/sync-error'
 import { routeSignal } from '@/helpers/tor/route-lifetime'
 import { TorNotReadyError } from '@/helpers/tor/tor-gate'
+import { raceWithAbort } from '@/helpers/api/request-tor'
 import { matrixFetch } from '@/helpers/api/request'
 import { MATRIX_LOGIN_TIMEOUT, MATRIX_TOR_LOGIN_TIMEOUT } from '../../lib/matrix-timeouts'
+
+// plugin-http отклоняет Promise строкой с URL. SDK читает только error.message.
+// Оставляем известный этап без текста, адреса или предположений о DNS и TLS.
+function nativePhase(error: string) {
+  if (error.startsWith('error sending request')) return ' phase=send'
+  if (error.startsWith('url not allowed on the configured scope:')) return ' phase=scope'
+  if (error.startsWith('error following redirect')) return ' phase=redirect'
+  return ''
+}
 
 /**
  * SDK запускает localTimeoutMs до fetchFn, когда Tor может еще подключаться.
@@ -31,6 +41,7 @@ export function createLoginTransport(
     let sentAt: number | undefined
     let timer: ReturnType<typeof setTimeout> | undefined
     let deadline = false
+    let phase = ''
     let route: 'tor' | 'direct' | undefined
     // После смены аккаунта временный клиент еще может отзывать поздний вход.
     const logout = new URL(
@@ -42,7 +53,7 @@ export function createLoginTransport(
     waiting?.addEventListener('abort', abort)
     init?.signal?.addEventListener('abort', abort)
     try {
-      return await matrixFetch(
+      const response = await matrixFetch(
         input,
         { ...init, signal: controller.signal },
         {
@@ -62,17 +73,39 @@ export function createLoginTransport(
           },
         }
       )
+      // В Tauri fetch завершается уже на заголовках. Дочитываем короткий JSON
+      // под тем же таймером, пока SDK еще обрабатывает ошибки как сетевые.
+      if (!response.body) return response
+      try {
+        const body = await raceWithAbort(response.arrayBuffer(), controller.signal)
+        return new Response(body, response)
+      } catch {
+        phase = ' phase=body'
+        // Даже при обрыве тела сохраняем HTTP-статус и Retry-After.
+        if (response.status === 429 || response.status >= 500) return new Response(null, response)
+        throw new Error('Failed to read Matrix response')
+      }
     } catch (error) {
       if (lifetime.aborted && !deadline) throw new TorNotReadyError('off')
+      if (controller.signal.aborted) throw new DOMException('Aborted', 'AbortError')
+      // SDK сохраняет AbortError, но теряет имя TimeoutError при обертке.
+      if (error instanceof DOMException && error.name === 'TimeoutError') {
+        throw new DOMException('Timeout', 'AbortError')
+      }
+      if (typeof error === 'string') {
+        phase = nativePhase(error)
+        throw new DOMException('Failed to fetch', 'NetworkError')
+      }
       throw error
     } finally {
       clearTimeout(timer)
       init?.signal?.removeEventListener('abort', abort)
       waiting?.removeEventListener('abort', abort)
       const elapsed = Math.max(0, Date.now() - (sentAt ?? waitingSince))
+      const timerLabel = deadline ? ' timer=login' : ''
       timing = route
-        ? ' route=' + route + ' request=' + elapsed + 'ms' + (deadline ? ' timer=login' : '')
-        : ' route=tor wait=' + elapsed + 'ms'
+        ? `${phase} route=${route} request=${elapsed}ms${timerLabel}`
+        : ` route=tor wait=${elapsed}ms`
     }
   }
   return { fetchFn, onFailure }

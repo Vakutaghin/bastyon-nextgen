@@ -32,7 +32,11 @@ Pick with the arrow keys and Enter or with the mouse, and `@name` goes into the 
 
 ## Tags
 
-A post cannot be published without tags: you need at least one, and you can add up to fifteen. Start typing a tag under the text — popular tags appear; pick with the arrow keys or the mouse. The list stays open after a pick, so you can choose the next one right away. Enter, a comma or a space adds the tag, on a phone too; you do not need to type the hash sign. A typed but unconfirmed word already counts as a tag and goes out with the post. A tag keeps letters of any language, digits and the underscore — `crypto_pkoin` — and capitals become lowercase. Backspace in the empty field removes the last tag, the cross removes any. The right end of the line shows how many of the fifteen tags are set.
+A post cannot be published without tags: you need at least one, and you can add up to fifteen. Click the tag field to see your recent tags followed by popular tags. Start typing to narrow the list. Click a suggestion or select it with the arrow keys and press Enter.
+
+After you successfully submit a post, the app remembers up to 30 recent tags on this device. Each account and post language has its own list. Signing out of all accounts clears the history.
+
+The list stays open after a pick, so you can choose the next one right away. Enter, a comma or a space adds the tag, on a phone too; you do not need to type the hash sign. A typed but unconfirmed word already counts as a tag and goes out with the post. A tag keeps letters of any language, digits and the underscore — `crypto_pkoin` — and capitals become lowercase. Backspace in the empty field removes the last tag, the cross removes any. The right end of the line shows how many of the fifteen tags are set.
 
 You can paste a ready list of tags at once — into the tag field (separated by spaces, commas or line breaks) or right into the post text, with hash signs: `#crypto_pkoin #news`. Hashtags from the text go into the tag field by themselves: pasted ones right away, the one you are typing once you put a space after it or leave the text. A tag removed with the cross does not come back, and if you erase the hashtags from the text, the tags in the field stay. In articles, tags are added in the field only.
 

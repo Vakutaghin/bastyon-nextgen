@@ -7,7 +7,7 @@ import { SC_Links } from './navigation.styled'
 
 defineProps<{ groups: Action[][]; state: ShellState; slim?: boolean }>()
 const emit = defineEmits<{ select: [id: Command] }>()
-const { t, locale } = useI18n()
+const { t } = useI18n()
 const failedImages = reactive(new Set<string>())
 </script>
 
@@ -36,17 +36,24 @@ const failedImages = reactive(new Set<string>())
         <b v-if="item.badge && !slim">{{ item.badge }}</b>
       </button>
     </div>
-    <footer v-if="state.version && !slim">
-      <button type="button" :title="t('update.checkUpdates')" @click="emit('select', 'update')">
-        v{{ state.version }} <RefreshCw :size="14" aria-hidden="true" />
+    <footer v-if="state.version">
+      <button
+        type="button"
+        :disabled="state.checking"
+        :title="
+          slim
+            ? [state.version, state.updateStatus || t('update.checkUpdates'), state.downloadLabel]
+                .filter(Boolean)
+                .join(' - ')
+            : t('update.checkUpdates')
+        "
+        :aria-label="state.version + ' - ' + (state.updateStatus || t('update.checkUpdates'))"
+        @click="emit('select', 'update')"
+      >
+        <span v-if="!slim" aria-live="polite">{{ state.updateStatus || state.version }}</span>
+        <RefreshCw :size="slim ? 20 : 14" aria-hidden="true" />
       </button>
-      <small v-if="state.downloads != null">{{
-        t(
-          'update.downloads',
-          { formatted: state.downloads.toLocaleString(locale) },
-          state.downloads
-        )
-      }}</small>
+      <small v-if="!slim && state.downloadLabel">{{ state.downloadLabel }}</small>
     </footer>
   </SC_Links>
 </template>

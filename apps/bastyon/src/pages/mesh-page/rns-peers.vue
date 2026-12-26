@@ -7,18 +7,19 @@
       </SC_MeshCardTitle>
     </SC_MeshCardHead>
 
-    <SC_MeshNote v-if="contacts.length === 0">{{ t('mesh.rns.peers.empty') }}</SC_MeshNote>
+    <SC_MeshNote v-if="contacts.length === 0">{{ empty }}</SC_MeshNote>
     <SC_MeshList v-else>
       <SC_MeshItem v-for="p in shown" :key="p.dest">
         <SC_MeshItemMain>
           <SC_MeshItemName>{{ p.name || p.dest.slice(0, 12) }}</SC_MeshItemName>
-          <SC_MeshItemMeta>{{ describe(p) }}</SC_MeshItemMeta>
+          <SC_MeshItemMeta :title="p.dest">LXMF · {{ describe(p) }}</SC_MeshItemMeta>
         </SC_MeshItemMain>
         <Button size="small" type="primary" @click="writeToLxmf(p.dest, p.name)">
           {{ t('mesh.contacts.write') }}
         </Button>
       </SC_MeshItem>
     </SC_MeshList>
+    <Button v-if="contacts.length > limit" @click="limit += 50">{{ t('mesh.morePeers') }}</Button>
 
     <SC_MeshSubtitle>{{ t('mesh.rns.peers.byAddress') }}</SC_MeshSubtitle>
     <SC_MeshNote>{{ t('mesh.rns.peers.byAddressHint') }}</SC_MeshNote>
@@ -75,6 +76,8 @@ import { useRnsPeers } from '@/features/mesh/use-rns-peers'
 const {
   t,
   contacts,
+  limit,
+  empty,
   shown,
   describe,
   writeToLxmf,

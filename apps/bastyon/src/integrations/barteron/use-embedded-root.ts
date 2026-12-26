@@ -39,9 +39,7 @@ export function useEmbeddedRoot(emit: {
     if (canOpenWeb.value) emit('web')
   }
   let alive = true
-  let observer: ResizeObserver | undefined
   const viewport = window.visualViewport
-  let exitButton: Element | null = null
 
   function fail(reason: unknown) {
     if (!alive) return
@@ -64,16 +62,11 @@ export function useEmbeddedRoot(emit: {
     error.value = ''
     emit('broken', false)
     try {
-      // Keep the literal build flag here so Vite omits both imports from iframe builds.
-      if (import.meta.env.VITE_BARTERON_MODE === 'embedded') {
-        // WebKit can remember a failed import even after a page reload.
-        // Use a distinct, statically bundled entry for an explicit retry.
-        const module = retryImport
-          ? await import('./market.vue?retry')
-          : await import('./market.vue')
-        started = true
-        if (alive) component.value = module.default
-      }
+      // WebKit can remember a failed import even after a page reload.
+      // Use a distinct, statically bundled entry for an explicit retry.
+      const module = retryImport ? await import('./market.vue?retry') : await import('./market.vue')
+      started = true
+      if (alive) component.value = module.default
     } catch (reason) {
       fail(reason)
       canOpenWeb.value = !started && canRecoverOnWeb(auth.getUserAddress)
@@ -82,12 +75,6 @@ export function useEmbeddedRoot(emit: {
   function measure() {
     const node = root.value
     if (!node) return
-    const button = document.querySelector('[data-testid="miniapp-close"]')?.getBoundingClientRect()
-    if (button) {
-      const width = node.getBoundingClientRect().right - button.left
-      node.style.setProperty('--host-corner', Math.ceil(width + 8) + 'px')
-      node.style.setProperty('--host-button-bottom', Math.ceil(button.bottom + 4) + 'px')
-    }
     const height =
       viewport && viewport.scale === 1
         ? window.innerHeight - viewport.height - viewport.offsetTop
@@ -132,11 +119,6 @@ export function useEmbeddedRoot(emit: {
   }
   onMounted(() => {
     root.value?.focus()
-    const button = (exitButton = document.querySelector('[data-testid="miniapp-close"]'))
-    observer = new ResizeObserver(measure)
-    if (button) observer.observe(button)
-    if (root.value) observer.observe(root.value)
-    button?.addEventListener('transitionend', measure)
     viewport?.addEventListener('resize', measure)
     window.addEventListener('keydown', escape)
     measure()
@@ -166,8 +148,6 @@ export function useEmbeddedRoot(emit: {
       const timeout = setTimeout(() => observer.disconnect(), 1500)
     })
     alive = false
-    observer?.disconnect()
-    exitButton?.removeEventListener('transitionend', measure)
     viewport?.removeEventListener('resize', measure)
     window.removeEventListener('keydown', escape)
   })

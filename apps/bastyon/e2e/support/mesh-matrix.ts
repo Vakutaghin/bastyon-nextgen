@@ -113,10 +113,23 @@ export class MeshMatrix {
   syncs = 0
   constructor(
     readonly binding: MeshBinding,
-    readonly withdrawn = false
+    readonly withdrawn = false,
+    readonly device = 'LOCAL'
   ) {}
 
+  private next?: (body: Record<string, unknown>, own?: boolean) => Promise<void>
+  async deliver(body: Record<string, unknown>) {
+    await expect.poll(() => !!this.next).toBe(true)
+    await this.next!(body)
+  }
+
+  async replayOwn(encrypted: string) {
+    await expect.poll(() => !!this.next).toBe(true)
+    await this.next!(JSON.parse(encrypted), true)
+  }
+
   async attach(page: Page) {
+    this.next = undefined
     let me = ''
     let synced = false
     await page.route('**/_matrix/**', async (route) => {
@@ -128,42 +141,76 @@ export class MeshMatrix {
       if (!this.online) return route.abort()
       if (path.endsWith('/login')) {
         me = '@' + request.postDataJSON().user + ':' + host
-        return route.fulfill({ json: { user_id: me, access_token: 'fixture', device_id: 'LOCAL' } })
+        return route.fulfill({
+          json: { user_id: me, access_token: 'fixture', device_id: this.device },
+        })
       }
       if (path.endsWith('/sync')) {
-        if (synced) return
+        const encrypt = (texts: string[]) =>
+          page.evaluate(
+            async ({ keys, peer, users, texts }) => {
+              const path = '/e2e/support/mesh-peer-crypto.ts'
+              const { PcryptoService } = await import(path)
+              const sender = new PcryptoService(keys, peer)
+              return Promise.all(
+                texts.map(async (text) => {
+                  const { block, keys: body } = await sender.encryptKey(text, users, 10, 2)
+                  return { msgtype: 'm.encrypted', body, block, version: 2 }
+                })
+              )
+            },
+            {
+              keys: deriveMessengerKeys(Buffer.from(privateKey)),
+              peer,
+              users: [
+                {
+                  id: me,
+                  keys: deriveMessengerKeys(generateKeyPairFromMnemonic(MNEMONIC).privateKey).map(
+                    (k) => k.public
+                  ),
+                },
+                { id: peer, keys: profile.k.split(','), dbId: profile.id },
+              ],
+              texts,
+            }
+          )
+        if (synced) {
+          this.next = async (body, own) => {
+            this.next = undefined
+            const [content] = own ? [body] : await encrypt([JSON.stringify(body)])
+            const id = ++this.syncs
+            await route.fulfill({
+              json: {
+                next_batch: 'batch-' + id,
+                rooms: {
+                  join: {
+                    [room]: {
+                      timeline: {
+                        limited: false,
+                        events: [
+                          {
+                            type: 'm.room.message',
+                            event_id: '$next' + id,
+                            sender: own ? me : peer,
+                            origin_server_ts: Date.now(),
+                            content,
+                          },
+                        ],
+                      },
+                    },
+                  },
+                },
+              },
+            })
+          }
+          return
+        }
         synced = true
         const result = initialSync(me, this.binding, this.time, this.withdrawn, this.updates)
         const events = result.rooms.join[room]!.timeline.events
         // Exercise the same direct encryption format as a real peer. No
         // plaintext fallback or pre-populated decryption cache in this fixture.
-        const encrypted = await page.evaluate(
-          async ({ keys, peer, users, texts }) => {
-            const path = '/src/features/messenger/services/pcrypto.ts'
-            const { PcryptoService } = await import(path)
-            const sender = new PcryptoService(keys, peer)
-            return Promise.all(
-              texts.map(async (text) => {
-                const { block, keys: body } = await sender.encryptKey(text, users, 10, 2)
-                return { msgtype: 'm.encrypted', body, block, version: 2 }
-              })
-            )
-          },
-          {
-            keys: deriveMessengerKeys(Buffer.from(privateKey)),
-            peer,
-            users: [
-              {
-                id: me,
-                keys: deriveMessengerKeys(generateKeyPairFromMnemonic(MNEMONIC).privateKey).map(
-                  (k) => k.public
-                ),
-              },
-              { id: peer, keys: profile.k.split(','), dbId: profile.id },
-            ],
-            texts: events.map((event) => JSON.stringify(event.content)),
-          }
-        )
+        const encrypted = await encrypt(events.map((event) => JSON.stringify(event.content)))
         Object.assign(result.rooms.join[room]!.timeline, {
           events: events.map((event, i) => ({ ...event, content: encrypted[i] })),
         })
@@ -182,7 +229,7 @@ export class MeshMatrix {
     })
   }
 
-  async firstStart(page: Page) {
+  async firstStart(page: Page, beforeChat?: () => Promise<void>) {
     await useMockNode(page, { profiles: [profile], comments: [], posts: [] })
     await this.attach(page)
     await page.goto('/')
@@ -205,6 +252,7 @@ export class MeshMatrix {
         { timeout: 20000 }
       )
       .toBe(true)
+    await beforeChat?.()
     await openRoom(page)
     await expect
       .poll(

@@ -31,7 +31,10 @@ it('keeps shared assets in the offline shell and defers both marketplace entries
   expect(marketOnlyAssets(graph)).toEqual(
     new Set(['market', 'retry', 'catalog', 'market.css', 'font', 'locale', 'map', 'assets/map.css'])
   )
-  expect(marketOnlyAssets({ feed: graph.feed }).size).toBe(0)
+})
+
+it('rejects a Bastyon build without the embedded marketplace', () => {
+  expect(() => marketOnlyAssets({ feed: graph.feed })).toThrow('Missing embedded Barteron')
 })
 
 it('rejects a static import from the feed', () => {

@@ -4,7 +4,10 @@
  * с обычными диалогами. Радио двух сетей (Meshtastic и MeshCore) можно
  * держать подключёнными одновременно — у каждой своя вкладка.
  */
-import { computed, onMounted } from 'vue'
+import { computed, ref, watch } from 'vue'
+import { useAuthStore } from '@/blockchain'
+import { RNS_CONFIG_PREFIX } from '@/blockchain/constants/storage'
+import { initialTab, readView, saveView, type MeshTab as Tab } from './mesh-view'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import { meshNotificationsDenied } from '@/mesh/radio/notification-state'
@@ -24,28 +27,62 @@ export function useMeshNetworks() {
   const meshModule = useMeshModuleStore()
 
   /** Вкладки: радио-сети и Reticulum (он — только там, где есть свой узел). */
-  type Tab = 'meshtastic' | 'meshcore' | 'reticulum'
   const availability = radioAvailability()
-
-  /** Вкладка — из адреса (`?net=meshcore`); без неё — та сеть, где радио уже на связи. */
-  const network = computed<Tab>(() => {
-    const q = route.query.net
-    if (q === 'meshcore' || q === 'meshtastic') return q
-    if (q === 'reticulum' && rns.available) return q
-    return mc.status !== 'idle' && mt.status === 'idle' ? 'meshcore' : 'meshtastic'
-  })
+  const auth = useAuthStore()
+  const network = ref<Tab>('meshtastic')
+  const savedConfig = ref(false)
+  function readConfigMarker() {
+    try {
+      savedConfig.value = !!auth.address && !!localStorage.getItem(RNS_CONFIG_PREFIX + auth.address)
+    } catch {
+      savedConfig.value = false
+    }
+  }
+  // Freeze the initial fallback: a radio finishing its handshake must not
+  // move the user off the form they are editing.
+  watch(
+    [() => auth.address, () => route.query.net, () => rns.available],
+    ([owner, q, available]) => {
+      mt.refreshLastDevice()
+      mc.refreshLastDevice()
+      rns.ensureConfig()
+      readConfigMarker()
+      network.value = initialTab(
+        q,
+        readView(owner, 'tab'),
+        available,
+        rns.status === 'running',
+        mt.status,
+        mc.status
+      )
+    },
+    { immediate: true }
+  )
+  watch(() => rns.config, readConfigMarker)
 
   function select(next: Tab): void {
-    if (next !== network.value) void router.replace({ query: { ...route.query, net: next } })
+    saveView(auth.address, 'tab', next)
+    if (route.query.net !== next) void router.replace({ query: { ...route.query, net: next } })
   }
 
   const networks = computed(() => [
-    { id: 'meshtastic' as const, label: t('mesh.networks.meshtastic'), status: mt.status },
-    { id: 'meshcore' as const, label: t('mesh.networks.meshcore'), status: mc.status },
+    {
+      id: 'meshtastic' as const,
+      label: t('mesh.networks.meshtastic'),
+      status: mt.status,
+      saved: !!mt.lastDevice,
+    },
+    {
+      id: 'meshcore' as const,
+      label: t('mesh.networks.meshcore'),
+      status: mc.status,
+      saved: !!mc.lastDevice,
+    },
     ...(rns.available
       ? [
           {
             id: 'reticulum' as const,
+            saved: savedConfig.value,
             label: t('mesh.networks.reticulum'),
             status:
               rns.status === 'running'
@@ -90,11 +127,6 @@ export function useMeshNetworks() {
     return store.status === 'connected' && store.label ? `${text} · ${store.label}` : text
   })
 
-  onMounted(() => {
-    mt.refreshLastDevice()
-    mc.refreshLastDevice()
-    rns.ensureConfig()
-  })
   return {
     t,
     mt,

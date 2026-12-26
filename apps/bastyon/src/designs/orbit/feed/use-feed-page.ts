@@ -1,3 +1,4 @@
+import { useVersionBadge } from '@/composables/use-version-badge'
 import { usePinnedApps } from '@/features/mini-apps/use-pinned-apps'
 import { useNetworkControls } from '../settings/use-network-controls'
 import { useAppLockStore } from '@/stores/app-lock-store'
@@ -60,6 +61,7 @@ const detailPages: Partial<Record<string, { title: string; active?: Command }>> 
 export function useFeedPage(detail = false) {
   const session = useSession()
   const fullClient = inject(fullClientKey, false)
+  const badge = useVersionBadge()
   const pins = usePinnedApps()
   const network = useNetworkControls()
   const appLock = useAppLockStore()
@@ -123,6 +125,10 @@ export function useFeedPage(detail = false) {
         : t(filters.tabs.find((tab) => tab.key === current.value)!.labelKey),
       active: detail ? page?.active : current.value,
       width: width.value,
+      version: badge.version,
+      updateStatus: badge.status.value,
+      checking: badge.checking.value,
+      downloadLabel: badge.downloadLabel.value,
       dark: isDark.value,
       account: account.value,
       messenger: !!account.value,
@@ -174,6 +180,7 @@ export function useFeedPage(detail = false) {
   const count = computed(() => selected.value.length + filters.selectedTags.length)
   const languages = computed(() => ui.contentLanguages.map((lang) => lang.toUpperCase()).join(', '))
   function command(id: Command) {
+    if (id === 'update') return void badge.onCheck()
     if (id.startsWith('app:')) return pins.open(id.slice(4))
     if (id === 'help') return void router.push({ name: 'help' })
     if (id === 'mesh') return void router.push({ name: 'mesh' })

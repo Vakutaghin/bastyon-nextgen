@@ -1,5 +1,28 @@
+import { BREAKPOINTS, VIEWPORT_HEIGHTS } from '@/styles/design-tokens'
 import styled from 'vue3-styled-components'
 export const SC_MessageInputArea = styled.div`
+  @media (max-height: ${() => VIEWPORT_HEIGHTS.KEYBOARD_OPEN}) {
+    html[data-keyboard='open'] & {
+      padding-block: 3px;
+    }
+  }
+
+  @media (max-width: ${() => BREAKPOINTS.MOBILE}) {
+    &[data-lxmf='true'] {
+      flex-wrap: wrap;
+      gap: 4px;
+      padding: 6px 8px;
+    }
+
+    &[data-lxmf='true'] > textarea {
+      flex-basis: calc(100% - 94px);
+      order: 1;
+    }
+
+    &[data-lxmf='true'] > button:last-child {
+      order: 2;
+    }
+  }
   padding: 12px;
   background-color: var(--ui-bg);
   border-top: 1px solid var(--ui-border);
@@ -15,6 +38,11 @@ export const SC_MessageInputArea = styled.div`
  * посередине многострочного поля.
  */
 export const SC_ChatInputBar = styled.div`
+  @media (max-height: ${() => VIEWPORT_HEIGHTS.KEYBOARD_OPEN}) {
+    html[data-keyboard='open'] & {
+      padding-block: 3px;
+    }
+  }
   padding: 8px 12px;
   background-color: var(--ui-bg);
   border-top: 1px solid var(--ui-border);
@@ -39,6 +67,7 @@ export const SC_InputSlot = styled.div`
 `
 
 export const SC_MessageInput = styled.textarea`
+  min-width: 0;
   flex: 1;
   box-sizing: border-box;
   border: 1px solid var(--ui-border-accented);

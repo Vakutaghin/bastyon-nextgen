@@ -1,3 +1,4 @@
+import { VIEWPORT_HEIGHTS } from '@/styles/design-tokens'
 import styled from 'vue3-styled-components'
 import { roomComposerStyles } from './room-composer.styled'
 
@@ -8,6 +9,21 @@ export const SC_Room = styled.div`
   flex-direction: column;
   background: radial-gradient(ellipse at top, var(--orbit-glow), transparent 72%), var(--ui-bg);
   border-left: 1px solid var(--ui-border);
+
+  @media (max-height: ${() => VIEWPORT_HEIGHTS.KEYBOARD_OPEN}) {
+    html[data-keyboard='open'] &:focus-within {
+      justify-content: flex-end;
+    }
+
+    html[data-keyboard='open'] &:focus-within .notice,
+    html[data-keyboard='open'] &:focus-within .mesh-tools {
+      display: none;
+    }
+
+    html[data-keyboard='open'] & .composer {
+      padding-block: 3px;
+    }
+  }
 
   .heading {
     display: flex;

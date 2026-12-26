@@ -1,4 +1,3 @@
-import { previewBarteron } from '@/mini-apps/registry/barteron'
 /**
  * Composable: пагинированная загрузка remote registry (RPC `getapps`) + поиск.
  *
@@ -93,8 +92,8 @@ export function useRemoteApps(opts: UseRemoteAppsOptions = {}) {
 
   /** Разделы для чипов фильтра — в порядке MINI_APP_CATEGORIES. */
   const availableCategories = computed<MiniAppCategoryId[]>(() =>
-    MINI_APP_CATEGORIES.map((c) => c.id).filter((id) =>
-      id === 'marketplace' ? previewBarteron : seenCategories.value.has(id)
+    MINI_APP_CATEGORIES.map((c) => c.id).filter(
+      (id) => id === 'marketplace' || seenCategories.value.has(id)
     )
   )
 

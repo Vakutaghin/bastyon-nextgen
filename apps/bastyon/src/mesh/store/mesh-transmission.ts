@@ -258,7 +258,11 @@ export function meshTransmission(
       // Собеседнику по mesh-маршруту — своя запись связки к первому сообщению.
       const routes = useMeshRoutesStore()
       const binding = await routes.customFor(to)
-      const custom = writeRelation(record.lxmfRelation, binding)
+      const include =
+        binding && record.routedContact && routes.returnAllowed(record.routedContact, to)
+          ? binding
+          : undefined
+      const custom = writeRelation(record.lxmfRelation, include)
       if (run !== generation || !stillAllowed(dialog, record)) {
         update(record, { status: 'failed', error: 'not_connected' })
         return
@@ -280,7 +284,7 @@ export function meshTransmission(
       if (run !== generation) return
       if (!response?.id) return update(record, { status: 'failed', error: 'delivery_unknown' })
       const { id } = response
-      if (binding && early.get(id)?.state !== 'failed') routes.acceptedBinding(to, binding)
+      if (include && early.get(id)?.state !== 'failed') routes.acceptedBinding(to, include)
       update(record, { lxmfId: id })
       lxmfRecords.set(id, record)
       deadlines.set(

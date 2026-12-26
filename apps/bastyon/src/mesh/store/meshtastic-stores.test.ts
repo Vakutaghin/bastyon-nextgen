@@ -335,10 +335,14 @@ describe('meshtastic chats', () => {
     const question = bobInbox[0]!.packetId
     bob.sendTextFromHere(alice.nodeNum, 'Отлично', { replyId: question })
     bob.sendTextFromHere(alice.nodeNum, '👍', { replyId: question, emoji: true })
-    await vi.waitFor(() => expect(chat.messengerMessages(id)).toHaveLength(2))
+    // The reply and reaction arrive in separate transactions. Only the reply
+    // changes the number of visible messages.
+    await vi.waitFor(() => {
+      expect(chat.messengerMessages(id)).toHaveLength(2)
+      expect(chat.messengerMessages(id)[0]?.reactions).toEqual([{ key: '👍', count: 1 }])
+    })
     const [mine, reply] = chat.messengerMessages(id)
     expect(mine!.text).toBe('Как дела?')
-    expect(mine!.reactions).toEqual([{ key: '👍', count: 1 }])
     expect(reply!.text).toBe('Отлично')
     expect(reply!.replyTo).toEqual({ id: mine!.id })
     // Реакция не «новое сообщение»: непрочитанных — только ответ.

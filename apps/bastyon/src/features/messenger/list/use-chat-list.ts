@@ -15,6 +15,7 @@ import { shortAddress } from '@/services/user-names'
 import type { SearchUserResult } from '@/types/rpc-responses/search-users'
 import type { UserProfile } from '@/types/rpc-responses/user-get'
 import { isGroupDialog, type Dialog } from '@/features/messenger/types'
+import { readView, saveView, type NetworkFilter } from '@/features/mesh/mesh-view'
 import { isMeshDialogId } from '@/mesh/ids'
 import { useMessengerStore } from '@/features/messenger/store'
 import { useMessengerChannelsStore } from '@/features/messenger/store/messenger-channels-store'
@@ -56,6 +57,30 @@ export function useChatList(
   const channels = useMessengerChannelsStore()
   const screen = useMessengerScreenStore()
 
+  const auth = useAuthStore()
+  const networkFilter = ref<NetworkFilter>('all')
+  const filters = ['all', 'bastyon', 'mesh'] as const
+  watch(
+    () => auth.address,
+    (owner) => {
+      const saved = readView(owner, 'filter')
+      networkFilter.value = saved === 'mesh' || saved === 'bastyon' ? saved : 'all'
+    },
+    { immediate: true, flush: 'sync' }
+  )
+  function filterNetwork(next: NetworkFilter) {
+    networkFilter.value = next
+    saveView(auth.address, 'filter', next)
+  }
+  const meshOnly = computed(() => networkFilter.value === 'mesh')
+  const onMesh = (d: Dialog) => isMeshDialogId(d.id) || !!store.hasMeshRoute?.(d)
+  const showNetworks = computed(() => networkFilter.value !== 'all' || props.dialogs.some(onMesh))
+  const byNetwork = computed(() =>
+    networkFilter.value === 'all'
+      ? props.dialogs
+      : props.dialogs.filter((d) => (meshOnly.value ? onMesh(d) : !isMeshDialogId(d.id)))
+  )
+
   const unreadOnly = computed(() => store.chatFilter.includes('unread'))
   const hasNew = (d: Dialog) => d.unreadCount > 0 || !!d.hasUnread || !!d.unreadMentionId
   const invitesOnly = computed(() => store.chatFilter.includes('invites'))
@@ -64,6 +89,7 @@ export function useChatList(
   /** Переписки ещё грузятся, а каналы уже видны: каналам строка не нужна. */
   const chatsLoading = computed<boolean>(
     () =>
+      !meshOnly.value &&
       store.isChatsLoading &&
       (showAll.value || unreadOnly.value || invitesOnly.value || isOn('direct') || isOn('groups'))
   )
@@ -87,10 +113,10 @@ export function useChatList(
    * шапке показывает их вместе со всеми или одни.
    */
   const visibleDialogs = computed<Dialog[]>(() => {
-    if (screen.view === 'only') return props.dialogs.filter((d) => screen.hiddenIds.has(d.id))
+    if (screen.view === 'only') return byNetwork.value.filter((d) => screen.hiddenIds.has(d.id))
     return screen.view === 'all' || screen.hiddenIds.size === 0
-      ? props.dialogs
-      : props.dialogs.filter((d) => !screen.hiddenIds.has(d.id))
+      ? byNetwork.value
+      : byNetwork.value.filter((d) => !screen.hiddenIds.has(d.id))
   })
 
   function dialogListRows(dialogs: Dialog[]): Row[] {
@@ -105,12 +131,12 @@ export function useChatList(
   const unreadCount = computed(
     () =>
       visibleDialogs.value.filter((d) => !d.invite && hasNew(d)).length +
-      (screen.view === 'only' ? 0 : channels.withNew)
+      (screen.view === 'only' || meshOnly.value ? 0 : channels.withNew)
   )
   const inviteCount = computed(() => visibleRows.value.filter((row) => row.dialog?.invite).length)
 
   const screenedHere = computed<number>(
-    () => props.dialogs.filter((d) => screen.hiddenIds.has(d.id) && inKind(d)).length
+    () => byNetwork.value.filter((d) => screen.hiddenIds.has(d.id) && inKind(d)).length
   )
 
   const dialogRows = computed(() =>
@@ -119,13 +145,15 @@ export function useChatList(
 
   /** Каналы по свежести последнего поста; ещё не загруженный — по времени добавления. */
   const channelRows = computed<Row[]>(() =>
-    channels.addresses
-      .map((address) => ({
-        id: channelChatId(address),
-        time: channels.summaries[address]?.last?.time ?? channels.doc.items[address]?.t ?? 0,
-        channel: address,
-      }))
-      .sort((a, b) => b.time - a.time)
+    meshOnly.value
+      ? []
+      : channels.addresses
+          .map((address) => ({
+            id: channelChatId(address),
+            time: channels.summaries[address]?.last?.time ?? channels.doc.items[address]?.t ?? 0,
+            channel: address,
+          }))
+          .sort((a, b) => b.time - a.time)
   )
 
   /** Чаты уже по порядку — каналы вставляются между ними по времени. */
@@ -167,7 +195,7 @@ export function useChatList(
 
   // Поиск идёт по всем чатам, какой бы раздел ни был выбран.
   const searchCandidates = computed<SearchCandidate<Row>[]>(() =>
-    mergeByTime(dialogListRows(props.dialogs), channelRows.value).map((row) => ({
+    mergeByTime(dialogListRows(byNetwork.value), channelRows.value).map((row) => ({
       item: row,
       name:
         row.dialog?.partner.name ??
@@ -181,7 +209,6 @@ export function useChatList(
     }))
   )
 
-  const auth = useAuthStore()
   const {
     isOpen: searchOpen,
     query: searchQuery,
@@ -193,7 +220,12 @@ export function useChatList(
     peopleDone,
     peopleFailed,
     close,
-  } = useChatSearch(searchCandidates, () => auth.address, chatSearchOpen)
+  } = useChatSearch(
+    searchCandidates,
+    () => auth.address,
+    chatSearchOpen,
+    () => meshOnly.value
+  )
 
   function closeSearch() {
     if (actions.persistentSearch) searchQuery.value = ''
@@ -210,7 +242,7 @@ export function useChatList(
   const archive = useMessengerArchiveStore()
   const uiStore = useMessengerUiStore()
   const messageChats = computed<Dialog[]>(() =>
-    props.dialogs.filter((d) => !d.invite && !isMeshDialogId(d.id))
+    meshOnly.value ? [] : props.dialogs.filter((d) => !d.invite && !isMeshDialogId(d.id))
   )
   const dialogById = computed(() => new Map(props.dialogs.map((d) => [d.id, d])))
   const {
@@ -307,7 +339,11 @@ export function useChatList(
   const hiddenNew = computed<Record<ChatKind, number>>(() => {
     const unread = visibleDialogs.value.filter(hasNew)
     const groups = unread.filter(isGroupDialog).length
-    return { direct: unread.length - groups, groups, channels: channels.withNew }
+    return {
+      direct: unread.length - groups,
+      groups,
+      channels: meshOnly.value ? 0 : channels.withNew,
+    }
   })
 
   // Имена в мозаике группы и в «Анна: …» — из профилей Bastyon. Список с
@@ -358,6 +394,10 @@ export function useChatList(
   return {
     store,
     screen,
+    networkFilter,
+    filterNetwork,
+    showNetworks,
+    filters,
     unreadOnly,
     unreadCount,
     invitesOnly,

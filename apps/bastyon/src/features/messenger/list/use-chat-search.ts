@@ -52,7 +52,8 @@ export function useChatSearch<T>(
   candidates: Ref<readonly SearchCandidate<T>[]>,
   myAddress: () => string | null | undefined,
   /** Поле открывают снаружи — лупой в шапке мессенджера. */
-  isOpen: Ref<boolean> = ref(false)
+  isOpen: Ref<boolean> = ref(false),
+  localOnly: () => boolean = () => false
 ) {
   const query = ref('')
   const people = ref<SearchUserResult[]>([])
@@ -94,13 +95,13 @@ export function useChatSearch<T>(
     }
   }
 
-  watch(query, (value) => {
+  watch([query, localOnly], ([value, local]) => {
     cancelPending()
     const q = value.trim()
     peopleDone.value = false
     peopleFailed.value = false
     people.value = []
-    if (q.length < GLOBAL_MIN_LENGTH) {
+    if (local || q.length < GLOBAL_MIN_LENGTH) {
       peopleLoading.value = false
       return
     }

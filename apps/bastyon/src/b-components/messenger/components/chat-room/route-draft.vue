@@ -8,12 +8,12 @@ const { t } = useI18n()
 </script>
 <template>
   <SC_MeshRouteBar
-    v-if="draft.counter || draft.quote || draft.pending || draft.voice.recording"
+    v-if="draft.counter || draft.canQuote || draft.pending || draft.voice.recording"
     role="status"
     data-testid="route-draft"
   >
     <SC_MeshRouteText v-if="draft.counter">{{ draft.counter }}</SC_MeshRouteText>
-    <SC_MeshRouteAction v-if="draft.quote" type="button" @click="draft.insertQuote">{{
+    <SC_MeshRouteAction v-if="draft.canQuote" type="button" @click="draft.insertQuote">{{
       t('mesh.route.quote')
     }}</SC_MeshRouteAction>
     <template v-if="draft.pending">

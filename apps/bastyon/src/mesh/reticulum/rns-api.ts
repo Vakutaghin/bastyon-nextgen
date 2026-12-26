@@ -114,6 +114,15 @@ export type RnsEvent =
       method: string
       attachments?: RnsAttachment[]
       custom?: RnsCustom | null
+      fields?: {
+        replyTo?: string
+        quote?: string
+        reactionTo?: string
+        reaction?: string
+        commentFor?: string
+        continuationOf?: string
+        renderer?: number
+      }
     }
   | {
       kind: 'state'

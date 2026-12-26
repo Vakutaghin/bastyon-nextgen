@@ -57,6 +57,7 @@ export function useMeshDeviceCard() {
   }
   return {
     t,
+    usedSlots: computed(() => connection.channels.length),
     self,
     device,
     battery,

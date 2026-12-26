@@ -33,7 +33,7 @@ test.beforeEach(async ({ page }) => {
     })
   })
   await page.goto(base + '/miniapps')
-  await expect(page.locator('article').first()).toBeVisible({ timeout: 45000 })
+  await expect(page.locator('main [data-app-name="Demo 0"]')).toBeVisible({ timeout: 45000 })
 })
 async function closeApp(page: Page) {
   await page.getByTestId('miniapp-close').click()
@@ -48,9 +48,14 @@ test('Каталог, догрузка, избранное и запуск с б
   const cards = page.locator('main article')
   await expect(async () => {
     await cards.last().scrollIntoViewIfNeeded()
-    await expect(cards).toHaveCount(65, { timeout: 1000 })
+    await expect(cards).toHaveCount(apps.length + 1, { timeout: 1000 })
   }).toPass({ timeout: 30000 })
-  await cards.first().getByRole('button', { name: 'В избранное' }).click()
+  await expect(cards.first()).toContainText('Barteron NextGen')
+  await expect(cards.first().getByRole('button', { name: 'В избранное' })).toHaveCount(0)
+  await cards
+    .filter({ has: page.getByText('Demo 0', { exact: true }) })
+    .getByRole('button', { name: 'В избранное' })
+    .click()
   const pin = page.locator('aside').getByRole('button', { name: 'Demo 0', exact: true })
   await pin.click()
   await expect(page.locator('iframe')).toHaveAttribute(
@@ -190,6 +195,7 @@ test('Открытие поста по запросу сервиса и закр
 test('Подсказка выхода, таймаут SDK и повторный запуск сервиса', async ({ page }) => {
   let loads = 0
   await page.route('https://demo0.example/**', (route) => {
+    if (route.request().resourceType() !== 'document') return route.fallback()
     loads++
     return route.fulfill({
       contentType: 'text/html',

@@ -55,7 +55,6 @@
 
 <script setup lang="ts">
 import { barteronPin } from '../catalog/resolve-visible-apps'
-import { previewBarteron } from '../registry/barteron'
 import { useServicesShelf } from '@/features/feed/use-services-shelf'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
@@ -87,8 +86,7 @@ const { t } = useI18n()
 const appsStore = useAppsStore()
 const { apps, visible, brokenIcons, initials, hide } = useServicesShelf()
 function open(entry: RemoteAppEntry): void {
-  if (!(previewBarteron && entry.id === barteronPin.id) && !appsStore.installFromRemoteEntry(entry))
-    return
+  if (entry.id !== barteronPin.id && !appsStore.installFromRemoteEntry(entry)) return
   void router.push(`/app/${encodeURIComponent(entry.id)}`)
 }
 

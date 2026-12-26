@@ -194,6 +194,8 @@ describe('mesh routes', () => {
     }
     h.mt.status = 'connected'
     h.mt.self = { nodeNum: 0xdeadbeef, publicKey: 'ab'.repeat(32) }
+    const selected = await routes.ownBindings(bob.address, ['meshtastic'])
+    expect(selected.map((b) => b.net)).toEqual(['meshtastic'])
     const own = await routes.ownBindings()
     expect(own.map((b) => b.net)).toEqual(['lxmf', 'meshcore', 'meshtastic'])
     expect(own.every((b) => verifyBinding(b) !== null)).toBe(true)
@@ -303,6 +305,7 @@ it.each([false, true])('restores a withdrawal regardless of timeline order %s', 
   const revoke = signRevocation(alice, bob.address, 'lxmf', 11)
   if (reverse) r.markShared(bob.address, [old])
   r.restoreWithdrawal(revoke, bob.address)
+  expect(r.recipients()[0]?.kind).toBe('sent')
   if (!reverse) r.markShared(bob.address, [old])
   r.reset()
   expect(await r.customFor(theirs.dest)).toBeUndefined()
@@ -321,4 +324,108 @@ it('rejects a future binding and a future withdrawal without poisoning subsequen
   )
   expect(r.learn(signBinding(bob, now), 'matrix')).toEqual([])
   expect(r.learn(signBinding(bob, now + 1), 'matrix')).toHaveLength(1)
+})
+
+describe('mesh address privacy', () => {
+  it('requires the actual recipient to sign the exact withdrawal and restores both sides independently', async () => {
+    const r = useMeshRoutesStore()
+    const theirs = signBinding(bob, 2)
+    r.learn(theirs, 'matrix')
+    const [mine] = await r.ownBindings(bob.address)
+    r.markShared(bob.address, [mine!])
+    const proof = r.revoke(bob.address, 'lxmf')!
+    expect(r.recipients()[0]?.kind).toBe('pending')
+    r.restoreWithdrawal(proof, bob.address)
+    expect(r.recipients()[0]?.kind).toBe('sent')
+    expect(await r.customFor(theirs.dest)).toBeUndefined()
+    h.auth.address = bob.address
+    h.auth.keyPair = bob
+    expect(r.recipients()).toEqual([])
+    r.learn(mine, 'matrix')
+    expect(r.acknowledge(alice.address, 'lxmf')).toBeNull()
+    expect(r.receiveRevocation(proof, alice.address)).toBe(true)
+    const ack = r.acknowledge(alice.address, 'lxmf')!
+    r.restoreAck(ack, alice.address, true)
+    r.reset()
+    expect(r.changesFor(alice.address)[0]?.kind).toBe('acknowledged')
+    expect(r.learn(mine, 'matrix')).toEqual([])
+    h.auth.address = alice.address
+    h.auth.keyPair = alice
+    r.restoreAck({ ...ack, sig: '00'.repeat(64) }, bob.address, false)
+    r.restoreAck(ack, carol.address, false)
+    expect(r.recipients().map((c) => c.kind)).toEqual(['sent'])
+    localStorage.removeItem('BST_MESH_ROUTES_' + alice.address)
+    r.reset()
+    r.restoreAck(ack, bob.address, false)
+    r.restoreWithdrawal(proof, bob.address)
+    r.markShared(bob.address, [mine!])
+    r.reset()
+    expect(r.recipients().map((c) => c.kind)).toEqual(['confirmed'])
+    r.learn(theirs, 'matrix')
+    expect(await r.customFor(theirs.dest)).toBeUndefined()
+    r.markShared(bob.address, await r.ownBindings(bob.address))
+    r.restoreAck(ack, bob.address, false)
+    expect(r.recipients().map((c) => c.kind)).toEqual(['shared'])
+  })
+
+  it('keeps contact blocks across restarts, key changes and other profiles', async () => {
+    const r = useMeshRoutesStore()
+    const b = signBinding(bob, 100)
+    const next = signBinding({ ...bob, identity: carol.identity }, 101)
+    r.setKnownOnly(true)
+    r.learn(b, 'lxmf')
+    expect(r.acceptsLxmf(b.dest, true)).toBe(false)
+    r.learn(b, 'matrix')
+    expect(r.acceptsLxmf(b.dest, true)).toBe(true)
+    r.learn(signBinding(bob, 101), 'matrix')
+    expect(r.acceptsLxmf(b.dest, true)).toBe(true)
+    expect(r.acceptsLxmf(b.dest, false)).toBe(false)
+    expect(r.setLxmfRule(b.dest, 'block')).toBe(true)
+    r.reset()
+    expect(await r.customFor(b.dest)).toBeUndefined()
+    expect(r.acceptsLxmf(b.dest, true)).toBe(false)
+    r.learn({ ...next, ts: 102 }, 'matrix')
+    expect(r.routeFor(bob.address)?.binding.dest).toBe(b.dest)
+    r.learn(signBinding({ ...bob, identity: carol.identity }, 102), 'matrix')
+    expect(r.setLxmfRule(next.dest, 'allow')).toBe(false)
+    expect(r.setLxmfRule(b.dest, 'allow')).toBe(false)
+    expect(r.acceptsLxmf(next.dest, true)).toBe(false)
+    expect(await r.customFor(next.dest)).toBeUndefined()
+    h.auth.address = carol.address
+    expect(r.lxmfSettings()).toEqual({ knownOnly: false, rules: [] })
+    expect(r.acceptsLxmf(b.dest, true)).toBe(true)
+    h.auth.address = alice.address
+    expect(r.acceptsLxmf(next.dest, true)).toBe(false)
+    r.setLxmfRule(b.dest, null)
+    expect(r.acceptsLxmf(next.dest, true)).toBe(true)
+    expect(r.acceptsLxmf(next.dest, false)).toBe(false)
+  })
+
+  it('does not silently claim persistence when storage fails', () => {
+    const r = useMeshRoutesStore()
+    const b = signBinding(bob)
+    const set = vi.spyOn(localStorage, 'setItem').mockImplementation(() => {
+      throw new Error('quota')
+    })
+    try {
+      expect(r.setLxmfRule(b.dest, 'block')).toBe(false)
+      expect(r.unsaved).toBe(true)
+      expect(r.acceptsLxmf(b.dest, true)).toBe(false)
+    } finally {
+      set.mockRestore()
+    }
+  })
+})
+
+it('withdraws even at the five minute clock skew boundary and rejects anything later', () => {
+  const now = Math.floor(Date.now() / 1000)
+  const r = useMeshRoutesStore()
+  r.markShared(bob.address, [signBinding(alice, now + 300)])
+  const proof = r.revoke(bob.address, 'lxmf')!
+  expect(proof.ts).toBeGreaterThanOrEqual(now + 300)
+  h.auth.address = bob.address
+  r.learn(signBinding(alice, proof.ts), 'matrix')
+  expect(r.receiveRevocation(proof, alice.address)).toBe(true)
+  expect(r.learn(signBinding(alice, proof.ts), 'matrix')).toEqual([])
+  expect(r.learn(signBinding(alice, now + 1000), 'matrix')).toEqual([])
 })

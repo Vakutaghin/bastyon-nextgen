@@ -309,3 +309,48 @@ export function verifyRevocation(
     return null
   }
 }
+
+// A recipient acknowledges this exact signed withdrawal. Carry both signatures
+// so a history page containing only the acknowledgement can restore the state.
+export interface MeshWithdrawalAck {
+  proof: MeshRevocation
+  pub: string
+  sig: string
+}
+
+function ackText(proof: MeshRevocation) {
+  return utf8ToBytes(['bastyon-mesh-revoke-ack/1', proof.sig].join('\n'))
+}
+
+export function signWithdrawalAck(keys: AccountKeys, proof: MeshRevocation): MeshWithdrawalAck {
+  return { proof, pub: bytesToHex(keys.publicKey), sig: accountSig(keys, ackText(proof)) }
+}
+
+export function verifyWithdrawalAck(
+  raw: unknown,
+  owner: string,
+  contact: string
+): MeshWithdrawalAck | null {
+  const ack = raw as MeshWithdrawalAck | null
+  if (
+    !ack ||
+    typeof ack.pub !== 'string' ||
+    !HEX(33).test(ack.pub) ||
+    typeof ack.sig !== 'string' ||
+    !HEX(64).test(ack.sig)
+  )
+    return null
+  const proof = verifyRevocation(ack.proof, owner, contact)
+  if (!proof) return null
+  try {
+    const pub = hexToBytes(ack.pub)
+    if (
+      generatePocketnetAddress(Buffer.from(pub)).address !== contact ||
+      !ECPair.fromPublicKey(pub).verify(sha256(ackText(proof)), hexToBytes(ack.sig))
+    )
+      return null
+    return { proof, pub: ack.pub, sig: ack.sig }
+  } catch {
+    return null
+  }
+}

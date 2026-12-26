@@ -27,6 +27,7 @@ const h = vi.hoisted(() => {
     bleWrite: vi.fn(async (_o: unknown) => {}),
     write: vi.fn(async (_o: { link: number; data: string }) => {}),
     close: vi.fn(async (_o: { link: number }) => {}),
+    cancelMessage: vi.fn(async (_o: unknown) => {}),
     showMessage: vi.fn(async (_o: unknown) => {}),
     serialPorts: vi.fn(async () => ({ ports: [] })),
     bleScan: vi.fn(async () => ({ devices: [] })),
@@ -50,7 +51,12 @@ vi.mock('@capacitor/app', () => ({
 vi.mock('@/i18n', () => ({ t: (k: string) => k }))
 
 import { meshNotificationsDenied } from './notification-state'
-import { connectBle, openTcp, showMessageNotification } from './capacitor-radio'
+import {
+  cancelMessageNotification,
+  connectBle,
+  openTcp,
+  showMessageNotification,
+} from './capacitor-radio'
 
 function emit(ev: unknown): void {
   h.state.listener?.(ev)
@@ -118,16 +124,19 @@ describe('android radio bridge', () => {
 
   it('shows a message notification only while the app is in the background', async () => {
     await openTcp('10.0.2.2', 4403) // подписка на состояние приложения
-    showMessageNotification('Bob', 'на экране')
+    showMessageNotification('Bob', 'на экране', 'mesh-1')
     expect(h.plugin.showMessage).not.toHaveBeenCalled()
     h.state.appListener?.({ isActive: false })
-    showMessageNotification('Bob', 'в фоне')
+    showMessageNotification('Bob', 'в фоне', 'mesh-1')
     expect(h.plugin.showMessage).toHaveBeenCalledWith({
       title: 'Bob',
       body: 'в фоне',
-      tag: 'mesh',
+      tag: 'mesh-1',
       channel: 'mesh.android.messagesChannel',
     })
+    showMessageNotification('Bob', 'еще одно', 'mesh-2')
+    await cancelMessageNotification('mesh-1')
+    expect(h.plugin.cancelMessage).toHaveBeenCalledExactlyOnceWith({ tag: 'mesh-1' })
   })
 
   it('respects a revoked permission and rechecks on resume without prompting again', async () => {
@@ -137,16 +146,16 @@ describe('android radio bridge', () => {
     await Promise.resolve()
     expect(meshNotificationsDenied.value).toBe(true)
     h.state.appListener?.({ isActive: false })
-    showMessageNotification('Test', 'silent')
+    showMessageNotification('Test', 'silent', 'mesh-1')
     expect(h.plugin.showMessage).not.toHaveBeenCalled()
     h.state.appListener?.({ isActive: true })
     await Promise.resolve()
     expect(meshNotificationsDenied.value).toBe(false)
     h.state.appListener?.({ isActive: false })
-    showMessageNotification('Test', 'one')
+    showMessageNotification('Test', 'one', 'mesh-1')
     expect(h.plugin.showMessage).toHaveBeenCalledTimes(1)
     h.state.appListener?.({ isActive: true })
-    showMessageNotification('Test', 'back')
+    showMessageNotification('Test', 'back', 'mesh-1')
     expect(h.plugin.showMessage).toHaveBeenCalledTimes(1)
   })
 })

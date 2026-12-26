@@ -55,6 +55,9 @@ export const TRANSITIONS = {
   CUBIC: '0.3s cubic-bezier(0.645, 0.045, 0.355, 1)',
 } as const
 
+// Размеры кнопки выхода до раскрытия подписи, в пикселях.
+export const CLOSE_PETAL = { TOP: 16, HEIGHT: 28, VISIBLE: 34 } as const
+
 export const Z_INDEX = {
   // Локальные слои внутри секции — выше соседнего контента, ниже глобальных оверлеев.
   LOCAL_DROPDOWN: 10,

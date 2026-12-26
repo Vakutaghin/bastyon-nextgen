@@ -241,7 +241,7 @@ export const SC_MeshItemMeta = styled.span`
   color: var(--ui-text-dimmed);
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 `
 
 export const SC_MeshItemActions = styled.div`
@@ -301,6 +301,31 @@ export const SC_MeshInput = styled.input`
 `
 
 export const SC_MeshDetails = styled.details`
+  &.privacy {
+    overflow-wrap: anywhere;
+
+    > * + * {
+      margin-top: 12px;
+    }
+
+    summary {
+      color: var(--ui-primary);
+      font-weight: 600;
+    }
+
+    label {
+      min-width: 0;
+    }
+
+    li {
+      flex-wrap: wrap;
+    }
+
+    li > div:first-child {
+      flex: 1 1 220px;
+    }
+  }
+
   font-size: var(--orbit-font-sm);
   color: var(--ui-text-muted);
 

@@ -243,10 +243,17 @@ for (const design of ['classic', 'orbit']) {
     await peer.reply('LXMF source')
     await menuFor('LXMF source').click()
     await reply.click()
+    await draft.getByText('Вставить текстовую цитату').click()
+    await expect(input).toHaveValue('> LXMF source\n')
+    await input.fill('')
+    await menuFor('LXMF source').click()
+    await reply.click()
     await input.fill('Native answer')
     await input.press('Enter')
     const hash = 'be'.repeat(32)
-    await expect.poll(() => peer.relations?.()).toEqual([{ kind: 'reply', target: hash }])
+    await expect
+      .poll(() => peer.relations?.())
+      .toEqual([{ kind: 'reply', target: hash, quote: 'LXMF source' }])
     await expect(page.getByTestId('reply-quote').first()).toContainText('LXMF source')
     await menuFor('LXMF source').click()
     const reactions =
@@ -257,7 +264,7 @@ for (const design of ['classic', 'orbit']) {
     await expect
       .poll(() => peer.relations?.())
       .toEqual([
-        { kind: 'reply', target: hash },
+        { kind: 'reply', target: hash, quote: 'LXMF source' },
         { kind: 'reaction', target: hash },
       ])
     const panel = page.getByTestId('mesh-addresses')
@@ -290,7 +297,7 @@ test('shares and revokes a single radio address through encrypted Matrix without
     await panel.getByText('Отозвать через Matrix').click()
     await panel.getByText('Подтвердить').click()
     await expect.poll(() => matrix.sent.length).toBe(2)
-    await expect(panel).toContainText('Отзыв ожидает')
+    await expect(panel).toContainText('Отзыв отправлен, жду подтверждения собеседника')
     expect(matrix.sent.every((s) => JSON.parse(s).msgtype === 'm.encrypted')).toBe(true)
     expect(peer.received()).toEqual([])
   } finally {

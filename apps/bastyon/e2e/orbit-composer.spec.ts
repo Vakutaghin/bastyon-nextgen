@@ -39,13 +39,16 @@ async function setup(page: Page, width = 1440, route = '', tags: string[] = []) 
   )
   await page.goto(entry + route)
   await expect(page.locator('#app > *').first()).toBeAttached()
+  await signIn(page)
+  return composer(page)
+}
+async function signIn(page: Page) {
   await patchStore(page, 'auth', {
     address: owner,
     isAuthenticated: true,
     authState: 'authenticated',
     userProfile: { address: owner, name: 'Автор', reputation: 200 },
   })
-  return composer(page)
 }
 async function fits(editor: Locator) {
   await expect
@@ -79,6 +82,31 @@ test('В окне поста подсказки тегов открываютс�
   await field.press('Escape')
   await expect(list).toHaveCount(0)
   await expect(editor).toBeVisible()
+})
+
+test('После перезагрузки личный тег идет первым и выбирается одним нажатием', async ({ page }) => {
+  const editor = await setup(page, 1100, '', cloud)
+  await create(page).click()
+  await editor.locator('textarea').fill('Пора вставать')
+  const field = editor.getByPlaceholder(/Добавьте теги/)
+  await field.fill('Будильник')
+  await field.press('Enter')
+  await field.press('Escape')
+  await button(editor, 'Опубликовать').click()
+  await expect(editor).toHaveCount(0)
+  expect(await sent(page)).toMatchObject({ tags: ['будильник'] })
+
+  await page.reload()
+  await expect(page.locator('#app > *').first()).toBeAttached()
+  await signIn(page)
+  await create(page).click()
+  await field.click()
+  const suggestions = editor.getByRole('option')
+  await expect(suggestions).toHaveCount(cloud.length + 1)
+  await expect(suggestions.first()).toHaveText('#будильник')
+  await suggestions.first().click()
+  await expect(button(editor, 'Удалить тег будильник')).toBeVisible()
+  await expect(suggestions).toHaveCount(cloud.length)
 })
 
 test('На телефоне теги меняют сторону при открытии клавиатуры и прокрутке', async ({ page }) => {

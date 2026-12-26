@@ -269,7 +269,8 @@ export function useMessageMapping(ctx: ChatContext, decryption: MessageDecryptio
     // mesh-маршрут к нему (use-mesh-routes).
     const binding = (finalContent as Record<string, unknown> | null)?.bastyonMesh
     const revocation = (finalContent as Record<string, unknown> | null)?.bastyonMeshRevoke
-    if (binding || revocation) {
+    const ack = (finalContent as Record<string, unknown> | null)?.bastyonMeshAck
+    if (binding || revocation || ack) {
       const room = matrixService.getRoom(getEventRoomId(event))
       const partner =
         room &&
@@ -289,14 +290,16 @@ export function useMessageMapping(ctx: ChatContext, decryption: MessageDecryptio
         finalContent = { ...finalContent }
         Reflect.deleteProperty(finalContent, 'bastyonMesh')
         Reflect.deleteProperty(finalContent, 'bastyonMeshRevoke')
+        Reflect.deleteProperty(finalContent, 'bastyonMeshAck')
       } else {
         const routes = useMeshRoutesStore()
+        if (ack && (!own || eventId.startsWith('$'))) routes.restoreAck(ack, contact, own)
         if (own) {
-          if (revocation) routes.restoreWithdrawal(revocation, contact)
+          if (revocation && eventId.startsWith('$')) routes.restoreWithdrawal(revocation, contact)
           const list = (Array.isArray(binding) ? binding.slice(0, 3) : [binding])
             .map(verifyBinding)
             .filter((b) => b !== null && b.bastyon === ctx.authStore.address)
-          if (list.length)
+          if (list.length && eventId.startsWith('$'))
             routes.markShared(
               contact,
               list.filter((b) => b !== null)

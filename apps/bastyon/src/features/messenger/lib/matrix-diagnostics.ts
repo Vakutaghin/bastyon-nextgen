@@ -17,7 +17,7 @@ export function matrixDiagnostic(failure: MatrixFailure): string {
   const { stage, detail, retryAfterMs } = failure
   const retry = retryAfterMs ? ' retry=' + retryAfterMs + 'ms' : ''
   return [
-    stage + ' ' + detail + retry,
+    (stage === 'sync' ? 'Matrix ' : '') + stage + ' ' + detail + retry,
     'Bastyon ' + CURRENT_APP_VERSION + ' ' + platform,
     new Date().toISOString(),
   ].join(' | ')

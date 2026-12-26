@@ -586,6 +586,9 @@ export const useMessengerStore = defineStore('messenger', () => {
               flushReadMarkers: readMarkers.flush,
               onTokenRejected: recoverFromRejectedToken,
               silences: screen.silences,
+              checkMeshPermissions: exchange.checkMeshPermissions,
+              waitingForMesh: exchange.waitingForMesh,
+              replyToBinding: exchange.replyToBinding,
               archive: {
                 noteRoom: archiveSync.noteRoom,
                 remove: (roomId, ids) => void archive.remove(roomId, ids),
@@ -607,6 +610,7 @@ export const useMessengerStore = defineStore('messenger', () => {
               'accountData',
               (event: { getType?: () => string; getContent?: () => unknown }) => {
                 const type = event?.getType?.()
+                if (type === 'm.ignored_user_list') exchange.checkMeshPermissions()
                 if (type === 'm.push_rules') scheduleLoadDialogs()
                 else if (type === CHANNELS_ACCOUNT_DATA) channels.applyRemote(event.getContent?.())
                 // Личные списки видео и аудио поменяли на другом устройстве.
@@ -1110,6 +1114,7 @@ export const useMessengerStore = defineStore('messenger', () => {
     listActivity,
     /** То же для шапки открытого чата: ещё и его сообщения. */
     chatActivity,
+    hasMeshRoute: (d: Dialog) => !!meshRoutes.routeOf(d.id, d),
     activeMeshRoute: meshRoutes.active,
     toggleMeshRoute: meshRoutes.toggleForced,
     ...exchange,

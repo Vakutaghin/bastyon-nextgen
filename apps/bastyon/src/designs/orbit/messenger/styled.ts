@@ -218,6 +218,11 @@ export const SC_Window = styled.section`
   }
 
   @media (max-height: ${() => VIEWPORT_HEIGHTS.KEYBOARD_OPEN}) {
+    html[data-keyboard='open'] &:focus-within > .status,
+    html[data-keyboard='open'] &:focus-within > .error {
+      display: none;
+    }
+
     header {
       padding-block: 0;
     }

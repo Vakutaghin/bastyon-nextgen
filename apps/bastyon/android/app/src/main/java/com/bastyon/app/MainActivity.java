@@ -96,6 +96,11 @@ public class MainActivity extends BridgeActivity {
         // Вместе с вырезом камеры: с targetSdk 35 окно рисуется и под ним, а
         // телефон боком держит вырез сбоку — там, где у панелей отступа нет.
         View root = window.getDecorView();
+        // Edge-to-edge can leave the entire WebView behind the IME. Resize its
+        // host, so fixed elements and both chat layouts share the visible height.
+        View content = findViewById(android.R.id.content);
+        content.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) ->
+            fitKeyboard(root, content));
         ViewCompat.setOnApplyWindowInsetsListener(root, (v, insets) -> {
             Insets safe = insets.getInsets(
                 WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
@@ -104,6 +109,8 @@ public class MainActivity extends BridgeActivity {
             // Клавиатура закрывает полосу жестов: снизу отступать не от чего.
             // Иначе панель над клавиатурой получала лишний пустой зазор.
             boolean imeVisible = insets.isVisible(WindowInsetsCompat.Type.ime());
+            keyboardBottom = imeVisible ? insets.getInsets(WindowInsetsCompat.Type.ime()).bottom : 0;
+            fitKeyboard(root, content);
             int bottomPx = imeVisible ? 0 : Math.round(safe.bottom / density);
             int leftPx = Math.round(safe.left / density);
             int rightPx = Math.round(safe.right / density);
@@ -134,6 +141,22 @@ public class MainActivity extends BridgeActivity {
                       | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
                 );
             }
+        }
+    }
+
+    private int keyboardBottom;
+
+    private void fitKeyboard(View root, View content) {
+        // Some versions of Android already shrink the content frame. Only
+        // subtract the remaining overlap, including after rotation or resume.
+        int[] position = new int[2];
+        content.getLocationInWindow(position);
+        int bottom = position[1] + content.getHeight();
+        int overlap = keyboardBottom == 0 ? 0 :
+            Math.min(content.getHeight(), Math.max(0, bottom - (root.getHeight() - keyboardBottom)));
+        if (content.getPaddingBottom() != overlap) {
+            content.setPadding(content.getPaddingLeft(), content.getPaddingTop(),
+                content.getPaddingRight(), overlap);
         }
     }
 

@@ -1,6 +1,6 @@
 import { canonicalMarket } from '@/mini-apps/store/permissions-store'
 import { barteron, marketPath } from '@nextgen/barteron/identity'
-import { isMarketPreview } from '@/mini-apps/registry/barteron'
+import { isBarteron } from '@/mini-apps/registry/barteron'
 import { useMiniAppShell } from './use-mini-app-shell'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -42,7 +42,7 @@ export function useMiniAppPage() {
   )
 
   const { mediaBlocked } = useTorMedia()
-  const market = computed(() => isMarketPreview(appId.value))
+  const market = computed(() => isBarteron(appId.value))
   const invalidMarket = computed(() => {
     const app = appsStore.byId(appId.value)
     return market.value && (!app || !canonicalMarket(app))

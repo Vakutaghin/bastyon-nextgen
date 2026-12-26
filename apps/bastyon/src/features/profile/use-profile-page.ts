@@ -114,12 +114,10 @@ export function useProfilePage() {
       } else {
         const person = await requestProfile(address, true)
         if (request !== generation) return
-        profile.value = person ?? {
-          address,
-          name: identifier,
-          hash: '',
-          id: 0,
-        }
+        // An empty or mismatched light response is not a loaded profile.
+        // Keep the private pending-registration placeholder above for our own account.
+        if (!person) throw new UserError(t('profile.loadFailed'))
+        profile.value = person
         void loadPublicationCounts(address, request)
       }
 
@@ -251,6 +249,10 @@ export function useProfilePage() {
     isOwnPendingProfile,
     onProfileLoaded,
     onProfileEdited,
-    retry: () => fetchUserProfile(String(route.params.userName)),
+    retry() {
+      const name = route.params.userName
+      if (!loading.value && error.value && typeof name === 'string' && name)
+        return fetchUserProfile(name)
+    },
   }
 }

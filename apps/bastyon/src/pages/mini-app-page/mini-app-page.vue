@@ -2,11 +2,7 @@
 import { useMiniAppPage } from '@/features/mini-apps/use-mini-app-page'
 import EmbeddedRoot from '@/integrations/barteron/embedded-root.vue'
 import { CloseOutlined } from '@/components/icons'
-import {
-  SC_ClosePetal,
-  SC_ClosePetalLabel,
-  SC_ClosePetalIcon,
-} from '@/mini-apps/ui/mini-app-frame.styled'
+import { SC_ClosePetal, SC_ClosePetalLabel, SC_ClosePetalIcon } from '@/styles/close-petal.styled'
 import MiniAppFrame from '@/mini-apps/ui/mini-app-frame.vue'
 import { SC_Page } from './mini-app-page.styled'
 const {

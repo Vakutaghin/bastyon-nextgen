@@ -2,6 +2,8 @@
  * Собеседники LXMF: кто объявился в сети, написать по адресу, открыть
  * бумажное сообщение (ссылка `lxm://` или её QR-код).
  */
+import { appToast } from '@/services/toast/app-toast'
+import { useTorStore } from '@/stores/tor-store'
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { storeToRefs } from 'pinia'
@@ -13,8 +15,18 @@ export function useRnsPeers() {
   const { t } = useI18n()
   const rns = useReticulumStore()
   const { contacts } = storeToRefs(rns)
-  const shown = computed(() => contacts.value.slice(0, 50))
-  const describe = useRnsPeerMeta()
+  const limit = ref(50)
+  const shown = computed(() => contacts.value.slice(0, limit.value))
+  const empty = computed(() => {
+    if (rns.interfaces.length) return t('mesh.rns.peers.empty')
+    if (rns.config.interfaces.some((i) => i.kind !== 'rnode')) {
+      if (useTorStore().wantsTor) return t('mesh.blockedTor')
+      if (rns.startedWithTor) return t('mesh.restartTor')
+    }
+    return t('mesh.rns.node.noInterfaces')
+  })
+  const meta = useRnsPeerMeta()
+  const describe = (p: Parameters<typeof meta>[0]) => meta(p, true)
   const { writeToLxmf } = useMeshOpenChat()
 
   const addressInput = ref('')
@@ -22,10 +34,15 @@ export function useRnsPeers() {
 
   const act = useMeshAction()
   const paperInput = ref('')
-  const paperValid = computed(() => /^lxm:\/\/[\w\-/]+=*$/i.test(paperInput.value.trim()))
+  const isPaper = (uri: string) => /^lxm:\/\/[\w\-/]+={0,2}$/.test(uri.trim())
+  const paperValid = computed(() => isPaper(paperInput.value))
   const scanning = ref(false)
 
   async function openPaper(uri: string): Promise<void> {
+    if (!isPaper(uri)) {
+      appToast.error({ message: t('mesh.errors.rns_bad_paper') })
+      return
+    }
     if (await act(() => rnsIngest(uri.trim()), t('mesh.rns.paper.done'))) paperInput.value = ''
   }
 
@@ -43,6 +60,8 @@ export function useRnsPeers() {
   return {
     t,
     contacts,
+    limit,
+    empty,
     shown,
     describe,
     writeToLxmf,

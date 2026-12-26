@@ -86,8 +86,61 @@ async function setup(page: Page, design: Design, withMedia = false) {
 }
 for (const design of designs) {
   test.describe(design + ' - встроенный Barteron', () => {
-    test.skip(process.env.VITE_BARTERON_MODE !== 'embedded', 'Предпросмотр для разработки')
     test.setTimeout(120000)
+    test('кнопка выезжает без сдвига шапки, виджет только над встроенным рынком', async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width: 1200, height: 820 })
+      const { visit, root, check } = await setup(page, design)
+      await page.route('**/_matrix/**', (route) => route.abort())
+      await visit('/miniapps')
+      await signInFromCatalog(page)
+      const launcher = page.getByTestId('chat-launcher')
+      await expect(launcher).toBeVisible()
+      await goTo(page, base)
+      const create = root.locator('.header__create')
+      await expect(create).toBeVisible({ timeout: 30000 })
+      const petal = page.getByTestId('miniapp-close')
+      const left = () => petal.evaluate((el) => Math.round(el.getBoundingClientRect().left))
+      await expect.poll(left, { timeout: 10000 }).toBe(1200 - 34)
+      const header = await create.boundingBox()
+      const width = (await petal.boundingBox())!.width
+      expect(width).toBeGreaterThan(34)
+      await expect(petal).toHaveCSS('transition-property', /transform/)
+      await page.mouse.move(1182, 30)
+      await expect.poll(left).toBe(Math.round(1200 - width))
+      expect(await create.boundingBox()).toEqual(header)
+      await page.mouse.move(500, 500)
+      await expect.poll(left).toBe(1200 - 34)
+      expect(await create.boundingBox()).toEqual(header)
+      await check()
+
+      await expect(launcher).toBeVisible()
+      const box = (await launcher.boundingBox())!
+      expect(box.x).toBeGreaterThan(1100)
+      expect(box.y).toBeGreaterThan(720)
+      await patchStore(page, 'appPreferences', { chatButton: false })
+      await expect(launcher).toHaveCount(0)
+      await patchStore(page, 'appPreferences', { chatButton: true })
+      await launcher.click()
+      const widget =
+        design === 'Classic'
+          ? page.locator('[data-testid="chat-launcher"][aria-expanded="true"]')
+          : page.getByTestId('orbit-messenger')
+      await expect(widget).toBeVisible()
+      await page.keyboard.press('Escape')
+      await expect(widget).toHaveCount(0)
+      await expect(page.getByRole('dialog')).toHaveCount(0)
+      await expect(create).toBeVisible()
+      await launcher.click()
+      await expect(widget).toBeVisible()
+      await goTo(page, '/app/app.pocketnet.docs')
+      await expect(page.locator('iframe')).toBeVisible({ timeout: 30000 })
+      await expect(launcher).toHaveCount(0)
+      await expect(widget).toHaveCount(0)
+      await goTo(page, '/miniapps')
+      await expect(launcher).toBeVisible()
+    })
     test('подпись по запросу, опрос, модерация и кошелек', async ({ page }) => {
       const { visit, root, check } = await setup(page, design)
       const calls: string[] = []

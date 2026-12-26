@@ -72,9 +72,8 @@ test('открыли по ссылке — закрытие ведёт на ле
 
 test('HTML без сигнала SDK: таймаут и повторный запуск в новом iframe', async ({ page }) => {
   let loads = 0
-  const embedded = process.env.VITE_BARTERON_MODE === 'embedded'
-  const site = embedded ? 'https://docs.pocketnet.app/' : 'https://barteron.club/'
-  const name = embedded ? /Bastyon documentation.*инициализац/i : /Barteron.*инициализац/i
+  const site = 'https://docs.pocketnet.app/'
+  const name = /Bastyon documentation.*инициализац/i
   await page.route(site, async (route) => {
     loads++
     await route.fulfill({
@@ -85,7 +84,7 @@ test('HTML без сигнала SDK: таймаут и повторный за�
   })
   await start(page, '/miniapps')
   await page.clock.install()
-  await go(page, embedded ? '/app/app.pocketnet.docs' : '/app/barteron.pocketnet.app')
+  await go(page, '/app/app.pocketnet.docs')
   await expect(page.getByText(name)).toBeVisible()
   await page.clock.fastForward(46_000)
   const retry = page.getByRole('button', { name: 'Повторить', exact: true })

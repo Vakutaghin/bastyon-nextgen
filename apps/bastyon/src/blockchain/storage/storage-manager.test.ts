@@ -143,6 +143,20 @@ describe('clearAllUserData', () => {
 })
 
 describe('clearAccountScopedLocalData', () => {
+  it('стирает недавние теги на всех языках аккаунта, при полном выходе - всех аккаунтов', () => {
+    const first = 'bastyon_recent_post_tags:P1:'
+    const second = 'bastyon_recent_post_tags:P10:ru'
+    localStorage.setItem(first + 'ru', '["утро"]')
+    localStorage.setItem(first + 'en', '["morning"]')
+    localStorage.setItem(second, '["вечер"]')
+    clearAccountScopedLocalData('P1')
+    expect(localStorage.getItem(first + 'ru')).toBeNull()
+    expect(localStorage.getItem(first + 'en')).toBeNull()
+    expect(localStorage.getItem(second)).toBe('["вечер"]')
+    clearAllUserData()
+    expect(localStorage.getItem(second)).toBeNull()
+  })
+
   it('Р5: стирает черновики и список диалогов удаляемого аккаунта, чужие не трогает', () => {
     localStorage.setItem('bastyon_post_draft:P1', 'draft')
     localStorage.setItem('BST_MSG_DIALOGS_P1', '{"v":1,"dialogs":[]}')

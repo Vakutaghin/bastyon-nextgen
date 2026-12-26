@@ -2506,6 +2506,7 @@ export default {
     pendingTitle: 'Registro en curso',
     pendingDescription:
       'Tu cuenta se está registrando en la blockchain. Suele tardar unos minutos. Cuando termine, el perfil estará totalmente disponible.',
+    tryAgain: 'Volver a intentar',
     userNotFound: 'Usuario no encontrado',
     loadFailed: 'No se pudo cargar el perfil',
     reputation: 'Reputación',
@@ -3179,7 +3180,19 @@ export default {
   },
   mesh: {
     title: 'Redes mesh',
-    lead: 'Chatea por radio LoRa, sin internet ni cobertura móvil. Conecta una radio Meshtastic o MeshCore por USB, Bluetooth o Wi-Fi: sus chats aparecerán en el mensajero junto a los habituales.',
+    lead: 'Conecta una radio Meshtastic o MeshCore o inicia Reticulum por red o RNode. Abre Mensajes para chatear.',
+    removeLocal: 'Eliminar para mí',
+    removeNotice:
+      'Se borran el mensaje y los adjuntos de este dispositivo. Una transferencia iniciada puede terminar. Los demás conservan sus copias.',
+    peerChanged: 'El vínculo LXMF ha cambiado. Vuelve a elegir el destinatario.',
+    checkPeer: 'Comprueba el destinatario LXMF',
+    announced: 'Nombre sin verificar',
+    linked: 'Dirección vinculada a Bastyon',
+    blockedTor: 'Desactivado con Tor para proteger tu IP',
+    restartTor: 'Reinicia el nodo para usar TCP y LAN tras desactivar Tor.',
+    morePeers: 'Mostrar más',
+    slots: 'Espacios usados',
+    configured: 'Ajustes guardados',
     desktopOnly:
       'La radio se conecta en la aplicación de escritorio (macOS, Windows, Linux) y en Android.',
     module: {
@@ -3270,7 +3283,7 @@ export default {
       model: 'Dispositivo',
       firmware: 'Firmware',
       radio: 'Radio',
-      radioValue: '{freq} MHz · ancho {bw} kHz · SF{sf}',
+      radioValue: 'F {freq} MHz · BW {bw} kHz · SF {sf} · CR {cr}',
       battery: 'Batería',
       batteryValue: '{volts} V',
       key: 'Clave del nodo',
@@ -3450,7 +3463,28 @@ export default {
       matrix: 'De Matrix',
       lxmf: 'De LXMF',
       shared: 'Mi dirección',
-      pending: 'Revocación pendiente, recepción sin confirmar',
+      pending: 'Revocación preparada, envío sin confirmar',
+      sent: 'Revocación enviada, pendiente de confirmación',
+      confirmed: 'El contacto confirmó que aplicó la revocación',
+      acknowledged: 'Confirmación enviada',
+      acknowledge: 'Confirmar aplicación',
+      ackText: 'He aplicado la revocación de la dirección de {net}.',
+      privacy: 'Direcciones y privacidad',
+      recipients: 'Destinatarios de mis direcciones',
+      person: 'Nombre o dirección',
+      date: 'Fecha',
+      allNets: 'Todas las redes',
+      empty: 'Sin resultados',
+      chat: 'Abrir chat',
+      permissions: 'Permisos de un solo uso',
+      auto: 'Al recibir la próxima actualización de dirección de {net} en este chat, enviar mi dirección de esa red una vez. Caduca al desconectar o reiniciar.',
+      knownOnly: 'Aceptar solo remitentes conocidos',
+      knownHint:
+        'Aceptar mensajes firmados de direcciones de chats privados de Matrix o de la lista de permitidos. Los bloqueos tienen prioridad. Se descartan los mensajes rechazados.',
+      allow: 'Permitir',
+      blocked: 'Bloqueado',
+      allowed: 'Permitido',
+      unsaved: 'No se pudieron guardar los ajustes. Los cambios solo se aplican hasta reiniciar.',
       received: 'Revocación recibida',
       revoke: 'Revocar por Matrix',
       resend: 'Reintentar por Matrix',
@@ -3499,6 +3533,10 @@ export default {
         announce: 'Anunciarme',
         announceHint:
           'El anuncio comunica a la red tu dirección y tu nombre, para que te encuentren en sus listas de contactos.',
+        oneDevice:
+          'La cuenta tiene una sola dirección LXMF. Cada dispositivo guarda su historial. Desactiva el inicio automático y detén este nodo antes de usar otro dispositivo.',
+        relinquish: 'Detener y quitar el inicio automático',
+        unsaved: 'No se guardaron los ajustes. El nodo podría iniciarse al volver a entrar.',
         autostart: 'Iniciar el nodo al entrar en la cuenta',
       },
       ifaces: {
@@ -3713,6 +3751,8 @@ export default {
       login_timeout: 'La sala no respondió: la contraseña no era correcta o no oye la radio.',
       login_failed: 'La sala no te dejó entrar.',
       no_account_key: 'No hay clave de la cuenta: vuelve a entrar.',
+      rns_stop_failed:
+        'No se confirmó la parada del nodo. Intenta detenerlo de nuevo antes de cambiar de dispositivo.',
       rns_not_running: 'El nodo Reticulum no está en marcha.',
       mesh_module_missing:
         'El módulo de redes mesh no está instalado: descárgalo en la página «Redes mesh».',

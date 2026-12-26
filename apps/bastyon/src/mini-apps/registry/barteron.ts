@@ -1,12 +1,7 @@
 import { barteron } from '@nextgen/barteron/identity'
 import icon from '@nextgen/barteron/icon.png'
 
-// Opt-in for closed builds. Release defaults to the original mini-app.
-// Build configuration, never the URL, a stored manifest or a registry response.
-export const barteronMode: 'embedded' | 'iframe' =
-  import.meta.env.VITE_BARTERON_MODE === 'embedded' ? 'embedded' : 'iframe'
-export const previewBarteron = barteronMode === 'embedded'
-export const isMarketPreview = (id: unknown) => previewBarteron && id === barteron.id
+export const isBarteron = (id: unknown) => id === barteron.id
 export const barteronIcon = icon
 
 type Identity = { id: string; publicId?: string; scope?: string; name?: string }

@@ -1,24 +1,14 @@
-import { barteron } from '@nextgen/barteron/identity'
-import { visibleRemote } from '@/mini-apps/catalog/resolve-visible-apps'
+import { barteronPin, visibleRemote } from '@/mini-apps/catalog/resolve-visible-apps'
 import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useFavoriteMiniAppsStore } from '@/mini-apps/store/favorites-store'
-import { getBuiltInIconUrl } from '@/mini-apps/registry/built-in'
 
 export function usePinnedApps() {
   const router = useRouter()
   const route = useRoute()
   const favStore = useFavoriteMiniAppsStore()
 
-  const items = computed(() => [
-    {
-      id: barteron.id,
-      name: barteron.name,
-      scope: barteron.scope,
-      icon: getBuiltInIconUrl(barteron.scope),
-    },
-    ...favStore.items.filter((f) => f.id !== barteron.id && visibleRemote(f)),
-  ])
+  const items = computed(() => [barteronPin, ...favStore.items.filter(visibleRemote)])
 
   const brokenIcons = ref(new Set<string>())
 

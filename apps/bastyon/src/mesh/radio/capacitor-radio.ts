@@ -52,6 +52,7 @@ interface MeshRadioPlugin {
   }): Promise<void>
   bleRead(o: { link: number; characteristic: string }): Promise<{ data: string }>
   setNotice(o: { title: string; text: string; channel: string }): Promise<void>
+  cancelMessage(o: { tag: string }): Promise<void>
   showMessage(o: { title: string; body: string; tag: string; channel: string }): Promise<void>
   requestNotifications(): Promise<{ enabled: boolean }>
   notificationStatus(): Promise<{ enabled: boolean }>
@@ -148,12 +149,15 @@ async function prepareForeground(): Promise<void> {
 }
 
 /** Уведомление о сообщении по радио — если приложение сейчас в фоне. */
-export function showMessageNotification(title: string, body: string): void {
+export function cancelMessageNotification(tag: string) {
+  return MeshRadio.cancelMessage({ tag })
+}
+export function showMessageNotification(title: string, body: string, tag: string): void {
   if (appActive || meshNotificationsDenied.value) return
   void MeshRadio.showMessage({
     title,
     body,
-    tag: 'mesh',
+    tag,
     channel: t('mesh.android.messagesChannel'),
   }).catch(() => {})
 }

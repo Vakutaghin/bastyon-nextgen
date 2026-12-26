@@ -224,7 +224,7 @@ fn attachments_of(fields: &[(Value, Value)]) -> (Vec<Attachment>, String) {
         let Some(items) = value.as_array() else {
             continue;
         };
-        match key.as_uint().map(|k| k as u8) {
+        match key.as_uint().and_then(|k| u8::try_from(k).ok()) {
             Some(FIELD_IMAGE) => {
                 let format = items.first().and_then(text_of).unwrap_or_default();
                 let Some(bytes) = items.get(1).and_then(Value::as_bin) else {
@@ -268,10 +268,12 @@ fn attachments_of(fields: &[(Value, Value)]) -> (Vec<Attachment>, String) {
                     Some(bytes)
                         if (AM_OPUS_OGG as u64..=AM_OPUS_LOSSLESS as u64).contains(&mode) =>
                     {
+                        // MeshChat can put Chromium MediaRecorder WebM under mode 0x10.
+                        let webm = bytes.starts_with(&[0x1a, 0x45, 0xdf, 0xa3]);
                         out.push(Attachment {
                             kind: "audio".into(),
-                            name: "voice.ogg".into(),
-                            mime: "audio/ogg".into(),
+                            name: if webm { "voice.webm" } else { "voice.ogg" }.into(),
+                            mime: if webm { "audio/webm" } else { "audio/ogg" }.into(),
                             data: b64(bytes),
                         })
                     }
@@ -381,6 +383,11 @@ fn message_event(d: &LxmDelivery) -> RnsEvent {
         },
         method: method_name(d.method).to_string(),
         attachments,
+        fields: if d.signature_valid == Some(true) {
+            relations::read(&d.fields)
+        } else {
+            None
+        },
         custom: if d.signature_valid == Some(true) {
             custom_of(&d.fields)
         } else {
@@ -959,6 +966,7 @@ fn jobs(router: &mut LxmRouter) {
 }
 
 mod delivery;
+mod relations;
 
 impl Ctx {
     fn node(&self) -> Result<Arc<RnsNode>, String> {
@@ -1849,6 +1857,7 @@ impl Runtime {
                     if c.kind.len() > 64 || c.data.len() > MAX_CUSTOM_BYTES {
                         return Err(err("rns_too_large"));
                     }
+                    relations::append(&mut fields, c, content);
                     fields.push((Value::UInt(FIELD_CUSTOM_TYPE as u64), Value::Str(c.kind.clone())));
                     fields.push((
                         Value::UInt(FIELD_CUSTOM_DATA as u64),
@@ -1860,7 +1869,12 @@ impl Runtime {
             method: lx_method,
         };
         // id не зависит от штампа — его можно вернуть сразу, а штамп считать потом.
-        job.id = self.ctx.sign_pack(&job, None)?.message_hash;
+        let packet = self.ctx.sign_pack(&job, None)?;
+        // Leave room for the optional MessagePack bin header and stamp.
+        if packet.packed.len() + STAMP_SIZE + 2 > 1_000_000 {
+            return Err(err("rns_too_large"));
+        }
+        job.id = packet.message_hash;
         let id = hex::encode(job.id);
         self.ctx.queue(job, fallback);
         Ok(id)
@@ -2262,7 +2276,7 @@ mod tests {
                 timestamp: 0.0,
                 title: vec![],
                 content: vec![],
-                fields: vec![],
+                fields: vec![(Value::UInt(0x30), Value::Bin(vec![3; 32]))],
                 message_hash: [2; 32],
                 signature_valid,
                 stamp: None,
@@ -2270,8 +2284,8 @@ mod tests {
                 transport_encryption: String::new(),
                 method: DeliveryMethod::Direct,
             });
-            assert!(matches!(event, RnsEvent::Message { signature, signed, .. }
-                if signature == expected && signed == (expected == "verified")));
+            assert!(matches!(event, RnsEvent::Message { signature, signed, fields, .. }
+                if signature == expected && signed == (expected == "verified") && fields.is_some() == signed));
         }
     }
 
@@ -2340,6 +2354,8 @@ mod interop {
 
     const VECTOR: &str = "9a2c2d869aee8ed2fd877980617a5a028d09a55c762e93f49b030cfbe242d67c8d3f41ca3cb59fb2ec7601471e34345193f6b0a04b76d8f936c1024e7f4a2de0";
     const WAIT: Duration = Duration::from_secs(40);
+
+    mod fields;
 
     struct Peer {
         child: Child,
@@ -2646,8 +2662,11 @@ mod interop {
         expect_ev(&rx, "opportunistic from python", |ev| is_message(ev, "hi opp", "opportunistic"));
         peer.expect("python opportunistic delivered", |v| v["state"] == json!({"tag": "o", "state": "delivered"}));
 
+        fields::check_fields(&mut peer, &runtime, &rx, to, &our, &id);
+
         // Вложения в обе стороны: картинка — FIELD_IMAGE, файл — FIELD_FILE_ATTACHMENTS.
-        let photo = b64(&[0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]);
+        // Synthetic 8x8 WebP and 80 ms of silent Ogg Opus, generated with ffmpeg.
+        let photo = "UklGRjwAAABXRUJQVlA4IDAAAADQAQCdASoIAAgAAgA0JaACdLoB+AADsAD+8Oj3/yC5YXXI1/8gP+QH/ID/+PIAAAA=".to_string();
         let id = runtime
             .send(
                 to,
@@ -2656,13 +2675,13 @@ mod interop {
                 &[
                     Attachment {
                         kind: "image".into(),
-                        name: "photo.jpg".into(),
-                        mime: "image/jpeg".into(),
+                        name: "photo.webp".into(),
+                        mime: "image/webp".into(),
                         data: photo.clone(),
                     },
                     Attachment {
                         kind: "file".into(),
-                        name: "plan.txt".into(),
+                        name: "план.txt".into(),
                         mime: "text/plain".into(),
                         data: b64(b"plan"),
                     },
@@ -2672,11 +2691,11 @@ mod interop {
             )
             .unwrap();
         let got = peer.expect("attachments", |v| v["message"]["content"] == json!("фото и план"));
-        assert_eq!(got["message"]["fields"]["6"], json!(["jpg", photo]));
-        assert_eq!(got["message"]["fields"]["5"], json!([["plan.txt", b64(b"plan")]]));
+        assert_eq!(got["message"]["fields"]["6"], json!(["webp", photo]));
+        assert_eq!(got["message"]["fields"]["5"], json!([["план.txt", b64(b"plan")]]));
         expect_ev(&rx, "attachments delivered", |ev| is_state(ev, &id, "delivered"));
         peer.cmd(json!({"send": our, "text": "картинка из Python", "method": "direct",
-            "image": ["webp", b64(b"RIFFwebp")], "files": [["notes.md", b64(b"# hi")]]}));
+            "image": ["webp", photo], "files": [["notes.md", b64(b"# hi")]]}));
         let ev = expect_ev(&rx, "attachments from python", |ev| is_message(ev, "картинка из Python", "direct"));
         match ev {
             RnsEvent::Message { attachments, .. } => assert_eq!(
@@ -2686,7 +2705,7 @@ mod interop {
                         kind: "image".into(),
                         name: "image.webp".into(),
                         mime: "image/webp".into(),
-                        data: b64(b"RIFFwebp"),
+                        data: photo,
                     },
                     Attachment {
                         kind: "file".into(),
@@ -2718,7 +2737,7 @@ mod interop {
         assert!(matches!(ev, RnsEvent::Message { custom: Some(ref c), .. } if *c == custom));
 
         // Голос: FIELD_AUDIO в режиме AM_OPUS_OGG (0x10) в обе стороны.
-        let voice = b64(b"OggS\0\x02voice");
+        let voice = "T2dnUwACAAAAAAAAAAA6ILOVAAAAANtr2WABE09wdXNIZWFkAQE4AYA+AAAAAABPZ2dTAAAAAAAAAAAAADogs5UBAAAANLKVZAE9T3B1c1RhZ3MMAAAATGF2ZjYyLjMuMTAwAQAAAB0AAABlbmNvZGVyPUxhdmM2Mi4xMS4xMDAgbGlib3B1c09nZ1MABDgQAAAAAAAAOiCzlQIAAAA7f5E4BQcGBgYGCAvkuaC8hAgHxrMOxggHxrMOxggHxrMOxggHxrMOxg==".to_string();
         let id = runtime
             .send(
                 to,

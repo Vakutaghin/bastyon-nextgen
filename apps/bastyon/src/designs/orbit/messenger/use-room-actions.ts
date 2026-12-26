@@ -45,7 +45,9 @@ export function useRoomActions(
   const find = (id: string) => live.value.find((m) => m.id === id)
   const selected = computed(() => live.value.filter((m) => selection.has(m.id)))
   const mine = (m: Message) => m.senderId === 'me' || m.senderId === store.currentUser.id
-  const canRemove = (list: Message[]) => canDeleteAll(list, mine, store.canDeleteOthers)
+  const localMesh = (list: Message[]) => list.length === 1 && isMeshTransport(list[0]?.transport)
+  const canRemove = (list: Message[]) =>
+    localMesh(list) || canDeleteAll(list, mine, store.canDeleteOthers)
   const author = (m: Message) =>
     mine(m)
       ? store.currentUser.name || t('messenger.you')
@@ -198,6 +200,7 @@ export function useRoomActions(
   const reason = computed(() => {
     const [m] = pending.value
     if (!m) return ''
+    if (localMesh(pending.value)) return t('mesh.removeNotice')
     if (discard.value) return t('messenger.discardUnsentText')
     if (pending.value.length > 1) return t('messenger.selection.deleteText')
     if (m.localOnly) return t('messenger.archive.deleteLocalOnly')
@@ -217,7 +220,10 @@ export function useRoomActions(
         try {
           if (discard.value && m.status === 'failed' && mine(m) && !isMeshTransport(m.transport))
             await store.discardMessage(room, m.id)
-          else if (!discard.value && canRemove([m])) await store.deleteMessage(room, m.id)
+          else if (isMeshTransport(m.transport) && list.length === 1)
+            await useMeshChatStore().deleteMessage(m.chatId, m.id)
+          else if (!discard.value && !isMeshTransport(m.transport) && canRemove([m]))
+            await store.deleteMessage(room, m.id)
           else failed++
         } catch {
           failed++
@@ -259,6 +265,7 @@ export function useRoomActions(
     share,
     preparing,
     selected,
+    localMesh,
     canRemove,
     canReact,
     editable,
