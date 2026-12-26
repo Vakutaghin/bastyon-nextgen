@@ -47,6 +47,8 @@ In the desktop app, radios and Reticulum work through the mesh networks module �
 
 The module is updated together with the app: the app downloads the new version by itself and puts it in place the next time the module starts. To remove the module, go to **“Settings”** → **“Modules”** → **“Mesh networks module”** → **“Remove”**. Radios disconnect and the Reticulum node stops, while your chats and settings stay.
 
+Before replacing the module, Bastyon checks the archive and starts the new module to confirm compatibility. If the download stops or the check fails, the previous module stays in place. A completed download can be installed offline at the next start. Linux requires libdbus-1.so.3, provided by the libdbus-1-3 package on Debian and Ubuntu.
+
 ## Connect a radio
 
 Account menu → **Mesh networks**. Pick the network tab — **Meshtastic** or **MeshCore** — and a way to connect:
@@ -60,7 +62,11 @@ Account menu → **Mesh networks**. Pick the network tab — **Meshtastic** or *
 
 Android supports Bluetooth, USB via OTG and Wi-Fi. If you deny Bluetooth or USB access, grant permission and reconnect manually. Allow message notifications in Android settings to get alerts in the background. Incoming messages are still saved if you decline.
 
-The radios and Reticulum share one background service. It stops when all radios disconnect and the node stops. Android power restrictions may delay delivery with the screen off. After rebooting your phone, open the app and sign in.
+On Android, **"Keep radios and Reticulum running in the background"** is enabled by default for all accounts on this device. Radios and Reticulum share one service with a silent ongoing notification. It stops when the last connection closes.
+
+Turning the switch off stops the service. Your current connections stay open, but Android can suspend the app in the background. To stop communication, disconnect the radios and stop the node. Radio auto-connect and Reticulum auto-start have separate settings.
+
+Android may delay delivery with the screen off even with this service enabled. After a reboot, unlock the phone, open Bastyon and sign in. If Android stops the app, reopen it.
 
 The app remembers the last radio for each network and account. After connecting, you can enable **Connect on sign-in** for this radio. This is off by default. If a different radio answers at the same address, connect manually and enable the setting again if desired.
 
@@ -98,7 +104,44 @@ When a key changes, Bastyon pauses sending and retries to that node. Expand the 
 
 A radio holds up to eight channels, the primary one included.
 
+### Additional settings
+
+Open "Node settings" on the connected radio card. Edit one section at a time. Depending on hardware and firmware, you can change the role, hop limit (1-7), position precision per channel, six-digit Bluetooth PIN, power saving, Wi-Fi and telemetry intervals. An interval of 0 uses the firmware default. Older versions may lack a separate telemetry switch. Wait for the acknowledgement and check the values after reconnecting. A timeout leaves the outcome unknown.
+
+- Set precision to 0 to stop sharing position on a channel. At 32 bits channel members can receive exact coordinates. Consider who can read a public channel.
+- Configure credentials over USB or a secure paired connection. TCP 4403 has no encryption or password. Wi-Fi may disable Bluetooth. Turning off Wi-Fi here clears the SSID and password on the radio. Settings may cause a restart or be unsupported by your device.
+
+### Channel sets and QR
+
+Paste a link and select "Preview", or open QR and choose an image file or camera. Adding skips matching channels. Check any name shared by two different keys. "Replace all channels" also changes the primary and removes omitted channels. Review the list and save your own set before confirming. If the connection drops during a write, reconnect and check every slot.
+
+LoRa values in the link are shown for comparison. Set the region and preset separately. Newly imported channels have position sharing and MQTT off. The full set QR contains all channel keys. Sharing a secondary channel that inherits its key also discloses the primary key.
+
+### Network and measurements
+
+Expand "Network and measurements" in the node list to see readings from your radio and the selected node. Each metric has its own age. Node database snapshots use last heard time as an approximation. Readings older than one hour are highlighted. TX airtime is the percentage of the last hour spent transmitting.
+
+Arrows point from the sender to the node that heard it. The graph shows up to ten neighbors. The list below shows all reported links for the selected node. Use "Trace route" to check the outbound and return paths. A question mark indicates an unknown node or missing measurement. Requests use airtime.
+
+For Store & Forward, select a storage node and private channel, enter a period of up to one day and click "Request history". Repeat manually after a disconnect. The server must support history and have saved messages. Forwarded direct messages appear in an unverified conversation because the server cannot authenticate the original author.
+
+Received waypoints and up to 100 recent Range Test samples appear below. Distance uses the last known positions of both radios and may include relayed packets. Viewing these results does not transmit coordinates or test packets. Measurements last for the session. Messages remain in chat history.
+
 ## MeshCore
+
+### Radio settings
+
+Node settings show the Companion firmware and protocol version. Protocols 13 and 14 support offline regional presets, frequency, bandwidth, SF, CR and transmit power. Check local regulations, board capabilities and network settings before writing to the radio. A failed write may leave some changes in place. Reconnect and check the values.
+
+Enter coordinates manually. To exclude them from future adverts, clear the coordinates checkbox and write to the radio. The stored location stays on the radio. Telemetry permissions remain unchanged. Saving settings does not trigger an advert from Bastyon.
+
+### Contact exchange, paths and repeaters
+
+In Contacts, open "Contact exchange, paths and repeaters". Choose your radio or a contact to show a QR code or copy a link. Both contain a name, type and public key. Paste a link or scan a QR code, verify every key group with the owner over an independent channel and select Add. Conflicting short addresses or different details for the same key block the import. "Share with neighbors" sends the contact's last stored advert over radio. It may include coordinates. The radio may lack that advert after a link import.
+
+Select a contact to see its path. An empty path means direct delivery. An unknown path uses flooding. A question mark indicates a missing or ambiguous prefix. Select a known hop to inspect its own path. Paths are marked potentially stale after a day without a contact update.
+
+Select a repeater and sign in for status, TX queue, sensor readings and tracing where supported. Ask the owner for a password or try an empty field for guest access. Administrators can also query the repeater firmware version. Tracing sends a packet along the known path and back, or checks direct reachability if there is no known path. Local access ends after five minutes, on switching nodes or on disconnect. The repeater owner controls permissions on the device.
 
 ### Contacts and announcements
 
@@ -151,22 +194,28 @@ The node reaches others through interfaces, and several can be on at once:
 
 - **Local network** — finds Reticulum nodes on your Wi-Fi network.
 - **Community hub** — a hub address on the internet (TCP); through it, nodes all over the world can hear you. Ask the Reticulum community for one.
+- **Local modem**. Select this TCP mode and enter the modem’s local IPv4 address and port. Check that the firmware supports Reticulum TCP (TCPClientInterface, usually port 4242). KISS over TCP or Bluetooth requires a separate adapter.
+- **Local TCP server**. Use this option on a trusted network where discovery is unavailable. On the first device, enter the IPv4 address of its own network interface and a free port between 1024 and 65535. Select "Enable server" and start the node. On the second device, add the same address and port as a hub. You can turn off discovery separately.
 - **RNode over USB** — a LoRa board with RNode firmware: radio links without the internet. The frequency and settings must match the network around you.
 
-If the hub was unreachable or the RNode was not plugged in when the node started, the node restarts by itself in a minute, then less often, and picks them up once they appear.
+The server is off by default. Once enabled, it accepts up to eight connections without a password each time the node starts. Devices on other private networks with a route to your address may also reach it. Forwarding is disabled. Avoid router port forwarding. Remove the server from the list to disable it. Check the address again after a network change, since a different network can reuse the same IP.
+
+Hubs and modems retry independently. If the server port is busy or your address changes, check the settings and restart the node. If an interface failed to start and none are working, the app retries startup after a minute, then less often.
 
 On Android, connect the RNode over USB using an OTG adapter. On first launch, grant access to the device and tap **Start** again.
 
 > [!NOTE]
 > **Tor cannot hide a radio signal.** Someone listening can locate the transmitter even if the message is encrypted and you never shared your coordinates. This applies to RNode, Meshtastic and MeshCore.
 >
-> When you turn on [Tor](tor.md), Bastyon disables Reticulum TCP hubs and local network discovery. Of these three connections, only RNode over USB remains available if connected and supported. With Tor off, a hub sees the IP address you connect from and others on your LAN can discover your node.
+> When you turn on [Tor](tor.md), Bastyon disables Reticulum hubs, local TCP servers, network modems and local network discovery. Only RNode over USB remains available if connected and supported. With Tor off, a hub sees the IP address you connect from and others on your LAN can discover your node.
 
 ### Contacts and propagation node
 
 **Contacts** lists everyone who announced themselves on the network; **Message** opens a chat. You can also write to an address someone gave you.
 
 If the other person is offline, a message can wait for them on a **propagation node** for up to 30 days. Choose a node from the list. Outgoing messages for offline contacts go through it. **Get messages** collects messages addressed to you.
+
+When a contact announces a rotating receive key, Bastyon uses the current key for messages sent through a propagation node. Your contact should collect pending messages on the original device before switching phones or reinstalling their client. A new device with the same address may lack the previous keys.
 
 NextGen confirms receipt after saving a message to your history. During the next sync, it asks the propagation node to remove the confirmed copy. If the connection drops before then, select **Get messages** again. A repeat delivery leaves one copy in your history.
 
@@ -187,6 +236,8 @@ From then on it is one chat:
 - Replies over mesh networks arrive in the same chat; there are no separate ones.
 - The **Via the mesh** button at the bottom sends over the mesh even while the internet works.
 
+Bastyon combines messages in one conversation on this device. When Matrix reconnects, mesh history stays here. It will not appear on another device through Matrix.
+
 A single connected radio with a key is enough to exchange addresses. Open "Mesh addresses" in a direct chat to check the network, address, signature time and source. "Forget on this device" removes the local route. History remains in a separate conversation. Replaying the old binding cannot restore the route.
 
 ### Addresses and privacy
@@ -201,7 +252,7 @@ To restrict incoming LXMF messages, turn on "Only accept known senders". The app
 
 Rules apply to this account on this device. Rejected messages, including those from a propagation node, are discarded without a notification. Unblocking cannot recover them. Blocking preserves existing history and does not cancel transfers already in progress or suppress transport-level receipts.
 
-The composer shows the network and byte count. MeshCore supports text and quotes. Meshtastic can reference packet IDs for replies and reactions. Reticulum supports photos, files and Ogg Opus voice messages. The combined attachment limit is 900000 bytes, with up to 8000 bytes for the caption. After selecting files or finishing a recording, review your caption and press send. If the network changes, the attachment stays in the open conversation until you return to the original route or cancel it. PKOIN transfers are unavailable over mesh.
+The composer shows the network and byte count. MeshCore supports text and quotes. Meshtastic can reference packet IDs for replies and reactions. Reticulum supports photos, files and voice messages in Ogg Opus or Codec2. The combined attachment limit is 900000 bytes, with up to 8000 bytes for the caption. After selecting files or finishing a recording, review your caption and press send. If the network changes, the attachment stays in the open conversation until you return to the original route or cancel it. PKOIN transfers are unavailable over mesh.
 
 An LXMF reply includes a reference to the original message and a short excerpt of its text. Bastyon shows the local original when available. Otherwise, the sender's excerpt appears with a `>` prefix. Incoming comments and continuations link to their original message. Formatting markup appears as plain text.
 
@@ -221,7 +272,11 @@ An `lxmf@…` address from Sideband or NomadNet still opens with **Message via R
 
 In a Reticulum chat, **Attach** sends a picture or a file; the text in the field goes as its caption. A picture is scaled down before sending, up to 900 KB in total at a time. Attachments work with Sideband and MeshChat. Over radio (RNode) a large attachment takes a long time, so keep them small.
 
-The 🎤 button records a voice message: press it again (■) to send, ✕ to cancel. A recording can be up to two minutes long. Voice messages are sent as Ogg Opus. Bastyon also accepts WebM Opus from MeshChat. If playback is unavailable on your device, you can save the recording as a file. A minute of voice is about 120 KB, three times that on macOS, so keep it short for radio. Sideband voice messages in Codec2 mode arrive only as a 🎤 mark and cannot be played in Bastyon.
+Press the microphone to record. In a Reticulum chat press stop to send or the cross to cancel. In a personal chat routed over Reticulum the recording goes into the draft first. Recordings are limited to two minutes. The default is Ogg Opus, about 120 KB per minute or more depending on your device. Bastyon also accepts WebM Opus from MeshChat.
+
+For slow links, select Codec2 before recording if the recipient supports it, for example in Sideband. The available modes are 700C, 1200, 1300, 1400, 1600, 2400 and 3200. A minute takes 6 KB at 700C, 18 KB at 2400 or 24 KB at 3200 before transport overhead. Keep messages short on radio. Decoding runs locally when you press play.
+
+The Codec2 selector requires an updated Reticulum module or an updated Android app, Opus recording, Web Audio, WebAssembly and Web Workers. If conversion fails, Bastyon will not send a different format automatically. An unknown mode, incomplete frame or oversized Codec2 recording may leave only a microphone symbol. If the player is unavailable, you can save a received recording as a file.
 
 ### Paper messages
 
@@ -235,13 +290,47 @@ The **Network** card on the Reticulum tab shows where your node knows the way. Y
 
 ### NomadNet pages
 
-NomadNet nodes publish pages: boards, guides, services. They appear in the **NomadNet** list when they announce themselves on the network; **Open** shows the node's front page. Links lead to other pages of this and other nodes, and a link to an LXMF address opens a chat. Fields on a page are a form: the link next to them sends it. A node that has not announced itself can be opened by its address.
+In Classic or Orbit, open Mesh, select Reticulum and start the node. In **NomadNet**, search for a site by name or address. Enter the 32 hexadecimal digits of the node address, optionally followed by `:/page/index.mu`. LXMF links open private conversations.
 
-A link to a node's file downloads it: while the file comes in, you see how much has arrived below the list, then the system asks where to save it. Over radio, a file of a few hundred kilobytes takes a long time — keep the app open. If the node does not give out the file, its page with the answer opens instead.
+**Sites and privacy.** Bastyon opens sites without identifying you by default. Give a site a local name, mark it as trusted to move it up the list or ignore it. To read restricted content, allow identification in that site's settings and save. Clear the checkbox to revoke access. Consent applies only to that node. The site receives any form data you submit to it.
 
-A page comes over an encrypted connection straight from the node. Images and tables are not shown yet.
+Micron pages support tables, anchors and collapsible sections. Select Load for an image or a fragment. Automatic loading is optional for each site. Keep it off on slow radio links. Use the link beside the fields to submit a form. Back and Reload open the page without submitting it again.
 
-NomadNet responses are limited to 64 MiB, including metadata and all decompressed segments. Larger transfers are cancelled.
+**Offline reading.** Add a bookmark. While a cached copy is available you can open it from bookmarks or history even after stopping the node. The browser labels saved copies. The cache holds up to 32 pages, usually for an hour and at most one day. Sites can disable caching. Identified pages, forms and form responses are excluded. Clearing history removes the cache and keeps bookmarks. Each account has separate data.
+
+**Files.** Check the file name and free space before confirming. The size may be unknown in advance. The 64 MiB response limit includes metadata and all decompressed segments. You can cancel and retry. Choose a save location once the transfer completes. A site may return a page explaining why access was denied. Keep the app open on slow connections.
+
+### RRC rooms
+
+Under **RRC rooms**, enter a hub address, nickname and room. Links starting with `rrc@` or `rrc://` fill in the details. Once you confirm, the hub sees your Reticulum identity. The hub and room members can read messages. Use the Room key field for protected rooms. Bastyon does not retain this key.
+
+Open the room in the messenger to see local history and unread messages. Use the separate command field on the rooms tab. For example, `/list` requests the directory and `/who lab` lists members of lab. Enable Reconnect to identify to the hub automatically when the node starts. Leave exits one room. Disconnect disables automatic reconnection to the hub. Live chat requires a connection to the hub. Messages sent during an outage may be missed.
+
+### My NomadNet site
+
+Under **My site**, enter a name and Micron source, select files and preview the result. Bastyon serves copies of the selected files. The rest of the directory stays private. You can include up to 24 files of up to 2 MiB each and 4 MiB total. The main page and additional .mu pages are limited to 256 KiB each. Bastyon does not execute server scripts.
+
+Before publishing, choose public access or list Reticulum identity hashes. The name and site address are announced even with restricted access. Update the list and republish to revoke access. Readers can retain copies. The session bulletin board holds up to 50 entries. Changing the access list clears it.
+
+Your node must be running and reachable. Stopping publication, stopping the node, switching accounts or restarting ends sharing. Drafts contain text and settings. Select files again to republish. Android may suspend the app in the background.
+
+## Mesh map
+
+Open the mesh networks page and expand "Mesh map". Opening the map does not request GPS access, send your location or contact a tile server.
+
+- Circles show Meshtastic nodes and waypoints, squares show MeshCore contacts and triangles show LXMF positions. Filter by network. Select a marker or a row below the map. Use the list for overlapping markers. The message button opens a direct chat. For waypoints, check the author's name on the button.
+- LXMF requires an updated mesh module or an Android build with telemetry support. Measurements older than a day are marked as outdated. MeshCore uses the advert time. LXMF reports accuracy in meters. Meshtastic reports precision in bits. Missing accuracy means the error is unknown.
+- For a relayed position, the signature authenticates the sender of the packet. The reported source is unverified. LXMF positions are cleared when the node stops. Reconnecting the same radio can reload its own contacts.
+
+### Offline map
+
+"Install world overview" adds a small Natural Earth map showing rough land outlines. For a detailed region, choose a local PMTiles v3 archive up to 64 MiB with 256 or 512 pixel PNG tiles. Enter its SHA-256 from a trusted source and select "Verify and install". Check that the license permits offline use.
+
+The app stores one region per account. Cancelling or failing verification keeps the previous region. Removing the map leaves the original file on your device. "Overview" returns to the region center.
+
+### Share coordinates
+
+Choose a recipient and verify the address. Enter latitude and longitude manually and choose the rounding step in degrees. A smaller step reveals more detail. Check the `geo:` preview and select "Send once". This saves a regular message in direct chat history. Check delivery in the chat. Meshtastic requires the node's public key. The radio's own position broadcasts are configured separately.
 
 ## Writing
 
@@ -269,6 +358,7 @@ Meshtastic accepts at most one message every 2 seconds from the app, so parts of
 - **Meshtastic and MeshCore.** The radio encrypts and decrypts direct messages. It exchanges plain text with the app. Wi-Fi connections to the radio are direct even when Tor is on. Use a trusted network, USB or Bluetooth.
 - **Meshtastic direct messages.** Sending with PKI requires the node's public key. If it changes, verify it with your contact. Incoming messages without confirmed public key encryption (PKI) or a known key appear separately with a warning.
 - **Channels.** Meshtastic channels with no encryption or a publicly known key are open. In MeshCore, Public and hashtag channels are open. Anyone with the shared key can read a private channel. Share the key or a link containing it only with people you trust. A name in a channel does not prove who wrote a message.
+- To exclude a former member, create a new private channel with a random key. Send the invitation privately to each remaining member over a secure connection. Keep the link out of the old channel. Removing a channel from your radio leaves its key on other devices. A relay confirmation does not guarantee that every member received the message.
 
 Check the network at the bottom of the chat before sending. Switching from an [ordinary chat](chat-encryption.md) to radio changes how your message is protected.
 
@@ -288,7 +378,9 @@ Check the network at the bottom of the chat before sending. Switching from an [o
 - History is kept only in the app: the radio hands a message over and forgets it. While the app is not connected, the radio keeps only the latest incoming messages (up to 32 for Meshtastic, usually 16 for MeshCore) and loses them when switched off.
 - Chats are tied to the account and to the radio: another account or another radio has its own.
 - Signing out deletes this history from the computer.
-- Reticulum works in the app for macOS, Linux, Windows and Android (64-bit ARM, which is nearly every phone). On Windows only hubs and the local network work: RNode over USB does not connect there yet.
+- On macOS, Linux and Android (ARM64 and ARM32), connect RNode over USB. On Windows, Reticulum supports hubs and the local network. Tor disables both, leaving Reticulum without a connection on Windows.
+- Bastyon supports Bluetooth for MeshCore and Meshtastic. RNode over Bluetooth is currently unavailable.
+- The web version of Bastyon cannot connect to a radio, even if your browser supports Web Serial or Web Bluetooth. Use the desktop or Android app to connect a radio.
 
 ## See also
 

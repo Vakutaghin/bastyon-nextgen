@@ -1,7 +1,7 @@
 {
   "name": "bst",
   "private": true,
-  "version": "0.48.0",
+  "version": "0.49.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -106,6 +106,7 @@
     "pbkdf2": "^3.1.5",
     "pinia": "^3.0.4",
     "pixi.js": "^8.15.0",
+    "pmtiles": "4.5.0",
     "qrcode": "^1.5.4",
     "randombytes": "^2.1.0",
     "simple-icons": "^16.32.0",

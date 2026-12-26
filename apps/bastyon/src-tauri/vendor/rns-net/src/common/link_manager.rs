@@ -41,6 +41,8 @@ impl Default for ResourceStrategy {
 
 /// A managed link wrapping LinkEngine + optional Channel + resources.
 struct ManagedLink {
+    response_file: Option<std::fs::File>,
+    response_max: usize,
     engine: LinkEngine,
     channel: Option<Channel>,
     pending_channel_packets: HashMap<[u8; 32], Sequence>,
@@ -77,6 +79,8 @@ struct ManagedLink {
 }
 
 struct IncomingSplitTransfer {
+    used: usize,
+    declared: u64,
     total_segments: u64,
     completed_segments: u64,
     current_segment_index: u64,
@@ -105,6 +109,8 @@ struct LinkDestination {
 /// Response produced by an application request handler.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RequestResponse {
+    /// Python RNS sends open files as raw resources, not MessagePack arrays.
+    File { data: Vec<u8>, metadata: Vec<u8> },
     /// Send the response as the normal request response value.
     Bytes(Vec<u8>),
     /// Send the response as a resource response with optional metadata.
@@ -121,8 +127,12 @@ impl From<Vec<u8>> for RequestResponse {
     }
 }
 
+pub type SiteHandler =
+    std::sync::Arc<dyn Fn(&str, &[u8], Option<[u8; 16]>) -> Option<RequestResponse> + Send + Sync>;
+
 /// A registered request handler for a path.
 struct RequestHandlerEntry {
+    dest: Option<[u8; 16]>,
     /// The path this handler serves (e.g. "/status").
     path: String,
     /// The truncated hash of the path (first 16 bytes of SHA-256).
@@ -399,6 +409,7 @@ impl LinkManager {
     {
         let path_hash = compute_path_hash(path);
         self.request_handlers.push(RequestHandlerEntry {
+            dest: None,
             path: path.to_string(),
             path_hash,
             allowed_list,
@@ -406,6 +417,27 @@ impl LinkManager {
                 handler(link_id, p, data, remote).map(RequestResponse::Bytes)
             }),
         });
+    }
+
+    pub fn stream_response(&mut self, id: &LinkId, file: Option<std::fs::File>, limit: usize) {
+        if let Some(link) = self.links.get_mut(id) {
+            link.response_file = file;
+            link.response_max = limit;
+        }
+    }
+
+    pub fn site_routes(&mut self, dest: [u8; 16], paths: Vec<String>, handler: SiteHandler) {
+        self.request_handlers.retain(|h| h.dest != Some(dest));
+        for path in paths {
+            let serve = handler.clone();
+            self.request_handlers.push(RequestHandlerEntry {
+                dest: Some(dest),
+                path_hash: compute_path_hash(&path),
+                path,
+                allowed_list: None,
+                handler: Box::new(move |_, p, data, remote| serve(p, data, remote.map(|r| r.0))),
+            });
+        }
     }
 
     /// Register a request handler that can return resource responses with metadata.
@@ -421,6 +453,7 @@ impl LinkManager {
     {
         let path_hash = compute_path_hash(path);
         self.request_handlers.push(RequestHandlerEntry {
+            dest: None,
             path: path.to_string(),
             path_hash,
             allowed_list,
@@ -490,6 +523,8 @@ impl LinkManager {
             dest_sig_pub_bytes: Some(*dest_sig_pub_bytes),
             incoming_resources: Vec::new(),
             outgoing_resources: Vec::new(),
+            response_file: None,
+            response_max: constants::RESOURCE_AUTO_COMPRESS_MAX_SIZE,
             incoming_splits: HashMap::new(),
             outgoing_splits: HashMap::new(),
             resource_strategy: ResourceStrategy::default(),
@@ -611,6 +646,8 @@ impl LinkManager {
             dest_sig_pub_bytes: None,
             incoming_resources: Vec::new(),
             outgoing_resources: Vec::new(),
+            response_file: None,
+            response_max: constants::RESOURCE_AUTO_COMPRESS_MAX_SIZE,
             incoming_splits: HashMap::new(),
             outgoing_splits: HashMap::new(),
             resource_strategy: ld.resource_strategy,
@@ -1417,10 +1454,14 @@ impl LinkManager {
         }
 
         // Look up handler by path_hash
-        let handler_idx = self
-            .request_handlers
-            .iter()
-            .position(|h| h.path_hash == path_hash);
+        let handler_idx = self.request_handlers.iter().position(|h| {
+            h.path_hash == path_hash
+                && h.dest.is_none_or(|dest| {
+                    self.links
+                        .get(link_id)
+                        .is_some_and(|l| l.dest_hash == dest && l.dest_sig_pub_bytes.is_none())
+                })
+        });
         let handler_idx = match handler_idx {
             Some(i) => i,
             None => return Vec::new(),
@@ -1468,6 +1509,30 @@ impl LinkManager {
                         ));
                     }
                     actions.extend(response_actions);
+                }
+                RequestResponse::File { data, metadata } => {
+                    if let Some(link) = self.links.get_mut(link_id) {
+                        if link.outgoing_resources.is_empty() {
+                            if let Ok(senders) = Self::build_resource_senders(
+                                link,
+                                &data,
+                                Some(&metadata),
+                                false,
+                                true,
+                                Some(request_id.to_vec()),
+                                rng,
+                                time::now(),
+                            ) {
+                                let actions_to_send =
+                                    Self::start_resource_senders(link, senders, time::now());
+                                actions.extend(self.process_resource_actions(
+                                    link_id,
+                                    actions_to_send,
+                                    rng,
+                                ));
+                            }
+                        }
+                    }
                 }
                 RequestResponse::Resource {
                     data,
@@ -1830,6 +1895,22 @@ impl LinkManager {
         metadata: Option<Vec<u8>>,
         request_id: Option<[u8; 16]>,
     ) -> Vec<LinkManagerAction> {
+        if let (Some(id), Some(_)) = (
+            request_id,
+            metadata.as_ref().filter(|m| {
+                matches!(
+                    rns_core::msgpack::unpack_exact(m),
+                    Ok(rns_core::msgpack::Value::Map(_))
+                )
+            }),
+        ) {
+            return vec![LinkManagerAction::ResponseReceived {
+                link_id: *link_id,
+                request_id: id,
+                data: rns_core::msgpack::pack(&rns_core::msgpack::Value::Bin(data.to_vec())),
+                metadata,
+            }];
+        }
         let packed = self.handle_response(link_id, data, metadata.clone());
         if !packed.is_empty() {
             return packed;
@@ -2052,7 +2133,23 @@ impl LinkManager {
         }
         let mut remaining = constants::RESOURCE_AUTO_COMPRESS_MAX_SIZE;
         if adv.flags.is_response {
-            let used = split.map_or(0, |s| response_limit::size(&s.data, &s.metadata));
+            let used = split.map_or(0, |s| s.used);
+            if adv.data_size > link.response_max as u64
+                || link.response_file.is_some()
+                    && (link
+                        .incoming_resources
+                        .iter()
+                        .any(|r| r.status < rns_core::resource::ResourceStatus::Assembling)
+                        || (split.is_none() && !link.incoming_splits.is_empty())
+                        || split
+                            .is_some_and(|s| s.declared != adv.data_size || adv.segment_index <= 1))
+            {
+                return self.process_resource_actions(
+                    link_id,
+                    response_limit::reject(adv.resource_hash),
+                    rng,
+                );
+            }
             let Some(budget) = response_limit::remaining(&adv, used, resource_sdu) else {
                 link.incoming_splits.remove(&key);
                 return self.process_resource_actions(
@@ -2131,6 +2228,8 @@ impl LinkManager {
                 link.incoming_splits.insert(
                     original_hash,
                     IncomingSplitTransfer {
+                        used: 0,
+                        declared: receiver.data_size,
                         total_segments,
                         completed_segments: 0,
                         current_segment_index: segment_index,
@@ -2163,6 +2262,8 @@ impl LinkManager {
                     link.incoming_splits.insert(
                         original_hash,
                         IncomingSplitTransfer {
+                            used: 0,
+                            declared: receiver.data_size,
                             total_segments,
                             completed_segments: 0,
                             current_segment_index: segment_index,
@@ -2223,6 +2324,8 @@ impl LinkManager {
                 link.incoming_splits
                     .entry(original_hash)
                     .or_insert_with(|| IncomingSplitTransfer {
+                        used: 0,
+                        declared: link.incoming_resources[idx].data_size,
                         total_segments: link.incoming_resources[idx].total_segments,
                         completed_segments: 0,
                         current_segment_index: link.incoming_resources[idx].segment_index,
@@ -2385,6 +2488,7 @@ impl LinkManager {
             }
         }
 
+        let mut streamed = None;
         if let Some(idx) = assemble_idx {
             let split_key = if link.incoming_resources[idx].flags.split {
                 Self::resource_hash_key(&link.incoming_resources[idx].original_hash)
@@ -2408,11 +2512,12 @@ impl LinkManager {
                 let receiver = &link.incoming_resources[idx];
                 let used = split_key
                     .and_then(|k| link.incoming_splits.get(&k))
-                    .map_or(0, |s| response_limit::size(&s.data, &s.metadata));
+                    .map_or(0, |s| s.used);
                 if assemble_actions.iter().any(|action| {
                     matches!(action,
                         ResourceAction::DataReceived { data, metadata }
                         if !response_limit::fits(used, data, metadata, receiver.data_size)
+                            || (link.response_file.is_some() && split_key.is_none() && response_limit::size(data,metadata) as u64 != receiver.data_size)
                     )
                 }) {
                     assemble_actions = response_limit::reject(receiver.resource_hash.clone());
@@ -2445,11 +2550,28 @@ impl LinkManager {
 
                 if let Some(data) = segment_data {
                     if let Some(split) = link.incoming_splits.get_mut(&key) {
-                        // Avoid doubling the entire buffer at the last segment.
-                        if split.is_response {
-                            split.data.reserve_exact(data.len());
+                        split.used += response_limit::size(&data, &segment_metadata);
+                        if let Some(file) =
+                            link.response_file.as_mut().filter(|_| split.is_response)
+                        {
+                            use std::io::Write;
+                            if (split_segment_index > 1 && segment_metadata.is_some())
+                                || file.write_all(&data).is_err()
+                                || (split_segment_index == split_segment_total
+                                    && split.used as u64 != split.declared)
+                            {
+                                link.incoming_splits.remove(&key);
+                                return vec![LinkManagerAction::ResourceFailed {
+                                    link_id: *link_id,
+                                    error: "incomplete file".into(),
+                                }];
+                            }
+                        } else {
+                            if split.is_response {
+                                split.data.reserve_exact(data.len());
+                            }
+                            split.data.extend_from_slice(&data);
                         }
-                        split.data.extend_from_slice(&data);
                         if segment_metadata.is_some() {
                             split.metadata = segment_metadata;
                         }
@@ -2462,10 +2584,19 @@ impl LinkManager {
                     if split_segment_index == split_segment_total {
                         if let Some(split) = link.incoming_splits.remove(&key) {
                             assembled_is_response = split.is_response;
-                            converted_actions.push(ResourceAction::DataReceived {
-                                data: split.data,
-                                metadata: split.metadata,
-                            });
+                            if split.is_response && link.response_file.is_some() {
+                                streamed = Some(LinkManagerAction::ResponseReceived {
+                                    link_id: *link_id,
+                                    request_id: assembled_request_id.unwrap_or_default(),
+                                    data: Vec::new(),
+                                    metadata: split.metadata,
+                                });
+                            } else {
+                                converted_actions.push(ResourceAction::DataReceived {
+                                    data: split.data,
+                                    metadata: split.metadata,
+                                });
+                            }
                             converted_actions.push(ResourceAction::Completed);
                         }
                     }
@@ -2479,6 +2610,9 @@ impl LinkManager {
         let _ = link;
         let mut out = self.process_resource_actions(link_id, all_actions, rng);
 
+        if let Some(done) = streamed {
+            out.push(done);
+        }
         if assembled_is_response {
             let mut converted = Vec::new();
             for action in out {
@@ -4982,8 +5116,15 @@ mod tests {
                 destination_type: constants::DESTINATION_LINK,
                 packet_type: constants::PACKET_TYPE_DATA,
             };
-            RawPacket::pack_raw_with_hash(flags, 0, &link_id, None, constants::CONTEXT_KEEPALIVE, data)
-                .unwrap()
+            RawPacket::pack_raw_with_hash(
+                flags,
+                0,
+                &link_id,
+                None,
+                constants::CONTEXT_KEEPALIVE,
+                data,
+            )
+            .unwrap()
         };
         let replies = |out: &[LinkManagerAction]| -> Vec<Vec<u8>> {
             out.iter()
@@ -4997,11 +5138,23 @@ mod tests {
         };
         // Проба инициатора — отвечающий отвечает 0xFE.
         let (raw, hash) = keepalive(&[0xff]);
-        let out = resp_mgr.handle_local_delivery(link_id, &raw, hash, rns_core::transport::types::InterfaceId(1), &mut rng);
+        let out = resp_mgr.handle_local_delivery(
+            link_id,
+            &raw,
+            hash,
+            rns_core::transport::types::InterfaceId(1),
+            &mut rng,
+        );
         assert_eq!(replies(&out), vec![vec![0xfe]]);
         // Ответ 0xFE инициатор не отражает — без пинг-понга.
         let (raw, hash) = keepalive(&[0xfe]);
-        let out = init_mgr.handle_local_delivery(link_id, &raw, hash, rns_core::transport::types::InterfaceId(1), &mut rng);
+        let out = init_mgr.handle_local_delivery(
+            link_id,
+            &raw,
+            hash,
+            rns_core::transport::types::InterfaceId(1),
+            &mut rng,
+        );
         assert!(replies(&out).is_empty());
     }
 

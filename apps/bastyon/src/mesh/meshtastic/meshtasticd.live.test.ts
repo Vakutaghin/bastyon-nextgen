@@ -128,8 +128,24 @@ describe.skipIf(nodes.length < 2)('meshtasticd 2.7 (live)', () => {
       )
       expect(back[back.length - 1]?.status).toBe('delivered')
 
+      expect(a.s.settings.role).toBeDefined()
+      expect(a.s.settings.telemetry).toBeDefined()
+      await a.s.requestDiagnostics('trace', b.s.self.nodeNum)
+      await until(() => a.s.measurements.trace?.state !== 'waiting', 65000)
+      const route = a.s.measurements.routes.get(b.s.self.nodeNum)
+      expect(route?.forward.edges.slice(-1)[0]?.to).toBe(b.s.self.nodeNum)
+      expect(route?.back.edges.slice(-1)[0]?.to).toBe(a.s.self.nodeNum)
+      await a.s.setLoRa({ hopLimit: 2 })
+      expect(a.s.lora?.hopLimit).toBe(2)
       // Приватный канал: создать у Алисы, добавить Бобу по ссылке, поговорить.
       const index = await a.s.addChannel('BstTest', randomPsk())
+      await a.s.setPrecision(index, 16)
+      await a.s.close()
+      await new Promise((r) => setTimeout(r, 1500))
+      const reopened = await session(nodes[0]!)
+      a.s = reopened.s
+      expect(a.s.lora?.hopLimit).toBe(2)
+      expect(a.s.channels.find((c) => c.index === index)?.positionPrecision).toBe(16)
       const share = decodeChannelUrl(a.s.channelUrl(index)!)!
       const [bIndex] = await b.s.importChannels(share)
       const secret = `секрет ${Date.now()}`

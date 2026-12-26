@@ -305,3 +305,103 @@ pub async fn rns_download(
     std::fs::write(&target, &data).map_err(|e| format!("rns_error: {e}"))?;
     Ok(json!({ "kind": "saved", "name": suggested, "size": data.len() }))
 }
+
+/// The private staging path never crosses the webview boundary.
+#[tauri::command]
+pub async fn rns_nomad(
+    app: AppHandle,
+    mesh: State<'_, MeshManager>,
+    request: Value,
+) -> Result<Value, String> {
+    let owner = request["owner"].as_str().unwrap_or("").to_owned();
+    if owner.len() != 32 || !owner.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Err("bad_address".into());
+    }
+    let got = mesh.call("rns_nomad", request).await?;
+    if got["kind"] != "file" {
+        return Ok(got);
+    }
+    let path = std::path::Path::new(got["path"].as_str().unwrap_or(""));
+    let filename = path.file_name().and_then(|s| s.to_str()).unwrap_or("");
+    if path.parent() != Some(mesh.rns_dir().join(owner).as_path())
+        || !filename.starts_with(".nomad-")
+        || !filename.ends_with(".part")
+        || !path.symlink_metadata().is_ok_and(|m| m.is_file())
+    {
+        return Err("rns_bad_path".into());
+    }
+    let source = tempfile::TempPath::from_path(path);
+    let name = crate::ipfs::safe_basename(got["name"].as_str().unwrap_or(""), "nomadnet");
+    let Some(target) = crate::ipfs::save_file(&app, &name).await else {
+        return Ok(json!({"kind":"cancelled"}));
+    };
+    let expected = got["size"].as_u64().ok_or("rns_bad_response")?;
+    tauri::async_runtime::spawn_blocking(move || {
+        save_nomad(&source, &target, expected).map_err(|e| format!("rns_error: {e}"))
+    })
+    .await
+    .map_err(|_| "rns_error")??;
+    Ok(json!({"kind":"saved","name":name,"size":expected}))
+}
+
+fn save_nomad(
+    source: &std::path::Path,
+    target: &std::path::Path,
+    expected: u64,
+) -> std::io::Result<()> {
+    let parent = target
+        .parent()
+        .filter(|_| target.is_absolute() && target.file_name().is_some())
+        .ok_or(std::io::ErrorKind::InvalidInput)?;
+    if target.symlink_metadata().is_ok_and(|m| !m.is_file()) || target == source {
+        return Err(std::io::ErrorKind::InvalidInput.into());
+    }
+    let input = std::fs::File::open(source)?;
+    if expected > 64 * 1024 * 1024 || input.metadata()?.len() != expected {
+        return Err(std::io::ErrorKind::InvalidData.into());
+    }
+    write_nomad(input, parent, target, expected)
+}
+
+fn write_nomad(
+    mut input: impl std::io::Read,
+    parent: &std::path::Path,
+    target: &std::path::Path,
+    expected: u64,
+) -> std::io::Result<()> {
+    let mut temp = tempfile::NamedTempFile::new_in(parent)?;
+    if std::io::copy(&mut input, &mut temp)? != expected {
+        return Err(std::io::ErrorKind::UnexpectedEof.into());
+    }
+    temp.as_file().sync_all()?;
+    temp.persist(target)?;
+    Ok(())
+}
+
+#[test]
+fn nomad_replace_only_after_complete_transfer() {
+    let root = tempfile::tempdir().unwrap();
+    let src = root.path().join("new");
+    let dst = root.path().join("old");
+    std::fs::write(&src, b"data").unwrap();
+    std::fs::write(&dst, b"keep").unwrap();
+    assert!(save_nomad(&src, &dst, 8).is_err());
+    struct Full;
+    impl std::io::Read for Full {
+        fn read(&mut self, _: &mut [u8]) -> std::io::Result<usize> {
+            Err(std::io::ErrorKind::StorageFull.into())
+        }
+    }
+    use std::io::Read;
+    let interrupted = (&b"da"[..]).chain(Full);
+    assert_eq!(
+        write_nomad(interrupted, root.path(), &dst, 4)
+            .unwrap_err()
+            .kind(),
+        std::io::ErrorKind::StorageFull
+    );
+    assert_eq!(root.path().read_dir().unwrap().count(), 2);
+    assert_eq!(std::fs::read(&dst).unwrap(), b"keep");
+    save_nomad(&src, &dst, 4).unwrap();
+    assert_eq!(std::fs::read(&dst).unwrap(), b"data");
+}

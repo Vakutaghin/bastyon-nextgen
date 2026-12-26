@@ -4,6 +4,40 @@ import { DATA, signIn, goTo, installTauriMock, RnsBridge } from './support/mock-
 import { voiceAttachment } from '../src/mesh/voice'
 import { readFileSync } from 'node:fs'
 import { skipWithoutWebKitMedia } from './support/webkit-media'
+import { signInTestUser } from './support/designs'
+
+// Only the recording destination receives samples. Stop the generator and
+// context when the app releases the track. Playback elements stay muted.
+async function syntheticMic(page: Page) {
+  await page.addInitScript(() => {
+    const state = { live: 0 }
+    Object.assign(window, { meshTestAudio: state })
+    const play = HTMLMediaElement.prototype.play
+    HTMLMediaElement.prototype.play = function () {
+      this.muted = true
+      return play.call(this)
+    }
+    MediaDevices.prototype.getUserMedia = async () => {
+      const ctx = new AudioContext()
+      await ctx.resume()
+      const osc = ctx.createOscillator()
+      const dest = ctx.createMediaStreamDestination()
+      osc.connect(dest)
+      osc.start()
+      const track = dest.stream.getAudioTracks()[0]!
+      const stop = track.stop.bind(track)
+      state.live++
+      track.stop = () => {
+        if (track.readyState === 'ended') return
+        stop()
+        osc.stop()
+        osc.disconnect()
+        void ctx.close().then(() => state.live--)
+      }
+      return dest.stream
+    }
+  })
+}
 async function verifyRecipient(page: Page, dest: string, cancel = false) {
   const confirm = page.getByRole('dialog').filter({ hasText: 'Проверьте получателя LXMF' })
   await expect(confirm).toContainText(dest)
@@ -210,19 +244,7 @@ test.describe('reticulum', () => {
   test('voice messages over LXMF', async ({ page }) => {
     skipWithoutWebKitMedia()
     test.setTimeout(120_000)
-    // Микрофон — тон из WebAudio: MediaRecorder пишет его, как голос.
-    await page.addInitScript(() => {
-      // Через прототип: в WebKit navigator.mediaDevices на старте документа ещё нет.
-      MediaDevices.prototype.getUserMedia = async () => {
-        const ctx = new AudioContext()
-        await Promise.race([ctx.resume(), new Promise((r) => setTimeout(r, 500))])
-        const osc = ctx.createOscillator()
-        const dest = ctx.createMediaStreamDestination()
-        osc.connect(dest)
-        osc.start()
-        return dest.stream
-      }
-    })
+    await syntheticMic(page)
     await useMockNode(page, DATA)
     await page.goto('/')
     await page.waitForSelector('#app > *', { timeout: 30_000 })
@@ -326,3 +348,89 @@ test.describe('reticulum', () => {
     await expect(page.getByRole('button', { name: 'Воспроизвести' })).toHaveCount(3)
   })
 })
+
+for (const design of ['classic', 'orbit']) {
+  test(design + ' Codec2 records, cancels and decodes received LXMF locally', async ({ page }) => {
+    test.setTimeout(110000)
+    await syntheticMic(page)
+    await useMockNode(page, DATA)
+    await page.addInitScript((d) => localStorage.setItem('bastyon_design', d), design)
+    await page.goto('/')
+    await page.waitForSelector('#app > *', { timeout: 60000 })
+    await page
+      .getByRole('button', { name: 'Понятно' })
+      .click({ timeout: 5000 })
+      .catch(() => {})
+    await signInTestUser(page)
+    const rns = new RnsBridge(page)
+    await installTauriMock(page, rns)
+    await goTo(page, '/mesh?net=reticulum')
+    await page.getByRole('button', { name: 'Запустить' }).click()
+    await expect(page.getByText(RnsBridge.ADDRESS)).toBeVisible()
+    const bob = 'c3'.repeat(16)
+    rns.emit({
+      kind: 'announce',
+      aspect: 'lxmf.delivery',
+      dest: bob,
+      identity: 'd4'.repeat(16),
+      name: 'Боб',
+      hops: 1,
+    })
+    await page
+      .getByRole('listitem')
+      .filter({ hasText: 'Боб' })
+      .getByRole('button', { name: 'Написать' })
+      .click()
+    const setFull = (full: boolean) =>
+      page.evaluate(async (value) => {
+        const path = '/src/features/messenger/store/messenger-store.ts'
+        const store = (await import(path)).useMessengerStore()
+        store.isFullScreen = value
+      }, full)
+    await setFull(false)
+    const format = page.getByTestId('lxmf-codec')
+    await expect(format).toHaveValue('opus')
+    await format.selectOption({ label: 'Codec2 2400' })
+    const mic = page.getByRole('button', { name: 'Записать голосовое', exact: true })
+    const idle = () =>
+      page.evaluate(
+        () => (window as unknown as { meshTestAudio: { live: number } }).meshTestAudio.live
+      )
+    await mic.click()
+    await expect(format).toBeDisabled()
+    await page.getByRole('button', { name: 'Отменить запись' }).click()
+    await expect.poll(idle).toBe(0)
+    expect(rns.sent).toHaveLength(0)
+    await setFull(true)
+    await format.selectOption({ label: 'Codec2 2400' })
+    await mic.click()
+    await expect(page.getByText(/● 0:0[1-9] \/ 2:00/)).toBeVisible()
+    await page.getByRole('button', { name: 'Отправить голосовое', exact: true }).click()
+    await verifyRecipient(page, bob)
+    await expect.poll(() => rns.sent.length).toBe(1)
+    await expect.poll(idle).toBe(0)
+    const voice = rns.sent[0]!.attachments![0]!
+    expect(voice).toMatchObject({ kind: 'audio', mime: 'audio/x-codec2;rate=2400' })
+    const bytes = Buffer.from(voice.data, 'base64')
+    expect(bytes.length % 6).toBe(0)
+    expect(bytes.length).toBeGreaterThan(200)
+    rns.emit({
+      kind: 'message',
+      id: 'ab'.repeat(32),
+      from: bob,
+      title: '',
+      content: '',
+      timestamp: Math.floor(Date.now() / 1000) + 1,
+      signed: true,
+      method: 'direct',
+      attachments: [voice],
+    })
+    const players = page.getByTestId('audio-message')
+    await expect(players).toHaveCount(2)
+    const received = players.last()
+    await received.getByRole('button', { name: 'Воспроизвести' }).click()
+    await received.getByRole('button', { name: 'Пауза' }).click()
+    await expect.poll(idle).toBe(0)
+    expect(rns.sent).toHaveLength(1)
+  })
+}

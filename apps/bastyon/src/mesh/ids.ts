@@ -11,12 +11,22 @@
  * Канал — хэш его ключа (номер слота на радио может смениться).
  */
 
-export type MeshNetwork = 'meshcore' | 'meshtastic' | 'lxmf'
+export type MeshNetwork = 'meshcore' | 'meshtastic' | 'lxmf' | 'rrc'
 
 export const MESH_DIALOG_PREFIX = 'mesh:'
 
-const NETWORK_CODE: Record<MeshNetwork, string> = { meshcore: 'mc', meshtastic: 'mt', lxmf: 'lx' }
-const CODE_NETWORK: Record<string, MeshNetwork> = { mc: 'meshcore', mt: 'meshtastic', lx: 'lxmf' }
+const NETWORK_CODE: Record<MeshNetwork, string> = {
+  meshcore: 'mc',
+  meshtastic: 'mt',
+  lxmf: 'lx',
+  rrc: 'rr',
+}
+const CODE_NETWORK: Record<string, MeshNetwork> = {
+  mc: 'meshcore',
+  mt: 'meshtastic',
+  lx: 'lxmf',
+  rr: 'rrc',
+}
 
 export function isMeshDialogId(id: string | null | undefined): id is string {
   return typeof id === 'string' && id.startsWith(MESH_DIALOG_PREFIX)
@@ -26,7 +36,7 @@ const short = (key: string): string => key.slice(0, 12).toLowerCase()
 
 /** Ключ в id: у LXMF — адрес целиком, у радио-сетей — первые 6 байт. */
 const keyIn = (network: MeshNetwork, key: string): string =>
-  network === 'lxmf' ? key.slice(0, 32).toLowerCase() : short(key)
+  network === 'lxmf' || network === 'rrc' ? key.slice(0, 32).toLowerCase() : short(key)
 
 /** Ключ собеседника, как он стоит в id его личного диалога. */
 export const dialogKeyOf = keyIn
@@ -52,7 +62,7 @@ export function directDialogId(network: MeshNetwork, selfKey: string, peerKey: s
 }
 
 export function channelDialogId(network: MeshNetwork, selfKey: string, channelId: string): string {
-  return `${MESH_DIALOG_PREFIX}${NETWORK_CODE[network]}:${short(selfKey)}:g:${channelId}`
+  return `${MESH_DIALOG_PREFIX}${NETWORK_CODE[network]}:${keyIn(network, selfKey)}:g:${channelId}`
 }
 
 /** Комната MeshCore (room server): как ЛС с ней, но пишут в неё разные люди. */

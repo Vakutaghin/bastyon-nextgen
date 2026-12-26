@@ -300,7 +300,8 @@ pub fn enumerate_interfaces(allowed: &[String], ignored: &[String]) -> Vec<Local
             continue;
         }
         let name = unsafe { wide_to_string(a.FriendlyName) };
-        if name.is_empty() || !should_adopt_interface_name(&name, allowed, ignored, platform_ignored)
+        if name.is_empty()
+            || !should_adopt_interface_name(&name, allowed, ignored, platform_ignored)
         {
             continue;
         }
@@ -435,12 +436,16 @@ struct AutoPeer {
 
 /// Writer that sends UDP unicast data to a peer.
 struct UdpWriter {
+    stopped: Arc<AtomicBool>,
     socket: UdpSocket,
     target: SocketAddrV6,
 }
 
 impl Writer for UdpWriter {
     fn send_frame(&mut self, data: &[u8]) -> io::Result<()> {
+        if self.stopped.load(Ordering::Acquire) {
+            return Err(io::ErrorKind::Interrupted.into());
+        }
         self.socket.send_to(data, self.target)?;
         Ok(())
     }
@@ -509,6 +514,20 @@ pub fn start(
     tx: EventSender,
     next_dynamic_id: Arc<AtomicU64>,
 ) -> io::Result<()> {
+    start_controlled(
+        config,
+        tx,
+        next_dynamic_id,
+        Arc::new(AtomicBool::new(false)),
+    )
+}
+
+fn start_controlled(
+    config: AutoConfig,
+    tx: EventSender,
+    next_dynamic_id: Arc<AtomicU64>,
+    stopped: Arc<AtomicBool>,
+) -> io::Result<()> {
     let interfaces = enumerate_interfaces(&config.allowed_interfaces, &config.ignored_interfaces);
 
     if interfaces.is_empty() {
@@ -549,7 +568,6 @@ pub fn start(
     let runtime = Arc::clone(&config.runtime);
 
     let shared = Arc::new(Mutex::new(SharedState::new(next_dynamic_id)));
-    let running = Arc::new(AtomicBool::new(true));
 
     // Record our own link-local addresses
     {
@@ -585,7 +603,7 @@ pub fn start(
         {
             let group_id = group_id.clone();
             let link_local = link_local.clone();
-            let running = running.clone();
+            let stopped = stopped.clone();
             let name = name.clone();
             let runtime = runtime.clone();
 
@@ -599,7 +617,7 @@ pub fn start(
                         discovery_port,
                         if_index,
                         runtime,
-                        &running,
+                        &stopped,
                         &name,
                     );
                 })?;
@@ -610,7 +628,7 @@ pub fn start(
             let group_id = group_id.clone();
             let shared = shared.clone();
             let tx = tx.clone();
-            let running = running.clone();
+            let stopped = stopped.clone();
             let name = name.clone();
             let runtime = runtime.clone();
 
@@ -622,7 +640,7 @@ pub fn start(
                         &group_id,
                         shared,
                         tx,
-                        &running,
+                        &stopped,
                         &name,
                         data_port,
                         configured_bitrate,
@@ -637,7 +655,7 @@ pub fn start(
             let group_id = group_id.clone();
             let shared = shared.clone();
             let tx = tx.clone();
-            let running = running.clone();
+            let stopped = stopped.clone();
             let name = name.clone();
             let runtime = runtime.clone();
             let ingress_control = ingress_control;
@@ -650,7 +668,7 @@ pub fn start(
                         &group_id,
                         shared,
                         tx,
-                        &running,
+                        &stopped,
                         &name,
                         data_port,
                         configured_bitrate,
@@ -665,7 +683,7 @@ pub fn start(
             let link_local = local_iface.link_local_addr.clone();
             let shared = shared.clone();
             let tx = tx.clone();
-            let running = running.clone();
+            let stopped = stopped.clone();
             let name = name.clone();
 
             let data_socket = create_data_recv_socket(&link_local, data_port, if_index)?;
@@ -673,7 +691,7 @@ pub fn start(
             thread::Builder::new()
                 .name(format!("auto-data-rx-{}", local_iface.name))
                 .spawn(move || {
-                    data_receiver_loop(data_socket, shared, tx, &running, &name);
+                    data_receiver_loop(data_socket, shared, tx, &stopped, &name);
                 })?;
         }
     }
@@ -682,14 +700,14 @@ pub fn start(
     {
         let shared = shared.clone();
         let tx = tx.clone();
-        let running = running.clone();
+        let stopped = stopped.clone();
         let name = name.clone();
         let runtime = runtime.clone();
 
         thread::Builder::new()
             .name(format!("auto-peer-jobs-{}", name))
             .spawn(move || {
-                peer_jobs_loop(shared, tx, runtime, &running, &name);
+                peer_jobs_loop(shared, tx, runtime, &stopped, &name);
             })?;
     }
 
@@ -797,18 +815,21 @@ fn discovery_sender_loop(
     discovery_port: u16,
     if_index: u32,
     runtime: Arc<Mutex<AutoRuntime>>,
-    running: &AtomicBool,
+    stopped: &AtomicBool,
     name: &str,
 ) {
     let token = compute_discovery_token(group_id, link_local_addr);
 
-    while running.load(Ordering::Relaxed) {
+    while !stopped.load(Ordering::Acquire) {
         // Create a fresh socket for each send (matches Python)
         if let Ok(socket) = UdpSocket::bind("[::]:0") {
             // Set multicast interface (Bastyon: через socket2 — и на Windows).
             let _ = socket2::SockRef::from(&socket).set_multicast_if_v6(if_index);
 
-            let target = SocketAddrV6::new(*mcast_ip, discovery_port, 0, 0);
+            let target = SocketAddrV6::new(*mcast_ip, discovery_port, 0, if_index);
+            if stopped.load(Ordering::Acquire) {
+                return;
+            }
             if let Err(e) = socket.send_to(&token, target) {
                 log::debug!("[{}] multicast send error: {}", name, e);
             }
@@ -829,7 +850,7 @@ fn discovery_receiver_loop(
     group_id: &[u8],
     shared: Arc<Mutex<SharedState>>,
     tx: EventSender,
-    running: &AtomicBool,
+    stopped: &Arc<AtomicBool>,
     name: &str,
     data_port: u16,
     configured_bitrate: u64,
@@ -838,9 +859,12 @@ fn discovery_receiver_loop(
 ) {
     let mut buf = [0u8; 1024];
 
-    while running.load(Ordering::Relaxed) {
+    while !stopped.load(Ordering::Acquire) {
         match socket.recv_from(&mut buf) {
             Ok((n, src)) => {
+                if stopped.load(Ordering::Acquire) {
+                    return;
+                }
                 if n < 32 {
                     continue;
                 }
@@ -889,6 +913,8 @@ fn discovery_receiver_loop(
                     &shared,
                     &tx,
                     &src_ip,
+                    src_addr.scope_id(),
+                    stopped,
                     data_port,
                     name,
                     configured_bitrate,
@@ -904,7 +930,7 @@ fn discovery_receiver_loop(
             }
             Err(e) => {
                 log::warn!("[{}] discovery recv error: {}", name, e);
-                if !running.load(Ordering::Relaxed) {
+                if stopped.load(Ordering::Acquire) {
                     return;
                 }
                 thread::sleep(Duration::from_millis(100));
@@ -918,6 +944,8 @@ fn add_peer(
     shared: &Arc<Mutex<SharedState>>,
     tx: &EventSender,
     peer_addr: &str,
+    scope_id: u32,
+    stopped: &Arc<AtomicBool>,
     data_port: u16,
     name: &str,
     configured_bitrate: u64,
@@ -943,7 +971,7 @@ fn add_peer(
         }
     };
 
-    let target = SocketAddrV6::new(peer_ip, data_port, 0, 0);
+    let target = SocketAddrV6::new(peer_ip, data_port, 0, scope_id);
 
     let mut state = lock_or_recover(shared, "auto shared state");
 
@@ -957,6 +985,7 @@ fn add_peer(
 
     // Create a boxed writer for the driver
     let driver_writer: Box<dyn Writer> = Box::new(UdpWriter {
+        stopped: stopped.clone(),
         socket: send_socket,
         target,
     });
@@ -1016,14 +1045,17 @@ fn data_receiver_loop(
     socket: UdpSocket,
     shared: Arc<Mutex<SharedState>>,
     tx: EventSender,
-    running: &AtomicBool,
+    stopped: &AtomicBool,
     name: &str,
 ) {
     let mut buf = [0u8; HW_MTU + 64]; // a bit extra
 
-    while running.load(Ordering::Relaxed) {
+    while !stopped.load(Ordering::Acquire) {
         match socket.recv_from(&mut buf) {
             Ok((n, src)) => {
+                if stopped.load(Ordering::Acquire) {
+                    return;
+                }
                 if n == 0 {
                     continue;
                 }
@@ -1083,7 +1115,7 @@ fn data_receiver_loop(
             }
             Err(e) => {
                 log::warn!("[{}] data recv error: {}", name, e);
-                if !running.load(Ordering::Relaxed) {
+                if stopped.load(Ordering::Acquire) {
                     return;
                 }
                 thread::sleep(Duration::from_millis(100));
@@ -1097,10 +1129,10 @@ fn peer_jobs_loop(
     shared: Arc<Mutex<SharedState>>,
     tx: EventSender,
     runtime: Arc<Mutex<AutoRuntime>>,
-    running: &AtomicBool,
+    stopped: &AtomicBool,
     name: &str,
 ) {
-    while running.load(Ordering::Relaxed) {
+    while !stopped.load(Ordering::Acquire) {
         let interval = Duration::from_secs_f64(
             lock_or_recover(&runtime, "auto runtime")
                 .peer_job_interval_secs
@@ -1256,8 +1288,19 @@ impl InterfaceFactory for AutoFactory {
         })?;
 
         auto_config.ingress_control = ctx.ingress_control;
-        start(auto_config, ctx.tx, ctx.next_dynamic_id)?;
-        Ok(StartResult::Listener { control: None })
+        let control = super::ListenerControl::new();
+        if let Err(e) = start_controlled(
+            auto_config,
+            ctx.tx,
+            ctx.next_dynamic_id,
+            control.stop.clone(),
+        ) {
+            control.request_stop();
+            return Err(e);
+        }
+        Ok(StartResult::Listener {
+            control: Some(control),
+        })
     }
 }
 
@@ -1276,6 +1319,56 @@ mod tests {
     use super::*;
 
     // ── Multicast address derivation ──────────────────────────────────
+
+    // No packets on a real LAN. Exclude platforms without loopback multicast.
+    #[cfg(target_os = "macos")]
+    #[test]
+    #[ignore = "requires IPv6 multicast on lo0"]
+    fn multicast_loopback_discovery_and_shutdown() {
+        // SAFETY: if_nametoindex receives a nul-terminated constant.
+        let index = unsafe { libc::if_nametoindex(c"lo0".as_ptr()) };
+        assert_ne!(index, 0);
+        let group = b"bastyon-local-test";
+        let ip = parse_multicast_addr(&derive_multicast_address(group, "1", "2")).unwrap();
+        let listener = create_multicast_recv_socket(&ip, 0, index).unwrap();
+        let addr = SocketAddrV6::new(ip, listener.local_addr().unwrap().port(), 0, index);
+        let socket = UdpSocket::bind("[::1]:0").unwrap();
+        socket2::SockRef::from(&socket)
+            .set_multicast_if_v6(index)
+            .unwrap();
+        let (tx, rx) = crate::event::channel();
+        let control = super::super::ListenerControl::new();
+        let stopped = control.stop.clone();
+        let receiver = thread::spawn(move || {
+            let config = AutoConfig::default();
+            discovery_receiver_loop(
+                listener,
+                group,
+                Arc::new(Mutex::new(SharedState::new(Arc::new(AtomicU64::new(
+                    10000,
+                ))))),
+                tx,
+                &stopped,
+                "LAN",
+                4242,
+                config.configured_bitrate,
+                config.ingress_control,
+                config.runtime,
+            );
+        });
+        let token = compute_discovery_token(group, "::1");
+        socket.send_to(&[0; 32], addr).unwrap();
+        assert!(rx.recv_timeout(Duration::from_millis(150)).is_err());
+        socket.send_to(&token, addr).unwrap();
+        let event = rx.recv_timeout(Duration::from_secs(2)).unwrap();
+        assert!(matches!(event, Event::InterfaceUp(_, _, Some(_))));
+        socket.send_to(&token, addr).unwrap();
+        assert!(rx.recv_timeout(Duration::from_millis(150)).is_err());
+        control.request_stop();
+        socket.send_to(&token, addr).unwrap();
+        receiver.join().unwrap();
+        assert!(rx.try_recv().is_err());
+    }
 
     #[test]
     fn multicast_address_default_group() {

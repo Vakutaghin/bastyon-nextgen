@@ -108,14 +108,17 @@ fn start_with_addr(
     let runtime = Arc::clone(&config.runtime);
     let ingress_control = config.ingress_control;
     let active_connections = Arc::new(AtomicUsize::new(0));
+    let listener_is_local = matches!(addr.ip(), std::net::IpAddr::V4(ip)
+        if ip.is_private() || ip.is_loopback() || ip.is_link_local());
     let control = ListenerControl::new();
+    *lock_or_recover(&control.listener, "tcp server") = Some(listener);
     let listener_control = control.clone();
     thread::Builder::new()
         .name(format!("tcp-server-{}", config.interface_id.0))
         .spawn(move || {
             listener_loop(
-                listener,
                 name,
+                listener_is_local,
                 tx,
                 next_id,
                 runtime,
@@ -130,8 +133,8 @@ fn start_with_addr(
 
 /// Listener thread: accepts connections and spawns reader threads.
 fn listener_loop(
-    listener: TcpListener,
     name: String,
+    listener_is_local: bool,
     tx: EventSender,
     next_id: Arc<AtomicU64>,
     runtime: Arc<Mutex<TcpServerRuntime>>,
@@ -146,7 +149,14 @@ fn listener_loop(
         }
 
         // Bastyon: the reader runs on its own thread.
-        let stream = match super::accept_blocking_client(&listener) {
+        let accepted = {
+            let guard = lock_or_recover(&control.listener, "tcp server");
+            let Some(listener) = guard.as_ref() else {
+                return;
+            };
+            super::accept_blocking_client(listener)
+        };
+        let stream = match accepted {
             Ok(s) => s,
             Err(e) if e.kind() == io::ErrorKind::WouldBlock => {
                 thread::sleep(std::time::Duration::from_millis(50));
@@ -173,6 +183,14 @@ fn listener_loop(
             }
         }
 
+        if listener_is_local && !stream.peer_addr().is_ok_and(|peer| {
+            matches!(peer.ip(), std::net::IpAddr::V4(ip) if ip.is_private() || ip.is_loopback() || ip.is_link_local())
+        }) {
+            continue;
+        }
+        let Ok(stream) = control.track(stream) else {
+            return;
+        };
         let client_id = InterfaceId(next_id.fetch_add(1, Ordering::Relaxed));
         let peer_addr = stream.peer_addr().ok();
 
@@ -203,7 +221,11 @@ fn listener_loop(
 
         let info = InterfaceInfo {
             id: client_id,
-            name: format!("TCPServerInterface/Client-{}", client_id.0),
+            name: if name.starts_with("TCPServerInterface/") {
+                format!("{name}:Client-{}", client_id.0)
+            } else {
+                format!("TCPServerInterface/Client-{}", client_id.0)
+            },
             mode: constants::MODE_FULL,
             out_capable: true,
             in_capable: true,
@@ -254,7 +276,7 @@ fn listener_loop(
 
 /// Per-client reader thread: reads HDLC frames, sends to driver.
 fn client_reader_loop(
-    mut stream: TcpStream,
+    stream: Arc<TcpStream>,
     id: InterfaceId,
     name: String,
     tx: EventSender,
@@ -264,7 +286,7 @@ fn client_reader_loop(
     let mut buf = [0u8; 4096];
 
     loop {
-        match stream.read(&mut buf) {
+        match (&*stream).read(&mut buf) {
             Ok(0) => {
                 log::info!("[{}] client {} disconnected", name, id.0);
                 active_connections.fetch_sub(1, Ordering::Relaxed);

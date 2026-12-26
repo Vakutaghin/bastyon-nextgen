@@ -1,3 +1,4 @@
+import { useRrcStore } from './rrc-store'
 import type { Ref } from 'vue'
 import type { MeshAttachment, MeshMessageRecord, MeshDialogRecord } from '@/db/types'
 import { useAuthStore } from '@/blockchain'
@@ -62,6 +63,7 @@ export function meshOutbox({
   /** Предел текста одного сообщения в байтах UTF-8. */
   function textLimit(dialogId: string): number {
     const parsed = parseMeshDialogId(dialogId)
+    if (parsed?.network === 'rrc') return 200
     if (parsed?.network === 'lxmf') return LXMF_MAX_TEXT_BYTES
     if (parsed?.network === 'meshtastic') return MT_MAX_TEXT_BYTES
     // Комната пересылает пост с 4 байтами ключа автора — они съедают место.
@@ -83,6 +85,7 @@ export function meshOutbox({
       const conn = useMeshtasticConnectionStore()
       return conn.status === 'connected' && conn.selfKey === d.selfKey && !conn.regionUnset
     }
+    if (d.network === 'rrc') return useRrcStore().joined(d.id)
     if (d.network === 'lxmf') {
       const rns = useReticulumStore()
       return (
@@ -98,14 +101,16 @@ export function meshOutbox({
   }
 
   function contactOf(d: MeshDialogRecord) {
-    return d.kind === 'direct' && d.peerKey
+    return d.network !== 'rrc' && d.kind === 'direct' && d.peerKey
       ? (useMeshRoutesStore().contactForDest(d.peerKey, d.network) ?? undefined)
       : undefined
   }
   function routeOf(d: MeshDialogRecord) {
     const routedContact = contactOf(d)
     const routeSignature =
-      routedContact && useMeshRoutesStore().routeFor(routedContact, d.network)?.binding.sig
+      routedContact && d.network !== 'rrc'
+        ? useMeshRoutesStore().routeFor(routedContact, d.network)?.binding.sig
+        : undefined
     return { routedContact, routeSignature }
   }
   function sameRoute(
@@ -143,6 +148,13 @@ export function meshOutbox({
     const dialog = find(dialogId)
     if (!dialog || !account.value) return { ok: false, error: 'no_dialog' }
     if (!canSend(dialogId)) return { ok: false, error: 'not_connected' }
+    // Keep room keys and moderation commands out of message history.
+    if (
+      dialog.network === 'rrc' &&
+      text.trimStart().startsWith('/') &&
+      !text.trimStart().startsWith('/me ')
+    )
+      return { ok: false, error: 'not_supported' }
     const route = routeOf(dialog)
     const parts = splitForMesh(
       text,

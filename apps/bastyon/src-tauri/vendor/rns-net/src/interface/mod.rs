@@ -92,24 +92,43 @@ pub(crate) fn lock_or_recover<'a, T>(mutex: &'a Mutex<T>, label: &str) -> MutexG
     }
 }
 
-#[derive(Clone, Default)]
+#[derive(Clone, Default, Debug)]
 pub struct ListenerControl {
     stop: Arc<AtomicBool>,
+    // Bastyon: wake blocked readers and release the bound port on stop.
+    sockets: Arc<Mutex<Vec<std::sync::Weak<std::net::TcpStream>>>>,
+    listener: Arc<Mutex<Option<std::net::TcpListener>>>,
 }
 
 impl ListenerControl {
     pub fn new() -> Self {
-        Self {
-            stop: Arc::new(AtomicBool::new(false)),
+        Self::default()
+    }
+
+    #[cfg(feature = "iface-tcp")]
+    fn track(&self, socket: std::net::TcpStream) -> io::Result<Arc<std::net::TcpStream>> {
+        let mut sockets = lock_or_recover(&self.sockets, "tcp readers");
+        if self.should_stop() {
+            return Err(io::Error::new(io::ErrorKind::Interrupted, "node stopped"));
         }
+        let socket = Arc::new(socket);
+        sockets.retain(|s| s.strong_count() > 0);
+        sockets.push(Arc::downgrade(&socket));
+        Ok(socket)
     }
 
     pub fn request_stop(&self) {
-        self.stop.store(true, Ordering::Relaxed);
+        self.stop.store(true, Ordering::Release);
+        lock_or_recover(&self.listener, "tcp server").take();
+        for socket in lock_or_recover(&self.sockets, "tcp readers").drain(..) {
+            if let Some(socket) = socket.upgrade() {
+                let _ = socket.shutdown(std::net::Shutdown::Both);
+            }
+        }
     }
 
     pub fn should_stop(&self) -> bool {
-        self.stop.load(Ordering::Relaxed)
+        self.stop.load(Ordering::Acquire)
     }
 }
 

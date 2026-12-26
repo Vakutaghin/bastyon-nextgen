@@ -12,7 +12,7 @@
  */
 
 import { defineStore } from 'pinia'
-import { computed, ref } from 'vue'
+import { computed, ref, shallowRef } from 'vue'
 
 import { useRadioConnection } from './radio-connection'
 import { nodeKey } from '../ids'
@@ -31,6 +31,9 @@ import { useMeshChatStore } from './mesh-chat-store'
 export const MESHTASTIC_SESSION_OPTIONS: MtSessionOptions = {}
 
 export const useMeshtasticConnectionStore = defineStore('meshtastic-connection', () => {
+  const settings = shallowRef<Partial<MeshtasticSession['settings']>>({})
+  const measurements = shallowRef<MeshtasticSession['measurements']>()
+  const localNode = shallowRef<MtNode>()
   const self = ref<MtSelf | null>(null)
   const metadata = ref<MtMetadata | null>(null)
   const lora = ref<MtLoRa | null>(null)
@@ -46,6 +49,7 @@ export const useMeshtasticConnectionStore = defineStore('meshtastic-connection',
     error,
     target,
     session,
+    sessionOwner,
     lastDevice,
     refreshLastDevice,
     autoConnect,
@@ -69,6 +73,9 @@ export const useMeshtasticConnectionStore = defineStore('meshtastic-connection',
     rebooting: () => rebooting.value,
     idle() {
       battery.value = null
+      measurements.value = undefined
+      localNode.value = undefined
+      settings.value = {}
       rebooting.value = false
     },
   })
@@ -86,6 +93,13 @@ export const useMeshtasticConnectionStore = defineStore('meshtastic-connection',
   function syncFromSession(s: MeshtasticSession): void {
     self.value = { ...s.self }
     metadata.value = s.metadata
+    settings.value = s.settings
+    measurements.value = s.measurements
+    localNode.value = s.node(s.self.nodeNum)
+    battery.value = {
+      level: localNode.value?.battery ?? null,
+      voltage: localNode.value?.voltage ?? null,
+    }
     lora.value = s.lora
     nodes.value = sortedNodes(s)
     channels.value = [...s.channels]
@@ -107,8 +121,12 @@ export const useMeshtasticConnectionStore = defineStore('meshtastic-connection',
     s.on('message', (m) => {
       if (live()) void chat.receiveMeshtastic(m, s.self.nodeNum)
     })
+    s.on('diagnostics', () => {
+      if (live()) measurements.value = s.measurements
+    })
     s.on('nodes', () => {
       if (!live() || !s.self) return
+      localNode.value = s.node(s.self.nodeNum)
       nodes.value = sortedNodes(s)
       syncNames(s)
     })
@@ -121,7 +139,10 @@ export const useMeshtasticConnectionStore = defineStore('meshtastic-connection',
       if (live()) self.value = { ...s.self }
     })
     s.on('config', () => {
-      if (live()) lora.value = s.lora
+      if (live()) {
+        lora.value = s.lora
+        settings.value = s.settings
+      }
     })
     s.on('battery', (level, voltage) => {
       if (live()) battery.value = { level, voltage }
@@ -160,17 +181,6 @@ export const useMeshtasticConnectionStore = defineStore('meshtastic-connection',
     const index = await s.addChannel(name, psk)
     channels.value = [...s.channels]
     return index
-  }
-
-  /** Каналы из ссылки `meshtastic.org/e/#…`. Возвращает, сколько добавлено. */
-  async function addChannelsFromUrl(url: string): Promise<number> {
-    const s = requireSession()
-    const { decodeChannelUrl } = await import('../meshtastic/codec')
-    const share = decodeChannelUrl(url)
-    if (!share) throw radioErrorFrom('bad_channel_link')
-    const added = await s.importChannels(share)
-    channels.value = [...s.channels]
-    return added.length
   }
 
   async function removeChannel(index: number): Promise<void> {
@@ -217,6 +227,7 @@ export const useMeshtasticConnectionStore = defineStore('meshtastic-connection',
   }
 
   return {
+    sessionOwner,
     status,
     error,
     target,
@@ -241,7 +252,9 @@ export const useMeshtasticConnectionStore = defineStore('meshtastic-connection',
     setRadio,
     rename,
     addChannel,
-    addChannelsFromUrl,
+    localNode,
+    settings,
+    measurements,
     removeChannel,
     channelUrl,
     requestNodeInfo,

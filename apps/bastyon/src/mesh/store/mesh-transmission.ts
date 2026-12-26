@@ -1,3 +1,6 @@
+import { useReticulumStore } from './reticulum-store'
+import { codecInfo } from '../codec2/frames'
+import { useRrcStore } from './rrc-store'
 import type { MeshDialogRecord, MeshMessageRecord, MeshMessageStatus } from '@/db/types'
 import { unknownDelivery } from './mesh-delivery'
 import { meshAPI } from '@/db/apis/mesh-api'
@@ -115,6 +118,12 @@ export function meshTransmission(
       update(record, { status: 'failed', error: 'not_connected' })
       return Promise.resolve()
     }
+    if (dialog.network === 'rrc')
+      return useRrcStore()
+        .sendMessage(dialog.id, record.text)
+        .then(() => {
+          update(record, { status: 'sent' })
+        })
     if (dialog.network === 'lxmf') return transmitLxmf(dialog, record)
     return dialog.network === 'meshtastic'
       ? transmitMeshtastic(dialog, record)
@@ -269,6 +278,18 @@ export function meshTransmission(
       }
       if (!fitsLxmf(record.text, record.attachments ?? [], custom)) {
         update(record, { status: 'failed', error: 'too_large' })
+        return
+      }
+      // Older nodes would silently downgrade Codec2 to an ordinary file, including on retry.
+      if (
+        record.attachments?.some(
+          (a) =>
+            a.kind === 'audio' &&
+            a.mime.startsWith('audio/x-codec2') &&
+            (!useReticulumStore().codec2 || !codecInfo(a.mime, a.data.length))
+        )
+      ) {
+        update(record, { status: 'failed', error: 'not_supported' })
         return
       }
       let timeout: ReturnType<typeof setTimeout> | undefined

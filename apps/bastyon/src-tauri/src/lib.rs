@@ -1046,6 +1046,7 @@ pub fn run() {
       mesh::commands::rns_stored,
       mesh::commands::rns_page,
       mesh::commands::rns_download,
+      mesh::commands::rns_nomad,
       mesh::commands::rns_paper,
       mesh::commands::rns_ingest,
       storage::storage_usage,

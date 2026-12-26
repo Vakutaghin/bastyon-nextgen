@@ -266,14 +266,27 @@ it('exports old ranges independent of the open window with equal timestamps and 
   expect(new Set(chat.messages[id]?.map((m) => m.id)).size).toBe(1200)
   expect(chat.hasOlder(id)).toBe(false)
   expect(new Set((await chat.exportMessages(id)).map((m) => m.id)).size).toBe(1200)
+  let checks = 0
   await expect(
     chat.exportMessages(id, {
       check: () => {
-        throw new Error('cancel')
+        if (++checks === 2) throw new Error('cancel')
       },
     })
   ).rejects.toThrow('cancel')
 }, 60000)
+
+it('cancels export if the active account changes before the dialog store resets', async () => {
+  const chat = useMeshChatStore()
+  const id = await chat.ensureLxmfDialog(SELF, BOB, 'Bob')
+  await expect(
+    chat.exportMessages(id, {
+      check: () => {
+        h.auth.address = 'PSecondTestAccount'
+      },
+    })
+  ).rejects.toThrow('Mesh account changed')
+})
 
 it('exposes a failed reaction for retry and counts it only after resending', async () => {
   const chat = useMeshChatStore()
@@ -304,4 +317,25 @@ it('exposes a failed reaction for retry and counts it only after resending', asy
   h.rns.onEvent!({ kind: 'state', id: 'msg-1', state: 'delivered' })
   expect(chat.messengerMessages(id)).toHaveLength(1)
   expect(chat.messengerMessages(id)[0]?.reactions).toEqual([{ key: '+', count: 1, my: true }])
+})
+
+it('never degrades Codec2 into a file on an old Reticulum module, including retry', async () => {
+  const rns = useReticulumStore()
+  await rns.start()
+  expect(rns.codec2).toBe(false)
+  const chat = useMeshChatStore()
+  const id = await chat.ensureLxmfDialog(SELF, BOB, 'Bob')
+  await chat.sendAttachments(id, [
+    {
+      kind: 'audio',
+      name: 'voice-2400.c2',
+      mime: 'audio/x-codec2;rate=2400',
+      data: new Uint8Array(6),
+    },
+  ])
+  const message = chat.messages[id]![0]!
+  await vi.waitFor(() => expect(message.error).toBe('not_supported'))
+  expect(await chat.retry(id, message.id)).toBe(true)
+  await vi.waitFor(() => expect(message.status).toBe('failed'))
+  expect(h.rns.send).not.toHaveBeenCalled()
 })

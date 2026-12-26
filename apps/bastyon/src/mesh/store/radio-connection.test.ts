@@ -50,6 +50,18 @@ afterEach(() => {
 })
 
 describe('radio lifetime', () => {
+  it('respects explicit opt-out after disconnect and a fresh application start', async () => {
+    const { radio } = setup()
+    await radio.connect(targets[1]!)
+    radio.autoConnect.value = true
+    await radio.disconnect()
+    radio.autoConnect.value = false
+    const next = setup()
+    await next.radio.autostart()
+    expect(next.open).not.toHaveBeenCalled()
+    expect(next.radio.lastDevice.value).toEqual(targets[1])
+  })
+
   it.each(targets)(
     'maintains one retry chain over $transport even when start emits closed and throws',
     async (to) => {

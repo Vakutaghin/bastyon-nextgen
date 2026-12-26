@@ -108,12 +108,16 @@ async fn fetch_to(
     cancel: &mut watch::Receiver<bool>,
     on_progress: &mut impl FnMut(u64, u64),
 ) -> Result<(), FetchError> {
-    let response = client
-        .get(url)
-        .send()
-        .await
-        .and_then(|r| r.error_for_status())
-        .map_err(|e| FetchError::Http(e.to_string()))?;
+    // Отмена должна срабатывать и до первого заголовка ответа.
+    let response = tokio::select! {
+        biased;
+        _ = cancel.wait_for(|flag| *flag) => return Err(FetchError::Cancelled),
+        result = tokio::time::timeout(STALL_TIMEOUT, client.get(url).send()) => {
+            result.map_err(|_| FetchError::Http("stalled".into()))?
+                .and_then(|r| r.error_for_status())
+                .map_err(|e| FetchError::Http(e.to_string()))?
+        }
+    };
     let mut file = tokio::fs::File::create(part).await?;
     let mut hasher = Sha256::new();
     let mut received: u64 = 0;
@@ -121,10 +125,8 @@ async fn fetch_to(
     on_progress(0, pin.size);
     loop {
         let next = tokio::select! {
-            _ = cancel.changed() => {
-                if *cancel.borrow() { return Err(FetchError::Cancelled) }
-                continue;
-            }
+            biased;
+            _ = cancel.wait_for(|flag| *flag) => return Err(FetchError::Cancelled),
             chunk = tokio::time::timeout(STALL_TIMEOUT, stream.next()) => chunk,
         };
         let chunk = match next {

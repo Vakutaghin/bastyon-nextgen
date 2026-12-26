@@ -16,6 +16,9 @@ const h = vi.hoisted(() => {
       state.listener = cb
       return { remove: async () => {} }
     }),
+    backgroundService: vi.fn(async ({ enabled }: { enabled?: boolean }) => ({
+      enabled: enabled ?? true,
+    })),
     setNotice: vi.fn(async () => {}),
     requestNotifications: vi.fn(async () => ({ enabled: true })),
     notificationStatus: vi.fn(async () => ({ enabled: true })),
@@ -52,6 +55,7 @@ vi.mock('@/i18n', () => ({ t: (k: string) => k }))
 
 import { meshNotificationsDenied } from './notification-state'
 import {
+  backgroundService,
   cancelMessageNotification,
   connectBle,
   openTcp,
@@ -67,6 +71,14 @@ beforeEach(() => {
 })
 
 describe('android radio bridge', () => {
+  it('distinguishes reading the preference from explicitly switching it off', async () => {
+    expect(await backgroundService()).toBe(true)
+    expect(await backgroundService(false)).toBe(false)
+    expect(h.plugin.backgroundService.mock.calls).toEqual([[{}], [{ enabled: false }]])
+    expect(h.plugin.requestNotifications).not.toHaveBeenCalled()
+    expect(h.plugin.close).not.toHaveBeenCalled()
+  })
+
   it('keeps bytes that arrive before the protocol subscribes, then streams the rest', async () => {
     const link = await openTcp('10.0.2.2', 4403)
     emit({ link: 7, kind: 'data', bytes: 'lMMAAA==' }) // 94 c3 00 00

@@ -99,3 +99,12 @@ export function channelHash(name: string, psk: Uint8Array): number {
   for (const b of expandPsk(psk)) h ^= b
   return h & 0xff
 }
+
+export function validChannel(name: string, psk: Uint8Array): boolean {
+  return (
+    !/[\p{Cc}]/u.test(name) &&
+    name.trim() === name &&
+    utf8(name).length <= 11 &&
+    [0, 1, 16, 32].includes(psk.length)
+  )
+}

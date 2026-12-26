@@ -1,3 +1,4 @@
+import { removeRegion } from '@/mesh/map/storage'
 import { attachmentsLabel } from '@/mesh/store/mesh-records'
 import { readMeshDialogs } from './lxmf-history'
 import { sha256 } from '@noble/hashes/sha2'
@@ -117,15 +118,26 @@ export const meshAPI = {
     check?: () => void
   ) {
     const result: MeshMessageRecord[] = []
+    // Dexie wraps each callbacks. A throw in that callback alone may leave
+    // the cursor running and resolve the export with the complete history.
+    let cancelled: { reason: unknown } | undefined
     check?.()
     await db.meshMessages
       .where('[dialogId+ts]')
       .between([dialogId, since], [dialogId, until])
+      .until(() => !!cancelled)
       .each((m) => {
         if (m.locallyDeleted || m.account !== account) return
         result.push(m)
-        if (result.length % MESH_HISTORY_LIMIT === 0) check?.()
+        if (result.length % MESH_HISTORY_LIMIT === 0) {
+          try {
+            check?.()
+          } catch (reason) {
+            cancelled = { reason }
+          }
+        }
       })
+    if (cancelled) throw cancelled.reason
     check?.()
     return result
   },
@@ -284,6 +296,7 @@ export const meshAPI = {
   /** Всё аккаунта: при выходе и удалении аккаунта. */
   async purgeAccount(account: string): Promise<void> {
     if (!account) return
+    await removeRegion(account).catch(() => {})
     await withDb(undefined, () =>
       db.transaction('rw', db.meshDialogs, db.meshMessages, async () => {
         await db.meshMessages.where('account').equals(account).delete()

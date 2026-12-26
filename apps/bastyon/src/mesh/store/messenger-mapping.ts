@@ -10,6 +10,7 @@ import { t } from '@/i18n'
 import { hashId } from '../relations'
 import { parseMeshDialogId } from '../ids'
 import { unknownDelivery } from './mesh-delivery'
+import { canDecodeCodec2, codecInfo } from '../codec2/frames'
 import { canPlayOpus } from '../voice'
 
 function transportOf(dialogId: string): ChatTransport | undefined {
@@ -39,22 +40,31 @@ export function forgetMeshMedia(id?: string): void {
 
 /**
  * Вложения — отдельными сообщениями перед текстом: мессенджер рисует
- * картинку, голос и файл своими компонентами. Голос (Opus в Ogg или WebM) — плеером,
- * если WebView его проиграет (WKWebView — с macOS 15, Chromium — всегда),
- * иначе файлом.
+ * картинку, голос и файл своими компонентами. Opus проигрывает WebView,
+ * Codec2 декодирует локальный worker. Без поддержки показываем файл.
  */
 function attachmentMessages(m: MeshMessageRecord, base: Message): Message[] {
   return (m.attachments ?? []).map((a, i) => {
     const key = `${m.id}#${i}`
+    const codec = a.kind === 'audio' ? codecInfo(a.mime, a.data.length) : null
     const type =
-      a.kind === 'image' ? 'image' : a.kind === 'audio' && canPlayOpus(a.mime) ? 'audio' : 'file'
+      a.kind === 'image'
+        ? 'image'
+        : a.kind === 'audio' && ((codec && canDecodeCodec2()) || canPlayOpus(a.mime))
+          ? 'audio'
+          : 'file'
     return {
       ...base,
       id: key,
       text: a.name,
       type,
       url: mediaUrl(key, a),
-      info: { name: a.name, mimetype: a.mime, size: a.data.length },
+      info: {
+        name: a.name,
+        mimetype: a.mime,
+        size: a.data.length,
+        ...(codec ? { duration: codec.duration } : {}),
+      },
       meshReplyable: !m.text && i === 0 ? base.meshReplyable : undefined,
     }
   })

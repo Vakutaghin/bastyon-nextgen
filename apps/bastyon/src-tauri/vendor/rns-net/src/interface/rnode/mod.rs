@@ -64,6 +64,7 @@ pub struct RNodeConfig {
     /// Pre-opened file descriptor (e.g. from a USB bridge socketpair on Android).
     /// When set, `start()` uses this fd directly instead of opening `port`.
     pub pre_opened_fd: Option<i32>,
+    pub control: crate::interface::ListenerControl,
     pub runtime: Arc<Mutex<RNodeRuntime>>,
 }
 
@@ -114,6 +115,7 @@ impl Default for RNodeConfig {
             id_callsign: None,
             base_interface_id: InterfaceId(0),
             pre_opened_fd: None,
+            control: Default::default(),
             runtime: Arc::new(Mutex::new(RNodeRuntime {
                 sub: RNodeSubConfig {
                     name: String::new(),
@@ -325,6 +327,7 @@ pub fn start(
 
     // Spawn keepalive thread — sends periodic DETECT to prevent firmware
     // bridge idle timeout (ESP32 RNode reverts to standalone after 30s idle).
+    let control = config.control.clone();
     let keepalive_writer = shared_writer.clone();
     let keepalive_name = config.name.clone();
     thread::Builder::new()
@@ -332,7 +335,12 @@ pub fn start(
         .spawn(move || {
             let detect = rnode_kiss::detect_request();
             loop {
-                thread::sleep(Duration::from_secs(15));
+                for _ in 0..60 {
+                    thread::sleep(Duration::from_millis(250));
+                    if control.should_stop() {
+                        return;
+                    }
+                }
                 if let Err(e) =
                     lock_or_recover(&keepalive_writer, "rnode shared writer").write_all(&detect)
                 {
@@ -355,7 +363,12 @@ fn reader_loop(
     const RECONNECT_INITIAL_DELAY: Duration = Duration::from_millis(200);
     const RECONNECT_MAX_DELAY: Duration = Duration::from_secs(2);
     // Initial delay for hardware init (matches Python: sleep(2.0))
-    thread::sleep(Duration::from_secs(2));
+    for _ in 0..8 {
+        thread::sleep(Duration::from_millis(250));
+        if config.control.should_stop() {
+            return;
+        }
+    }
     let mut connected_once = false;
     let mut last_rssi: Option<i16> = None;
     let mut last_snr: Option<f32> = None;
@@ -369,6 +382,12 @@ fn reader_loop(
         let mut decoder = rnode_kiss::RNodeDecoder::new();
         let mut buf = [0u8; 4096];
         let disconnected = loop {
+            if config.control.should_stop() {
+                return;
+            }
+            if matches!(reader.readable(), Ok(false)) {
+                continue;
+            }
             match reader.read(&mut buf) {
                 Ok(0) => {
                     log::warn!("[{}] serial port closed", config.name);
@@ -433,6 +452,9 @@ fn reader_loop(
 
         let mut backoff = RECONNECT_INITIAL_DELAY;
         loop {
+            if config.control.should_stop() {
+                return;
+            }
             match reopen_connection(&config, &writer) {
                 Ok(new_reader) => {
                     reset_flow_states(&flow_states);
@@ -461,6 +483,9 @@ fn detect_and_configure(
     writer: &Arc<Mutex<Transport>>,
     config: &RNodeConfig,
 ) -> io::Result<()> {
+    if config.control.should_stop() {
+        return Err(io::ErrorKind::Interrupted.into());
+    }
     let detect_cmd = rnode_kiss::detect_request();
     let mut cmd = detect_cmd;
     cmd.extend_from_slice(&rnode_kiss::rnode_command(
@@ -486,6 +511,12 @@ fn detect_and_configure(
     let detect_timeout = Duration::from_secs(5);
 
     while !detected && detect_start.elapsed() < detect_timeout {
+        if config.control.should_stop() {
+            return Err(io::ErrorKind::Interrupted.into());
+        }
+        if !reader.readable()? {
+            continue;
+        }
         match reader.read(&mut buf) {
             Ok(0) => {
                 return Err(io::Error::new(
@@ -525,6 +556,9 @@ fn detect_and_configure(
         }
     }
 
+    if config.control.should_stop() {
+        return Err(io::ErrorKind::Interrupted.into());
+    }
     if !detected {
         return Err(io::Error::new(
             io::ErrorKind::TimedOut,
@@ -843,6 +877,7 @@ impl InterfaceFactory for RNodeFactory {
             id_callsign,
             base_interface_id: id,
             pre_opened_fd,
+            control: Default::default(),
             runtime: Arc::new(Mutex::new(RNodeRuntime {
                 sub: RNodeSubConfig {
                     name: name.to_string(),
@@ -1422,6 +1457,7 @@ mod tests {
             id_callsign: None,
             base_interface_id: InterfaceId(41),
             pre_opened_fd: None,
+            control: Default::default(),
             runtime: Arc::new(Mutex::new(RNodeRuntime {
                 sub: RNodeSubConfig {
                     name: String::new(),

@@ -607,6 +607,7 @@ jobs:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          RNS_ANDROID_STRICT: "1"
           RNS_ANDROID_ABIS: arm64-v8a armeabi-v7a
           TOR_ANDROID_ABIS: arm64-v8a armeabi-v7a
           TOR_ANDROID_STRICT: "1"
@@ -634,14 +635,9 @@ jobs:
             echo "::error::APK подписан не тем ключом: SHA-256 ${CERT:-не найден}, а в apps/bastyon/android/app/release-cert.sha256 записан $EXPECTED"
             exit 1
           fi
-          # build-rns-android.sh без цели Rust молча пропускает ABI.
+          # Проверяем отдельно результат упаковки Gradle.
           LIBS="$(unzip -Z1 app/build/outputs/apk/release/app-release.apk 'lib/*')"
-          for abi in $RNS_ANDROID_ABIS; do
-            grep -qx "lib/$abi/libbastyon_rns_jni.so" <<<"$LIBS" || {
-              echo "::error::В APK нет lib/$abi/libbastyon_rns_jni.so — на таких телефонах он не встанет"
-              exit 1
-            }
-          done
+          python3 -I ../scripts/check-rns-apk.py app/build/outputs/apk/release/app-release.apk
           python3 -I ../scripts/check-tor-apk.py app/build/outputs/apk/release/app-release.apk
           # Голосовой ввод — только 64-битный ARM: build-asr-android.sh без
           # cmake или цели Rust тоже молча пропускает его.

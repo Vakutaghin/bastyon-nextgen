@@ -34,4 +34,34 @@ public class MeshServiceStateTest {
         state.stopped();
         assertFalse(state.needsStart());
     }
+
+    @Test public void disablingIsStickyAcrossResumeAndNewConnections() {
+        MeshServiceState state = new MeshServiceState();
+        assertTrue(state.enabled());
+        state.hold("radio", "BLE");
+        state.started();
+        state.setEnabled(false);
+        state.stopped();
+        state.hold("rns", "Reticulum");
+        state.started(); // delayed service callback
+        assertFalse(state.needed());
+        assertFalse(state.needsStart());
+        state.release("radio");
+        state.setEnabled(true);
+        assertEquals(1, state.labels().size());
+        assertTrue(state.needsStart());
+        state.started();
+        state.release("rns");
+        assertFalse(state.needed());
+    }
+
+    @Test public void coldStartRestoresPreferenceWithoutInventingConnections() {
+        MeshServiceState state = new MeshServiceState();
+        state.setEnabled(false);
+        state.hold("rns", "Reticulum");
+        assertFalse(state.needsStart());
+        state.release("rns");
+        state.setEnabled(true);
+        assertFalse(state.needsStart());
+    }
 }

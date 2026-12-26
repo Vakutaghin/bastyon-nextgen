@@ -1,9 +1,10 @@
-/** Интерфейсы Reticulum: хабы сообщества по TCP, локальная сеть, RNode по USB. */
+/** Интерфейсы Reticulum. */
 import { useTorStore } from '@/stores/tor-store'
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { storeToRefs } from 'pinia'
 import { listSerialPorts } from '@/mesh/radio/platform'
+import { validEndpoint } from '@/mesh/reticulum/endpoint'
 import { isRnodeSupported } from '@/mesh/reticulum/rns-api'
 import type { SerialPortInfo } from '@/mesh/radio/types'
 import type { RnsInterface } from '@/mesh/reticulum/rns-api'
@@ -20,7 +21,8 @@ export function useRnsInterfaces() {
   const hasLan = computed(() => list.value.some((i) => i.kind === 'auto'))
 
   function title(i: RnsInterface): string {
-    if (i.kind === 'tcp') return `${i.host}:${i.port}`
+    if ('host' in i && i.host.includes(':')) return '[' + i.host + ']:' + i.port
+    if ('host' in i) return `${i.host}:${i.port}`
     if (i.kind === 'auto') return t('mesh.rns.ifaces.lan')
     return `RNode · ${i.port}`
   }
@@ -30,6 +32,15 @@ export function useRnsInterfaces() {
       if (useTorStore().wantsTor) return t('mesh.blockedTor')
       if (rns.status === 'running' && rns.startedWithTor) return t('mesh.restartTor')
     }
+    if (i.kind === 'server') {
+      const status = rns.interfaces.find(
+        (s) => s.kind === 'server' && s.name === 'TCPServerInterface/' + title(i)
+      )
+      if (status?.started === false) return t('mesh.rns.ifaces.bindFailed')
+      if (status?.started) return t('mesh.rns.ifaces.listening')
+      return t('mesh.rns.ifaces.server')
+    }
+    if (i.kind === 'modem') return t('mesh.rns.ifaces.modem')
     if (i.kind === 'tcp') return t('mesh.rns.ifaces.hubKind')
     if (i.kind === 'auto') return t('mesh.rns.ifaces.lanKind')
     return `${(i.frequency / 1e6).toFixed(3)} MHz · ${i.bandwidth / 1000} kHz · SF${i.spreadingFactor} · CR${i.codingRate} · ${i.txPower} dBm`
@@ -51,17 +62,20 @@ export function useRnsInterfaces() {
     )
   }
 
-  // Хаб сообщества
+  const mode = ref<'tcp' | 'modem' | 'server'>('tcp')
+  const tor = computed(() => useTorStore().wantsTor)
   const host = ref('')
   const port = ref('4242')
-  const hubValid = computed(() => {
-    const p = Number(port.value)
-    return host.value.trim().length > 0 && Number.isInteger(p) && p > 0 && p < 65536
+  const endpointValid = computed(() => {
+    return !tor.value && validEndpoint(mode.value, host.value.trim(), port.value, list.value)
   })
 
-  async function addHub(): Promise<void> {
-    if (!hubValid.value) return
-    await save([...list.value, { kind: 'tcp', host: host.value.trim(), port: Number(port.value) }])
+  async function addEndpoint(): Promise<void> {
+    if (!endpointValid.value) return
+    await save([
+      ...list.value,
+      { kind: mode.value, host: host.value.trim(), port: Number(port.value) },
+    ])
     host.value = ''
   }
 
@@ -130,10 +144,12 @@ export function useRnsInterfaces() {
     meta,
     remove,
     toggleLan,
+    mode,
+    tor,
     host,
     port,
-    hubValid,
-    addHub,
+    endpointValid,
+    addEndpoint,
     rnodeSupported,
     ports,
     rnodePort,

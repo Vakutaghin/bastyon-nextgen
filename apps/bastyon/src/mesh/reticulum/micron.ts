@@ -11,8 +11,6 @@
  * Результат — данные, а не HTML: страница с чужого узла никогда не попадает
  * в разметку как есть. Цвета — только hex-цифры.
  *
- * Не поддерживаются таблицы (строки идут как текст), вставки `` `{ ``,
- * картинки `` `( `` и сворачивание заголовков.
  */
 
 export interface MicronStyle {
@@ -64,12 +62,17 @@ export type MicronLine =
       /** Уровень раздела: отступ содержимого. */
       depth: number
       /** 1–3 — заголовок этого уровня, 0 — обычная строка. */
+      fold?: boolean
+      anchors?: string[]
       heading: number
       /** Литеральный блок: показывать как есть, моноширинно. */
       literal: boolean
     }
   | { kind: 'divider'; char: string; depth: number }
-  | { kind: 'blank' }
+  | { kind: 'blank'; depth?: number }
+  | { kind: 'table'; rows: MicronPart[][][]; align: MicronAlign[]; depth: number }
+  | { kind: 'image'; alt: string; url: string; depth: number }
+  | { kind: 'partial'; url: string; seconds: number; fields: string[]; depth: number }
 
 /** Путь страницы по умолчанию, как у NomadNet. */
 export const DEFAULT_PAGE = '/page/index.mu'
@@ -85,7 +88,7 @@ const PLAIN: MicronStyle = { bold: false, italic: false, underline: false, fg: n
 const HEX = /^[0-9a-f]+$/i
 
 /** `abc` → `#aabbcc`, `a1b2c3` → `#a1b2c3`; иначе null. */
-function color(code: string): string | null {
+export function color(code: string): string | null {
   if (!HEX.test(code)) return null
   if (code.length === 3) {
     return `#${code
@@ -103,12 +106,77 @@ const CONTROL = /[\u0000-\u0008\u000b-\u001f\u007f]/g
 export function parseMicron(source: string): MicronLine[] {
   const state: State = { literal: false, depth: 0, style: { ...PLAIN }, align: 'left' }
   const lines: MicronLine[] = []
-  for (const raw of source.replace(CONTROL, '').replace(/\r\n?/g, '\n').split('\n')) {
-    if (raw.length === 0) {
-      lines.push({ kind: 'blank' })
+  let table: Extract<MicronLine, { kind: 'table' }> | undefined
+  for (const row of source
+    .slice(0, 524288)
+    .replace(CONTROL, '')
+    .replace(/\r\n?/g, '\n')
+    .split('\n', 4096)) {
+    const raw = row.slice(0, 4096)
+    if (!state.literal) {
+      if (/^`t[clr]?\d*$/.test(raw)) {
+        if (table) table = undefined
+        else {
+          table = { kind: 'table', depth: state.depth, rows: [], align: [] }
+          lines.push(table)
+        }
+        continue
+      }
+      if (table && raw.trimStart().startsWith('|')) {
+        const cells = raw
+          .trim()
+          .replace(/^\||\|$/g, '')
+          .split('|', 24)
+          .map((s) => s.trim())
+        if (cells.every((s) => /^:?-+:?$/.test(s)))
+          table.align = cells.map((s) =>
+            s.endsWith(':') ? (s.startsWith(':') ? 'center' : 'right') : 'left'
+          )
+        else if (table.rows.length < 200) table.rows.push(cells.map((s) => inline(s, state, false)))
+        continue
+      }
+      if (raw.startsWith('`(') && raw.endsWith(')')) {
+        const args = raw.slice(2, -1).split('`')
+        if (args.length >= 2)
+          lines.push({
+            kind: 'image',
+            alt: args[0]!,
+            url: args[args.length - 1]!,
+            depth: state.depth,
+          })
+        continue
+      }
+      if (raw.startsWith('`{') && raw.endsWith('}')) {
+        const [url = '', interval, fields = ''] = raw.slice(2, -1).split('`')
+        lines.push({
+          kind: 'partial',
+          url,
+          depth: state.depth,
+          seconds: Number(interval) > 0 ? Math.min(3600, Math.max(10, Number(interval))) : 0,
+          fields: fields.split('|').filter(Boolean),
+        })
+        continue
+      }
+    }
+    if (!raw) {
+      lines.push({ kind: 'blank', depth: state.depth })
       continue
     }
     const line = parseLine(raw, state)
+    if (line?.kind === 'text' && !line.literal) {
+      if (/^`[+-]>/.test(raw)) line.fold = raw[1] === '+'
+      const anchors = Array.from(raw.matchAll(/`:([\w-]+)/g), (m) => m[1]!)
+      if (line.heading)
+        anchors.push(
+          line.parts
+            .map((p) => ('text' in p ? p.text : ''))
+            .join('')
+            .toLowerCase()
+            .replace(/[^\p{L}\p{N}]+/gu, '-')
+            .replace(/^-|-$/g, '')
+        )
+      if (anchors.length) line.anchors = anchors
+    }
     if (line) lines.push(line)
   }
   return lines
@@ -124,7 +192,7 @@ function parseLine(input: string, state: State): MicronLine | null {
     return textLine([text(line === '\\`=' ? '`=' : line, state)], state, 0, true)
   }
   let preEscape = false
-  // Сворачиваемый заголовок `+> / `-> — показываем как обычный.
+
   if ((line.startsWith('`+') || line.startsWith('`-')) && line[2] === '>') line = line.slice(2)
   // В заголовке полей формы не бывает.
   if (line[0] === '>' && line.includes('`<')) line = line.replace(/^>+/, '')
@@ -139,11 +207,11 @@ function parseLine(input: string, state: State): MicronLine | null {
     return null
   } else if (first === '<') {
     state.depth = 0
-    return line.length > 1 ? parseLine(line.slice(1), state) : null
+    return line.length > 1 ? parseLine(line.replace(/^<+/, ''), state) : null
   } else if (first === '>') {
     let level = 0
     while (level < line.length && line[level] === '>') level++
-    state.depth = level
+    state.depth = Math.min(16, level)
     const rest = line.slice(level)
     if (rest.length === 0) return null
     // Стиль заголовка — только на эту строку.
@@ -248,6 +316,7 @@ function inline(line: string, state: State, preEscape: boolean): MicronPart[] {
         // Якорь: имя из букв, цифр, `_` и `-`.
         let end = i + 1
         while (end < line.length && /[\w-]/.test(line[end]!)) end++
+        if (out.length === 0 && end === line.length) out.push(text('', state))
         i = end - 1
         break
       }
@@ -403,62 +472,10 @@ export function resolveMicronUrl(url: string, current: string | null): MicronTar
   return { kind: 'page', node, path: path || DEFAULT_PAGE }
 }
 
-/** Значения полей формы на странице: имя → текст (у флажков — значения через запятую). */
-export type MicronForm = Record<string, string>
-
-/**
- * Данные запроса для ссылки с полями: `field_имя` — значения полей (все при
- * `*`), `var_имя` — из `имя=значение`. Как NomadNet (Browser.handle_link).
- */
-export function micronRequestData(fields: string[], form: MicronForm): Record<string, string> {
-  const data: Record<string, string> = {}
-  const all = fields.includes('*')
-  const wanted = new Set<string>()
-  for (const f of fields) {
-    if (f.includes('=')) {
-      const eq = f.split('=')
-      if (eq.length === 2) data[`var_${eq[0]}`] = eq[1]!
-    } else if (f !== '*') {
-      wanted.add(f)
-    }
-  }
-  for (const [name, value] of Object.entries(form)) {
-    if (all || wanted.has(name)) data[`field_${name}`] = value
-  }
-  return data
-}
-
-/** Начальные значения полей страницы (текст, отмеченные флажки и переключатели). */
-export function micronDefaults(lines: MicronLine[]): MicronForm {
-  const form: MicronForm = {}
-  for (const line of lines) {
-    if (line.kind !== 'text') continue
-    for (const p of line.parts) {
-      if (p.kind === 'field') form[p.name] = p.value
-      else if (p.kind === 'check' && p.checked) {
-        form[p.name] = p.radio || !form[p.name] ? p.value : `${form[p.name]},${p.value}`
-      }
-    }
-  }
-  return form
-}
-
-type CheckPart = Extract<MicronPart, { kind: 'check' }>
-
-/** Отмечен ли флажок или переключатель. */
-export function isMicronChecked(form: MicronForm, p: CheckPart): boolean {
-  const current = form[p.name]
-  if (current === undefined || current === '') return false
-  return p.radio ? current === p.value : current.split(',').includes(p.value)
-}
-
-/** Отметить или снять флажок (у флажков значения копятся через запятую). */
-export function setMicronChecked(form: MicronForm, p: CheckPart, on: boolean): void {
-  if (p.radio) {
-    if (on) form[p.name] = p.value
-    return
-  }
-  const values = (form[p.name] ?? '').split(',').filter((v) => v && v !== p.value)
-  if (on) values.push(p.value)
-  form[p.name] = values.join(',')
-}
+export {
+  type MicronForm,
+  micronRequestData,
+  micronDefaults,
+  isMicronChecked,
+  setMicronChecked,
+} from './micron-form'

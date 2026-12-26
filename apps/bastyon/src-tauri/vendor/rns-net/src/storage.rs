@@ -173,11 +173,11 @@ impl RatchetStore for FsRatchetStore {
         }
 
         let path = self.path_for(dest_hash);
-        if !path.is_file() {
-            return Ok(None);
-        }
-
-        let entry = Self::read_entry(&path)?;
+        let entry = match Self::read_entry(&path) {
+            Ok(entry) => entry,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
+            Err(error) => return Err(error),
+        };
         if now > entry.received_at + expiry_secs {
             let _ = fs::remove_file(path);
             if let Ok(mut cache) = self.cache.lock() {

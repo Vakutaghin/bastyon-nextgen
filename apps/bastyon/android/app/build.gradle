@@ -13,8 +13,8 @@ android {
         applicationId "com.bastyon.app"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 74
-        versionName "0.48.0"
+        versionCode 75
+        versionName "0.49.0"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -48,6 +48,11 @@ android {
     packaging {
         jniLibs {
             useLegacyPackaging = true
+            // build-rns-android.sh already strips JNI. Compare the exact bytes in CI.
+            keepDebugSymbols += ['**/libbastyon_rns_jni.so']
+            if (System.getenv('BASTYON_SKIP_RNS') != null) {
+                excludes += ['**/libbastyon_rns_jni.so']
+            }
             // Preserve the exact pinned executables and the JNI stripped by build-tor-android.
             def torLibraries = ['**/libtor.so', '**/liblyrebird.so', '**/libbastyon_tor_jni.so']
             keepDebugSymbols += torLibraries
@@ -62,6 +67,10 @@ android {
 // NDK перед сборкой APK. Без cargo или NDK скрипт только предупреждает — APK
 // соберётся без узла.
 def rnsScript = rootProject.file('../scripts/build-rns-android.sh')
+if (System.getenv('RNS_ANDROID_STRICT') == '1' &&
+        (!rnsScript.exists() || System.getenv('BASTYON_SKIP_RNS') != null)) {
+    throw new GradleException('RNS_ANDROID_STRICT requires the Reticulum native build')
+}
 tasks.register('buildRnsNative', Exec) {
     onlyIf { rnsScript.exists() && System.getenv('BASTYON_SKIP_RNS') == null }
     commandLine 'bash', rnsScript.absolutePath

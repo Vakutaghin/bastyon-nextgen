@@ -31,6 +31,18 @@ describe('обновление базы', () => {
     })
     await old.table('transcodedVideos').put({ id: 'video_1', createdAt: 1 })
     await old.table('settings').put({ key: 'theme', value: 'dark', createdAt: 1 })
+    const dialog = { id: 'mesh:mt:01:u:02', account: 'PExample', unread: 1 }
+    const message = {
+      id: 'example',
+      dialogId: dialog.id,
+      account: dialog.account,
+      dedupKey: 'example-1',
+      ts: 12,
+      text: 'Offline',
+      attachments: [{ kind: 'file', data: new Uint8Array([1, 2, 3]) }],
+    }
+    await old.table('meshDialogs').put(dialog)
+    await old.table('meshMessages').put(message)
     old.close()
 
     const db = new AppDatabase()
@@ -42,6 +54,11 @@ describe('обновление базы', () => {
       expect.arrayContaining(['chatArchive', 'chatArchiveChats', 'chatOutbox'])
     )
     expect(await db.settings.get('theme')).toMatchObject({ value: 'dark' })
+    expect(await db.meshDialogs.where('account').equals(dialog.account).toArray()).toEqual([dialog])
+    expect(await db.meshMessages.where('dedupKey').equals(message.dedupKey).toArray()).toEqual([
+      message,
+    ])
+    expect(await db.meshMessages.where('account').equals('PAnother').count()).toBe(0)
     db.close()
   })
 })

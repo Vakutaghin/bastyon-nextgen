@@ -3,7 +3,6 @@ import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { storeToRefs } from 'pinia'
 import { dialogs } from '@/services/dialogs'
-import { appToast } from '@/services/toast/app-toast'
 import { utf8Length } from '@/mesh/bytes'
 import { randomPsk } from '@/mesh/meshtastic/channels'
 import { MAX_CHANNEL_NAME_BYTES } from '@/mesh/meshtastic/constants'
@@ -26,7 +25,22 @@ export function useMtChannels() {
 
   async function share(c: MtSessionChannel): Promise<void> {
     const url = connection.channelUrl(c.index)
-    if (url) await copy(url, t('mesh.mt.channels.linkCopied'))
+    if (!url) return
+    if (c.role === 'secondary' && !c.psk.length && c.kind === 'private') {
+      dialogs.confirm({
+        title: t('mesh.mt.channels.share'),
+        content: t('mesh.mt.tools.inherited'),
+        okText: t('mesh.mt.channels.share'),
+        cancelText: t('messenger.cancel'),
+        centered: true,
+        onOk: async () => {
+          if (connection.channelUrl(c.index) === url)
+            await copy(url, t('mesh.mt.channels.linkCopied'))
+        },
+      })
+      return
+    }
+    await copy(url, t('mesh.mt.channels.linkCopied'))
   }
 
   const name = ref('')
@@ -43,22 +57,6 @@ export function useMtChannels() {
       t('mesh.mt.channels.created')
     )
     if (ok) name.value = ''
-  }
-
-  const link = ref('')
-  const linkValid = computed(() => /meshtastic\.org\/e\/.*#/i.test(link.value.trim()))
-
-  async function addFromLink(): Promise<void> {
-    if (!linkValid.value) return
-    let added = 0
-    const ok = await act(async () => {
-      added = await connection.addChannelsFromUrl(link.value.trim())
-    })
-    if (!ok) return
-    link.value = ''
-    if (added > 0)
-      appToast.success({ message: t('mesh.mt.channels.linkAdded', { n: added }, added) })
-    else appToast.info({ message: t('mesh.mt.channels.linkNothing') })
   }
 
   function confirmRemove(c: MtSessionChannel): void {
@@ -81,9 +79,6 @@ export function useMtChannels() {
     name,
     nameValid,
     create,
-    link,
-    linkValid,
-    addFromLink,
     confirmRemove,
   }
 }

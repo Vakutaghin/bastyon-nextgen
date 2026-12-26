@@ -32,6 +32,7 @@ export function useRadioConnection<S extends Session>(options: {
   const status = ref<MeshConnectionStatus>('idle')
   const error = ref<string | null>(null)
   const target = ref<MeshTarget | null>(null)
+  const sessionOwner = ref<string | null>(null)
   const session = shallowRef<S | null>(null)
   const lastDevice = ref<MeshTarget | null>(null)
   const enabled = ref(false)
@@ -141,6 +142,7 @@ export function useRadioConnection<S extends Session>(options: {
           return 'cancelled'
         }
         if (s.isClosed) throw new RadioError('device_lost')
+        sessionOwner.value = address
         session.value = markRaw(s)
         options.ready(s, reconnecting)
         attempt = 0
@@ -198,6 +200,7 @@ export function useRadioConnection<S extends Session>(options: {
     error,
     target,
     session,
+    sessionOwner: computed(() => (session.value ? sessionOwner.value : null)),
     lastDevice,
     refreshLastDevice,
     autoConnect,

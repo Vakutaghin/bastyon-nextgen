@@ -76,7 +76,22 @@ impl InterfaceStats {
 
     /// Incoming announce frequency (per second).
     pub fn incoming_announce_freq(&self) -> f64 {
-        Self::compute_frequency(&self.ia_timestamps, INCOMING_ANNOUNCE_MIN_SAMPLE)
+        self.incoming_announce_freq_at(crate::time::now())
+    }
+
+    // Include idle time, like Python RNS. A silent link must be able to
+    // release held announces without waiting for another frame.
+    fn incoming_announce_freq_at(&self, now: f64) -> f64 {
+        let n = self.ia_timestamps.len();
+        if n <= INCOMING_ANNOUNCE_MIN_SAMPLE {
+            return 0.0;
+        }
+        let span = now - self.ia_timestamps[0];
+        if span > 0.0 {
+            n as f64 / span
+        } else {
+            0.0
+        }
     }
 
     /// Outgoing announce frequency (per second).
@@ -148,13 +163,9 @@ mod tests {
             stats.record_incoming_announce(i as f64);
         }
 
-        let expected = 12.0 / 11.0;
-        assert!(
-            (stats.incoming_announce_freq() - expected).abs() < f64::EPSILON,
-            "incoming frequency should be samples / span, got {} expected {}",
-            stats.incoming_announce_freq(),
-            expected
-        );
+        assert_eq!(stats.incoming_announce_freq_at(11.0), 12.0 / 11.0);
+        assert_eq!(stats.incoming_announce_freq_at(24.0), 0.5);
+        assert_eq!(stats.incoming_announce_freq_at(-1.0), 0.0);
     }
 
     #[test]

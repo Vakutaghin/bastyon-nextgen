@@ -12,6 +12,7 @@
  * Routing-пакетам с `request_id` своего пакета.
  */
 
+import type { RadioSections } from './settings'
 import type { CloseReason, Unsubscribe } from '../radio/types'
 import {
   decodeFromRadio,
@@ -46,6 +47,7 @@ export class MeshtasticError extends Error {
 
 /** Всё, что радио рассказало о себе при подключении. */
 export interface ConfigSnapshot {
+  sections: RadioSections
   myInfo: MtMyInfo
   metadata: MtMetadata | null
   nodes: Map<number, MtNode>
@@ -59,6 +61,7 @@ export interface ConfigSnapshot {
 export interface MeshtasticClientEvents {
   packet: (p: MtPacket) => void
   nodeInfo: (node: MtNode, rawUser: RawUser | null) => void
+  sections: (patch: RadioSections) => void
   channel: (c: MtChannel) => void
   lora: (lora: MtLoRa, raw: RawLoRaConfig) => void
   queueStatus: (s: MtQueueStatus) => void
@@ -90,6 +93,7 @@ export class MeshtasticClient {
   private readonly listeners: Listeners = {
     packet: new Set(),
     nodeInfo: new Set(),
+    sections: new Set(),
     channel: new Set(),
     lora: new Set(),
     queueStatus: new Set(),
@@ -237,9 +241,11 @@ export class MeshtasticClient {
           s.metadata = msg.metadata
           return
         case 'channel':
-          s.channels[msg.channel.index] = msg.channel
+          if (msg.channel.index >= 0 && msg.channel.index < CHANNEL_SLOTS)
+            s.channels[msg.channel.index] = msg.channel
           return
         case 'config':
+          if (msg.config.kind === 'section') s.sections = { ...s.sections, ...msg.config.patch }
           if (msg.config.kind === 'lora') {
             s.lora = msg.config.lora
             s.loraRaw = msg.config.raw
@@ -248,6 +254,7 @@ export class MeshtasticClient {
         case 'configComplete':
           if (msg.id !== c.nonce || !s.myInfo) return
           c.done({
+            sections: s.sections ?? {},
             myInfo: s.myInfo,
             metadata: s.metadata ?? null,
             nodes: s.nodes,
@@ -269,9 +276,11 @@ export class MeshtasticClient {
         this.emit('nodeInfo', msg.node, msg.rawUser)
         break
       case 'channel':
-        this.emit('channel', msg.channel)
+        if (msg.channel.index >= 0 && msg.channel.index < CHANNEL_SLOTS)
+          this.emit('channel', msg.channel)
         break
       case 'config':
+        if (msg.config.kind === 'section') this.emit('sections', msg.config.patch)
         if (msg.config.kind === 'lora') this.emit('lora', msg.config.lora, msg.config.raw)
         break
       case 'queueStatus':

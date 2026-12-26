@@ -8,8 +8,8 @@
  *   Meshtastic — вычитывание fromRadio по уведомлению), поэтому наружу
  *   отдаются примитивы, а не поток.
  *
- * Реализации: Tauri (Rust, ./tauri-radio.ts) и браузер (Web Serial, Web
- * Bluetooth — ./web-radio.ts).
+ * Реализации: Tauri и Android. Прототип Web Serial и Web Bluetooth
+ * находится в testing/web-radio.ts и не включен в приложение.
  */
 
 export type RadioLinkKind = 'serial' | 'tcp' | 'ble'

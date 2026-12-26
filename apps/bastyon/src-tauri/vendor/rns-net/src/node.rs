@@ -584,6 +584,7 @@ impl std::error::Error for SendError {}
 
 /// A running RNS node.
 pub struct RnsNode {
+    network_controls: std::collections::HashMap<String, crate::interface::ListenerControl>,
     tx: EventSender,
     driver_handle: Option<JoinHandle<()>>,
     verify_handle: Option<JoinHandle<()>>,
@@ -1188,6 +1189,7 @@ impl RnsNode {
         let registry = config
             .registry
             .unwrap_or_else(crate::interface::registry::InterfaceRegistry::with_builtins);
+        let mut network_controls = std::collections::HashMap::new();
         for iface_config in config.interfaces {
             #[cfg(feature = "iface-backbone")]
             if iface_config.type_name == "BackboneInterface" {
@@ -1223,6 +1225,8 @@ impl RnsNode {
                     .as_any()
                     .downcast_ref::<TcpClientConfig>()
                 {
+                    network_controls.insert(iface_config.name.clone(), tcp_config.control.clone());
+                    driver.register_listener_control(tcp_config.control.clone());
                     driver.register_tcp_client_runtime(tcp_client_runtime_handle_from_config(
                         tcp_config,
                     ));
@@ -1294,6 +1298,9 @@ impl RnsNode {
                     .as_any()
                     .downcast_ref::<RNodeConfig>()
                 {
+                    network_controls
+                        .insert(iface_config.name.clone(), rnode_config.control.clone());
+                    driver.register_listener_control(rnode_config.control.clone());
                     driver.register_rnode_runtime(rnode_runtime_handle_from_config(rnode_config));
                 }
             }
@@ -1404,6 +1411,7 @@ impl RnsNode {
                     // Listener-type interface (TcpServer, Auto, I2P, etc.)
                     // registers dynamic interfaces via InterfaceUp events.
                     if let Some(control) = control {
+                        network_controls.insert(iface_config.name.clone(), control.clone());
                         driver.register_listener_control(control);
                     }
                 }
@@ -1730,6 +1738,7 @@ impl RnsNode {
             })?;
 
         Ok(RnsNode {
+            network_controls,
             tx,
             driver_handle: Some(driver_handle),
             verify_handle: Some(verify_handle),
@@ -1889,6 +1898,37 @@ impl RnsNode {
             .map_err(|_| SendError)
     }
 
+    /// Use a private staging file on a dedicated, single-use request link.
+    pub fn stream_response(
+        &self,
+        link_id: [u8; 16],
+        file: Option<std::fs::File>,
+        limit: usize,
+    ) -> Result<(), SendError> {
+        self.tx
+            .send(Event::StreamResponse {
+                link_id,
+                file,
+                limit,
+            })
+            .map_err(|_| SendError)
+    }
+
+    pub fn site_routes(
+        &self,
+        dest: [u8; 16],
+        paths: Vec<String>,
+        handler: crate::link_manager::SiteHandler,
+    ) -> Result<(), SendError> {
+        self.tx
+            .send(Event::SiteRoutes {
+                dest,
+                paths,
+                handler,
+            })
+            .map_err(|_| SendError)
+    }
+
     /// Create an outbound link to a destination.
     ///
     /// Returns the link_id on success.
@@ -1897,10 +1937,22 @@ impl RnsNode {
         dest_hash: [u8; 16],
         dest_sig_pub_bytes: [u8; 32],
     ) -> Result<[u8; 16], SendError> {
+        self.create_link_with_ephemeral(dest_hash, dest_sig_pub_bytes, None)
+    }
+
+    /// For a link with a precomputed RNS 1.6 stamp. The generator is
+    /// consumed by one link only and never replaces the driver RNG.
+    pub fn create_link_with_ephemeral(
+        &self,
+        dest_hash: [u8; 16],
+        dest_sig_pub_bytes: [u8; 32],
+        ephemeral: Option<Box<dyn rns_crypto::Rng + Send>>,
+    ) -> Result<[u8; 16], SendError> {
         self.reject_new_work_if_draining()?;
         let (response_tx, response_rx) = std::sync::mpsc::channel();
         self.tx
             .send(Event::CreateLink {
+                ephemeral,
                 dest_hash,
                 dest_sig_pub_bytes,
                 response_tx,
@@ -2193,6 +2245,21 @@ impl RnsNode {
         Ok(packet_hash)
     }
 
+    /// Share packet key selection with LXMF envelopes carried by a propagation node.
+    /// No announcement is a valid legacy case. An unreadable store is not.
+    pub fn current_ratchet(
+        &self,
+        dest: &rns_core::types::DestHash,
+    ) -> Result<Option<[u8; 32]>, SendError> {
+        let Some(store) = &self.ratchet_store else {
+            return Ok(None);
+        };
+        store
+            .current(&dest.0, time::now(), self.ratchet_expiry.as_secs_f64())
+            .map(|entry| entry.map(|e| e.ratchet))
+            .map_err(|_| SendError)
+    }
+
     fn encrypt_single_payload(
         &self,
         dest: &crate::destination::Destination,
@@ -2200,22 +2267,7 @@ impl RnsNode {
     ) -> Result<Vec<u8>, SendError> {
         let pub_key = dest.public_key.ok_or(SendError)?;
         let remote_id = rns_crypto::identity::Identity::from_public_key(&pub_key);
-        let ratchet = self.ratchet_store.as_ref().and_then(|store| {
-            match store.current(&dest.hash.0, time::now(), self.ratchet_expiry.as_secs_f64()) {
-                Ok(entry) => entry.map(|entry| entry.ratchet),
-                Err(err) => {
-                    log::warn!(
-                        "failed to load ratchet for {:02x}{:02x}{:02x}{:02x}..: {}",
-                        dest.hash.0[0],
-                        dest.hash.0[1],
-                        dest.hash.0[2],
-                        dest.hash.0[3],
-                        err
-                    );
-                    None
-                }
-            }
-        });
+        let ratchet = self.current_ratchet(&dest.hash)?;
         remote_id
             .encrypt_with_ratchet(data, ratchet.as_ref(), &mut OsRng)
             .map_err(|_| SendError)
@@ -2583,6 +2635,7 @@ impl RnsNode {
         tick_interval_ms: Arc<AtomicU64>,
     ) -> Self {
         RnsNode {
+            network_controls: Default::default(),
             tx,
             driver_handle: Some(driver_handle),
             verify_handle: None,
@@ -2621,6 +2674,20 @@ impl RnsNode {
     /// Get the current tick interval in milliseconds.
     pub fn tick_interval(&self) -> u64 {
         self.tick_interval_ms.load(Ordering::Relaxed)
+    }
+
+    /// Bastyon: a listening server has no interface stats until a client connects.
+    pub fn is_listening(&self, name: &str) -> bool {
+        self.network_controls
+            .get(name)
+            .is_some_and(|c| !c.should_stop())
+    }
+
+    /// Stop network I/O before waiting for application workers on a mode switch.
+    pub fn stop_network(&self) {
+        for control in self.network_controls.values() {
+            control.request_stop();
+        }
     }
 
     /// Shut down the node. Blocks until the driver thread exits.
@@ -2827,6 +2894,36 @@ mod tests {
     }
 
     #[test]
+    fn ratchet_lookup_distinguishes_legacy_expired_and_unreadable() {
+        let dir = tempdir().unwrap();
+        let store = Arc::new(storage::FsRatchetStore::new(dir.path().to_owned()));
+        let node = RnsNode::start(
+            NodeConfig {
+                ratchet_store: Some(store.clone()),
+                ratchet_expiry: Duration::from_secs(300),
+                ..Default::default()
+            },
+            Box::new(NoopCallbacks),
+        )
+        .unwrap();
+        let dest = rns_core::types::DestHash([0x44; 16]);
+        assert_eq!(node.current_ratchet(&dest).unwrap(), None);
+        store
+            .remember(
+                dest.0,
+                storage::RatchetEntry {
+                    ratchet: [0x77; 32],
+                    received_at: time::now() - 301.0,
+                },
+            )
+            .unwrap();
+        assert_eq!(node.current_ratchet(&dest).unwrap(), None);
+        fs::write(dir.path().join("44".repeat(16)), b"unsupported").unwrap();
+        assert!(node.current_ratchet(&dest).is_err());
+        node.shutdown();
+    }
+
+    #[test]
     fn send_packet_checks_ratchet_store_for_single_destinations() {
         let store = Arc::new(TestNodeRatchetStore {
             entry: storage::RatchetEntry {
@@ -2884,6 +2981,7 @@ mod tests {
         let ratchet_store: Arc<dyn storage::RatchetStore> = store.clone();
         let (tx, _rx) = crate::event::channel();
         let node = RnsNode {
+            network_controls: Default::default(),
             tx,
             driver_handle: None,
             verify_handle: None,

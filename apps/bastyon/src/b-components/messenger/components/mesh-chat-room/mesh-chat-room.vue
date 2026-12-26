@@ -19,6 +19,11 @@
       <SC_MeshConnectButton v-if="recipient" type="button" @click="toggleBlock">{{
         t(blocked ? 'messenger.unblockUser' : 'messenger.blockUser')
       }}</SC_MeshConnectButton>
+      <VoiceFormat
+        v-if="network === 'lxmf' && voiceAvailable && !dialog?.unverified"
+        v-model="voiceFormat"
+        :disabled="voiceBusy || recording || sending"
+      />
       <ChatExport :key="dialogId" :room-id="dialogId" />
     </SC_MeshInfoBar>
 
@@ -146,6 +151,7 @@
 </template>
 
 <script setup lang="ts">
+import VoiceFormat from '@/ui/mesh-voice/voice-format.vue'
 import ChatExport from '../chat-room/chat-export.vue'
 /**
  * Чат через mesh-сети (Meshtastic, MeshCore, Reticulum). Отдельно от
@@ -235,6 +241,7 @@ const {
   recording,
   voiceBusy,
   voiceAvailable,
+  voiceFormat,
   startVoice,
   stopVoice,
   cancelVoice,

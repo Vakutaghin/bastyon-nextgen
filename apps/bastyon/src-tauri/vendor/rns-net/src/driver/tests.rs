@@ -1488,6 +1488,75 @@ fn build_announce_packet(identity: &Identity) -> Vec<u8> {
 }
 
 #[test]
+fn cold_start_counts_remote_announces_and_still_limits_bursts() {
+    let mut driver = new_test_driver();
+    register_test_generic_interface(&mut driver, 1, "relay");
+    let iface = InterfaceId(1);
+    let mut pn = build_announce_packet(&Identity::new(&mut OsRng));
+    let dest = extract_dest_hash(&pn);
+    driver.handle_request_path(dest);
+    pn[constants::HEADER_MINSIZE - 1] = constants::CONTEXT_PATH_RESPONSE;
+    driver.handle_frame_event(iface, pn.clone(), None, None);
+    assert!(driver.engine.has_path(&dest));
+    pn[constants::HEADER_MINSIZE - 1] = constants::CONTEXT_NONE;
+    driver.handle_frame_event(iface, pn, None, None);
+
+    let echo = build_announce_packet(&Identity::new(&mut OsRng));
+    let own = extract_dest_hash(&echo);
+    driver
+        .local_destinations
+        .insert(own, constants::DESTINATION_SINGLE);
+    driver
+        .engine
+        .register_destination(own, constants::DESTINATION_SINGLE);
+    driver.handle_frame_event(iface, echo, None, None);
+
+    let peer = build_announce_packet(&Identity::new(&mut OsRng));
+    let address = extract_dest_hash(&peer);
+    driver.handle_frame_event(iface, peer, None, None);
+    assert_eq!(driver.interfaces[&iface].stats.rx_packets, 4);
+    assert_eq!(driver.interfaces[&iface].stats.ia_timestamps.len(), 2);
+    assert!(driver.engine.has_path(&address));
+    assert_eq!(driver.engine.held_announce_count(&iface), 0);
+
+    let extra = build_announce_packet(&Identity::new(&mut OsRng));
+    let next = extract_dest_hash(&extra);
+    driver.handle_frame_event(iface, extra, None, None);
+    assert!(!driver.engine.has_path(&next));
+    assert_eq!(driver.engine.held_announce_count(&iface), 1);
+}
+
+#[test]
+fn path_sample_is_bounded_one_shot_and_destination_specific() {
+    let mut driver = new_test_driver();
+    register_test_generic_interface(&mut driver, 1, "relay");
+    let mut reply = build_announce_packet(&Identity::new(&mut OsRng));
+    reply[constants::HEADER_MINSIZE - 1] = constants::CONTEXT_PATH_RESPONSE;
+    let dest = extract_dest_hash(&reply);
+    driver.handle_request_path([1; 16]);
+    assert!(driver.unsolicited_announce(&reply));
+    driver.handle_request_path(dest);
+    driver.handle_request_path(dest);
+    let mut relayed = reply.clone();
+    relayed[0] |= 0x40;
+    relayed.splice(2..2, [7; 16]);
+    assert!(!driver.unsolicited_announce(&relayed[..3]));
+    assert!(!driver.unsolicited_announce(&relayed));
+    assert!(driver.unsolicited_announce(&reply));
+    driver
+        .pending_path_samples
+        .push_back((dest, Instant::now() - Duration::from_secs(60)));
+    assert!(driver.unsolicited_announce(&reply));
+    for i in 0..64 {
+        driver.handle_request_path([i; 16]);
+    }
+    assert_eq!(
+        driver.pending_path_samples.len(),
+        crate::interface::ANNOUNCE_SAMPLE_MAX
+    );
+}
+
+#[test]
 fn process_inbound_frame() {
     let (tx, rx) = event::channel();
     let (cbs, announces, _, _, _, _) = MockCallbacks::new();
@@ -2353,6 +2422,7 @@ fn create_link_returns_zero_link_id_while_draining() {
     .unwrap();
     let (resp_tx, resp_rx) = mpsc::channel();
     tx.send(Event::CreateLink {
+        ephemeral: None,
         dest_hash: [0xAB; 16],
         dest_sig_pub_bytes: [0xCD; 32],
         response_tx: resp_tx,
@@ -3766,6 +3836,7 @@ fn create_link_event() {
 
     let (resp_tx, resp_rx) = mpsc::channel();
     tx.send(Event::CreateLink {
+        ephemeral: None,
         dest_hash,
         dest_sig_pub_bytes: dummy_sig_pub,
         response_tx: resp_tx,
@@ -3835,6 +3906,7 @@ fn create_link_uses_known_destination_interface_without_path() {
     let dummy_sig_pub = [0xA1; 32];
     let (resp_tx, resp_rx) = mpsc::channel();
     tx.send(Event::CreateLink {
+        ephemeral: None,
         dest_hash,
         dest_sig_pub_bytes: dummy_sig_pub,
         response_tx: resp_tx,
@@ -3908,6 +3980,7 @@ fn create_link_ignores_sentinel_known_destination_interface() {
     let dummy_sig_pub = [0xA2; 32];
     let (resp_tx, resp_rx) = mpsc::channel();
     tx.send(Event::CreateLink {
+        ephemeral: None,
         dest_hash,
         dest_sig_pub_bytes: dummy_sig_pub,
         response_tx: resp_tx,
@@ -4026,6 +4099,7 @@ fn shutdown_tears_down_pending_link() {
     // Create a link first
     let (resp_tx, resp_rx) = mpsc::channel();
     tx.send(Event::CreateLink {
+        ephemeral: None,
         dest_hash: [0xDD; 16],
         dest_sig_pub_bytes: [0xAA; 32],
         response_tx: resp_tx,

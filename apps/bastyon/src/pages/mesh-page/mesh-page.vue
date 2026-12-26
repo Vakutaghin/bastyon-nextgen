@@ -20,6 +20,7 @@
       </template>
 
       <MeshPrivacy />
+      <MeshMap />
       <template v-if="availability.serial && meshModule.ready">
         <SC_MeshNetworks role="tablist" :aria-label="t('mesh.networks.label')">
           <SC_MeshNetwork
@@ -43,6 +44,18 @@
           </SC_MeshNetwork>
         </SC_MeshNetworks>
 
+        <label v-if="backgroundEnabled !== null">
+          <input
+            type="checkbox"
+            :checked="backgroundEnabled"
+            :disabled="backgroundBusy"
+            @click.prevent="updateBackground(!backgroundEnabled)"
+          />
+          {{ t('mesh.android.background') }}
+        </label>
+        <SC_MeshWarn v-if="backgroundError" role="status">{{
+          t('mesh.android.backgroundError')
+        }}</SC_MeshWarn>
         <SC_MeshWarn v-if="meshNotificationsDenied" role="status">{{
           t('mesh.android.denied')
         }}</SC_MeshWarn>
@@ -70,6 +83,7 @@
             <RnsNomad />
             <RnsNetwork />
           </template>
+          <RnsNomad v-else-if="rns.offlineNomad" />
           <RnsInterfaces />
         </template>
 
@@ -88,6 +102,7 @@
 </template>
 
 <script setup lang="ts">
+import MeshMap from '@/ui/mesh-map/panel.vue'
 import MeshPrivacy from './mesh-privacy.vue'
 import RnsInterfaces from './rns-interfaces.vue'
 import RnsNetwork from './rns-network.vue'
@@ -125,6 +140,10 @@ const {
   rns,
   savedRadio,
   autoConnect,
+  backgroundEnabled,
+  backgroundBusy,
+  backgroundError,
+  updateBackground,
   meshNotificationsDenied,
   meshModule,
   availability,

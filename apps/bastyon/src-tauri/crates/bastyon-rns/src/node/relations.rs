@@ -40,6 +40,7 @@ fn utf8(fields: &Fields, id: u8, max: usize) -> Option<String> {
 
 pub(super) fn read(fields: &Fields) -> Option<LxmfFields> {
     let mut result = LxmfFields::default();
+    result.locations = super::telemetry::read(fields);
     if let Some(map) = nested(fields, FIELD_REACTION) {
         if let (Some(hash), Some(content)) =
             (target(map, REACTION_TO), utf8(map, REACTION_CONTENT, 256))

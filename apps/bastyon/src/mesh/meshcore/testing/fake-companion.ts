@@ -38,6 +38,7 @@ export interface FakeContact {
   type: number
   flags: number
   outPathLen: number
+  path?: string
   name: string
   lastAdvert: number
   lat: number
@@ -114,6 +115,9 @@ export class FakeAir {
 
 export interface FakeCompanionOptions {
   name: string
+  protocol?: number
+  firmware?: string
+  model?: string
   /** Ключ радио как есть — подписывать им радио тогда не умеет. */
   publicKey?: string
   /** Сид Ed25519: ключ радио выводится из него, как у прошивки. */
@@ -139,6 +143,19 @@ export class FakeCompanion {
   appVersion = 0
   time: number
   batteryMv = 4012
+  readonly protocol: number
+  readonly firmware: string
+  readonly model: string
+  readonly reject = new Set<number>()
+  repeat = false
+  power = 22
+  rf = [869618, 62500, 8, 8]
+  location = 0
+  lat = 0
+  lon = 0
+  flags = 0
+  telemetry = 0
+  multiAcks = 0
   readonly maxContacts: number
   readonly maxChannels: number
   autoAdd: boolean
@@ -163,6 +180,9 @@ export class FakeCompanion {
     this.publicKey = (options.publicKey ?? toHex(ed25519.getPublicKey(this.seed!))).toLowerCase()
     this.noSign = options.noSign ?? false
     this.name = options.name
+    this.protocol = options.protocol ?? FIRMWARE_VER_CODE
+    this.firmware = options.firmware ?? 'v1.17.1'
+    this.model = options.model ?? 'Heltec V3'
     this.maxContacts = options.maxContacts ?? 100
     this.maxChannels = options.maxChannels ?? 8
     this.autoAdd = options.autoAdd ?? true
@@ -260,7 +280,109 @@ export class FakeCompanion {
     const r = new ByteReader(frame)
     const cmd = r.u8()
     const len = frame.length
+    if (this.reject.has(cmd)) return this.err(ERR_CODE.UNSUPPORTED_CMD)
     switch (cmd) {
+      case CMD.SET_RADIO_PARAMS: {
+        const f = r.u32(),
+          b = r.u32(),
+          sf = r.u8(),
+          cr = r.u8()
+        if (
+          f < 150000 ||
+          f > 2500000 ||
+          b < 7000 ||
+          b > 500000 ||
+          sf < 5 ||
+          sf > 12 ||
+          cr < 5 ||
+          cr > 8
+        )
+          return this.err(ERR_CODE.ILLEGAL_ARG)
+        this.rf = [f, b, sf, cr]
+        this.repeat = !!(r.remaining && r.u8())
+        return this.ok()
+      }
+      case CMD.SET_RADIO_TX_POWER: {
+        const p = r.i8()
+        if (p < -9 || p > 22) return this.err(ERR_CODE.ILLEGAL_ARG)
+        this.power = p
+        return this.ok()
+      }
+      case CMD.SET_ADVERT_LATLON: {
+        const lat = r.i32(),
+          lon = r.i32()
+        if (Math.abs(lat) > 90000000 || Math.abs(lon) > 180000000)
+          return this.err(ERR_CODE.ILLEGAL_ARG)
+        this.lat = lat
+        this.lon = lon
+        return this.ok()
+      }
+      case CMD.SET_OTHER_PARAMS: {
+        this.flags = r.u8()
+        this.autoAdd = !(this.flags & 1)
+        this.telemetry = r.u8()
+        this.location = r.u8()
+        this.multiAcks = r.u8()
+        return this.ok()
+      }
+      case CMD.SHARE_CONTACT: {
+        const key = toHex(r.rest())
+        const c = this.contacts.find((x) => x.publicKey === key)
+        const peer = this.air?.byPrefix(key, this)
+        if (!c || !c.lastAdvert || !peer) return this.err(ERR_CODE.NOT_FOUND)
+        for (const listener of this.air?.radios ?? [])
+          if (listener !== this && listener !== peer) listener.receiveAdvert(peer)
+        return this.ok()
+      }
+      case CMD.SEND_STATUS_REQ:
+      case CMD.SEND_TELEMETRY_REQ: {
+        if (cmd === CMD.SEND_TELEMETRY_REQ) r.skip(3)
+        const key = toHex(r.rest())
+        const peer = this.air?.byPrefix(key, this)
+        if (!(peer instanceof FakeRepeater)) return this.err(ERR_CODE.NOT_FOUND)
+        this.write(concat(new Uint8Array([RESP.SENT, 0]), u32le(4), u32le(40)))
+        if (!peer.members.has(this.publicKey)) return
+        const status = cmd === CMD.SEND_STATUS_REQ
+        const payload = status
+          ? concat(
+              u16le(peer.batteryMv),
+              u16le(peer.queue),
+              u16le(-110),
+              u16le(-77),
+              u32le(41),
+              u32le(12),
+              u32le(64),
+              u32le(520),
+              new Uint8Array(18),
+              u16le(-9),
+              new Uint8Array(12)
+            )
+          : new Uint8Array([1, 116, 1, 144, 2, 103, 255, 231])
+        return this.write(
+          concat(
+            new Uint8Array([status ? PUSH.STATUS : PUSH.TELEMETRY, 0]),
+            fromHex(key.slice(0, 12)),
+            payload
+          )
+        )
+      }
+      case CMD.SEND_TRACE_PATH: {
+        const tag = r.bytesN(4),
+          auth = r.bytesN(4),
+          flags = r.u8(),
+          path = r.rest()
+        this.write(concat(new Uint8Array([RESP.SENT, 0]), tag, u32le(40)))
+        const count = path.length >> flags
+        return this.write(
+          concat(
+            new Uint8Array([PUSH.TRACE, 0, path.length, flags]),
+            tag,
+            auth,
+            path,
+            new Uint8Array(count + 1).fill(246)
+          )
+        )
+      }
       case CMD.DEVICE_QUERY: {
         if (len < 2) return this.err(ERR_CODE.UNSUPPORTED_CMD)
         this.appVersion = r.u8()
@@ -268,15 +390,15 @@ export class FakeCompanion {
           concat(
             new Uint8Array([
               RESP.DEVICE_INFO,
-              FIRMWARE_VER_CODE,
+              this.protocol,
               this.maxContacts / 2,
               this.maxChannels,
             ]),
             u32le(123456),
             fixed('20-Sep-2026', 12),
-            fixed('Heltec V3', 40),
-            fixed('v1.17.1', 20),
-            new Uint8Array([0, 0])
+            fixed(this.model, 40),
+            fixed(this.firmware, 20),
+            new Uint8Array([Number(this.repeat), 0])
           )
         )
         return
@@ -297,6 +419,22 @@ export class FakeCompanion {
         const text = new TextDecoder().decode(r.rest())
         const recipient = this.contacts.find((c) => c.publicKey.startsWith(prefix))
         if (!recipient) return this.err(ERR_CODE.NOT_FOUND)
+        if (txtType === TXT_TYPE.CLI_DATA && text === 'ver') {
+          const server = this.air?.byPrefix(prefix, this)
+          this.write(concat(new Uint8Array([RESP.SENT, 0]), u32le(0), u32le(40)))
+          if (server instanceof FakeRepeater && server.members.get(this.publicKey)) {
+            this.enqueue(
+              concat(
+                new Uint8Array([RESP.CONTACT_MSG_RECV_V3, 0, 0, 0]),
+                fromHex(prefix),
+                new Uint8Array([255, TXT_TYPE.CLI_DATA]),
+                u32le(this.time),
+                utf8(server.firmware)
+              )
+            )
+          }
+          return
+        }
         if (txtType !== TXT_TYPE.PLAIN) return this.err(ERR_CODE.UNSUPPORTED_CMD)
         if (utf8(text).length > MAX_TEXT_LEN) return this.err(ERR_CODE.TABLE_FULL)
         const flood = recipient.outPathLen === OUT_PATH_UNKNOWN
@@ -323,7 +461,7 @@ export class FakeCompanion {
           concat(new Uint8Array([RESP.SENT, flood ? 1 : 0]), fromHex(key.slice(0, 8)), u32le(4000))
         )
         const server = this.air?.byPrefix(key.slice(0, 12), this)
-        if (server instanceof FakeRoomServer) {
+        if (server instanceof FakeRoomServer || server instanceof FakeRepeater) {
           setTimeout(() => server.handleLogin(this, password), 0)
         }
         return
@@ -482,14 +620,19 @@ export class FakeCompanion {
 
   private selfInfo(): Uint8Array {
     return concat(
-      new Uint8Array([RESP.SELF_INFO, ADV_TYPE.CHAT, 22, 22]),
+      new Uint8Array([RESP.SELF_INFO, ADV_TYPE.CHAT, this.power, 22]),
       fromHex(this.publicKey),
-      i32(0),
-      i32(0),
-      new Uint8Array([0, 0, 0, this.autoAdd ? 0 : 1]),
-      u32le(869618),
-      u32le(62500),
-      new Uint8Array([8, 8]),
+      i32(this.lat),
+      i32(this.lon),
+      new Uint8Array([
+        this.multiAcks,
+        this.location,
+        this.telemetry,
+        (this.flags & 254) | (this.autoAdd ? 0 : 1),
+      ]),
+      u32le(this.rf[0]!),
+      u32le(this.rf[1]!),
+      new Uint8Array(this.rf.slice(2)),
       utf8(this.name)
     )
   }
@@ -499,7 +642,7 @@ export class FakeCompanion {
       new Uint8Array([code]),
       fromHex(c.publicKey),
       new Uint8Array([c.type, c.flags, c.outPathLen]),
-      new Uint8Array(MAX_PATH_SIZE),
+      fromHex((c.path ?? '').padEnd(MAX_PATH_SIZE * 2, '0')),
       fixed(c.name, NAME_FIELD_SIZE),
       u32le(c.lastAdvert),
       i32(c.lat),
@@ -586,7 +729,7 @@ export class FakeCompanion {
             new Uint8Array([PUSH.LOGIN_SUCCESS, isAdmin ? 1 : 0]),
             fromHex(room.publicKey.slice(0, 12)),
             u32le(room.time),
-            new Uint8Array([isAdmin ? 3 : 1, 1])
+            new Uint8Array([isAdmin ? 3 : 1, room instanceof FakeRepeater ? room.level : 1])
           )
         : concat(new Uint8Array([PUSH.LOGIN_FAIL, 0]), fromHex(room.publicKey.slice(0, 12)))
     )
@@ -654,6 +797,8 @@ export class FakeCompanion {
       lon: 0,
       lastMod: this.time,
     }
+    contact.lat = from.location ? from.lat : 0
+    contact.lon = from.location ? from.lon : 0
     contact.name = from.name
     contact.lastAdvert = from.time
     contact.lastMod = this.time
@@ -786,5 +931,21 @@ export class FakeRoomServer extends FakeCompanion {
       }
     }
     return true
+  }
+}
+
+export class FakeRepeater extends FakeCompanion {
+  members = new Map<string, boolean>()
+  queue = 0
+  level = 2
+  meet(peer: FakeCompanion) {
+    FakeCompanion.introduce(this, peer)
+    peer.contacts.find((c) => c.publicKey === this.publicKey)!.type = ADV_TYPE.REPEATER
+  }
+  handleLogin(from: FakeCompanion, password: string) {
+    const admin = password === 'admin'
+    const ok = password === '' || admin
+    if (ok) this.members.set(from.publicKey, admin)
+    from.receiveLoginResult(this, ok, admin)
   }
 }

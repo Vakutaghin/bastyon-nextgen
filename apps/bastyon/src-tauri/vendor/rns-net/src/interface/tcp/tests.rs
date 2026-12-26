@@ -26,7 +26,48 @@ fn make_config(port: u16) -> TcpClientConfig {
             connect_timeout: Duration::from_secs(2),
         })),
         device: None,
+        control: Default::default(),
+        retry_initial: false,
     }
+}
+
+#[test]
+fn recovers_without_node_restart_when_hub_starts_late() {
+    let (listener, port) = listen();
+    drop(listener);
+    let (tx, rx) = crate::event::channel();
+    let mut config = make_config(port);
+    config.retry_initial = true;
+    config.max_reconnect_tries = Some(2);
+    config.runtime = Arc::new(Mutex::new(TcpClientRuntime::from_config(&config)));
+    let control = config.control.clone();
+    let mut pending = start(config, tx).unwrap();
+    assert_eq!(
+        pending.send_frame(b"offline").unwrap_err().kind(),
+        io::ErrorKind::NotConnected
+    );
+    let _listener = TcpListener::bind(("127.0.0.1", port)).unwrap();
+    assert!(matches!(
+        rx.recv_timeout(Duration::from_secs(2)).unwrap(),
+        Event::InterfaceUp(InterfaceId(1), Some(_), None)
+    ));
+    control.request_stop();
+}
+
+#[test]
+fn literal_ipv6_hub_and_close_idle_connection() {
+    let listener = TcpListener::bind("[::1]:0").unwrap();
+    let mut config = make_config(listener.local_addr().unwrap().port());
+    config.target_host = "::1".into();
+    let control = config.control.clone();
+    let (tx, _rx) = crate::event::channel();
+    let _writer = start(config, tx).unwrap();
+    let (mut server, _) = listener.accept().unwrap();
+    server
+        .set_read_timeout(Some(Duration::from_secs(2)))
+        .unwrap();
+    control.request_stop();
+    assert_eq!(server.read(&mut [0]).unwrap(), 0);
 }
 
 #[test]

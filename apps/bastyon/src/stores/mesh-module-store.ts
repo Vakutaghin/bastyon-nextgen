@@ -45,6 +45,9 @@ export function describeMeshModuleError(error: unknown): string {
     case 'hash_mismatch':
     case 'size_mismatch':
       return t('mesh.module.errHash')
+    case 'mesh_module_failed':
+    case 'mesh_module_outdated':
+      return t('mesh.module.errStartup')
     case 'unsupported_platform':
       return t('mesh.module.unsupported')
     default:

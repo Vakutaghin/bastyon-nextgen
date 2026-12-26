@@ -106,6 +106,7 @@ permissions = [
   "allow-rns-stored",
   "allow-rns-page",
   "allow-rns-download",
+  "allow-rns-nomad",
   "allow-rns-paper",
   "allow-rns-ingest",
   "allow-storage-usage",

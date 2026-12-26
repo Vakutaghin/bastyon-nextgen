@@ -275,7 +275,13 @@ it('drops network interfaces on a pending Tor route and restarts with RNode only
     txPower: 14,
   }
   await rns.updateConfig({
-    interfaces: [{ kind: 'auto' }, { kind: 'tcp', host: 'hub.test', port: 4242 }, radio],
+    interfaces: [
+      { kind: 'auto' },
+      { kind: 'tcp', host: 'hub.test', port: 4242 },
+      { kind: 'modem', host: '192.168.1.2', port: 4242 },
+      { kind: 'server', host: '192.168.1.3', port: 4242 },
+      radio,
+    ],
   })
   await rns.start()
   expect(h.start).toHaveBeenCalledOnce()
@@ -288,7 +294,7 @@ it('drops network interfaces on a pending Tor route and restarts with RNode only
   expect(h.stop).toHaveBeenCalledOnce()
   expect(h.start).toHaveBeenCalledTimes(2)
   expect(h.start.mock.lastCall?.[0]).toMatchObject({ interfaces: [radio] })
-  expect(rns.config.interfaces).toHaveLength(3)
+  expect(rns.config.interfaces).toHaveLength(5)
   expect(rns.startedWithTor).toBe(true)
   tor.enabled = false
   await vi.advanceTimersByTimeAsync(0)
@@ -302,7 +308,7 @@ it('drops network interfaces on a pending Tor route and restarts with RNode only
   await rns.start()
   expect(rns.startedWithTor).toBe(false)
   expect(h.start.mock.lastCall?.[0]).toMatchObject({
-    interfaces: [{ kind: 'auto' }, { kind: 'tcp' }, radio],
+    interfaces: [{ kind: 'auto' }, { kind: 'tcp' }, { kind: 'modem' }, { kind: 'server' }, radio],
   })
 })
 

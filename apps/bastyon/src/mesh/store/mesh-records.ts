@@ -55,7 +55,7 @@ export function channelFields(
   return {
     id: channelDialogId(network, selfKey, channel.id),
     network,
-    selfKey: selfKey.slice(0, 12).toLowerCase(),
+    selfKey: network === 'rrc' ? selfKey : selfKey.slice(0, 12).toLowerCase(),
     kind: 'channel' as const,
     peerKey: null,
     channelKind: channel.kind,

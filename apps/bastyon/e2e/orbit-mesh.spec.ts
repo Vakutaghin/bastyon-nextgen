@@ -65,7 +65,9 @@ for (const net of ['meshcore', 'meshtastic']) {
       .click()
     await expect(page.getByRole('heading', { name: 'Radio Test' })).toBeVisible({ timeout: 20000 })
     if (net === 'meshcore') {
-      await expect(page.getByText(/BW .*SF .*CR /)).toBeVisible()
+      await expect(
+        page.locator('dd').filter({ hasText: /BW [\d.]+ kHz .*SF \d+ .*CR \d+/ })
+      ).toBeVisible()
       await expect(page.getByText('0 / 8')).toBeVisible()
     }
     await checkRadioAutostart(page)

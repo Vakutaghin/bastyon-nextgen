@@ -2,6 +2,39 @@ use super::*;
 use rns_core::transport::{InboundFrame, RxMetadata};
 
 impl Driver {
+    // A relay echoes our own announce and can answer a path request in the
+    // same burst. Neither is unsolicited discovery. Still pass every frame
+    // to the engine for normal validation, routing and duplicate checks.
+    pub(super) fn unsolicited_announce(&mut self, packet: &[u8]) -> bool {
+        use rns_core::constants::*;
+        if packet.is_empty() || packet[0] & 0x03 != PACKET_TYPE_ANNOUNCE {
+            return false;
+        }
+        let header = if packet[0] & 0x40 == 0 {
+            HEADER_MINSIZE
+        } else {
+            HEADER_MAXSIZE
+        };
+        if packet.len() < header {
+            return false;
+        }
+        let dest = extract_dest_hash(packet);
+        if self.local_destinations.contains_key(&dest) {
+            return false;
+        }
+        if packet[header - 1] == CONTEXT_PATH_RESPONSE {
+            if let Some(i) = self
+                .pending_path_samples
+                .iter()
+                .position(|(hash, _)| *hash == dest)
+            {
+                let (_, requested) = self.pending_path_samples.remove(i).unwrap();
+                return requested.elapsed().as_secs_f64() >= PATH_REQUEST_TIMEOUT;
+            }
+        }
+        true
+    }
+
     pub(crate) fn handle_frame_event(
         &mut self,
         interface_id: InterfaceId,
@@ -89,7 +122,7 @@ impl Driver {
             }
         }
 
-        if packet.len() > 2 && (packet[0] & 0x03) == 0x01 {
+        if self.unsolicited_announce(&packet) {
             let now = time::now();
             if let Some(entry) = self.interfaces.get_mut(&interface_id) {
                 entry.stats.record_incoming_announce(now);
@@ -488,6 +521,13 @@ impl Driver {
         }
 
         if let Some(entry) = self.interfaces.get(&id) {
+            // A disconnected path must not win over a live interface while
+            // waiting for a fresh announce (or for the old path to expire).
+            if entry.dynamic || !entry.info.is_local_client {
+                self.engine.drop_paths_for_interface(id);
+                self.engine.drop_reverse_for_interface(id);
+                self.engine.drop_links_for_interface(id);
+            }
             let is_dynamic = entry.dynamic;
             let is_local_client = entry.info.is_local_client;
             let interface_name = entry.info.name.clone();
@@ -763,7 +803,18 @@ impl Driver {
                         move |link_id, p, data, remote| handler(link_id, p, data, remote),
                     );
                 }
+                Event::StreamResponse {
+                    link_id,
+                    file,
+                    limit,
+                } => self.link_manager.stream_response(&link_id, file, limit),
+                Event::SiteRoutes {
+                    dest,
+                    paths,
+                    handler,
+                } => self.link_manager.site_routes(dest, paths, handler),
                 Event::CreateLink {
+                    mut ephemeral,
                     dest_hash,
                     dest_sig_pub_bytes,
                     response_tx,
@@ -799,7 +850,10 @@ impl Driver {
                         &dest_sig_pub_bytes,
                         hops,
                         mtu,
-                        &mut self.rng,
+                        match ephemeral.as_mut() {
+                            Some(pair) => pair.as_mut(),
+                            None => &mut self.rng,
+                        },
                     );
                     if let Some(iface) = attached_interface {
                         self.link_manager.set_link_route_hint(&link_id, iface, None);
@@ -1704,6 +1758,15 @@ impl Driver {
                 None,
                 time::now(),
             );
+            if !actions.is_empty() {
+                self.pending_path_samples
+                    .retain(|(dest, _)| *dest != dest_hash);
+                if self.pending_path_samples.len() >= crate::interface::ANNOUNCE_SAMPLE_MAX {
+                    self.pending_path_samples.pop_front();
+                }
+                self.pending_path_samples
+                    .push_back((dest_hash, Instant::now()));
+            }
             self.dispatch_all(actions);
         }
     }

@@ -87,7 +87,14 @@ export function useMeshContacts() {
   }
 
   async function add(c: McContact): Promise<void> {
-    await act(() => connection.addDiscovered(c))
+    dialogs.confirm({
+      title: t('mesh.contacts.add') + ' - ' + c.name,
+      content: t('mesh.mc.verify') + ' ' + c.publicKey.match(/.{1,8}/g)?.join(' '),
+      okText: t('mesh.contacts.add'),
+      cancelText: t('messenger.cancel'),
+      centered: true,
+      onOk: () => act(() => connection.addDiscovered(c)),
+    })
   }
   return {
     ADV_TYPE,

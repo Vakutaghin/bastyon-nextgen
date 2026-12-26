@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import VoiceFormat from '@/ui/mesh-voice/voice-format.vue'
 import { archiveBoundaryOf, ARCHIVE_TAIL } from '@/features/messenger/lib/archive-merge'
 import { isMeshDialogId } from '@/mesh/ids'
 import MeshComposer from './mesh-composer.vue'
@@ -286,6 +287,12 @@ defineExpose({ toggleSearch, back })
       role="status"
       data-testid="route-draft"
     >
+      <VoiceFormat
+        v-if="routed.options.net === 'lxmf' && !routed.pending && routed.voice.available"
+        :model-value="routed.voice.format"
+        @update:model-value="routed.selectFormat"
+        :disabled="routed.busy || routed.voice.busy || routed.voice.recording"
+      />
       <span v-if="routed.counter">{{ routed.counter }}</span>
       <OrbitButton v-if="routed.canQuote" variant="soft" @click="routed.insertQuote">{{
         t('mesh.route.quote')

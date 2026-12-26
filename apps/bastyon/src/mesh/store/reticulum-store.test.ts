@@ -50,6 +50,38 @@ describe('reticulum node', () => {
     ]
     expect(allowedInterfaces(list, true).map((i) => i.kind)).toEqual(['rnode'])
     expect(allowedInterfaces(list, false)).toHaveLength(3)
+    const radio = list.find((i) => i.kind === 'rnode')!
+    const fakeRadio = { ...radio, port: 'tcp:host.test:4242' }
+    expect(allowedInterfaces([fakeRadio], true)).toEqual([])
+    expect(allowedInterfaces([fakeRadio], false)).toEqual([])
+  })
+
+  it('does not restart a working path when the local bind fails', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] })
+    const rns = useReticulumStore()
+    try {
+      h.rns.status.mockResolvedValue({
+        running: true,
+        interfaces: [
+          { kind: 'server', name: 'test', started: false, online: false },
+          { kind: 'tcp', name: 'other', started: true, online: true },
+        ],
+        paths: 1,
+        propagationNode: null,
+      } as never)
+      await rns.start()
+      await vi.advanceTimersByTimeAsync(180000)
+      expect(h.rns.stop).not.toHaveBeenCalled()
+    } finally {
+      await rns.stop()
+      h.rns.status.mockResolvedValue({
+        running: true,
+        interfaces: [],
+        paths: 0,
+        propagationNode: null,
+      })
+      vi.useRealTimers()
+    }
   })
 
   it('refuses to start without the account key', async () => {

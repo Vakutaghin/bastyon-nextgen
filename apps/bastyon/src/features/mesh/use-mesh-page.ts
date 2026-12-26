@@ -30,7 +30,7 @@ import { useReticulumStore, type RnsPeer } from '@/mesh/store/reticulum-store'
 export type TransportTab = 'serial' | 'ble' | 'tcp'
 
 /** Сети, радио которых подключается на этой странице. */
-export type RadioNetwork = Exclude<MeshNetwork, 'lxmf'>
+export type RadioNetwork = Exclude<MeshNetwork, 'lxmf' | 'rrc'>
 
 /** Параметры сети для экрана подключения. */
 const NETWORK_RADIO: Record<RadioNetwork, { tcpPort: number; bleService: string }> = {
@@ -213,7 +213,7 @@ export function useMeshOpenChat() {
     await openDialog(await meshChat.ensureLxmfDialog(self, dest, name))
   }
 
-  return { writeTo, openChannel, openRoom, writeToNode, openMtChannel, writeToLxmf }
+  return { openDialog, writeTo, openChannel, openRoom, writeToNode, openMtChannel, writeToLxmf }
 }
 
 /** Подпись узла Reticulum в списке: начало адреса и сколько до него хопов. */

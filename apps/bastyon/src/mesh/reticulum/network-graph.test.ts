@@ -113,6 +113,26 @@ describe('network graph', () => {
     }
   })
 
+  it('bounds the graph of 800 routes and keeps every edge connected after a path switch', () => {
+    const routes = Array.from({ length: 800 }, (_, i) =>
+      path(
+        i.toString(16).padStart(32, '0'),
+        2 + (i % 6),
+        [HUB, 'LAN', '192.168.1.5:4242'][i % 3]!,
+        (i % 23).toString(16).padStart(32, '0')
+      )
+    )
+    for (const paths of [routes, routes.filter((p) => p.interface !== HUB)]) {
+      const g = buildNetGraph(paths, [], interfaces, 'self')
+      expect(g.hidden).toBe(paths.length - MAX_GRAPH_NODES)
+      const ids = new Set(g.nodes.map((n) => n.id))
+      expect(g.nodes.every((n) => Number.isFinite(n.x) && Number.isFinite(n.y))).toBe(true)
+      expect(ids.size).toBe(g.nodes.length)
+      expect(g.edges.every((e) => ids.has(e.from) && ids.has(e.to))).toBe(true)
+      expect(buildNetGraph([...paths].reverse(), [], interfaces, 'self')).toEqual(g)
+    }
+  })
+
   it('shows configured interfaces even without paths', () => {
     const g = buildNetGraph([], [], interfaces, 'Я')
     expect(g.nodes.map((n) => n.id)).toEqual(['self', `iface:${HUB}`, 'iface:LAN'])

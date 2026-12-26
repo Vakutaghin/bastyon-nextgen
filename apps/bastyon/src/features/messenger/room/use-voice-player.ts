@@ -136,7 +136,13 @@ export function useVoicePlayer(props: { message: Message }) {
     }
     // Своё (отправляется, не ушло) и голосовое mesh-сети — звук уже на
     // устройстве: готовим сразу, сеть не нужна (волна и длительность — по нему).
-    if (message.url && localMediaBlob(message.url)) void playback.load()
+    // Do not start a decoder for every Codec2 attachment when opening history.
+    if (
+      message.url &&
+      !message.info?.mimetype?.startsWith('audio/x-codec2;') &&
+      localMediaBlob(message.url)
+    )
+      void playback.load()
   })
   return {
     isPlaying,

@@ -183,8 +183,19 @@ pub enum Event<W: Send> {
                 + Send,
         >,
     },
+    StreamResponse {
+        link_id: [u8; 16],
+        file: Option<std::fs::File>,
+        limit: usize,
+    },
+    SiteRoutes {
+        dest: [u8; 16],
+        paths: Vec<String>,
+        handler: crate::link_manager::SiteHandler,
+    },
     /// Create an outbound link. Response sends (link_id) back.
     CreateLink {
+        ephemeral: Option<Box<dyn rns_crypto::Rng + Send>>,
         dest_hash: [u8; 16],
         dest_sig_pub_bytes: [u8; 32],
         response_tx: mpsc::Sender<[u8; 16]>,
@@ -876,6 +887,8 @@ impl<W: Send> fmt::Debug for Event<W> {
                 .debug_struct("RegisterRequestHandlerResponse")
                 .field("path", path)
                 .finish(),
+            Event::StreamResponse { .. } => f.write_str("StreamResponse"),
+            Event::SiteRoutes { .. } => f.write_str("SiteRoutes"),
             Event::CreateLink { dest_hash, .. } => f
                 .debug_struct("CreateLink")
                 .field("dest_hash", dest_hash)

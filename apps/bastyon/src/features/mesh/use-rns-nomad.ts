@@ -1,13 +1,5 @@
-/**
- * NomadNet: узлы со страницами (доски, справочники, сервисы) и просмотр их
- * страниц. Страница приходит от узла по Link (rns_page) в разметке micron;
- * ссылки ведут на страницы этого и других узлов или в чат LXMF, ссылка с
- * полями отправляет форму, ссылка на `/file/…` скачивает файл (rns_download:
- * узел отдаёт его ресурсом, дальше системное окно «Сохранить как»).
- */
-import { computed, ref, onScopeDispose } from 'vue'
+import { computed, ref, onScopeDispose, watch, nextTick } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { storeToRefs } from 'pinia'
 import { appToast } from '@/services/toast/app-toast'
 import {
   DEFAULT_PAGE,
@@ -20,194 +12,376 @@ import {
   type MicronLine,
   type MicronPart,
 } from '@/mesh/reticulum/micron'
-import { rnsDownload, rnsPage } from '@/mesh/reticulum/rns-api'
+import { nomadRequest, type RnsDownload } from '@/mesh/reticulum/rns-api'
 import { meshErrorCode } from '@/mesh/store/radio-common'
 import { useReticulumStore } from '@/mesh/store/reticulum-store'
-import { useMeshErrorText, useMeshOpenChat, useRnsPeerMeta } from './use-mesh-page'
+import { useMeshErrorText, useMeshOpenChat, useCopy } from './use-mesh-page'
+import { nomadLibrary, preference, urlOf, type Visit } from './nomad-library'
+import { useEmbeds } from './nomad-embeds'
 
+type Navigation = Visit & { data?: Record<string, string> }
 export function useRnsNomad() {
-  interface Visit {
-    node: string
-    path: string
-    data?: Record<string, string>
-  }
-
   const { t } = useI18n()
+  const label = (key: string) => t('mesh.rns.nomad.' + key)
   const rns = useReticulumStore()
-  const { nomadNodes } = storeToRefs(rns)
-  const shown = computed(() => nomadNodes.value.slice(0, 50))
-  const describe = useRnsPeerMeta()
   const errorText = useMeshErrorText()
+  const copy = useCopy()
   const { writeToLxmf } = useMeshOpenChat()
-
+  const owner = () => rns.identityHash
+  const { library, unsaved, clear, setSite, remember, cached, bookmark } = nomadLibrary(
+    () => rns.profile
+  )
+  const query = ref('')
+  const selected = ref('')
+  const prefs = ref(preference())
+  const showIgnored = ref(false)
+  const addressInput = ref('')
+  const tab = ref<'sites' | 'bookmarks' | 'recent' | 'rooms' | 'site'>('sites')
+  const roomLink = ref('')
+  const shown = computed(() => {
+    const sites = library.value.sites
+    const nodes = new Map(rns.nomadNodes.map((n) => [n.dest, n.name]))
+    for (const node of Object.keys(sites)) if (!nodes.has(node)) nodes.set(node, null)
+    return [...nodes]
+      .map(([dest, name]) => ({
+        dest,
+        name: sites[dest]?.name || name || dest.slice(0, 12),
+        trust: sites[dest]?.trust,
+      }))
+      .filter(
+        (n) =>
+          (showIgnored.value || n.trust !== 'ignored') &&
+          (n.name + ' ' + n.dest).toLowerCase().includes(query.value.toLowerCase().trim())
+      )
+      .sort((a, b) => Number(b.trust === 'trusted') - Number(a.trust === 'trusted'))
+  })
+  function edit(node: string) {
+    selected.value = selected.value === node ? '' : node
+    prefs.value = { ...(library.value.sites[node] ?? preference()) }
+  }
+  function apply() {
+    setSite(selected.value, prefs.value)
+    selected.value = ''
+    if (current.value) {
+      if (ignored(current.value.node)) close()
+      else reload()
+    }
+  }
   const current = ref<Visit | null>(null)
   const history = ref<Visit[]>([])
-  const lines = ref<MicronLine[]>([])
+  const future = ref<Visit[]>([])
+  const viewer = ref<{ position: () => number; restore: (pos: number, anchor: string) => void }>()
   const form = ref<MicronForm>({})
+  const lines = ref<MicronLine[]>([])
+  const source = ref('')
   const loading = ref(false)
-  const error = ref<string | null>(null)
   const binary = ref(false)
-  /** Имя файла, который сейчас скачивается. */
-  const downloading = ref<string | null>(null)
-  /** Ответ на устаревший запрос (ушли на другую страницу) не показывать. */
-  let request = 0
-
-  /** « 42%», пока ответ идёт ресурсом из нескольких частей. */
+  const offline = ref(false)
+  const error = ref('')
+  const identify = (node: string) => library.value.sites[node]?.identify === true
+  const ignored = (node: string) => library.value.sites[node]?.trust === 'ignored'
+  const embeds = useEmbeds(owner, identify, () => form.value)
+  const { images, partials, failed } = embeds
+  const prompt = ref<Visit | null>(null)
+  const free = ref<number | null>(null)
+  const downloading = ref('')
+  const retry = ref<Visit | null>(null)
   const percentText = computed(() => {
     const tr = rns.transfer
-    return tr && tr.total > 1 ? ` ${Math.floor((tr.received / tr.total) * 100)}%` : ''
+    return tr && tr.total > 1 ? ' ' + Math.floor((tr.received / tr.total) * 100) + '%' : ''
   })
-
-  function showPage(content: string, isBinary: boolean): void {
-    binary.value = isBinary
-    lines.value = isBinary ? [] : parseMicron(content)
-    form.value = micronDefaults(lines.value)
+  let generation = 0
+  let token = ''
+  function cancel() {
+    if (token && owner()) void nomadRequest(owner()!, 'cancel', { token }).catch(() => {})
+    prompt.value = null
+    token = ''
+    downloading.value = ''
   }
-
-  const where = computed(() => {
-    if (!current.value) return ''
-    const { node, path } = current.value
-    const name = nomadNodes.value.find((n) => n.dest === node)?.name
-    return `${name || node.slice(0, 12)} · ${path}`
+  function reset() {
+    generation++
+    embeds.reset()
+    source.value = ''
+    lines.value = []
+    form.value = {}
+    error.value = ''
+    binary.value = false
+    loading.value = false
+    offline.value = false
+    selected.value = ''
+    prompt.value = null
+  }
+  function close() {
+    cancel()
+    reset()
+    history.value = []
+    future.value = []
+    current.value = null
+    addressInput.value = ''
+    retry.value = null
+  }
+  onScopeDispose(close)
+  watch(owner, () => {
+    close()
+    tab.value = 'sites'
+    roomLink.value = ''
+    query.value = ''
+    prefs.value = preference()
   })
-
-  async function load(visit: Visit): Promise<void> {
-    const mine = ++request
-    current.value = visit
+  function show(content: string, isBinary: boolean, scroll = 0, anchor = '') {
+    binary.value = isBinary
+    source.value = isBinary ? '' : content
+    lines.value = parseMicron(source.value)
+    form.value = micronDefaults(lines.value)
+    const id = generation
+    if (current.value && library.value.sites[current.value.node]?.auto && !offline.value) {
+      for (const line of lines.value)
+        if (line.kind === 'image' || line.kind === 'partial') fetchEmbed(line)
+    }
+    void nextTick(() => {
+      if (id === generation) viewer.value?.restore(scroll, anchor)
+    })
+  }
+  function fetchEmbed(line: Extract<MicronLine, { kind: 'partial' | 'image' }>, manual = false) {
+    const v = current.value
+    if (v && !rns.offlineNomad && !ignored(v.node)) void embeds.fetchPart(v, line, manual)
+  }
+  function capture() {
+    return current.value ? { ...current.value, scroll: viewer.value?.position() ?? 0 } : null
+  }
+  async function load(visit: Navigation, preferCache = false) {
+    reset()
+    const mine = generation
+    const { node, data } = visit
+    const [path = DEFAULT_PAGE, anchor = ''] = visit.path.split('#')
+    const v = { node, path }
+    current.value = v
+    addressInput.value = urlOf(v)
+    if (ignored(node)) {
+      error.value = label('ignored')
+      return
+    }
+    const local = data ? undefined : cached(v)
+    if (rns.offlineNomad && local === undefined) {
+      error.value = errorText('rns_not_running')
+      return
+    }
+    if ((preferCache || rns.offlineNomad) && local !== undefined) {
+      offline.value = true
+      show(local, false, visit.scroll, anchor)
+      return
+    }
     loading.value = true
-    error.value = null
     rns.transfer = null
     try {
-      const page = await rnsPage(visit.node, visit.path, visit.data ?? {})
-      if (mine !== request) return
-      showPage(page.content, page.binary)
+      const page = await nomadRequest<{ content: string; binary: boolean }>(owner()!, 'page', {
+        node,
+        path,
+        data: data ?? {},
+        identify: identify(node),
+      })
+      if (mine !== generation) return
+      if (!data && !page.binary) remember(v, page.content)
+      show(page.content, page.binary, visit.scroll, anchor)
     } catch (e) {
-      if (mine === request) error.value = meshErrorCode(e)
+      if (mine !== generation) return
+      if (local !== undefined) {
+        offline.value = true
+        show(local, false, visit.scroll, anchor)
+      } else error.value = errorText(meshErrorCode(e))
     } finally {
-      if (mine === request) loading.value = false
+      if (mine === generation) loading.value = false
     }
   }
-
-  function open(visit: Visit): void {
-    if (current.value) history.value = [...history.value, current.value]
-    void load(visit)
+  function push() {
+    const last = capture()
+    if (last) history.value = [...history.value, last].slice(-80)
+    future.value = []
   }
-
-  function back(): void {
-    const previous = history.value[history.value.length - 1]
-    if (!previous) return
-    history.value = history.value.slice(0, -1)
-    void load(previous)
+  function open(v: Navigation, local = false) {
+    push()
+    void load(v, local)
   }
-
-  function reload(): void {
+  function move(previous: boolean) {
+    const from = previous ? history : future
+    const to = previous ? future : history
+    const last = capture()
+    const v = from.value.pop()
+    if (v && last) {
+      to.value.push(last)
+      void load(v, true)
+    }
+  }
+  function back() {
+    move(true)
+  }
+  function reload() {
     if (current.value) void load(current.value)
   }
-
-  function close(): void {
-    request++
-    current.value = null
-    history.value = []
-    lines.value = []
-    loading.value = false
-  }
-
-  onScopeDispose(close)
-
-  /** Имя файла из пути `/file/…` — до ответа узла, для подписи. */
-  function fileNameOf(path: string): string {
-    const last = path.split('/').pop() || 'file'
+  async function ask(v: Visit) {
+    if (rns.offlineNomad) return
+    if (ignored(v.node) || downloading.value) return
+    prompt.value = v
+    free.value = null
+    retry.value = null
+    const mine = generation
     try {
-      return decodeURIComponent(last)
-    } catch {
-      return last
+      const got = await nomadRequest<{ free: number }>(owner()!, 'space')
+      if (mine === generation) free.value = got.free
+    } catch (e) {
+      if (mine === generation) {
+        prompt.value = null
+        error.value = errorText(meshErrorCode(e))
+      }
     }
   }
-
-  async function download(node: string, path: string): Promise<void> {
-    if (downloading.value) return
-    const mine = request
-    downloading.value = fileNameOf(path)
+  async function download(node: string, path: string) {
+    if (downloading.value || ignored(node)) return
+    const id = (token = crypto.randomUUID())
+    const mine = generation
+    prompt.value = null
+    downloading.value = path.split('/').pop() || 'file'
     rns.transfer = null
     try {
-      const got = await rnsDownload(node, path)
-      if (got.kind === 'saved') {
+      const got = await nomadRequest<RnsDownload>(owner()!, 'download', {
+        node,
+        path,
+        token: id,
+        identify: identify(node),
+      })
+      if (token !== id) return
+      if (got.kind === 'saved')
         appToast.success({ message: t('mesh.rns.nomad.saved', { name: got.name }) })
-      } else if (got.kind === 'page' && mine === request) {
-        // Вместо файла узел ответил страницей (обычно отказом) — показать её.
-        request++
-        if (current.value) history.value = [...history.value, current.value]
+      else if (got.kind === 'page' && mine === generation) {
+        push()
+        reset()
         current.value = { node, path }
-        loading.value = false
-        error.value = null
-        showPage(got.content, got.binary)
+        addressInput.value = urlOf(current.value)
+        show(got.content, got.binary)
       }
     } catch (e) {
-      if (mine === request) appToast.error({ message: errorText(meshErrorCode(e)) })
+      if (token === id) {
+        retry.value = { node, path }
+        appToast.error({ message: errorText(meshErrorCode(e)) })
+      }
     } finally {
-      downloading.value = null
-      if (mine === request) rns.transfer = null
+      if (id === token) {
+        downloading.value = ''
+        token = ''
+        if (mine === generation) rns.transfer = null
+      }
     }
   }
-
-  function follow(part: Extract<MicronPart, { kind: 'link' }>): void {
+  function follow(part: Extract<MicronPart, { kind: 'link' }>) {
+    if (rns.offlineNomad && !part.url.startsWith('#')) {
+      const target = resolveMicronUrl(part.url, current.value?.node ?? null)
+      if (target?.kind === 'page' && !part.fields.length && cached(target) !== undefined)
+        open(target, true)
+      else appToast.error({ message: errorText('rns_not_running') })
+      return
+    }
+    if (/^rrc(?:\.hub\.session)?@|^rrc:\/\//i.test(part.url)) {
+      roomLink.value = part.url
+      tab.value = 'rooms'
+      return
+    }
+    if (part.url.startsWith('p:')) {
+      const target = lines.value.find(
+        (l) => l.kind === 'partial' && l.fields.includes('pid=' + part.url.slice(2))
+      )
+      if (target?.kind === 'partial') fetchEmbed(target, true)
+      return
+    }
     const target = resolveMicronUrl(part.url, current.value?.node ?? null)
     if (!target) {
       appToast.error({ message: errorText('unsupported_link') })
       return
     }
-    if (target.kind === 'anchor') return
+    if (target.kind === 'anchor') {
+      viewer.value?.restore(0, target.name)
+      return
+    }
     if (target.kind === 'lxmf') {
       void writeToLxmf(target.address, rns.peerName(target.address))
       return
     }
     if (target.path.startsWith('/file/')) {
-      void download(target.node, target.path)
+      void ask(target)
       return
     }
-    const data = part.fields.length > 0 ? micronRequestData(part.fields, form.value) : undefined
-    open({ node: target.node, path: target.path, data })
+    const data = part.fields.length ? micronRequestData(part.fields, form.value) : undefined
+    if (
+      data &&
+      target.node !== current.value?.node &&
+      !window.confirm(label('sendTo') + ' ' + target.node)
+    )
+      return
+    open({ ...target, data })
   }
-
-  const addressInput = ref('')
-  const typed = computed(() => {
-    const target = resolveMicronUrl(addressInput.value, null)
-    return target?.kind === 'page' ? target : null
-  })
-
-  function openByAddress(): void {
-    if (!typed.value) return
-    const { node, path } = typed.value
-    addressInput.value = ''
-    if (path.startsWith('/file/')) void download(node, path)
-    else open({ node, path })
+  const typed = computed(() => resolveMicronUrl(addressInput.value, current.value?.node ?? null))
+  function openByAddress() {
+    if (typed.value?.kind === 'page')
+      follow({
+        kind: 'link',
+        url: addressInput.value,
+        text: '',
+        fields: [],
+        style: { fg: null, bg: null, italic: false, bold: false, underline: false },
+      })
   }
   return {
-    DEFAULT_PAGE,
-    setMicronChecked,
     t,
-    nomadNodes,
-    shown,
-    describe,
+    label,
+    copy,
+    rns,
     errorText,
-    current,
-    history,
-    lines,
-    form,
-    loading,
-    error,
-    binary,
-    downloading,
-    percentText,
-    where,
+    library,
+    unsaved,
+    clear,
+    bookmark,
+    urlOf,
+    query,
+    shown,
+    selected,
+    edit,
+    prefs,
+    apply,
+    showIgnored,
+    tab,
+    roomLink,
+    DEFAULT_PAGE,
     open,
     back,
+    move,
     reload,
     close,
-    download,
-    follow,
+    current,
+    history,
+    future,
     addressInput,
     typed,
     openByAddress,
+    viewer,
+    source,
+    lines,
+    form,
+    setMicronChecked,
+    images,
+    partials,
+    failed,
+    fetchEmbed,
+    loading,
+    offline,
+    binary,
+    error,
+    follow,
+    ask,
+    free,
+    prompt,
+    cancel,
+    download,
+    downloading,
+    retry,
+    percentText,
   }
 }

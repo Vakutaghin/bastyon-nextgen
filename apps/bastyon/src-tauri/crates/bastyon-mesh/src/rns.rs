@@ -208,6 +208,13 @@ impl RnsManager {
         })
     }
 
+    pub async fn nomad(&self, args: serde_json::Value) -> Result<serde_json::Value, String> {
+        let handle = self.handle()?;
+        tokio::task::spawn_blocking(move || handle.nomad(args))
+            .await
+            .map_err(blocking_err)?
+    }
+
     /// Выход: закрыть интерфейсы и сохранить известные адреса.
     pub async fn shutdown(&self) {
         let _ = self.stop().await;

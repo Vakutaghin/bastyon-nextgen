@@ -2,7 +2,8 @@ import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { storeToRefs } from 'pinia'
 import { appToast } from '@/services/toast/app-toast'
-import { utf8Length } from '@/mesh/bytes'
+import { validName } from '@/mesh/meshcore/contacts'
+import { dialogs } from '@/services/dialogs'
 import { useMeshConnectionStore } from '@/mesh/store/mesh-connection-store'
 import { useMeshAction } from './use-mesh-page'
 
@@ -29,7 +30,7 @@ export function useMeshDeviceCard() {
   const nameChanged = computed(() => {
     const next = name.value.trim()
     // Имя узла — до 31 байта: так его хранит прошивка.
-    return next.length > 0 && next !== self.value?.name && utf8Length(next) <= 31
+    return next !== self.value?.name && validName(next)
   })
 
   async function saveName(): Promise<void> {
@@ -38,7 +39,21 @@ export function useMeshDeviceCard() {
   }
 
   async function advert(flood: boolean): Promise<void> {
-    await act(() => connection.sendAdvert(flood), t('mesh.device.advertSent'))
+    const current = self.value
+    const send = () =>
+      current === self.value && act(() => connection.sendAdvert(flood), t('mesh.device.advertSent'))
+    if (current?.advertLocPolicy) {
+      dialogs.confirm({
+        title: t(flood ? 'mesh.device.advertFlood' : 'mesh.device.advert'),
+        content: t('mesh.mc.location'),
+        okText: t('mesh.device.advert'),
+        cancelText: t('messenger.cancel'),
+        centered: true,
+        onOk: () => {
+          void send()
+        },
+      })
+    } else await send()
   }
 
   async function disconnect(): Promise<void> {

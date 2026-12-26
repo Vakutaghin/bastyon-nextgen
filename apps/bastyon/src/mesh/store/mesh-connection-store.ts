@@ -13,6 +13,7 @@ import { computed, ref } from 'vue'
 
 import { useRadioConnection } from './radio-connection'
 import type { McBattery, McContact, McDeviceInfo, McSelfInfo } from '../meshcore/codec'
+import type { RadioSettings } from '../meshcore/settings'
 import { ADV_TYPE } from '../meshcore/constants'
 import { hashtagSecret, normalizeHashtag, randomChannelSecret } from '../meshcore/channels'
 import { MeshCoreSession, type SessionChannel, type SessionOptions } from '../meshcore/session'
@@ -39,6 +40,7 @@ export const useMeshConnectionStore = defineStore('mesh-connection', () => {
     error,
     target,
     session,
+    sessionOwner,
     lastDevice,
     refreshLastDevice,
     autoConnect,
@@ -129,6 +131,15 @@ export const useMeshConnectionStore = defineStore('mesh-connection', () => {
     await requireSession().sendAdvert(flood)
   }
 
+  async function configure(settings: RadioSettings) {
+    const s = requireSession()
+    try {
+      await s.configure(settings)
+    } finally {
+      if (session.value === s) self.value = s.self
+    }
+  }
+
   async function rename(name: string): Promise<void> {
     const s = requireSession()
     await s.rename(name)
@@ -186,6 +197,7 @@ export const useMeshConnectionStore = defineStore('mesh-connection', () => {
   }
 
   return {
+    sessionOwner,
     status,
     error,
     target,
@@ -209,6 +221,7 @@ export const useMeshConnectionStore = defineStore('mesh-connection', () => {
     disconnect,
     refreshBattery,
     sendAdvert,
+    configure,
     rename,
     addDiscovered,
     loginRoom,

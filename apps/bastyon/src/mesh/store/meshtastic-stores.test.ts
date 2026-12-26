@@ -178,17 +178,19 @@ describe('meshtastic chats', () => {
     await connected()
     const chat = useMeshChatStore()
     bob.sendTextFromHere(alice.nodeNum, 'Привет, Алиса')
-    await vi.waitFor(() => expect(chat.dialogs).toHaveLength(1))
-    const dialog = chat.dialogs[0]!
-    expect(dialog).toMatchObject({
-      id: `mesh:mt:${nodeKey(alice.nodeNum)}:u:${nodeKey(bob.nodeNum)}`,
-      network: 'meshtastic',
-      kind: 'direct',
-      name: 'Bob',
-      lastText: 'Привет, Алиса',
-      unread: 1,
+    // A new dialog exists before the incoming message is committed.
+    await vi.waitFor(() => {
+      expect(chat.dialogs).toHaveLength(1)
+      expect(chat.dialogs[0]).toMatchObject({
+        id: `mesh:mt:${nodeKey(alice.nodeNum)}:u:${nodeKey(bob.nodeNum)}`,
+        network: 'meshtastic',
+        kind: 'direct',
+        name: 'Bob',
+        lastText: 'Привет, Алиса',
+        unread: 1,
+      })
+      expect(notify).toHaveBeenCalledWith('Bob', 'Привет, Алиса')
     })
-    expect(notify).toHaveBeenCalledWith('Bob', 'Привет, Алиса')
     // Ключ Боба приложение запоминает, пока радио его знает.
     await vi.waitFor(() =>
       expect(chat.dialogs[0]!.peerPublicKey).toBe(
@@ -435,4 +437,60 @@ it.each([false, undefined])('isolates direct packets without PKI (%s)', async (p
   expect(await chat.exportMessages(id)).toEqual([])
   expect((await chat.exportMessages(other.id))[0]?.text).toBe('test')
   expect(notify).not.toHaveBeenCalled()
+})
+
+it('resumes Store & Forward manually after a break, deduplicates replay and isolates forwarded DMs', async () => {
+  const { create, toBinary } = await import('@bufbuild/protobuf')
+  const { StoreForward, Portnums } = await import('@meshtastic/protobufs')
+  const { randomPsk } = await import('../meshtastic/channels')
+  const key = randomPsk()
+  alice.setChannel(1, 'Team', key)
+  bob.setChannel(1, 'Team', key)
+  const conn = await connected()
+  const chat = useMeshChatStore()
+  const id = await chat.ensureMeshtasticChannelDialog(alice.nodeNum, conn.channels[1]!)
+  const router = bob.nodeNum
+  function inject(rr: number, packetId: number, from = router) {
+    const payload = toBinary(
+      StoreForward.StoreAndForwardSchema,
+      create(StoreForward.StoreAndForwardSchema, {
+        rr,
+        variant:
+          rr === 6
+            ? { case: 'history', value: { historyMessages: 3, window: 3600000 } }
+            : { case: 'text', value: new TextEncoder().encode('Sample ' + packetId) },
+      })
+    )
+    alice.inject({
+      from,
+      to: alice.nodeNum,
+      channel: 1,
+      id: packetId,
+      pkiEncrypted: true,
+      payloadVariant: {
+        case: 'decoded',
+        value: { portnum: Portnums.PortNum.STORE_FORWARD_APP, payload },
+      },
+    })
+  }
+  await conn.session!.requestDiagnostics('history', router, 1)
+  await chat.openDialog(id)
+  inject(6, 90)
+  inject(9, 10, 91)
+  await vi.waitFor(() => expect(chat.messengerMessages(id)).toHaveLength(1))
+  alice.drop()
+  expect(await conn.connect(TARGET)).toBeNull()
+  await conn.session!.requestDiagnostics('history', router, 1)
+  inject(6, 92)
+  inject(9, 10, 91)
+  inject(9, 10, 91)
+  inject(9, 11, 91)
+  inject(8, 12)
+  await vi.waitFor(async () => {
+    expect(chat.messengerMessages(id).map((m) => m.text)).toEqual(['Sample 10', 'Sample 11'])
+    expect(conn.measurements?.history).toMatchObject({ state: 'done', count: 3 })
+    const dm = chat.dialogs.find((d) => d.unverified)!
+    expect((await chat.exportMessages(dm.id))[0]?.text).toBe('Sample 12')
+    expect(chat.canSend(dm.id)).toBe(false)
+  })
 })

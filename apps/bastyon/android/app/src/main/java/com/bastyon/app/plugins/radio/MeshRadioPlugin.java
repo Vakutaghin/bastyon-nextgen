@@ -121,6 +121,7 @@ public class MeshRadioPlugin extends Plugin {
     @Override
     public void load() {
         super.load();
+        MeshKeepAlive.load(getContext());
         IntentFilter filter = new IntentFilter();
         filter.addAction(MeshUsbPorts.ACTION_USB_PERMISSION);
         filter.addAction(UsbManager.ACTION_USB_DEVICE_DETACHED);
@@ -202,6 +203,16 @@ public class MeshRadioPlugin extends Plugin {
         MeshKeepAlive.setTexts(getContext(), MeshKeepAlive.RADIO, call.getString("title", "Bastyon"),
                 call.getString("text", ""), call.getString("channel", "Mesh"));
         call.resolve();
+    }
+
+    @PluginMethod
+    public void backgroundService(PluginCall call) {
+        Boolean enabled = call.getBoolean("enabled");
+        if (enabled != null && !MeshKeepAlive.setEnabled(getContext(), enabled)) {
+            call.reject("mesh_service_save_failed");
+            return;
+        }
+        call.resolve(new JSObject().put("enabled", MeshKeepAlive.enabled()));
     }
 
     @PluginMethod

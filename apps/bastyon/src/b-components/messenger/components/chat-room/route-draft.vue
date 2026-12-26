@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import VoiceFormat from '@/ui/mesh-voice/voice-format.vue'
 import type { RoutedDraft } from '@/features/messenger/room/use-routed-draft'
 import { useI18n } from 'vue-i18n'
 import { SC_MeshRouteAction, SC_MeshRouteBar, SC_MeshRouteText } from './mesh-route-bar.styled'
@@ -12,6 +13,12 @@ const { t } = useI18n()
     role="status"
     data-testid="route-draft"
   >
+    <VoiceFormat
+      v-if="draft.options.net === 'lxmf' && !draft.pending && draft.voice.available"
+      :model-value="draft.voice.format"
+      @update:model-value="draft.selectFormat"
+      :disabled="draft.busy || draft.voice.busy || draft.voice.recording"
+    />
     <SC_MeshRouteText v-if="draft.counter">{{ draft.counter }}</SC_MeshRouteText>
     <SC_MeshRouteAction v-if="draft.canQuote" type="button" @click="draft.insertQuote">{{
       t('mesh.route.quote')

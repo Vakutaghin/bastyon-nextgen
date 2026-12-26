@@ -54,6 +54,7 @@ export function useMeshComposer(props: { dialogId: string }, reply: Ref<string>)
   const securityText = computed<string>(() => {
     const d = dialog.value
     if (d?.unverified) return t('mesh.chat.unverified')
+    if (network.value === 'rrc') return t('mesh.rns.nomad.privacy')
     if (network.value === 'lxmf') return t('mesh.chat.lxmfEncryption')
     if (d?.kind === 'room') return t('mesh.chat.room')
     if (!d || d.kind === 'direct') {
@@ -67,6 +68,7 @@ export function useMeshComposer(props: { dialogId: string }, reply: Ref<string>)
   const canSend = computed(() => meshChat.canSend(props.dialogId))
 
   const radioStateText = computed<string>(() => {
+    if (network.value === 'rrc') return t('mesh.rns.nomad.offlineRoom')
     if (network.value === 'lxmf') {
       return reticulum.status === 'running'
         ? t('mesh.chat.otherRadio')
@@ -128,7 +130,12 @@ export function useMeshComposer(props: { dialogId: string }, reply: Ref<string>)
   preventReloadWhile(() => sending.value || !!inputValue.value)
 
   const canSubmit = computed(
-    () => canSend.value && !!inputValue.value.trim() && !tooLong.value && !sending.value
+    () =>
+      canSend.value &&
+      !!inputValue.value.trim() &&
+      !tooLong.value &&
+      !sending.value &&
+      !encoding.value
   )
 
   const sendTitle = computed<string>(() =>
@@ -162,7 +169,7 @@ export function useMeshComposer(props: { dialogId: string }, reply: Ref<string>)
 
   /** Картинки и файлы (LXMF); текст из поля уходит подписью к ним. */
   async function sendFiles(files: File[]): Promise<void> {
-    if (!canSend.value || sending.value || tooLong.value) return
+    if (!canSend.value || sending.value || encoding.value || tooLong.value) return
     const id = props.dialogId
     sending.value = true
     try {
@@ -190,7 +197,7 @@ export function useMeshComposer(props: { dialogId: string }, reply: Ref<string>)
     }
   }
 
-  /** Голосовое (LXMF, Ogg Opus как у Sideband); текст из поля уходит подписью. */
+  /** Голосовое (LXMF, Ogg Opus или Codec2); текст из поля уходит подписью. */
   async function sendVoice(recorded: MeshAttachment): Promise<void> {
     if (disposed || !canSend.value) return
     const id = props.dialogId
@@ -220,11 +227,16 @@ export function useMeshComposer(props: { dialogId: string }, reply: Ref<string>)
 
   function voiceError(e: MeshVoiceError): void {
     if (typeof e === 'object') showMicError(e.mic)
-    else appToast.error({ message: t('mesh.chat.voiceUnsupported') })
+    else
+      appToast.error({
+        message: t(e === 'codec2' ? 'mesh.chat.codecFailed' : 'mesh.chat.voiceUnsupported'),
+      })
   }
 
   const {
     recording,
+    format: voiceFormat,
+    encoding,
     seconds: voiceSeconds,
     busy: voiceBusy,
     available: voiceAvailable,
@@ -233,6 +245,15 @@ export function useMeshComposer(props: { dialogId: string }, reply: Ref<string>)
     cancel: cancelVoice,
   } = useMeshVoice({ onRecorded: (v) => void sendVoice(v), onError: voiceError })
 
+  watch(
+    () => props.dialogId,
+    () => {
+      cancelVoice()
+      voiceFormat.value = 'opus'
+    },
+    { flush: 'sync' }
+  )
+  preventReloadWhile(() => encoding.value)
   const voiceTitle = computed<string>(() =>
     voiceBusy.value
       ? t('messenger.calls.micBusy')
@@ -250,7 +271,7 @@ export function useMeshComposer(props: { dialogId: string }, reply: Ref<string>)
   const paperUri = ref<string | null>(null)
 
   async function sendPaper(): Promise<void> {
-    if (!canSend.value || sending.value) return
+    if (!canSend.value || sending.value || encoding.value) return
     if (!inputValue.value.trim()) {
       appToast.error({ message: t('mesh.chat.paperEmpty') })
       return
@@ -314,7 +335,8 @@ export function useMeshComposer(props: { dialogId: string }, reply: Ref<string>)
     tooLong,
     parts,
     counterText,
-    sending,
+    sending: computed(() => sending.value || encoding.value),
+    voiceFormat,
     canSubmit,
     sendTitle,
     submit,

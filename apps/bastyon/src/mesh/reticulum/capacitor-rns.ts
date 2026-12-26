@@ -27,6 +27,7 @@ import type {
 } from './rns-api'
 
 interface MeshRnsPlugin {
+  nomad<T>(args: { request: Record<string, unknown> }): Promise<T>
   available(): Promise<{ available: boolean }>
   setNotice(o: { title: string; text: string; channel: string }): Promise<void>
   start(o: { options: Record<string, unknown> }): Promise<RnsStarted>
@@ -72,6 +73,9 @@ async function call<T>(run: () => Promise<T>): Promise<T> {
     throw radioErrorFrom(e)
   }
 }
+
+export const nomad = <T>(request: Record<string, unknown>) =>
+  call(() => MeshRns.nomad<T>({ request }))
 
 let listener: PluginListenerHandle | null = null
 

@@ -14,28 +14,37 @@
  * NodeInfo, поэтому перед первым ЛС узлу без ключа сеанс просит NodeInfo.
  */
 
+import { makeChannel, withPrecision, writeBatch } from './channel-write'
 import type { CloseReason, Unsubscribe } from '../radio/types'
+import { AdminQueue } from './admin-queue'
+import { Diagnostics } from './diagnostics'
+import { decodeMetrics, mergeMetrics } from './telemetry'
+import {
+  changeSection,
+  checkSetting,
+  settingsView,
+  type RadioSections,
+  type SettingChange,
+} from './settings'
+import { planChannels, type ChannelMode } from './channel-plan'
 import { LateAcks } from './late-acks'
 import { MeshtasticClient, MeshtasticError, type ClientOptions } from './client'
 import {
   decodeAdmin,
-  decodeDeviceMetrics,
+  loraFromRaw,
   decodePosition,
   decodeRoutingError,
   decodeUser,
-  encodeAdminPayload,
   encodeChannelUrl,
   encodeUser,
   fromHex,
   isBroadcast,
   nodeIdOf,
   PortNum,
-  rawChannelSettings,
   rawLoRa,
   rawUser,
   RoutingError,
   userFromRaw,
-  type AdminInit,
   type ChannelSetShare,
   type PacketInit,
   type MtChannel,
@@ -46,7 +55,7 @@ import {
   type RawLoRaConfig,
   type RawUser,
 } from './codec'
-import { BROADCAST_NUM, CHANNEL_SLOTS, REGION_UNSET } from './constants'
+import { BROADCAST_NUM, REGION_UNSET } from './constants'
 import type { PacketLink } from './framing'
 import {
   channelIdOf,
@@ -77,6 +86,7 @@ export interface MtSessionChannel {
   /** Постоянный id для диалога: хэш имени и ключа. */
   id: string
   kind: 'public' | 'private'
+  positionPrecision: number
   unencrypted: boolean
 }
 
@@ -125,6 +135,7 @@ export interface MtPeer {
 
 export interface SessionEvents {
   message: (m: MtIncoming) => void
+  diagnostics: () => void
   nodes: () => void
   channels: () => void
   config: () => void
@@ -144,6 +155,7 @@ export interface MtSessionOptions extends ClientOptions {
   /** Ждать ключ узла после запроса NodeInfo, мс. */
   keyWaitMs?: number
   /** Ждать ответа admin, мс. */
+  diagnosticsTimeoutMs?: number
   adminTimeoutMs?: number
   /**
    * Пауза между текстами, мс. Прошивка 2.7 принимает не больше одного текста
@@ -157,6 +169,7 @@ export interface MtSessionOptions extends ClientOptions {
 }
 
 interface Pending {
+  channelId?: string
   expectedKey?: string
   canTransmit?: () => boolean
   target: MtTarget
@@ -230,6 +243,7 @@ function randomPacketId(): number {
 export class MeshtasticSession {
   private readonly listeners: Listeners = {
     message: new Set(),
+    diagnostics: new Set(),
     nodes: new Set(),
     channels: new Set(),
     config: new Set(),
@@ -240,8 +254,18 @@ export class MeshtasticSession {
   }
   private readonly lateAcks = new LateAcks()
   private readonly pending = new Map<number, Pending>()
-  /** Ответы admin и NodeInfo: id запроса → ожидающий. */
-  private readonly waiters = new Map<number, (p: MtPacket) => void>()
+  private readonly adminQueue: AdminQueue
+  private readonly diagnosticTimeout?: number
+  private sections: RadioSections = {}
+  private changingChannels = false
+  private channelGeneration = 0
+  private diagnostics!: Diagnostics
+  get measurements() {
+    return this.diagnostics.view()
+  }
+  get settings() {
+    return settingsView(this.sections)
+  }
   /** Входящие до `ready`: радио отдаёт накопленное сразу после рукопожатия. */
   private backlog: MtPacket[] = []
   private ready = false
@@ -261,7 +285,7 @@ export class MeshtasticSession {
   >
   /** Очередь текстов: следующий не раньше чем через textSpacingMs. */
   private textGate: Promise<void> = Promise.resolve()
-  private adminChain: Promise<unknown> = Promise.resolve()
+
   private lastTextAt = 0
 
   self!: MtSelf
@@ -287,11 +311,25 @@ export class MeshtasticSession {
       relayedWaitMs: opts.relayedWaitMs ?? 60_000,
       setClock: opts.setClock ?? true,
     }
+    this.adminQueue = new AdminQueue(
+      client,
+      () => this.self.nodeNum,
+      this.opts.adminTimeoutMs,
+      routingErrorCode
+    )
+    this.diagnosticTimeout = opts.diagnosticsTimeoutMs
+    client.on('sections', (patch) => {
+      Object.assign(this.sections, patch)
+      this.emit('config')
+    })
     client.on('packet', (p) => {
       if (this.ready) this.handlePacket(p)
       else this.backlog.push(p)
     })
-    client.on('queueStatus', (s) => this.handleQueueStatus(s.packetId, s.res))
+    client.on('queueStatus', (s) => {
+      if (s.res) this.diagnostics?.rejected(s.packetId)
+      this.handleQueueStatus(s.packetId, s.res)
+    })
     client.on('nodeInfo', (node, raw) => this.upsertNode(node, raw))
     client.on('channel', (c) => {
       this.rawChannels[c.index] = c
@@ -359,6 +397,14 @@ export class MeshtasticSession {
     this.metadata = snap.metadata
     this.lora = snap.lora
     this.loraRaw = snap.loraRaw
+    this.sections = snap.sections
+    this.diagnostics = new Diagnostics(
+      num,
+      (p) => this.client.sendPacket(p),
+      (n) => this.node(n)?.position,
+      () => this.emit('diagnostics'),
+      this.diagnosticTimeout
+    )
     this.rawChannels = snap.channels
     this.self = this.selfFrom(num)
     checkRadio?.()
@@ -369,9 +415,11 @@ export class MeshtasticSession {
     for (const p of queued) this.handlePacket(p)
     // Как приложение для Android: часы радио без GPS иначе стоят на нуле.
     if (this.opts.setClock) {
-      void this.admin({
-        payloadVariant: { case: 'setTimeOnly', value: Math.floor(Date.now() / 1000) },
-      }).catch(() => {})
+      void this.adminQueue
+        .send({
+          payloadVariant: { case: 'setTimeOnly', value: Math.floor(Date.now() / 1000) },
+        })
+        .catch(() => {})
     }
   }
 
@@ -388,6 +436,7 @@ export class MeshtasticSession {
   }
 
   private async rebuildChannels(notify = true): Promise<void> {
+    const generation = ++this.channelGeneration
     const out: MtSessionChannel[] = []
     const primaryPsk = this.rawChannels.find((c) => c?.role === 'primary')?.psk ?? new Uint8Array(0)
     for (const c of this.rawChannels) {
@@ -402,9 +451,11 @@ export class MeshtasticSession {
         psk: c.psk,
         id: await channelIdOf(name, key),
         kind: channelKindOf(key),
+        positionPrecision: c.positionPrecision,
         unencrypted: isUnencrypted(key),
       })
     }
+    if (generation !== this.channelGeneration) return
     this.channels = out
     if (notify) this.emit('channels')
   }
@@ -423,7 +474,16 @@ export class MeshtasticSession {
 
   private upsertNode(node: MtNode, raw: RawUser | null): void {
     const prev = this.nodes.get(node.num)
-    this.nodes.set(node.num, { ...prev, ...node, user: node.user ?? prev?.user ?? null })
+    const metrics = mergeMetrics(prev?.metrics, node.metrics)
+    this.nodes.set(node.num, {
+      ...prev,
+      ...node,
+      metrics,
+      battery: metrics.battery?.value ?? null,
+      voltage: metrics.voltage?.value ?? null,
+      position: node.position ?? prev?.position ?? null,
+      user: node.user ?? prev?.user ?? null,
+    })
     if (this.self && node.num === this.self.nodeNum) {
       if (raw) this.selfUser = raw
       this.self = this.selfFrom(node.num)
@@ -437,8 +497,9 @@ export class MeshtasticSession {
     const node: MtNode = {
       num: p.from,
       user: prev?.user ?? null,
-      snr: p.rxSnr || prev?.snr || 0,
-      lastHeard: p.rxTime || Math.floor(Date.now() / 1000),
+      snr: p.rxSnr,
+      metrics: prev?.metrics,
+      lastHeard: Math.max(prev?.lastHeard ?? 0, p.rxTime || Math.floor(Date.now() / 1000)),
       hopsAway: hopsOf(p) ?? prev?.hopsAway ?? null,
       viaMqtt: p.viaMqtt,
       isFavorite: prev?.isFavorite ?? false,
@@ -459,9 +520,11 @@ export class MeshtasticSession {
     const d = p.decoded
     if (!d) return
     const me = this.self.nodeNum
-    if (d.requestId) {
-      const waiter = this.waiters.get(d.requestId)
-      if (waiter) waiter(p)
+    if (d.requestId) this.adminQueue.handle(p)
+    try {
+      this.diagnostics.handle(p, (copy) => this.handleText(copy, true))
+    } catch {
+      /* Ignore a malformed auxiliary payload. */
     }
     switch (d.portnum) {
       case PortNum.ROUTING_APP:
@@ -481,7 +544,6 @@ export class MeshtasticSession {
         return
       }
       case PortNum.POSITION_APP: {
-        if (p.from === me) return
         try {
           const position = decodePosition(d.payload)
           if (position) this.touchNode(p, { position })
@@ -492,10 +554,13 @@ export class MeshtasticSession {
       }
       case PortNum.TELEMETRY_APP: {
         try {
-          const m = decodeDeviceMetrics(d.payload)
-          if (!m) return
-          if (p.from === me) this.emit('battery', m.battery, m.voltage)
-          else this.touchNode(p, { battery: m.battery, voltage: m.voltage })
+          const incoming = decodeMetrics(d.payload, p.rxTime || Math.floor(Date.now() / 1000))
+          if (!Object.keys(incoming).length) return
+          const metrics = mergeMetrics(this.node(p.from)?.metrics, incoming)
+          const battery = metrics.battery?.value ?? null,
+            voltage = metrics.voltage?.value ?? null
+          this.touchNode(p, { metrics, battery, voltage })
+          if (p.from === me) this.emit('battery', battery, voltage)
         } catch {
           /* пропускаем */
         }
@@ -506,11 +571,11 @@ export class MeshtasticSession {
     }
   }
 
-  private handleText(p: MtPacket): void {
+  private handleText(p: MtPacket, forwarded = false): void {
     const d = p.decoded!
     const text = new TextDecoder().decode(d.payload)
     if (!text) return
-    this.touchNode(p)
+    if (!forwarded) this.touchNode(p)
     const base: IncomingBase = {
       from: p.from,
       fromName: this.node(p.from)?.user ? this.nodeName(p.from) : null,
@@ -518,7 +583,7 @@ export class MeshtasticSession {
       packetId: p.id,
       text,
       rxTime: p.rxTime || Math.floor(Date.now() / 1000),
-      snr: p.rxSnr || null,
+      snr: p.rxSnr,
       rssi: p.rxRssi,
       hops: hopsOf(p),
       viaMqtt: p.viaMqtt,
@@ -624,6 +689,12 @@ export class MeshtasticSession {
   private async transmitText(pend: Pending): Promise<number> {
     await this.waitTextSlot()
     if (this.closedFlag) throw new MeshtasticError('closed')
+    if (
+      pend.target.kind === 'channel' &&
+      (this.changingChannels ||
+        !this.channels.some((c) => c.index === pend.packet.channel && c.id === pend.channelId))
+    )
+      throw new MeshtasticError('rejected', 'channel_not_found')
     // Recheck after spacing and before every RATE_LIMIT retry.
     if (
       pend.target.kind === 'direct' &&
@@ -682,6 +753,8 @@ export class MeshtasticSession {
       channel = this.node(to)?.channel ?? 0
     }
     const pend: Pending = {
+      channelId:
+        target.kind === 'channel' ? this.channels.find((c) => c.index === channel)?.id : undefined,
       expectedKey:
         target.kind === 'direct'
           ? extra.peer?.publicKey || this.node(to)?.user?.publicKey || undefined
@@ -773,53 +846,29 @@ export class MeshtasticSession {
 
   // ─── Настройки радио (admin своему узлу) ─────────────────────────────────
 
-  /**
-   * Команда своему узлу; ждёт Routing-ответа прошивки. Команды идут строго по
-   * одной: очередь локальных пакетов у прошивки короткая, и пачка команд
-   * вытесняет первые («fromRadioQ full, drop oldest»).
-   */
-  private admin(message: AdminInit, expectResponse = false): Promise<MtPacket | null> {
-    const run = this.adminChain.then(() => this.adminNow(message, expectResponse))
-    this.adminChain = run.catch(() => null)
-    return run
+  async setSection(change: SettingChange) {
+    const { message, patch } = changeSection(this.sections, change)
+    await this.adminQueue.send(message)
+    Object.assign(this.sections, patch)
+    this.emit('config')
   }
 
-  private async adminNow(message: AdminInit, expectResponse: boolean): Promise<MtPacket | null> {
-    if (this.closedFlag) throw new MeshtasticError('closed')
-    const id = randomPacketId()
-    const reply = new Promise<MtPacket | null>((resolve, reject) => {
-      const timer = setTimeout(() => {
-        this.waiters.delete(id)
-        if (expectResponse) reject(new MeshtasticError('timeout'))
-        else resolve(null)
-      }, this.opts.adminTimeoutMs)
-      this.waiters.set(id, (p) => {
-        const d = p.decoded
-        if (!d) return
-        if (d.portnum === PortNum.ROUTING_APP) {
-          const err = safeRoutingError(d.payload)
-          if (err !== RoutingError.NONE) {
-            clearTimeout(timer)
-            this.waiters.delete(id)
-            reject(new MeshtasticError('rejected', routingErrorCode(err ?? -1)))
-            return
-          }
-          if (expectResponse) return // ждём сам ответ admin
-        }
-        clearTimeout(timer)
-        this.waiters.delete(id)
-        resolve(p)
-      })
-    })
-    await this.client.sendPacket({
-      to: this.self.nodeNum,
-      id,
-      channel: 0,
-      portnum: PortNum.ADMIN_APP,
-      payload: encodeAdminPayload(message),
-      wantResponse: true,
-    })
-    return reply
+  async requestDiagnostics(
+    kind: 'trace' | 'history',
+    num: number,
+    index?: number,
+    minutes?: number
+  ) {
+    const node = this.node(num)
+    if (!node || this.closedFlag) throw new MeshtasticError('rejected', 'not_connected')
+    if (this.changingChannels) throw new MeshtasticError('rejected', 'channel_busy')
+    const channel = index ?? node.channel
+    if (
+      kind === 'history' &&
+      !this.channels.some((c) => c.index === channel && c.kind === 'private')
+    )
+      throw new MeshtasticError('rejected', 'channel_not_found')
+    await this.diagnostics.request(kind, num, channel, this.lora?.hopLimit || 3, minutes)
   }
 
   /**
@@ -830,7 +879,7 @@ export class MeshtasticSession {
   async setOwner(longName: string, shortName: string): Promise<void> {
     if (!this.selfUser) throw new MeshtasticError('rejected', 'no_owner')
     const user = rawUser(this.selfUser, { longName, shortName })
-    await this.admin({ payloadVariant: { case: 'setOwner', value: user } })
+    await this.adminQueue.send({ payloadVariant: { case: 'setOwner', value: user } })
     this.selfUser = user
     this.self = this.selfFrom(this.self.nodeNum)
     const node = this.nodes.get(this.self.nodeNum)
@@ -847,92 +896,102 @@ export class MeshtasticSession {
     patch: Partial<Pick<MtLoRa, 'region' | 'modemPreset' | 'hopLimit'>>
   ): Promise<boolean> {
     if (!this.loraRaw) throw new MeshtasticError('rejected', 'no_config')
+    if (patch.hopLimit !== undefined)
+      checkSetting(Number.isInteger(patch.hopLimit) && patch.hopLimit >= 1 && patch.hopLimit <= 7)
     const next = rawLoRa(this.loraRaw, {
       ...patch,
       usePreset: patch.modemPreset !== undefined ? true : this.loraRaw.usePreset,
-      txEnabled: true,
+      txEnabled: patch.region !== undefined ? true : this.loraRaw.txEnabled,
     })
     const reboots =
       (patch.region !== undefined && patch.region !== this.loraRaw.region) ||
       (patch.modemPreset !== undefined && patch.modemPreset !== this.loraRaw.modemPreset)
-    await this.admin({
+    await this.adminQueue.send({
       payloadVariant: {
         case: 'setConfig',
         value: { payloadVariant: { case: 'lora', value: next } },
       },
     })
     this.loraRaw = next
-    this.lora = { ...(this.lora as MtLoRa), ...patch }
+    this.lora = loraFromRaw(next)
     this.emit('config')
     await this.rebuildChannels()
     return reboots
   }
 
-  /** Добавить канал в первый свободный слот. Возвращает номер слота. */
   async addChannel(name: string, psk: Uint8Array): Promise<number> {
-    const used = new Set(this.channels.map((c) => c.index))
-    let index = -1
-    for (let i = 1; i < CHANNEL_SLOTS; i++) {
-      if (!used.has(i)) {
-        index = i
-        break
-      }
-    }
-    if (index === -1) throw new MeshtasticError('rejected', 'channels_full')
-    await this.writeChannel(index, 'secondary', name, psk)
+    const [index] = await this.importChannels({ channels: [{ name, psk }], lora: null })
+    if (index === undefined) throw new MeshtasticError('rejected', 'channel_conflict')
     return index
   }
 
-  /** Убрать дополнительный канал. Основной убрать нельзя. */
   async removeChannel(index: number): Promise<void> {
-    if (index <= 0) throw new MeshtasticError('rejected', 'primary_channel')
-    await this.writeChannel(index, 'disabled', '', new Uint8Array(0))
+    if (!Number.isInteger(index) || index <= 0)
+      throw new MeshtasticError('rejected', 'primary_channel')
+    await this.writeChannels([makeChannel(index, 'disabled', '', new Uint8Array())])
   }
 
-  private async writeChannel(
-    index: number,
-    role: 'primary' | 'secondary' | 'disabled',
-    name: string,
-    psk: Uint8Array
-  ): Promise<void> {
-    const roleCode = role === 'primary' ? 1 : role === 'secondary' ? 2 : 0
-    await this.admin({
-      payloadVariant: {
-        case: 'setChannel',
-        value: { index, role: roleCode, settings: rawChannelSettings(name, psk) },
-      },
-    })
-    this.rawChannels[index] = {
-      index,
-      role,
-      name,
-      psk,
-      uplinkEnabled: false,
-      downlinkEnabled: false,
-      positionPrecision: 0,
-      muted: false,
+  async setPrecision(index: number, precision: number) {
+    const c = this.rawChannels[index]
+    if (!c?.settings || c.role === 'disabled')
+      throw new MeshtasticError('rejected', 'channel_not_found')
+    checkSetting(
+      Number.isInteger(precision) && (precision === 0 || (precision >= 10 && precision <= 32))
+    )
+    await this.writeChannels([withPrecision(c, precision)])
+  }
+
+  private async writeChannels(changes: MtChannel[]) {
+    if (this.measurements.history?.state === 'waiting')
+      throw new MeshtasticError('rejected', 'channel_busy')
+    if (!changes.length) return
+    if (
+      this.changingChannels ||
+      [...this.pending.values()].some(
+        (p) => p.target.kind === 'channel' && changes.some((c) => c.index === p.packet.channel)
+      )
+    )
+      throw new MeshtasticError('rejected', 'channel_busy')
+    this.changingChannels = true
+    try {
+      await writeBatch(
+        changes,
+        this.rawChannels,
+        this.adminQueue,
+        async () => this.rebuildChannels(false),
+        () => this.close('device_lost')
+      )
+    } finally {
+      this.changingChannels = false
+      this.emit('channels')
     }
-    await this.rebuildChannels()
   }
 
-  /** Добавить каналы из ссылки; уже известные пропускаются. */
-  async importChannels(share: ChannelSetShare): Promise<number[]> {
-    const added: number[] = []
-    for (const c of share.channels) {
-      // Безымянный канал в ссылке — чей-то основной: имя ему даёт пресет.
-      const name = c.name || displayChannelName({ index: 0, name: '', role: 'primary' }, this.lora)
-      const id = await channelIdOf(name, c.psk)
-      if (this.channels.some((x) => x.id === id)) continue
-      added.push(await this.addChannel(c.name, c.psk))
-    }
-    return added
+  previewChannels(share: ChannelSetShare, mode: ChannelMode) {
+    return planChannels(this.channels, this.lora, share, mode)
   }
 
-  /** Ссылка на канал для приглашения (с настройками радио, как у официальных приложений). */
-  channelUrl(index: number): string | null {
-    const ch = this.channels.find((c) => c.index === index)
-    if (!ch) return null
-    return encodeChannelUrl([{ name: ch.rawName, psk: ch.psk }], this.loraRaw, index !== 0)
+  async importChannels(share: ChannelSetShare, mode: ChannelMode = 'add'): Promise<number[]> {
+    const snapshot = this.channels
+    const { changes } = await this.previewChannels(share, mode)
+    if (this.channels !== snapshot) throw new MeshtasticError('rejected', 'channel_busy')
+    await this.writeChannels(changes.map((c) => makeChannel(c.index, c.role, c.name, c.psk)))
+    return changes
+      .filter((c) => c.role !== 'disabled')
+      .map((c) => c.index)
+      .sort((a, b) => a - b)
+  }
+
+  channelUrl(index?: number): string | null {
+    const selected =
+      index === undefined ? this.channels : this.channels.filter((c) => c.index === index)
+    if (!selected.length) return null
+    const primary = this.channels.find((c) => c.role === 'primary')?.psk ?? new Uint8Array()
+    return encodeChannelUrl(
+      selected.map((c) => ({ name: c.rawName, psk: effectivePsk(c, primary) })),
+      this.loraRaw,
+      index !== undefined && index !== 0
+    )
   }
 
   /**
@@ -943,7 +1002,7 @@ export class MeshtasticSession {
     const prev = this.node(num)
     const longName = peer.longName || prev?.user?.longName || nodeIdOf(num)
     const shortName = peer.shortName || prev?.user?.shortName || nodeIdOf(num).slice(-4)
-    const ack = await this.admin({
+    const ack = await this.adminQueue.send({
       payloadVariant: {
         case: 'addContact',
         value: {
@@ -992,13 +1051,13 @@ export class MeshtasticSession {
 
   /** Забыть узел в базе радио. */
   async removeNode(num: number): Promise<void> {
-    await this.admin({ payloadVariant: { case: 'removeByNodenum', value: num >>> 0 } })
+    await this.adminQueue.send({ payloadVariant: { case: 'removeByNodenum', value: num >>> 0 } })
     this.nodes.delete(num >>> 0)
     this.emit('nodes')
   }
 
   async setFavorite(num: number, favorite: boolean): Promise<void> {
-    await this.admin({
+    await this.adminQueue.send({
       payloadVariant: favorite
         ? { case: 'setFavoriteNode', value: num >>> 0 }
         : { case: 'removeFavoriteNode', value: num >>> 0 },
@@ -1010,7 +1069,10 @@ export class MeshtasticSession {
 
   /** Имя владельца по admin-запросу — для проверки связи в тестах и отладке. */
   async fetchOwner(): Promise<string | null> {
-    const p = await this.admin({ payloadVariant: { case: 'getOwnerRequest', value: true } }, true)
+    const p = await this.adminQueue.send(
+      { payloadVariant: { case: 'getOwnerRequest', value: true } },
+      true
+    )
     const d = p?.decoded
     if (!d || d.portnum !== PortNum.ADMIN_APP) return null
     const msg = decodeAdmin(d.payload)
@@ -1032,7 +1094,8 @@ export class MeshtasticSession {
       )
     }
     this.lateAcks.clear()
-    this.waiters.clear()
+    this.adminQueue.close()
+    this.diagnostics?.close()
     this.emit('closed', reason)
   }
 

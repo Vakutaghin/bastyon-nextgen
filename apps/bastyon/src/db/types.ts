@@ -125,7 +125,7 @@ export interface MeshDialogRecord {
    */
   id: string
   account: string
-  network: 'meshcore' | 'meshtastic' | 'lxmf'
+  network: 'meshcore' | 'meshtastic' | 'lxmf' | 'rrc'
   /** Свой узел (hex): у каждого радио своя переписка. MeshCore — 6 байт ключа, Meshtastic — номер. */
   selfKey: string
   /** room — комната MeshCore (room server): пишут в неё разные люди. */

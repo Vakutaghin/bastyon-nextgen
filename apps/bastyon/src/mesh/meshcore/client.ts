@@ -16,7 +16,6 @@ import {
   decodeDeviceInfo,
   decodeIncoming,
   decodeKeyPush,
-  decodeLoginResult,
   decodeSelfInfo,
   decodeSendConfirmed,
   decodeSent,
@@ -28,11 +27,19 @@ import {
   type McContact,
   type McDeviceInfo,
   type McIncoming,
-  type McLoginResult,
   type McSelfInfo,
   type McSent,
 } from './codec'
-import { APP_PROTOCOL_VERSION, COMMAND_TIMEOUT_MS, ERR_CODE, PUSH, RESP } from './constants'
+import {
+  APP_PROTOCOL_VERSION,
+  CMD,
+  COMMAND_TIMEOUT_MS,
+  ERR_CODE,
+  PUSH,
+  RESP,
+  TXT_TYPE,
+} from './constants'
+import { concat, fromHex, utf8 } from '../bytes'
 import type { FrameLink } from './framing'
 
 /** Ошибка команды: радио ответило RESP_ERR, отключено или не ответило. */
@@ -81,8 +88,7 @@ export interface MeshCoreEvents {
   discovered: (contact: McContact) => void
   contactDeleted: (publicKey: string) => void
   contactsFull: () => void
-  /** Ответ комнаты на вход (успех или отказ). */
-  login: (result: McLoginResult) => void
+  remote: (frame: Uint8Array) => void
   /** Соединение пропало не по `close()`. */
   closed: (reason: CloseReason) => void
 }
@@ -120,7 +126,7 @@ export class MeshCoreClient {
     discovered: new Set(),
     contactDeleted: new Set(),
     contactsFull: new Set(),
-    login: new Set(),
+    remote: new Set(),
     closed: new Set(),
   }
   private readonly unsubs: Unsubscribe[] = []
@@ -306,10 +312,12 @@ export class MeshCoreClient {
           break
         case PUSH.LOGIN_SUCCESS:
         case PUSH.LOGIN_FAIL:
-          this.emit('login', decodeLoginResult(frame))
+        case PUSH.STATUS:
+        case PUSH.TELEMETRY:
+        case PUSH.TRACE:
+          this.emit('remote', frame)
           break
         default:
-          // Лог эфира, телеметрия, ответы репитеров — пока не нужны.
           break
       }
     } catch (e) {
@@ -319,7 +327,13 @@ export class MeshCoreClient {
 
   private deliverMessage(frame: Uint8Array): void {
     try {
-      this.emit('message', decodeIncoming(frame))
+      const m = decodeIncoming(frame)
+      if (m.kind === 'contact' && m.txtType === TXT_TYPE.CLI_DATA) {
+        this.emit(
+          'remote',
+          concat(new Uint8Array([TXT_TYPE.CLI_DATA]), fromHex(m.senderPrefix), utf8(m.text))
+        )
+      } else this.emit('message', m)
     } catch (e) {
       this.log('bad message frame', e)
     }
@@ -333,11 +347,7 @@ export class MeshCoreClient {
    * по нему радио ставит метки и отсекает повторы.
    */
   async start(): Promise<{ self: McSelfInfo; device: McDeviceInfo | null }> {
-    const [selfFrame] = await this.request(
-      encode.appStart(this.appName),
-      this.expectOne(RESP.SELF_INFO)
-    )
-    const self = decodeSelfInfo(selfFrame!)
+    const self = await this.readSelf()
     let device: McDeviceInfo | null = null
     try {
       const [info] = await this.request(
@@ -427,16 +437,30 @@ export class MeshCoreClient {
     return decodeSent(frame!)
   }
 
-  /**
-   * Отправить вход в комнату. Ответ комнаты придёт позже событием `login`;
-   * здесь — только «радио отправило» и сколько ждать.
-   */
-  async sendLogin(publicKey: string, password: string): Promise<McSent> {
-    const [frame] = await this.request(
-      encode.sendLogin(publicKey, password),
-      this.expectOne(RESP.SENT)
+  async remoteRequest(frame: Uint8Array, allowed: () => boolean): Promise<McSent> {
+    const [reply] = await this.request(frame, this.expectOne(RESP.SENT), this.timeoutMs, allowed)
+    return decodeSent(reply!)
+  }
+
+  async readSelf(): Promise<McSelfInfo> {
+    const [reply] = await this.request(
+      encode.appStart(this.appName),
+      this.expectOne(RESP.SELF_INFO)
     )
-    return decodeSent(frame!)
+    return decodeSelfInfo(reply!)
+  }
+
+  async configure(frame: Uint8Array): Promise<void> {
+    await this.request(frame, this.expectOne(RESP.OK))
+  }
+
+  async shareContact(key: string, allowed: () => boolean): Promise<void> {
+    await this.request(
+      concat(new Uint8Array([CMD.SHARE_CONTACT]), fromHex(key)),
+      this.expectOne(RESP.OK),
+      this.timeoutMs,
+      allowed
+    )
   }
 
   /** Сообщение в канал: подтверждения доставки у каналов нет. */
@@ -459,8 +483,13 @@ export class MeshCoreClient {
     await this.request(encode.setAdvertName(name), this.expectOne(RESP.OK))
   }
 
-  async addContact(contact: McContact): Promise<void> {
-    await this.request(encode.addUpdateContact(contact), this.expectOne(RESP.OK))
+  async addContact(contact: McContact, allowed?: () => boolean): Promise<void> {
+    await this.request(
+      encode.addUpdateContact(contact),
+      this.expectOne(RESP.OK),
+      this.timeoutMs,
+      allowed
+    )
   }
 
   /**

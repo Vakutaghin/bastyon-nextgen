@@ -14,9 +14,11 @@ import { defineStore } from 'pinia'
 import { computed, ref, watch } from 'vue'
 
 import { useAuthStore } from '@/blockchain'
+import { RNS_CONFIG_PREFIX } from '@/blockchain/constants/storage'
 import { useRnsConfig, type RnsConfig } from './rns-config'
 import { useMeshModuleStore } from '@/stores/mesh-module-store'
 import { useTorStore } from '@/stores/tor-store'
+import { mergeLocations, type PeerPosition } from '../reticulum/locations'
 import { accountKeyBytes, deriveRnsIdentity } from '../reticulum/identity'
 import {
   isRnsAvailable,
@@ -30,6 +32,7 @@ import {
   type RnsInterface,
   type RnsInterfaceStatus,
 } from '../reticulum/rns-api'
+import { useRrcStore } from './rrc-store'
 import { useMeshChatStore } from './mesh-chat-store'
 import { lxmfSignature } from '../reticulum/signature'
 import { useMeshRoutesStore } from './mesh-routes-store'
@@ -57,26 +60,32 @@ const MAX_PEERS = 500
 const STATUS_EVERY_MS = 30_000
 
 /**
- * Интерфейс, не поднявшийся при старте (хаб недоступен, RNode не подключён),
- * узел больше не пробует — тогда узел перезапускается с растущей паузой.
+ * Если интерфейс не запустился и других рабочих путей нет, повторяем
+ * запуск с растущей паузой. TCP-клиент сам восстанавливает соединение.
  */
 const RESTART_DELAYS_MS = [60_000, 120_000, 300_000, 600_000, 900_000]
 
 /** Интерфейсы, которые можно поднять в текущем режиме сети. */
 export function allowedInterfaces(list: RnsInterface[], tor: boolean): RnsInterface[] {
-  return tor ? list.filter((i) => i.kind === 'rnode') : list
+  // rns-net interprets a "tcp:" serial path as a network connection.
+  return list.filter((i) =>
+    i.kind === 'rnode' ? typeof i.port === 'string' && !i.port.startsWith('tcp:') : !tor
+  )
 }
 
 export const useReticulumStore = defineStore('reticulum', () => {
   const status = ref<RnsStatusName>('idle')
   const error = ref<string | null>(null)
   const address = ref<string | null>(null)
+  const codec2 = ref(false)
   const identityHash = ref<string | null>(null)
   const { config, unsaved, ensureConfig, saveConfig, resetConfig, owner } = useRnsConfig()
   const stopFailed = ref(false)
   const startedWithTor = ref(false)
   const interfaces = ref<RnsInterfaceStatus[]>([])
   const peers = ref<RnsPeer[]>([])
+  const positions = ref<PeerPosition[]>([])
+  const sessionOwner = ref<string | null>(null)
   let generation = 0
   let nativeQueue = Promise.resolve()
   let refreshing = false
@@ -137,7 +146,18 @@ export const useReticulumStore = defineStore('reticulum', () => {
             ev,
             address.value,
             peerName(ev.from),
-            () => id === generation && running()
+            () => id === generation && running(),
+            (samples) => {
+              const routes = useMeshRoutesStore()
+              positions.value = mergeLocations(
+                positions.value,
+                ev.from,
+                address.value!,
+                samples,
+                (source) => routes.acceptsLxmf(source, true),
+                Math.floor(Date.now() / 1000)
+              )
+            }
           )
         break
       }
@@ -205,9 +225,13 @@ export const useReticulumStore = defineStore('reticulum', () => {
         )
         if (!current()) return 'cancelled'
         startedWithTor.value = tor
+        sessionOwner.value = startedFor
         address.value = started.address
         identityHash.value = started.identityHash
+        codec2.value = started.codec2 === true
         status.value = 'running'
+        // Restore only hubs with explicit consent, even if the mesh page is closed.
+        useRrcStore()
         delivery.configure(config.value.propagationNode, config.value.syncMinutes)
         pending.forEach(onEvent)
         // Ключи собеседников по mesh-маршрутам — узлу сразу.
@@ -234,6 +258,8 @@ export const useReticulumStore = defineStore('reticulum', () => {
   function stopNode(restarting: boolean): Promise<void> {
     const id = ++generation
     clearTimers()
+    sessionOwner.value = null
+    positions.value = []
     delivery.stop()
     useMeshChatStore().interruptLxmf?.()
     refreshing = false
@@ -287,6 +313,8 @@ export const useReticulumStore = defineStore('reticulum', () => {
         'rns_bad_key',
         'rns_bad_config',
         'rns_invalid_config',
+        'bad_interface',
+        'mesh_module_outdated',
       ].includes(result)
     )
       scheduleRestart(true)
@@ -317,7 +345,15 @@ export const useReticulumStore = defineStore('reticulum', () => {
       if (id !== generation || !running()) return
       interfaces.value = s.running ? s.interfaces : []
       delivery.connection(interfaces.value)
-      scheduleRestart(!s.running || s.interfaces.some((i) => i.started === false))
+      // An unavailable local address must not tear down other live paths.
+      const missing = s.interfaces.some((i) => i.started === false)
+      scheduleRestart(
+        !s.running ||
+          (missing &&
+            !s.interfaces.some(
+              (i) => i.started !== false && (i.online || (i.kind === 'server' && i.started))
+            ))
+      )
     } catch {
       if (id !== generation || !running()) return
       delivery.connection([])
@@ -435,6 +471,8 @@ export const useReticulumStore = defineStore('reticulum', () => {
 
   return {
     available,
+    positions,
+    sessionOwner,
     unsaved,
     stopFailed,
     relinquish,
@@ -443,6 +481,20 @@ export const useReticulumStore = defineStore('reticulum', () => {
     error,
     address,
     identityHash,
+    codec2: computed(() => status.value === 'running' && codec2.value),
+    profile: computed(() => {
+      const active = useAuthStore().address ?? null
+      return status.value === 'idle' || owner() === active ? active : null
+    }),
+    offlineNomad: computed(() => {
+      const account = useAuthStore().address
+      if (!account || status.value !== 'idle') return false
+      try {
+        return !!localStorage.getItem(RNS_CONFIG_PREFIX + 'NOMAD_' + account)
+      } catch {
+        return false
+      }
+    }),
     config,
     interfaces,
     peers,

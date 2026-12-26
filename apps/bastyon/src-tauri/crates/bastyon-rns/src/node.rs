@@ -11,7 +11,6 @@
 //! на одном Link — один запрос за раз.
 
 use std::collections::{HashMap, HashSet, VecDeque};
-use std::fmt::Write as _;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{mpsc, Arc, Condvar, Mutex, MutexGuard, Weak};
@@ -141,7 +140,7 @@ fn peer_event(
             announce::pn_name_from_app_data(data)
         }
         _ => app_data
-            .and_then(|d| std::str::from_utf8(d).ok())
+            .and_then(|d| std::str::from_utf8(nomad_stamps::split(d).0).ok())
             .map(|s| s.to_string()),
     }
     .map(|n| n.replace('\0', "").trim().to_string())
@@ -215,123 +214,8 @@ fn image_mime(format: &str) -> Option<&'static str> {
     }
 }
 
-/// Вложения из полей LXMF (как их шлют Sideband и MeshChat). Голос codec2 в
-/// браузере не проиграть — он отмечается значком в тексте (вторая часть).
-fn attachments_of(fields: &[(Value, Value)]) -> (Vec<Attachment>, String) {
-    let mut out = Vec::new();
-    let mut marks = String::new();
-    for (key, value) in fields {
-        let Some(items) = value.as_array() else {
-            continue;
-        };
-        match key.as_uint().and_then(|k| u8::try_from(k).ok()) {
-            Some(FIELD_IMAGE) => {
-                let format = items.first().and_then(text_of).unwrap_or_default();
-                let Some(bytes) = items.get(1).and_then(Value::as_bin) else {
-                    continue;
-                };
-                out.push(match image_mime(&format) {
-                    Some(mime) => Attachment {
-                        kind: "image".into(),
-                        name: format!("image.{}", mime.trim_start_matches("image/")),
-                        mime: mime.into(),
-                        data: b64(bytes),
-                    },
-                    None => Attachment {
-                        kind: "file".into(),
-                        name: file_name(&format!("image.{format}")),
-                        mime: "application/octet-stream".into(),
-                        data: b64(bytes),
-                    },
-                });
-            }
-            Some(FIELD_FILE_ATTACHMENTS) => {
-                for file in items {
-                    let Some(pair) = file.as_array() else {
-                        continue;
-                    };
-                    if let (Some(name), Some(bytes)) =
-                        (pair.first().and_then(text_of), pair.get(1).and_then(Value::as_bin))
-                    {
-                        out.push(Attachment {
-                            kind: "file".into(),
-                            name: file_name(&name),
-                            mime: "application/octet-stream".into(),
-                            data: b64(bytes),
-                        });
-                    }
-                }
-            }
-            Some(FIELD_AUDIO) => {
-                let mode = items.first().and_then(Value::as_uint).unwrap_or(0);
-                match items.get(1).and_then(Value::as_bin) {
-                    Some(bytes)
-                        if (AM_OPUS_OGG as u64..=AM_OPUS_LOSSLESS as u64).contains(&mode) =>
-                    {
-                        // MeshChat can put Chromium MediaRecorder WebM under mode 0x10.
-                        let webm = bytes.starts_with(&[0x1a, 0x45, 0xdf, 0xa3]);
-                        out.push(Attachment {
-                            kind: "audio".into(),
-                            name: if webm { "voice.webm" } else { "voice.ogg" }.into(),
-                            mime: if webm { "audio/webm" } else { "audio/ogg" }.into(),
-                            data: b64(bytes),
-                        })
-                    }
-                    _ => marks.push('🎤'),
-                }
-            }
-            _ => {}
-        }
-    }
-    (out, marks)
-}
-
-/// Поля LXMF для отправки: первая картинка — FIELD_IMAGE, голос Ogg Opus —
-/// FIELD_AUDIO в режиме AM_OPUS_OGG (другие режимы Opus Sideband не играет),
-/// остальное — файлами, как у Sideband и MeshChat.
-fn fields_of(attachments: &[Attachment]) -> Result<Vec<(Value, Value)>, String> {
-    let mut image = None;
-    let mut audio = None;
-    let mut files = Vec::new();
-    let mut total = 0usize;
-    for a in attachments {
-        let bytes = base64::engine::general_purpose::STANDARD
-            .decode(a.data.as_bytes())
-            .map_err(|_| err("rns_error: attachment data"))?;
-        total += bytes.len();
-        match (a.kind.as_str(), image_mime(&a.mime)) {
-            ("image", Some(mime)) if image.is_none() => {
-                let format = mime.trim_start_matches("image/").replace("jpeg", "jpg");
-                image = Some(Value::Array(vec![Value::Str(format), Value::Bin(bytes)]));
-            }
-            ("audio", _) if audio.is_none() && a.mime == "audio/ogg" => {
-                audio = Some(Value::Array(vec![
-                    Value::UInt(AM_OPUS_OGG as u64),
-                    Value::Bin(bytes),
-                ]));
-            }
-            ("image" | "file" | "audio", _) => files.push(Value::Array(vec![
-                Value::Str(file_name(&a.name)),
-                Value::Bin(bytes),
-            ])),
-            _ => return Err(err("rns_error: attachment kind")),
-        }
-    }
-    if total > MAX_ATTACHMENT_BYTES {
-        return Err(err("rns_too_large"));
-    }
-    let mut fields = Vec::new();
-    if let Some(img) = image {
-        fields.push((Value::UInt(FIELD_IMAGE as u64), img));
-    }
-    if let Some(voice) = audio {
-        fields.push((Value::UInt(FIELD_AUDIO as u64), voice));
-    }
-    if !files.is_empty() {
-        fields.push((Value::UInt(FIELD_FILE_ATTACHMENTS as u64), Value::Array(files)));
-    }
-    Ok(fields)
-}
+mod attachments;
+use attachments::{attachments_of, fields_of};
 
 /// Предел данных приложения в сообщении: запись связки — сотни байт.
 const MAX_CUSTOM_BYTES: usize = 4096;
@@ -397,89 +281,8 @@ fn message_event(d: &LxmDelivery) -> RnsEvent {
 }
 
 // ---------------------------------------------------------------------------
-// Конфиг rns-net
-
-fn valid_host(s: &str) -> bool {
-    !s.is_empty()
-        && s.len() <= 253
-        && s
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | ':' | '_' | '%'))
-}
-
-#[cfg(not(windows))]
-fn valid_port_path(s: &str) -> bool {
-    !s.is_empty()
-        && s.len() <= 200
-        && s
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_' | '/' | ':' | '\\'))
-}
-
-/// Текст конфига в формате Python RNS. Значения проверяются: конфиг умеет
-/// PipeInterface, который запускает команды, — подмешать секцию нельзя.
-pub(crate) fn config_text(ifaces: &[IfaceConfig]) -> Result<String, String> {
-    let mut out = String::from(
-        "[reticulum]\n  enable_transport = No\n  share_instance = No\n  panic_on_interface_error = No\n\n[logging]\n  loglevel = 2\n\n[interfaces]\n",
-    );
-    let mut seen = HashSet::new();
-    for iface in ifaces {
-        let name = iface.name();
-        if !seen.insert(name.clone()) {
-            continue;
-        }
-        match iface {
-            IfaceConfig::Tcp { host, port } => {
-                if !valid_host(host) || *port == 0 {
-                    return Err(format!("bad_interface: {name}"));
-                }
-                let _ = write!(
-                    out,
-                    "  [[{name}]]\n    type = TCPClientInterface\n    enabled = yes\n    target_host = {host}\n    target_port = {port}\n"
-                );
-            }
-            IfaceConfig::Auto => {
-                let _ = write!(
-                    out,
-                    "  [[{name}]]\n    type = AutoInterface\n    enabled = yes\n"
-                );
-            }
-            // На Windows у rns-net нет последовательного порта (termios).
-            #[cfg(windows)]
-            IfaceConfig::Rnode { .. } => return Err(format!("unsupported: {name}")),
-            #[cfg(not(windows))]
-            IfaceConfig::Rnode {
-                port,
-                frequency,
-                bandwidth,
-                spreading_factor,
-                coding_rate,
-                tx_power,
-                fd,
-            } => {
-                let ok = valid_port_path(port)
-                    && fd.is_none_or(|fd| fd >= 0)
-                    && (100_000_000..=3_000_000_000).contains(frequency)
-                    && (7_800..=1_625_000).contains(bandwidth)
-                    && (5..=12).contains(spreading_factor)
-                    && (5..=8).contains(coding_rate)
-                    && (-9..=37).contains(tx_power);
-                if !ok {
-                    return Err(format!("bad_interface: {name}"));
-                }
-                let source = match fd {
-                    Some(fd) => format!("fd = {fd}"),
-                    None => format!("port = {port}"),
-                };
-                let _ = write!(
-                    out,
-                    "  [[{name}]]\n    type = RNodeInterface\n    enabled = yes\n    {source}\n    frequency = {frequency}\n    bandwidth = {bandwidth}\n    txpower = {tx_power}\n    spreadingfactor = {spreading_factor}\n    codingrate = {coding_rate}\n"
-                );
-            }
-        }
-    }
-    Ok(out)
-}
+mod interfaces;
+use interfaces::config_text;
 
 // ---------------------------------------------------------------------------
 // Общее состояние колбэков и потоков
@@ -504,6 +307,7 @@ struct LinkBook {
 type Response = (Vec<u8>, Option<Vec<u8>>);
 
 struct Hub {
+    rooms: Mutex<rrc::Rooms>,
     // The router calls the delivery callback synchronously under its lock.
     receipt: Mutex<Option<[u8; 32]>>,
     stored: Mutex<HashSet<[u8; 32]>>,
@@ -845,7 +649,9 @@ impl Callbacks for Bridge {
     }
 
     fn on_link_data(&mut self, link_id: LinkId, context: u8, data: Vec<u8>) {
-        self.forward(Ev::Data(link_id, context, data));
+        if !lock(&self.hub.rooms).receive(link_id.0, &data) {
+            self.forward(Ev::Data(link_id, context, data));
+        }
     }
 
     fn on_response(&mut self, link_id: LinkId, request_id: [u8; 16], data: Vec<u8>) {
@@ -921,7 +727,13 @@ struct SendJob {
 /// Link к узлу NomadNet и когда им пользовались.
 type PageLink = ([u8; 16], Instant);
 
+mod nomad;
+mod nomad_stamps;
+mod site;
+mod rrc;
+
 struct Ctx {
+    nomad: nomad::State,
     hub: Arc<Hub>,
     router: Arc<Mutex<LxmRouter>>,
     node: Weak<RnsNode>,
@@ -967,6 +779,7 @@ fn jobs(router: &mut LxmRouter) {
 
 mod delivery;
 mod relations;
+mod telemetry;
 
 impl Ctx {
     fn node(&self) -> Result<Arc<RnsNode>, String> {
@@ -1027,8 +840,12 @@ impl Ctx {
             .ok_or_else(|| err("rns_unknown_destination"))?;
         let mut sig_pub = [0u8; 32];
         sig_pub.copy_from_slice(&known.public_key[32..]);
-        let link = node
-            .create_link(dest, sig_pub)
+        let ephemeral = if dest == dest_hash(NOMADNET,&["node"],&known.identity_hash.0)
+            || dest == dest_hash("rrc",&["hub"],&known.identity_hash.0) {
+            nomad_stamps::keys(self, &dest, known.app_data.as_deref().unwrap_or_default(), deadline)?
+        } else { None };
+        let link = self.node()?
+            .create_link_with_ephemeral(dest, sig_pub, ephemeral)
             .map_err(|_| err("rns_link_failed"))?;
         self.hub.watch(link);
         drop(node);
@@ -1160,8 +977,16 @@ impl Ctx {
                     .recall_key(job.dest)
                     .ok_or_else(|| err("rns_unknown_destination"))?;
                 let recipient = Identity::from_public_key(&key);
+                // The outer Link ends at the relay. Seal the inner message to
+                // the recipient's advertised ratchet, just like a SINGLE packet.
+                let ratchet = self.node()?.current_ratchet(&DestHash(job.dest))
+                    .map_err(|_| err("rns_error: ratchet store"))?;
                 let encrypted = recipient
-                    .encrypt(&packed.packed[DESTINATION_LENGTH..], &mut OsRng)
+                    .encrypt_with_ratchet(
+                        &packed.packed[DESTINATION_LENGTH..],
+                        ratchet.as_ref(),
+                        &mut OsRng,
+                    )
                     .map_err(|_| err("rns_error: encrypt"))?;
                 let mut lxmf_data = job.dest.to_vec();
                 lxmf_data.extend_from_slice(&encrypted);
@@ -1330,10 +1155,10 @@ impl Ctx {
                     .collect();
                 IfaceStatus {
                     kind: cfg.kind().to_string(),
-                    // Нет в списке — не поднялся при старте (хаб недоступен,
-                    // RNode не подключён); rns-net его больше не пробует. У
-                    // AutoInterface своей записи нет вовсе — только соседи.
-                    started: !mine.is_empty() || matches!(cfg, IfaceConfig::Auto),
+                    // У LAN и сервера записи появляются только с соседями.
+                    // У TCP-клиента есть запись и во время переподключения.
+                    started: !mine.is_empty() || matches!(cfg, IfaceConfig::Auto)
+                        || (matches!(cfg, IfaceConfig::Server { .. }) && node.is_listening(&name)),
                     online: mine.iter().any(|s| s.status),
                     rx_bytes: mine.iter().map(|s| s.rxb).sum(),
                     tx_bytes: mine.iter().map(|s| s.txb).sum(),
@@ -1479,9 +1304,15 @@ impl Ctx {
             if last_ifaces.is_none_or(|t| t.elapsed() >= IFACES_EVERY) {
                 if let Ok(node) = self.node() {
                     let came_up = self.poll_interfaces(&node, &mut online);
-                    drop(node);
-                    // Связь появилась — объявить адрес, чтобы нас нашли.
+                    // До подключения TCP первый запрос пути может уйти в пустоту.
+                    // При восстановлении связи используем тот же лимит, что для announce.
                     if came_up && last_announce.is_none_or(|t| t.elapsed() >= MIN_REANNOUNCE) {
+                        let pn = self.router().outbound_propagation_node;
+                        if let Some(dest) = pn.map(DestHash) {
+                            if matches!(node.has_path(&dest), Ok(false)) {
+                                let _ = node.request_path(&dest);
+                            }
+                        }
                         self.announce();
                         last_announce = Some(Instant::now());
                     }
@@ -1643,12 +1474,21 @@ impl Runtime {
         dir: PathBuf,
         sink: impl Fn(RnsEvent) + Send + Sync + 'static,
     ) -> Result<Runtime, String> {
+        let config = config_text(&options.interfaces)?;
+        Self::start_configured(options, dir, sink, config)
+    }
+
+    fn start_configured(
+        options: StartOptions,
+        dir: PathBuf,
+        sink: impl Fn(RnsEvent) + Send + Sync + 'static,
+        config: String,
+    ) -> Result<Runtime, String> {
         let prv: [u8; 64] = options
             .identity
             .as_slice()
             .try_into()
             .map_err(|_| err("rns_error: identity must be 64 bytes"))?;
-        let config = config_text(&options.interfaces)?;
         std::fs::create_dir_all(&dir).map_err(|e| format!("rns_error: {e}"))?;
         std::fs::write(dir.join("config"), config).map_err(|e| format!("rns_error: {e}"))?;
         let propagation_node = match options.propagation_node.as_deref() {
@@ -1660,6 +1500,7 @@ impl Runtime {
         let identity_hash = *identity.hash();
         let delivery_hash = delivery_hash_of(&identity_hash);
         let hub = Arc::new(Hub {
+            rooms: Mutex::default(),
             sink: Box::new(sink),
             running: AtomicBool::new(true),
             book: Mutex::new(LinkBook::default()),
@@ -1734,6 +1575,7 @@ impl Runtime {
 
         let (send_tx, send_rx) = mpsc::channel();
         let ctx = Arc::new(Ctx {
+            nomad: nomad::State::new(dir),
             hub,
             router,
             node: Arc::downgrade(&node),
@@ -1749,9 +1591,6 @@ impl Runtime {
         });
         // Ключи известных адресов — сразу, до первых сообщений.
         ctx.known_destinations(false);
-        if let Some(pn) = propagation_node {
-            let _ = node.request_path(&DestHash(pn));
-        }
 
         let worker = {
             let ctx = ctx.clone();
@@ -1775,6 +1614,7 @@ impl Runtime {
 
         Ok(Runtime {
             started: Started {
+                codec2: true,
                 address: hex::encode(delivery_hash),
                 identity_hash: hex::encode(identity_hash),
             },
@@ -1934,6 +1774,7 @@ impl Runtime {
     }
 
     pub fn stop(mut self) {
+        self.node.stop_network();
         let ctx = &self.ctx;
         ctx.hub.running.store(false, Ordering::SeqCst);
         ctx.hub.cv.notify_all();
@@ -2060,80 +1901,6 @@ mod tests {
     }
 
     #[test]
-    fn config_lists_interfaces_in_python_format() {
-        let r = config_text(&[
-            IfaceConfig::Tcp {
-                host: "rns.example.org".into(),
-                port: 4242,
-            },
-            IfaceConfig::Auto,
-            IfaceConfig::Rnode {
-                port: "/dev/cu.usbserial-0001".into(),
-                frequency: 869_525_000,
-                bandwidth: 125_000,
-                spreading_factor: 8,
-                coding_rate: 5,
-                tx_power: 14,
-                fd: None,
-            },
-            IfaceConfig::Auto,
-        ]);
-        // На Windows RNode нет (у rns-net там нет последовательного порта):
-        // конфиг с ним — отказ, а не узел без радио.
-        if cfg!(windows) {
-            assert_eq!(r.unwrap_err(), "unsupported: RNode /dev/cu.usbserial-0001");
-            return;
-        }
-        let text = r.unwrap();
-        assert!(text.contains("share_instance = No"));
-        assert!(text.contains("[[rns.example.org:4242]]\n    type = TCPClientInterface"));
-        assert!(text.contains("target_port = 4242"));
-        assert_eq!(text.matches("type = AutoInterface").count(), 1);
-        assert!(text.contains("port = /dev/cu.usbserial-0001"));
-        assert!(text.contains("spreadingfactor = 8"));
-        let parsed = rns_net::config::parse(&text).unwrap();
-        assert_eq!(parsed.interfaces.len(), 3);
-        assert!(!parsed.reticulum.share_instance);
-    }
-
-    #[test]
-    fn config_refuses_injected_sections() {
-        for host in ["evil\n  [[x]]\n    type = PipeInterface", "a b", "h#x", "[x]", ""] {
-            let r = config_text(&[IfaceConfig::Tcp {
-                host: host.into(),
-                port: 4242,
-            }]);
-            assert!(r.is_err(), "{host:?} passed");
-        }
-        let r = config_text(&[IfaceConfig::Rnode {
-            port: "/dev/tty\ncommand = rm".into(),
-            frequency: 869_525_000,
-            bandwidth: 125_000,
-            spreading_factor: 8,
-            coding_rate: 5,
-            tx_power: 14,
-            fd: None,
-        }]);
-        assert!(r.is_err());
-        // Android: вместо пути — дескриптор моста. На Windows RNode нет.
-        let r = config_text(&[IfaceConfig::Rnode {
-            port: "usb-1234".into(),
-            frequency: 869_525_000,
-            bandwidth: 125_000,
-            spreading_factor: 8,
-            coding_rate: 5,
-            tx_power: 14,
-            fd: Some(42),
-        }]);
-        if cfg!(windows) {
-            assert_eq!(r.unwrap_err(), "unsupported: RNode usb-1234");
-            return;
-        }
-        let text = r.unwrap();
-        assert!(text.contains("\n    fd = 42\n") && !text.contains("\n    port = "), "{text}");
-    }
-
-    #[test]
     fn announces_are_classified_by_aspect() {
         let prv = hex::decode(VECTOR).unwrap();
         let key: [u8; 64] = prv.try_into().unwrap();
@@ -2224,7 +1991,7 @@ mod tests {
     }
 
     #[test]
-    fn voice_opus_is_playable_codec2_is_marked() {
+    fn opus_is_playable_and_truncated_codec2_is_marked() {
         let opus = vec![(
             Value::UInt(FIELD_AUDIO as u64),
             Value::Array(vec![Value::UInt(AM_OPUS_OGG as u64), Value::Bin(b"OggS".to_vec())]),
@@ -2356,6 +2123,8 @@ mod interop {
     const WAIT: Duration = Duration::from_secs(40);
 
     mod fields;
+    #[cfg(unix)]
+    mod interfaces;
 
     struct Peer {
         child: Child,
@@ -2365,6 +2134,10 @@ mod interop {
 
     impl Peer {
         fn start(python: &str, script: &str, dir: &Path, port: u16) -> Peer {
+            Self::with_flags(python, script, dir, port, &["--pn", "--node"])
+        }
+
+        fn with_flags(python: &str, script: &str, dir: &Path, port: u16, flags: &[&str]) -> Peer {
             let mut child = Command::new(python)
                 // Журнал RNS пишет в stdout без сброса — иначе он теряется.
                 .env("PYTHONUNBUFFERED", "1")
@@ -2372,8 +2145,7 @@ mod interop {
                 .arg(dir)
                 .arg(port.to_string())
                 .arg("PyPeer")
-                .arg("--pn")
-                .arg("--node")
+                .args(flags)
                 .stdin(Stdio::piped())
                 .stdout(Stdio::piped())
                 .spawn()

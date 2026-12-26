@@ -379,7 +379,6 @@ impl<'a> EngineAccess for EngineRef<'a> {
 ///
 /// HEADER_1 (raw[0] & 0x40 == 0): dest at bytes 2..18
 /// HEADER_2 (raw[0] & 0x40 != 0): dest at bytes 18..34 (after transport ID)
-#[cfg(any(test, feature = "hooks"))]
 fn extract_dest_hash(raw: &[u8]) -> [u8; 16] {
     let mut dest = [0u8; 16];
     if raw.is_empty() {
@@ -616,6 +615,8 @@ pub struct Driver {
     pub(crate) rate_limiter_ttl_secs: f64,
     /// Destination hash for rnstransport.path.request (PLAIN).
     pub(crate) path_request_dest: [u8; 16],
+    /// One expected response per recent local lookup, for ingress accounting only.
+    pending_path_samples: std::collections::VecDeque<([u8; 16], Instant)>,
     /// Proof strategies per destination hash.
     /// Maps dest_hash → (strategy, optional signing identity for generating proofs).
     pub(crate) proof_strategies: HashMap<
@@ -818,6 +819,7 @@ impl Driver {
             known_destinations_max_entries: DEFAULT_KNOWN_DESTINATIONS_MAX_ENTRIES,
             rate_limiter_ttl_secs: DEFAULT_RATE_LIMITER_TTL_SECS,
             path_request_dest,
+            pending_path_samples: Default::default(),
             proof_strategies: HashMap::new(),
             sent_packets: HashMap::new(),
             completed_proofs: HashMap::new(),

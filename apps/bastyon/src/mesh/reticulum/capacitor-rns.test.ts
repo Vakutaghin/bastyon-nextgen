@@ -58,7 +58,11 @@ describe('capacitor-rns', () => {
       {
         identity: new Uint8Array([1, 2, 3]),
         displayName: 'Алиса',
-        interfaces: [{ kind: 'tcp', host: 'hub.example', port: 4242 }],
+        interfaces: [
+          { kind: 'tcp', host: 'hub.example', port: 4242 },
+          { kind: 'modem', host: '192.168.1.6', port: 4242 },
+          { kind: 'server', host: '192.168.1.5', port: 4242 },
+        ],
         propagationNode: null,
       },
       (ev) => events.push(ev)
@@ -73,7 +77,11 @@ describe('capacitor-rns', () => {
       options: {
         identity: [1, 2, 3],
         displayName: 'Алиса',
-        interfaces: [{ kind: 'tcp', host: 'hub.example', port: 4242 }],
+        interfaces: [
+          { kind: 'tcp', host: 'hub.example', port: 4242 },
+          { kind: 'modem', host: '192.168.1.6', port: 4242 },
+          { kind: 'server', host: '192.168.1.5', port: 4242 },
+        ],
         propagationNode: null,
       },
     })

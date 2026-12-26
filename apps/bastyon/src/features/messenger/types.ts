@@ -42,13 +42,13 @@ export interface MessageInfo {
  * Сеть диалога: Matrix (по умолчанию, поле не задано) или mesh-сеть через
  * радио (src/mesh). У mesh-диалогов id начинается с `mesh:`.
  */
-export type ChatTransport = 'matrix' | 'meshcore' | 'meshtastic' | 'lxmf'
+export type ChatTransport = 'matrix' | 'meshcore' | 'meshtastic' | 'lxmf' | 'rrc'
 
 /** Диалог или сообщение идёт через mesh-сеть (MeshCore, Meshtastic, Reticulum/LXMF). */
 export function isMeshTransport(
   t: ChatTransport | undefined
-): t is 'meshcore' | 'meshtastic' | 'lxmf' {
-  return t === 'meshcore' || t === 'meshtastic' || t === 'lxmf'
+): t is 'meshcore' | 'meshtastic' | 'lxmf' | 'rrc' {
+  return t === 'meshcore' || t === 'meshtastic' || t === 'lxmf' || t === 'rrc'
 }
 
 export interface Message {

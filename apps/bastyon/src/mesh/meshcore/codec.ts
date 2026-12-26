@@ -31,6 +31,7 @@ export interface McSelfInfo {
   advertLocPolicy: number
   telemetryModes: number
   manualAddContacts: boolean
+  contactFlags?: number
   /** МГц. */
   radioFreq: number
   /** кГц. */
@@ -47,6 +48,7 @@ export interface McDeviceInfo {
   maxContacts: number | null
   maxChannels: number | null
   blePin: number | null
+  repeat?: boolean
   buildDate: string
   model: string
   version: string
@@ -60,6 +62,7 @@ export interface McContact {
   flags: number
   /** OUT_PATH_UNKNOWN (0xFF) — пути нет, сообщения идут flood'ом. */
   outPathLen: number
+  outPath?: string[]
   name: string
   /** Время объявления по часам отправителя, секунды. */
   lastAdvert: number
@@ -214,8 +217,13 @@ function i32Coord(value: number | null): Uint8Array {
   return out
 }
 
-function coord(raw: number): number | null {
-  return raw === 0 ? null : raw / 1e6
+function coordinates(r: ByteReader): [number | null, number | null] {
+  const lat = r.remaining >= 4 ? r.i32() : 0
+  if (r.remaining < 4) return [null, null]
+  const lon = r.i32()
+  return (!lat && !lon) || Math.abs(lat) > 90e6 || Math.abs(lon) > 180e6
+    ? [null, null]
+    : [lat / 1e6, lon / 1e6]
 }
 
 // ─── Разбор кадров ──────────────────────────────────────────────────────────
@@ -228,12 +236,12 @@ export function decodeSelfInfo(frame: Uint8Array): McSelfInfo {
   const txPower = r.i8()
   const maxTxPower = r.i8()
   const publicKey = toHex(r.bytesN(PUB_KEY_SIZE))
-  const lat = coord(r.i32())
-  const lon = coord(r.i32())
+  const [lat, lon] = coordinates(r)
   const multiAcks = r.u8()
   const advertLocPolicy = r.u8()
   const telemetryModes = r.u8()
-  const manualAddContacts = r.u8() !== 0
+  const contactFlags = r.u8()
+  const manualAddContacts = !!(contactFlags & 1)
   const radioFreq = r.u32() / 1000
   const radioBw = r.u32() / 1000
   const radioSf = r.u8()
@@ -250,6 +258,7 @@ export function decodeSelfInfo(frame: Uint8Array): McSelfInfo {
     advertLocPolicy,
     telemetryModes,
     manualAddContacts,
+    contactFlags,
     radioFreq,
     radioBw,
     radioSf,
@@ -279,6 +288,7 @@ export function decodeDeviceInfo(frame: Uint8Array): McDeviceInfo {
     info.buildDate = fromUtf8z(r.bytesN(12)).trim()
     info.model = fromUtf8z(r.bytesN(40)).trim()
     info.version = fromUtf8z(r.bytesN(20)).trim()
+    if (firmwareVerCode >= 9 && r.remaining) info.repeat = !!r.u8()
   }
   return info
 }
@@ -291,13 +301,18 @@ export function decodeContact(frame: Uint8Array): McContact {
   const type = r.u8()
   const flags = r.u8()
   const outPathLen = r.u8()
-  r.skip(MAX_PATH_SIZE)
+  const raw = r.bytesN(MAX_PATH_SIZE)
+  const count = hopCount(outPathLen)
+  const width = 1 + (outPathLen >> 6)
+  const outPath =
+    count !== null && width <= 3 && width * count <= raw.length
+      ? Array.from({ length: count }, (_, i) => toHex(raw.subarray(i * width, (i + 1) * width)))
+      : undefined
   const name = fromUtf8z(r.bytesN(NAME_FIELD_SIZE)).trim()
   const lastAdvert = r.u32()
-  const lat = r.remaining >= 4 ? coord(r.i32()) : null
-  const lon = r.remaining >= 4 ? coord(r.i32()) : null
+  const [lat, lon] = coordinates(r)
   const lastMod = r.remaining >= 4 ? r.u32() : 0
-  return { publicKey, type, flags, outPathLen, name, lastAdvert, lat, lon, lastMod }
+  return { publicKey, type, flags, outPathLen, outPath, name, lastAdvert, lat, lon, lastMod }
 }
 
 /** CMD_GET_CHANNEL: имя — строка до нуля в поле 32 байта, за ним ключ 16 байт. */
@@ -332,6 +347,7 @@ export interface McLoginResult {
   prefix: string
   /** Права: бит 0 — администратор. */
   permissions: number
+  level?: number
 }
 
 /** PUSH_CODE_LOGIN_SUCCESS / LOGIN_FAIL: код, права, 6 байт ключа комнаты, дальше — по версии. */
@@ -340,7 +356,7 @@ export function decodeLoginResult(frame: Uint8Array): McLoginResult {
   const code = r.u8()
   const permissions = r.u8()
   const prefix = toHex(r.bytesN(6))
-  return { ok: code === PUSH.LOGIN_SUCCESS, prefix, permissions }
+  return { ok: code === PUSH.LOGIN_SUCCESS, prefix, permissions, level: frame[13] }
 }
 
 /** PUSH_CODE_SEND_CONFIRMED (MyMesh::processAck): ACK и время пути, мс. */

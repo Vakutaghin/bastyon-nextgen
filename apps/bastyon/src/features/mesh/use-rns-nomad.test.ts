@@ -19,10 +19,11 @@ vi.mock('@/mesh/store/reticulum-store', () => ({
     }),
 }))
 vi.mock('@/mesh/reticulum/rns-api', () => ({
-  rnsDownload: h.download,
-  rnsPage: async () => ({ content: 'new', binary: false }),
+  nomadRequest: async (_: string, op: string) =>
+    op === 'download' ? h.download() : { content: 'new', binary: false },
 }))
 vi.mock('./use-mesh-page', () => ({
+  useCopy: vi.fn(),
   useMeshErrorText: vi.fn(),
   useRnsPeerMeta: vi.fn(),
   useMeshOpenChat: () => ({}),

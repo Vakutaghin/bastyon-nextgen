@@ -42,7 +42,10 @@ export function useRoutedDraft(
     onRecorded: (v) => {
       files.value = [v]
     },
-    onError: () => appToast.error({ message: t('mesh.chat.voiceUnsupported') }),
+    onError: (e) =>
+      appToast.error({
+        message: t(e === 'codec2' ? 'mesh.chat.codecFailed' : 'mesh.chat.voiceUnsupported'),
+      }),
   })
   function record() {
     if (busy.value || options.value.net !== 'lxmf' || files.value.length) return
@@ -58,6 +61,7 @@ export function useRoutedDraft(
     busy.value = false
     pickerRoute = null
     voice.cancel()
+    voice.format.value = 'opus'
     clear()
   }
   onBeforeUnmount(reset)
@@ -70,7 +74,8 @@ export function useRoutedDraft(
     const id = fromPicker ? pickerRoute : options.value.matrix ? null : route.value?.meshId
     pickerRoute = null
     if (!id && options.value.matrix && !files.value.length) return false
-    if (busy.value || voice.recording.value || files.value.length) return true
+    if (busy.value || voice.encoding.value || voice.recording.value || files.value.length)
+      return true
     if (!id?.startsWith('mesh:lx:')) {
       appToast.error({ message: t('mesh.chat.errors.not_supported') })
       return true
@@ -128,13 +133,19 @@ export function useRoutedDraft(
   })
   const handles = computed(
     () =>
-      !options.value.matrix || pending.value || busy.value || quote.value || voice.recording.value
+      !options.value.matrix ||
+      pending.value ||
+      busy.value ||
+      voice.encoding.value ||
+      quote.value ||
+      voice.recording.value
   )
   const disabled = computed(
     () =>
       !!problem.value ||
       quote.value ||
       busy.value ||
+      voice.encoding.value ||
       voice.recording.value ||
       (!pending.value && !text.value.trim())
   )
@@ -160,7 +171,9 @@ export function useRoutedDraft(
       if (run === epoch) busy.value = false
     }
   }
-  preventReloadWhile(() => busy.value || pending.value || voice.recording.value)
+  preventReloadWhile(
+    () => voice.encoding.value || busy.value || pending.value || voice.recording.value
+  )
   return reactive({
     options,
     canQuote,
@@ -174,8 +187,11 @@ export function useRoutedDraft(
     fileLabel,
     clear,
     counter,
-    busy,
+    busy: computed(() => busy.value || voice.encoding.value),
     voice,
+    selectFormat(value: typeof voice.format.value) {
+      if (!voice.busy.value && !voice.recording.value && !pending.value) voice.format.value = value
+    },
     record,
   })
 }

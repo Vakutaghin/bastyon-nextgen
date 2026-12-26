@@ -276,11 +276,13 @@ test.describe('reticulum', () => {
 
     // Ссылка на файл: узел отдаёт его, дальше — окно «Сохранить как».
     await page.getByRole('button', { name: 'Карта района' }).click()
+    await page.getByRole('alert').getByRole('button', { name: 'Скачать' }).click()
     await expect(onScreen(page).getByText('Файл сохранён: map.png')).toBeVisible()
     expect(rns.downloads).toEqual([{ node: NODE, path: '/file/map.png' }])
     // Вместо файла узел ответил страницей — она и показана.
     rns.refused.add('/file/secret.zip')
     await page.getByRole('button', { name: 'Архив' }).click()
+    await page.getByRole('alert').getByRole('button', { name: 'Скачать' }).click()
     await expect(onScreen(page).getByText('Нет доступа')).toBeVisible()
     await page.getByRole('main').getByRole('button', { name: 'Назад' }).click()
 

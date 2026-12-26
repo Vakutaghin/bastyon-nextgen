@@ -7,12 +7,14 @@
  */
 
 import type { Channel } from '@tauri-apps/api/core'
-import { radioErrorFrom } from '../radio/types'
+import { RadioError, radioErrorFrom } from '../radio/types'
 import { confirmedCommand } from './confirmed-command'
 
-/** Интерфейс Reticulum: хаб сообщества по TCP, LAN или RNode по USB. */
+/** В режиме Tor разрешен только RNode по USB. */
 export type RnsInterface =
   | { kind: 'tcp'; host: string; port: number }
+  | { kind: 'modem'; host: string; port: number }
+  | { kind: 'server'; host: string; port: number }
   | { kind: 'auto' }
   | {
       kind: 'rnode'
@@ -50,6 +52,7 @@ export interface RnsStartOptions {
 }
 
 export interface RnsStarted {
+  codec2?: boolean
   /** Адрес LXMF (delivery destination), 16 байт hex — его дают собеседникам. */
   address: string
   identityHash: string
@@ -58,7 +61,7 @@ export interface RnsStarted {
 export interface RnsInterfaceStatus {
   name: string
   kind: RnsInterface['kind']
-  /** false — не поднялся при старте (хаб недоступен, RNode не подключён); узел его больше не пробует. */
+  /** false — интерфейс не запущен. TCP в ожидании подключения имеет started=true и online=false. */
   started?: boolean
   online: boolean
   rxBytes: number
@@ -115,6 +118,7 @@ export type RnsEvent =
       attachments?: RnsAttachment[]
       custom?: RnsCustom | null
       fields?: {
+        locations?: import('./locations').LocationSample[]
         replyTo?: string
         quote?: string
         reactionTo?: string
@@ -199,6 +203,15 @@ export async function rnsStart(
       propagationNode: options.propagationNode,
     },
     onEvent: channel,
+  }).catch((error: unknown) => {
+    // Older protocol 1 modules reject the new interface variants.
+    if (
+      radioErrorFrom(error).code === 'bad_args' &&
+      options.interfaces.some((i) => i.kind === 'server' || i.kind === 'modem')
+    ) {
+      throw new RadioError('mesh_module_outdated')
+    }
+    throw error
   })
 }
 
@@ -271,3 +284,19 @@ export const rnsPage = async (
  */
 export const rnsDownload = async (node: string, path: string): Promise<RnsDownload> =>
   onAndroid() ? (await android()).download(node, path) : invoke('rns_download', { node, path })
+
+export async function nomadRequest<T>(
+  owner: string,
+  op: string,
+  args: Record<string, unknown> = {}
+): Promise<T> {
+  const request = { ...args, owner, op }
+  try {
+    return onAndroid()
+      ? await (await android()).nomad<T>(request)
+      : await invoke<T>('rns_nomad', { request })
+  } catch (e) {
+    if (radioErrorFrom(e).code === 'unknown_command') throw new RadioError('mesh_module_outdated')
+    throw e
+  }
+}

@@ -34,6 +34,10 @@ async function android() {
   return mod
 }
 
+export async function meshBackgroundService(enabled?: boolean): Promise<boolean> {
+  return (await android()).backgroundService(enabled)
+}
+
 export async function listSerialPorts(): Promise<SerialPortInfo[]> {
   return radioPlatform() === 'android'
     ? (await android()).listSerialPorts()

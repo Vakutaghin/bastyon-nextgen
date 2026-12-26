@@ -5,6 +5,7 @@ import type { MeshDialogRecord, MeshMessageRecord } from '@/db/types'
 // records with no error code after MeshCore exhausted its ACK attempts.
 const refused = new Set([
   'not_connected',
+  'not_supported',
   'no_dialog',
   'not_in_contacts',
   'channel_not_found',

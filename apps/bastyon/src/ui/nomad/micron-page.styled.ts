@@ -21,7 +21,47 @@ const HEADINGS: Record<number, { fg: string; bg: string }> = {
   3: { fg: '#000000', bg: '#777777' },
 }
 
-export const SC_MicronPage = styled.div`
+export const SC_MicronPage = styled('div', { bg: String, fg: String })`
+  max-width: 100%;
+
+  table {
+    border-collapse: collapse;
+    max-width: 100%;
+    margin: 8px 0;
+  }
+
+  td {
+    border: 1px solid currentColor;
+    padding: 4px 8px;
+  }
+
+  tr:first-child {
+    font-weight: bold;
+  }
+
+  td[data-align='right'] {
+    text-align: right;
+  }
+
+  td[data-align='center'] {
+    text-align: center;
+  }
+
+  img {
+    display: block;
+    max-width: 100%;
+    max-height: 60vh;
+    object-fit: contain;
+  }
+
+  button.fold {
+    padding: 0 6px;
+    color: inherit;
+    background: none;
+    border: none;
+    cursor: pointer;
+  }
+
   min-height: 120px;
   max-height: 70vh;
   padding: 12px 14px;
@@ -30,8 +70,8 @@ export const SC_MicronPage = styled.div`
   font-family: ${() => MONO};
   font-size: 13px;
   line-height: calc(1.45 * var(--leading-scale));
-  color: ${() => PAGE_FG};
-  background: ${() => PAGE_BG};
+  color: ${(p) => p.fg || PAGE_FG};
+  background: ${(p) => p.bg || PAGE_BG};
 `
 
 export const SC_MicronLine = styled('div', {

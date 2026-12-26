@@ -8,9 +8,18 @@
  */
 
 import { create, fromBinary, toBinary, type MessageInitShape } from '@bufbuild/protobuf'
-import { Admin, AppOnly, Channel, Config, Mesh, Portnums, Telemetry } from '@meshtastic/protobufs'
+import { Admin, Channel, Config, Mesh, Portnums } from '@meshtastic/protobufs'
 
+import type { RadioSections } from './settings'
+import { deviceMetrics, type Metrics } from './telemetry'
 import { fromHex, toHex } from '../bytes'
+import { loraFromRaw } from './channel-url'
+export {
+  loraFromRaw,
+  decodeChannelUrl,
+  encodeChannelUrl,
+  type ChannelSetShare,
+} from './channel-url'
 import { BROADCAST_NUM } from './constants'
 
 export const PortNum = Portnums.PortNum
@@ -41,6 +50,7 @@ export interface MtUser {
 }
 
 export interface MtPosition {
+  precisionBits?: number
   latitude: number
   longitude: number
   altitude: number | null
@@ -59,6 +69,7 @@ export interface MtNode {
   isFavorite: boolean
   isIgnored: boolean
   channel: number
+  metrics?: Metrics
   battery: number | null
   voltage: number | null
   position: MtPosition | null
@@ -94,6 +105,7 @@ export interface MtChannel {
   downlinkEnabled: boolean
   positionPrecision: number
   muted: boolean
+  settings?: RawChannelSettings
 }
 
 export interface MtLoRa {
@@ -141,6 +153,7 @@ export interface MtQueueStatus {
 
 export type MtConfig =
   | { kind: 'lora'; lora: MtLoRa; raw: RawLoRaConfig }
+  | { kind: 'section'; patch: RadioSections }
   | { kind: 'other'; section: string }
 
 export type MtFromRadio =
@@ -184,12 +197,18 @@ export function userFromRaw(u: RawUser, num: number): MtUser {
 
 function positionFromRaw(p: Mesh.Position | undefined): MtPosition | null {
   if (!p || p.latitudeI === undefined || p.longitudeI === undefined) return null
-  if (p.latitudeI === 0 && p.longitudeI === 0) return null
+  if (
+    (p.latitudeI === 0 && p.longitudeI === 0) ||
+    Math.abs(p.latitudeI) > 9e8 ||
+    Math.abs(p.longitudeI) > 18e8
+  )
+    return null
   return {
     latitude: p.latitudeI / 1e7,
     longitude: p.longitudeI / 1e7,
     altitude: p.altitude ?? null,
-    time: p.time ?? 0,
+    time: p.time || p.timestamp || 0,
+    precisionBits: p.precisionBits || undefined,
   }
 }
 
@@ -204,6 +223,7 @@ function nodeFromRaw(n: Mesh.NodeInfo): MtNode {
     isFavorite: n.isFavorite,
     isIgnored: n.isIgnored,
     channel: n.channel,
+    metrics: n.deviceMetrics ? deviceMetrics(n.deviceMetrics, n.lastHeard) : undefined,
     battery: n.deviceMetrics?.batteryLevel ?? null,
     voltage: n.deviceMetrics?.voltage ?? null,
     position: positionFromRaw(n.position),
@@ -226,18 +246,8 @@ export function channelFromRaw(c: Channel.Channel): MtChannel {
     uplinkEnabled: s?.uplinkEnabled ?? false,
     downlinkEnabled: s?.downlinkEnabled ?? false,
     positionPrecision: s?.moduleSettings?.positionPrecision ?? 0,
+    settings: s,
     muted: s?.moduleSettings?.isMuted ?? false,
-  }
-}
-
-export function loraFromRaw(l: RawLoRaConfig): MtLoRa {
-  return {
-    region: l.region,
-    usePreset: l.usePreset,
-    modemPreset: l.modemPreset,
-    hopLimit: l.hopLimit,
-    txEnabled: l.txEnabled,
-    txPower: l.txPower,
   }
 }
 
@@ -296,7 +306,19 @@ export function decodeFromRadio(bytes: Uint8Array): MtFromRadio {
           config: { kind: 'lora', lora: loraFromRaw(c.value), raw: c.value },
         }
       }
+      let patch: RadioSections | undefined
+      if (c.case === 'device') patch = { device: c.value }
+      if (c.case === 'power') patch = { power: c.value }
+      if (c.case === 'bluetooth') patch = { bluetooth: { ...c.value, fixedPin: 0 } }
+      if (c.case === 'network') patch = { network: { ...c.value, wifiPsk: '' } }
+      if (patch) return { kind: 'config', config: { kind: 'section', patch } }
       return { kind: 'config', config: { kind: 'other', section: c.case ?? 'unknown' } }
+    }
+    case 'moduleConfig': {
+      const c = v.value.payloadVariant
+      if (c.case === 'telemetry')
+        return { kind: 'config', config: { kind: 'section', patch: { telemetry: c.value } } }
+      return { kind: 'other', case: 'moduleConfig' }
     }
     case 'metadata':
       return {
@@ -344,7 +366,7 @@ export function decodeFromRadio(bytes: Uint8Array): MtFromRadio {
 
 export function decodeRoutingError(payload: Uint8Array): number | null {
   const r = fromBinary(Mesh.RoutingSchema, payload)
-  return r.variant.case === 'errorReason' ? r.variant.value : RoutingError.NONE
+  return r.variant.case === 'errorReason' ? r.variant.value : null
 }
 
 export function decodeUser(payload: Uint8Array): RawUser {
@@ -353,15 +375,6 @@ export function decodeUser(payload: Uint8Array): RawUser {
 
 export function decodePosition(payload: Uint8Array): MtPosition | null {
   return positionFromRaw(fromBinary(Mesh.PositionSchema, payload))
-}
-
-/** Заряд из телеметрии устройства; null — пакет не о батарее. */
-export function decodeDeviceMetrics(
-  payload: Uint8Array
-): { battery: number | null; voltage: number | null } | null {
-  const t = fromBinary(Telemetry.TelemetrySchema, payload)
-  if (t.variant.case !== 'deviceMetrics') return null
-  return { battery: t.variant.value.batteryLevel ?? null, voltage: t.variant.value.voltage ?? null }
 }
 
 export function decodeAdmin(payload: Uint8Array): Admin.AdminMessage {
@@ -453,61 +466,12 @@ export function isBroadcast(num: number): boolean {
   return num >>> 0 === BROADCAST_NUM
 }
 
-// ─── Каналы в ссылке ──────────────────────────────────────────────────────
-
-export interface ChannelSetShare {
-  channels: Array<{ name: string; psk: Uint8Array }>
-  /** Регион и пресет из ссылки, если они там есть. */
-  lora: MtLoRa | null
-}
-
-function base64UrlEncode(bytes: Uint8Array): string {
-  let s = ''
-  for (const b of bytes) s += String.fromCharCode(b)
-  return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
-}
-
-function base64UrlDecode(text: string): Uint8Array {
-  const b64 = text.replace(/-/g, '+').replace(/_/g, '/')
-  const pad = b64.length % 4 === 0 ? '' : '='.repeat(4 - (b64.length % 4))
-  const bin = atob(b64 + pad)
-  return Uint8Array.from(bin, (c) => c.charCodeAt(0))
-}
-
-/** Ссылка на каналы `https://meshtastic.org/e/#…` — как в официальных приложениях. */
-export function encodeChannelUrl(
-  channels: Array<{ name: string; psk: Uint8Array }>,
-  lora: RawLoRaConfig | null,
-  add = false
-): string {
-  // Ссылка «добавить» не несёт настроек радио — так же делает приложение для Android.
-  const set = create(AppOnly.ChannelSetSchema, {
-    settings: channels.map((c) => ({ name: c.name, psk: c.psk })),
-    loraConfig: add ? undefined : (lora ?? undefined),
-  })
-  const hash = base64UrlEncode(toBinary(AppOnly.ChannelSetSchema, set))
-  return `https://meshtastic.org/e/${add ? '?add=true' : ''}#${hash}`
-}
-
-/** Каналы из ссылки или `null`, если это не ссылка Meshtastic на каналы. */
-export function decodeChannelUrl(url: string): ChannelSetShare | null {
-  const trimmed = url.trim()
-  const hashAt = trimmed.indexOf('#')
-  if (hashAt === -1 || !/meshtastic\.org\/e\//i.test(trimmed.slice(0, hashAt))) return null
-  try {
-    const set = fromBinary(AppOnly.ChannelSetSchema, base64UrlDecode(trimmed.slice(hashAt + 1)))
-    if (set.settings.length === 0) return null
-    return {
-      channels: set.settings.map((s) => ({ name: s.name, psk: s.psk })),
-      lora: set.loraConfig ? loraFromRaw(set.loraConfig) : null,
-    }
-  } catch {
-    return null
-  }
-}
-
 export function rawChannelSettings(name: string, psk: Uint8Array): RawChannelSettings {
-  return create(Channel.ChannelSettingsSchema, { name, psk })
+  return create(Channel.ChannelSettingsSchema, {
+    name,
+    psk,
+    moduleSettings: { positionPrecision: 0 },
+  })
 }
 
 export function rawLoRa(init: RawLoRaConfig, patch: Partial<MtLoRa>): RawLoRaConfig {

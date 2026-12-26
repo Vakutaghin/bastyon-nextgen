@@ -14,6 +14,24 @@ pub enum Transport {
 }
 
 impl Transport {
+    // Let a stopped node release even a completely silent USB device.
+    pub fn readable(&self) -> io::Result<bool> {
+        let mut entry = libc::pollfd {
+            fd: self.as_raw_fd(),
+            events: libc::POLLIN,
+            revents: 0,
+        };
+        // SAFETY: entry remains live for the call and the transport owns its fd.
+        let result = unsafe { libc::poll(&mut entry, 1, 250) };
+        if result < 0 {
+            let error = io::Error::last_os_error();
+            if error.kind() != io::ErrorKind::Interrupted {
+                return Err(error);
+            }
+        }
+        Ok(result > 0)
+    }
+
     pub fn open(config: &SerialConfig) -> io::Result<(Transport, Transport)> {
         if let Some(addr) = config.path.strip_prefix("tcp:") {
             let addr = if addr.contains(':') {

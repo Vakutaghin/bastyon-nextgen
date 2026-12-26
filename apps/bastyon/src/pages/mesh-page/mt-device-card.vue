@@ -66,6 +66,7 @@
     </SC_MeshForm>
     <SC_MeshNote>{{ t('mesh.mt.device.presetHint') }}</SC_MeshNote>
 
+    <MtSettings />
     <SC_MeshSubtitle>{{ t('mesh.device.name') }}</SC_MeshSubtitle>
     <SC_MeshForm @submit.prevent="saveName">
       <SC_MeshField>
@@ -90,6 +91,7 @@
 </template>
 
 <script setup lang="ts">
+import MtSettings from '@/ui/meshtastic/settings.vue'
 import Button from '@/components/button'
 import {
   SC_MeshCard,

@@ -86,21 +86,21 @@ export const SC_Editor = styled.div`
     line-height: 1.5;
   }
 
-  textarea,
-  .headline {
-    padding: 4px;
-    border-color: transparent;
-    border-radius: var(--ui-radius-md);
+  textarea {
+    --orbit-focus-shadow: inset 0 0 0 2px var(--orbit-ring);
+
+    min-height: clamp(5.5rem, 16vh, 7rem);
+    max-height: 50vh;
+    padding: 12px 16px;
+    border: 0;
+    background: var(--ui-bg-control);
     resize: none;
     font-size: 1.12rem;
   }
 
-  textarea {
-    min-height: clamp(5.5rem, 16vh, 7rem);
-    max-height: 50vh;
-  }
-
   .headline {
+    padding: 4px;
+    border-color: transparent;
     font-weight: 650;
     font-size: var(--orbit-font-title);
     letter-spacing: -0.025em;

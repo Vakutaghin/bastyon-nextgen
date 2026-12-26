@@ -1,4 +1,4 @@
-// Bastyon buffers NomadNet replies in memory. Match rns-core's per-resource
+// Apply the same cap to streamed files and pages. Match rns-core's per-resource
 // limit across all segments, including metadata and decompressed bytes.
 use rns_core::constants::RESOURCE_AUTO_COMPRESS_MAX_SIZE as MAX;
 use rns_core::resource::{ResourceAction, ResourceAdvertisement, ResourceError};

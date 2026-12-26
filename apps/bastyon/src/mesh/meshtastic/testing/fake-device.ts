@@ -18,7 +18,7 @@
  */
 
 import { create, fromBinary, toBinary, type MessageInitShape } from '@bufbuild/protobuf'
-import { Admin, Channel, Config, Mesh, Portnums } from '@meshtastic/protobufs'
+import { Admin, Channel, Config, Mesh, Portnums, ModuleConfig } from '@meshtastic/protobufs'
 
 import type { CloseReason, Unsubscribe } from '../../radio/types'
 import { BROADCAST_NUM } from '../constants'
@@ -89,6 +89,19 @@ export interface FakeDeviceInit {
 }
 
 export class FakeMeshtasticDevice {
+  device = create(Config.Config_DeviceConfigSchema, { nodeInfoBroadcastSecs: 10800 })
+  power = create(Config.Config_PowerConfigSchema, { waitBluetoothSecs: 60 })
+  network = create(Config.Config_NetworkConfigSchema, { enabledProtocols: 1 })
+  bluetooth = create(Config.Config_BluetoothConfigSchema, { enabled: true })
+  telemetry = create(ModuleConfig.ModuleConfig_TelemetryConfigSchema, {
+    deviceTelemetryEnabled: true,
+  })
+  rejectWrite = 0
+  skipAck = false
+  legacy = false
+  inject(packet: MessageInitShape<typeof Mesh.MeshPacketSchema>) {
+    this.toPhone({ payloadVariant: { case: 'packet', value: packet } })
+  }
   readonly nodeNum: number
   user: Mesh.User
   lora: Config.Config_LoRaConfig
@@ -270,6 +283,7 @@ export class FakeMeshtasticDevice {
           firmwareVersion: '2.7.26.54e0d8d',
           hwModel: this.user.hwModel,
           hasBluetooth: true,
+          hasWifi: true,
           hasPKC: this.hasPki,
         },
       },
@@ -278,7 +292,7 @@ export class FakeMeshtasticDevice {
     send({
       payloadVariant: {
         case: 'config',
-        value: { payloadVariant: { case: 'device', value: { nodeInfoBroadcastSecs: 10800 } } },
+        value: { payloadVariant: { case: 'device', value: this.device } },
       },
     })
     send({
@@ -287,6 +301,32 @@ export class FakeMeshtasticDevice {
         value: { payloadVariant: { case: 'lora', value: this.lora } },
       },
     })
+    if (!this.legacy) {
+      send({
+        payloadVariant: {
+          case: 'config',
+          value: { payloadVariant: { case: 'power', value: this.power } },
+        },
+      })
+      send({
+        payloadVariant: {
+          case: 'config',
+          value: { payloadVariant: { case: 'bluetooth', value: this.bluetooth } },
+        },
+      })
+      send({
+        payloadVariant: {
+          case: 'config',
+          value: { payloadVariant: { case: 'network', value: this.network } },
+        },
+      })
+      send({
+        payloadVariant: {
+          case: 'moduleConfig',
+          value: { payloadVariant: { case: 'telemetry', value: this.telemetry } },
+        },
+      })
+    }
     for (const n of this.nodeDb.values()) send({ payloadVariant: { case: 'nodeInfo', value: n } })
     send({ payloadVariant: { case: 'configCompleteId', value: nonce } })
     send({ payloadVariant: { case: 'queueStatus', value: { free: 16, maxlen: 16 } } })
@@ -439,6 +479,8 @@ export class FakeMeshtasticDevice {
     const a = fromBinary(Admin.AdminMessageSchema, d.payload)
     const v = a.payloadVariant
     let reboot = false
+    if (this.rejectWrite > 0 && --this.rejectWrite === 0)
+      return this.routingToPhone(this.nodeNum, id, RoutingError.NOT_AUTHORIZED)
     if (v.case === 'setOwner') {
       this.user = create(Mesh.UserSchema, {
         ...this.user,
@@ -449,6 +491,14 @@ export class FakeMeshtasticDevice {
       const next = v.value.payloadVariant.value
       reboot = next.region !== this.lora.region || next.modemPreset !== this.lora.modemPreset
       this.lora = next
+    } else if (v.case === 'setConfig') {
+      const c = v.value.payloadVariant
+      if (c.case === 'device') this.device = c.value
+      if (c.case === 'power') this.power = c.value
+      if (c.case === 'bluetooth') this.bluetooth = c.value
+      if (c.case === 'network') this.network = c.value
+    } else if (v.case === 'setModuleConfig' && v.value.payloadVariant.case === 'telemetry') {
+      this.telemetry = v.value.payloadVariant.value
     } else if (v.case === 'setChannel') {
       this.channels[v.value.index] = v.value
     } else if (v.case === 'removeByNodenum') {
@@ -492,7 +542,7 @@ export class FakeMeshtasticDevice {
       })
       return
     }
-    this.routingToPhone(this.nodeNum, id, RoutingError.NONE)
+    if (!this.skipAck) this.routingToPhone(this.nodeNum, id, RoutingError.NONE)
     if (reboot) {
       this.reboots++
       setTimeout(() => this.drop('device_lost'), 0)

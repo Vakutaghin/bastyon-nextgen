@@ -124,6 +124,7 @@ describe('frames from the radio', () => {
     )
     expect(decodeDeviceInfo(f)).toEqual({
       firmwareVerCode: 13,
+      repeat: false,
       maxContacts: 350,
       maxChannels: 40,
       blePin: 123456,
@@ -271,4 +272,26 @@ describe('channel text and keys', () => {
     expect(await channelId(PUBLIC_CHANNEL_SECRET)).toBe(a)
     expect(await channelId('9cd8fcf22a47333b591d96a2b848b73f')).not.toBe(a)
   })
+})
+
+it('distinguishes one zero axis from the no-fix pair in a companion advert', () => {
+  function contact(lat: number, lon: number) {
+    return decodeContact(
+      concat(
+        new Uint8Array([RESP.CONTACT]),
+        fromHex(KEY),
+        new Uint8Array([1, 0, 0]),
+        new Uint8Array(64),
+        pad('Field', 32),
+        u32le(10),
+        i32(lat),
+        i32(lon),
+        u32le(20)
+      )
+    )
+  }
+  expect(contact(0, -1200000)).toMatchObject({ lat: 0, lon: -1.2, lastMod: 20 })
+  expect(contact(2500000, 0)).toMatchObject({ lat: 2.5, lon: 0 })
+  expect(contact(0, 0)).toMatchObject({ lat: null, lon: null })
+  expect(contact(95000000, 0)).toMatchObject({ lat: null, lon: null })
 })

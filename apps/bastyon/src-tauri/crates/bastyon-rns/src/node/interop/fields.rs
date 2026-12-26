@@ -8,6 +8,30 @@ pub(super) fn check_fields(
     our: &str,
     target: &str,
 ) {
+    // One 20 ms frame, 220 Hz synthetic tone encoded by pycodec2 4.1.1.
+    let voice = Attachment {
+        kind: "audio".into(),
+        name: "voice-2400.c2".into(),
+        mime: "audio/x-codec2;rate=2400".into(),
+        data: "2AAA2RNY".into(),
+    };
+    let id = runtime
+        .send(
+            to,
+            "",
+            "",
+            std::slice::from_ref(&voice),
+            Method::Direct,
+            None,
+        )
+        .unwrap();
+    let got = peer.expect("Codec2", |v| v["message"]["fields"].get("7").is_some());
+    assert_eq!(got["message"]["fields"]["7"], json!([8, voice.data]));
+    expect_ev(rx, "Codec2 delivered", |ev| is_state(ev, &id, "delivered"));
+    peer.cmd(json!({"send":our,"text":"Codec2","method":"direct","audio":[8, voice.data]}));
+    let ev = expect_ev(rx, "Python Codec2", |ev| is_message(ev, "Codec2", "direct"));
+    assert!(matches!(ev, RnsEvent::Message { attachments, .. } if attachments == [voice]));
+
     let raw = b64(&hex::decode(target).unwrap());
     for (kind, body) in [("reply", "Ответ"), ("reaction", "👍")] {
         let mut relation = json!({"kind":kind,"target":target});

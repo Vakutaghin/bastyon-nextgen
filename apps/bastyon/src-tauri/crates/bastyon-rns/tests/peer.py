@@ -50,7 +50,11 @@ with open(os.path.join(configdir, "config"), "w") as f:
 def out(obj):
     print(json.dumps(obj, ensure_ascii=False), flush=True)
 
-reticulum = RNS.Reticulum(configdir=configdir)
+if "--ifac" in flags:
+    from interfaces import start_daemon
+    reticulum = start_daemon(configdir, "--kiss" in flags)
+else:
+    reticulum = RNS.Reticulum(configdir=configdir)
 idpath = os.path.join(configdir, "identity")
 identity = RNS.Identity.from_file(idpath) if os.path.exists(idpath) else RNS.Identity()
 identity.to_file(idpath)
@@ -60,6 +64,21 @@ dest = router.register_delivery_identity(identity, display_name=name)
 pn = "--pn" in flags
 if pn:
     router.enable_propagation()
+
+if "--strict" in flags:
+    if not dest.enforce_ratchets() or not dest.set_retained_ratchets(2):
+        raise RuntimeError("Failed to configure ratchet test")
+elif "--legacy" in flags:
+    # Model a receiver that never advertised a ratchet.
+    dest.ratchets = None
+
+# Test-only boundary after the PN received the envelope, before local delivery.
+if "--defer" in flags:
+    def defer(data, *args, **kwargs):
+        assert data.startswith(dest.hash)
+        out({"deferred": base64.b64encode(data).decode()})
+        return True
+    router.lxmf_propagation = defer
 
 node_dest = None
 if "--node" in flags:
@@ -184,10 +203,23 @@ for line in sys.stdin:
         cmd = json.loads(line)
     except Exception:
         continue
+    if cmd.get("seen"):
+        out({"seen": RNS.Transport.has_path(bytes.fromhex(cmd["seen"]))})
     if cmd.get("quit"):
         break
     if cmd.get("announce"):
         announce_all()
+    if "resume_delivery" in cmd and "--strict" in flags:
+        data = base64.b64decode(cmd["resume_delivery"], validate=True)
+        router.locally_delivered_transient_ids.pop(RNS.Identity.full_hash(data), None)
+        router.lxmf_propagation(data, allow_duplicate=True)
+        out({"opened": RNS.Identity.full_hash(data) in router.locally_delivered_transient_ids})
+    if cmd.get("rotate") and "--strict" in flags:
+        dest.set_ratchet_interval(1)
+        time.sleep(1.1)
+        dest.rotate_ratchets()
+        dest.announce()
+        out({"retained": len(dest.ratchets)})
     if cmd.get("drop_tcp"):
         clients = [client for interface in list(RNS.Transport.interfaces)
                    for client in list(getattr(interface, "spawned_interfaces", None) or [])

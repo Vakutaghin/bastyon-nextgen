@@ -212,6 +212,10 @@ export function useAudioPlayback(opts: AudioPlaybackOptions): AudioPlayback {
     // Голосовое mesh-сети и своё неотправленное уже в памяти (`blob:`): fetch
     // такой ссылки CSP не пускает (connect-src), да и незачем.
     const local = localMediaBlob(url)
+    if (local?.type.startsWith('audio/x-codec2;')) {
+      const { decodeVoice } = await import('@/mesh/codec2')
+      return decodeVoice(local, signal)
+    }
     if (local) return local
     const cached = cachedVoice(message.id)
     if (cached) return cached

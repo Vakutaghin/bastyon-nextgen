@@ -90,7 +90,13 @@ impl Decoder {
             // Find second FLAG (after position 0)
             let end = match self.buffer[1..].iter().position(|&b| b == FLAG) {
                 Some(pos) => pos + 1, // offset back to buffer index
-                None => break,        // incomplete frame, wait for more data
+                None => {
+                    // Encoded 65535-byte MTU plus IFAC, worst case fully escaped.
+                    if self.buffer.len() > 2 * (65535 + 64) + 1 {
+                        self.buffer.clear();
+                    }
+                    break;
+                }
             };
 
             // Extract bytes between the two FLAGs
@@ -214,6 +220,18 @@ mod tests {
         let frames2 = decoder.feed(&framed[mid..]);
         assert_eq!(frames2.len(), 1);
         assert_eq!(frames2[0], data);
+    }
+
+    #[test]
+    fn drops_unterminated_oversized_input_then_recovers() {
+        let mut decoder = Decoder::new();
+        decoder.feed(&[FLAG]);
+        for _ in 0..40 {
+            assert!(decoder.feed(&[0; 4096]).is_empty());
+        }
+        assert!(decoder.buffer.is_empty());
+        let packet = vec![ESC; 500];
+        assert_eq!(decoder.feed(&frame(&packet)), vec![packet]);
     }
 
     #[test]

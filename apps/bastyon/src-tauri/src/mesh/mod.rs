@@ -55,6 +55,9 @@ pub fn init(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
     let dir = data.join("mesh");
     std::fs::create_dir_all(&dir)?;
     let paths = ModulePaths::new(dir);
+    if let Err(e) = paths.recover() {
+        log::warn!("[mesh] interrupted installation: {e}");
+    }
     paths.clean_leftovers();
     app.manage(MeshManager {
         paths,
@@ -114,19 +117,57 @@ impl MeshManager {
     }
 
     /// Программа, которую запускать: скачанное обновление ставится сейчас.
-    fn launch_binary(&self) -> Result<PathBuf, String> {
+    async fn launch_binary(&self) -> Result<PathBuf, String> {
         if let Some(dev) = dev_binary() {
             return Ok(dev);
         }
-        if let Some(pin) = module::pin() {
-            if let Err(e) = self.paths.apply_staged(&pin) {
-                log::warn!("[mesh] staged update: {e}");
+        self.paths
+            .recover()
+            .map_err(|e| format!("install_failed: {e}"))?;
+        if let Some(pin) = module::pin().filter(|p| self.paths.staged_for(p)) {
+            if let Some(slot) = self.begin_install() {
+                let result = self.activate(&pin, &slot.cancel).await;
+                if let Err(e) = result {
+                    self.paths
+                        .recover()
+                        .map_err(|e| format!("install_failed: {e}"))?;
+                    if self.paths.installed().is_none() {
+                        return Err(e);
+                    }
+                    log::warn!("[mesh] staged update: {e}");
+                }
             }
         }
         match self.paths.installed() {
             Some(_) => Ok(self.paths.binary()),
             None => Err("mesh_module_missing".into()),
         }
+    }
+
+    // Вызывать под starting и с занятым слотом установки. Проверка
+    // протокола происходит до остановки работающего процесса.
+    async fn activate(
+        &self,
+        pin: &module::Pin,
+        cancel: &watch::Receiver<bool>,
+    ) -> Result<(), String> {
+        let marker = self
+            .paths
+            .prepare(pin)
+            .await?
+            .ok_or_else(|| "hash_mismatch: staged module".to_string())?;
+        if *cancel.borrow() {
+            self.paths
+                .cancel_prepared()
+                .map_err(|e| format!("install_failed: {e}"))?;
+            return Err("cancelled".into());
+        }
+        tokio::task::spawn_blocking(self.take_for_stop())
+            .await
+            .map_err(|e| format!("install_failed: {e}"))?;
+        self.paths
+            .commit(&marker)
+            .map_err(|e| format!("install_failed: {e}"))
     }
 
     /// Модуль запущен — или запустить его.
@@ -138,7 +179,7 @@ impl MeshManager {
         if let Some(proc) = self.current() {
             return Ok(proc);
         }
-        let binary = self.launch_binary()?;
+        let binary = self.launch_binary().await?;
         let proc = Proc::spawn(&binary).await?;
         *self.proc.lock().unwrap_or_else(|p| p.into_inner()) = Some(proc.clone());
         Ok(proc)
@@ -217,15 +258,25 @@ fn schedule_update(app: AppHandle) {
             if !outdated || mgr.paths.staged_for(&pin) || dev_binary().is_some() {
                 return;
             }
-            let Some(mut cancel) = mgr.begin_install() else {
+            let Some(mut slot) = mgr.begin_install() else {
                 continue;
             };
             let tor = app.state::<TorManager>();
             let result = match download_client(&tor).await {
-                Ok(client) => client.route.run(module::stage(&client.http, &mgr.paths, &mut cancel, |_, _| {})).await,
+                Ok(client) => {
+                    client
+                        .route
+                        .run(module::stage(
+                            &client.http,
+                            &mgr.paths,
+                            &mut slot.cancel,
+                            |_, _| {},
+                        ))
+                        .await
+                }
                 Err(e) => Err(e),
             };
-            mgr.end_install();
+            drop(slot);
             match result {
                 Ok(()) => {
                     log::info!("[mesh] module update downloaded");
@@ -294,29 +345,28 @@ pub async fn mesh_module_install(
     {
         return Ok(());
     }
-    let mut cancel = mgr.begin_install().ok_or_else(|| "busy".to_string())?;
-    let result = async {
+    let mut slot = mgr.begin_install().ok_or_else(|| "busy".to_string())?;
+    if !mgr.paths.staged_for(&pin) {
         let client = download_client(&tor).await?;
         let mut last_emit = Instant::now() - Duration::from_secs(1);
-        client.route.run(module::stage(&client.http, &mgr.paths, &mut cancel, |received, total| {
-            if received == total || last_emit.elapsed() >= Duration::from_millis(100) {
-                last_emit = Instant::now();
-                let _ = app.emit("mesh:install-progress", InstallProgress { received, total });
-            }
-        }))
-        .await?;
-        tokio::task::spawn_blocking(mgr.take_for_stop())
-            .await
-            .map_err(|e| format!("install_failed: {e}"))?;
-        match mgr.paths.apply_staged(&pin) {
-            Ok(true) => Ok(()),
-            Ok(false) => Err("hash_mismatch: staged module".to_string()),
-            Err(e) => Err(format!("install_failed: {e}")),
-        }
+        client
+            .route
+            .run(module::stage(
+                &client.http,
+                &mgr.paths,
+                &mut slot.cancel,
+                |received, total| {
+                    if received == total || last_emit.elapsed() >= Duration::from_millis(100) {
+                        last_emit = Instant::now();
+                        let _ =
+                            app.emit("mesh:install-progress", InstallProgress { received, total });
+                    }
+                },
+            ))
+            .await?;
     }
-    .await;
-    mgr.end_install();
-    result
+    let _starting = mgr.starting.lock().await;
+    mgr.activate(&pin, &slot.cancel).await
 }
 
 #[tauri::command]
@@ -336,20 +386,37 @@ pub fn mesh_module_cancel_install(mgr: State<'_, MeshManager>) {
 /// сообщений) остаются: модуль вернётся к ним, если его скачать снова.
 #[tauri::command]
 pub async fn mesh_module_remove(mgr: State<'_, MeshManager>) -> Result<(), String> {
-    if mgr.installing() {
-        return Err("busy".into());
-    }
+    let _starting = mgr.starting.lock().await;
+    let _slot = mgr.begin_install().ok_or_else(|| "busy".to_string())?;
     tokio::task::spawn_blocking(mgr.take_for_stop())
         .await
-        .map_err(|e| format!("remove_failed: {e}"))?;
-    mgr.paths
-        .remove()
         .map_err(|e| format!("remove_failed: {e}"))
+        .and_then(|_| {
+            mgr.paths
+                .remove()
+                .map_err(|e| format!("remove_failed: {e}"))
+        })
+}
+
+// Освободить слот и при прерывании задачи во время await.
+struct InstallSlot<'a> {
+    manager: &'a MeshManager,
+    cancel: watch::Receiver<bool>,
+}
+
+impl Drop for InstallSlot<'_> {
+    fn drop(&mut self) {
+        *self
+            .manager
+            .install_cancel
+            .lock()
+            .unwrap_or_else(|p| p.into_inner()) = None;
+    }
 }
 
 impl MeshManager {
     /// Занять загрузку: одна за раз — установка или обновление в фоне.
-    fn begin_install(&self) -> Option<watch::Receiver<bool>> {
+    fn begin_install(&self) -> Option<InstallSlot<'_>> {
         let mut slot = self
             .install_cancel
             .lock()
@@ -359,14 +426,10 @@ impl MeshManager {
         }
         let (tx, rx) = watch::channel(false);
         *slot = Some(tx);
-        Some(rx)
-    }
-
-    fn end_install(&self) {
-        *self
-            .install_cancel
-            .lock()
-            .unwrap_or_else(|p| p.into_inner()) = None;
+        Some(InstallSlot {
+            manager: self,
+            cancel: rx,
+        })
     }
 
     /// Остановка для spawn_blocking: она ждёт модуль несколько секунд.

@@ -59,6 +59,7 @@ public class MeshRadioService extends Service {
                 .setContentTitle(title != null ? title : "Bastyon")
                 .setContentText(text)
                 .setOngoing(true)
+                .setSilent(true)
                 .setOnlyAlertOnce(true)
                 .setCategory(NotificationCompat.CATEGORY_SERVICE)
                 .setContentIntent(openApp(this))

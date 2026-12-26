@@ -11,6 +11,7 @@ import { initialTab, readView, saveView, type MeshTab as Tab } from './mesh-view
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import { meshNotificationsDenied } from '@/mesh/radio/notification-state'
+import { useMeshBackground } from './use-mesh-background'
 import { radioAvailability } from '@/mesh/radio/open-link'
 import { useMeshConnectionStore } from '@/mesh/store/mesh-connection-store'
 import { useMeshtasticConnectionStore } from '@/mesh/store/meshtastic-connection-store'
@@ -134,6 +135,7 @@ export function useMeshNetworks() {
     rns,
     savedRadio,
     autoConnect,
+    ...useMeshBackground(),
     meshNotificationsDenied,
     meshModule,
     availability,

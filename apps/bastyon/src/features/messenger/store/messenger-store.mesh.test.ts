@@ -3,6 +3,7 @@
 // видны без Matrix, а открытие, отправка, повтор и удаление идут в mesh-стор,
 // не трогая Matrix. Выход отключает радио и стирает переписку.
 
+import { nextTick } from 'vue'
 import { describe, expect, it, vi } from 'vitest'
 import type { Message } from '../types'
 import { h, MESH_ID, dialog } from './messenger-mesh-fixture'
@@ -138,7 +139,7 @@ describe('one dialog, several routes', () => {
     const bob = dialog(ROOM, 5000, 1)
     bob.partner = { id: BOB_MX, name: 'Боб' }
     ui.setDialogs([bob])
-    return { store: useMessengerStore(), ui }
+    return { store: useMessengerStore(), ui, lxmf }
   }
 
   it('pins files, photos, voice and answers to the selected LXMF address', async () => {
@@ -215,6 +216,30 @@ describe('one dialog, several routes', () => {
     await store.sendMessage(ROOM, 'выбран Reticulum')
     expect(h.mesh.send).toHaveBeenLastCalledWith(ROUTED, 'выбран Reticulum')
     expect(store.activeMeshRoute).toMatchObject({ forced: true, online: true, viaMesh: true })
+  })
+
+  it('keeps both sides of mesh history local across Matrix reconnects', async () => {
+    const { store, ui, lxmf: incoming } = setup()
+    h.mesh.messengerMessages = vi.fn(() => [
+      incoming,
+      { ...incoming, senderId: 'me', id: ROUTED + '|2', timestamp: 4000, text: 'local reply' },
+    ])
+    ui.syncState = 'ERROR'
+    await store.openChat(ROOM)
+    await vi.waitFor(() => expect(h.mesh.openDialog).toHaveBeenCalled())
+    for (const state of ['SYNCING', 'ERROR', 'SYNCING'] as const) {
+      ui.syncState = state
+      await nextTick()
+      expect(store.activeMessages.map((m) => m.text)).toEqual([
+        'до',
+        'по Reticulum',
+        'local reply',
+        'после',
+      ])
+    }
+    expect(h.chat.sendMessage).not.toHaveBeenCalled()
+    expect(h.chat.retryMessage).not.toHaveBeenCalled()
+    expect(h.mesh.send).not.toHaveBeenCalled()
   })
 
   it('sends through Matrix to people without a route', async () => {

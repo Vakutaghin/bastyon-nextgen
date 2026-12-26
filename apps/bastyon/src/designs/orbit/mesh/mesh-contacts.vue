@@ -7,6 +7,7 @@
       </SC_MeshCardTitle>
     </SC_MeshCardHead>
 
+    <McTools v-slot="{ scan }"><QrScanner @decoded="scan" /></McTools>
     <SC_MeshWarn v-if="contactsFull">{{ t('mesh.contacts.full') }}</SC_MeshWarn>
     <SC_MeshNote v-if="contacts.length === 0">{{ t('mesh.contacts.empty') }}</SC_MeshNote>
 
@@ -73,6 +74,8 @@
 </template>
 
 <script setup lang="ts">
+import McTools from '@/ui/meshcore/tools.vue'
+import QrScanner from './qr-scanner.vue'
 import Button from '../controls/orbit-button.vue'
 import {
   SC_MeshCard,

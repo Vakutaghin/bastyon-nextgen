@@ -1,7 +1,12 @@
 import { defineConfig, devices } from '@playwright/test'
 
 const pwa = process.env.E2E_DESIGN_PWA === '1'
-const baseURL = pwa ? 'http://localhost:4198' : 'http://localhost:1980'
+const meshLab = process.env.E2E_MESH_LAB === '1'
+const baseURL = meshLab
+  ? process.env.E2E_SYNAPSE_URL!
+  : pwa
+    ? 'http://localhost:4198'
+    : 'http://localhost:1980'
 
 export default defineConfig({
   testDir: 'e2e',
@@ -49,8 +54,12 @@ export default defineConfig({
   ],
 
   webServer: {
-    command: pwa ? 'pnpm preview --port 4198 --strictPort' : 'npm run dev',
+    command: meshLab
+      ? 'pnpm exec vite --host 127.0.0.1 --strictPort'
+      : pwa
+        ? 'pnpm preview --port 4198 --strictPort'
+        : 'npm run dev',
     url: baseURL,
-    reuseExistingServer: !process.env.CI,
+    reuseExistingServer: !meshLab && !process.env.CI,
   },
 })

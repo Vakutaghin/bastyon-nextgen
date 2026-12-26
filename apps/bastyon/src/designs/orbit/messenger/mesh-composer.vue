@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import VoiceFormat from '@/ui/mesh-voice/voice-format.vue'
 import { ref, watch } from 'vue'
 import { RadioTower, Paperclip, Mic, SendHorizontal, Smile, X, Square, QrCode } from '@lucide/vue'
 import { generateQRCode } from '@/blockchain/utils/qr-code'
@@ -43,6 +44,7 @@ const {
   recording,
   voiceBusy,
   voiceAvailable,
+  voiceFormat,
   startVoice,
   stopVoice,
   cancelVoice,
@@ -86,6 +88,11 @@ defineExpose({ back, focusInput })
 </script>
 <template>
   <div class="notice" data-testid="mesh-status">
+    <VoiceFormat
+      v-if="network === 'lxmf' && voiceAvailable && !dialog?.unverified"
+      v-model="voiceFormat"
+      :disabled="voiceBusy || recording || sending"
+    />
     <span v-if="recipient" dir="ltr">{{ recipient }}</span>
     <OrbitButton v-if="recipient" variant="ghost" @click="toggleBlock">{{
       t(blocked ? 'messenger.unblockUser' : 'messenger.blockUser')

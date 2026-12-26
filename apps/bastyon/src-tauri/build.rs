@@ -105,6 +105,7 @@ const COMMANDS: &[&str] = &[
   "rns_stored",
   "rns_page",
   "rns_download",
+  "rns_nomad",
   "rns_paper",
   "rns_ingest",
   "storage_usage",

@@ -46,6 +46,7 @@
       </dd>
     </SC_MeshProps>
 
+    <McSettings />
     <SC_MeshForm @submit.prevent="saveName">
       <SC_MeshField>
         {{ t('mesh.device.name') }}
@@ -63,6 +64,7 @@
 </template>
 
 <script setup lang="ts">
+import McSettings from '@/ui/meshcore/settings.vue'
 import Button from '@/components/button'
 import {
   SC_MeshCard,

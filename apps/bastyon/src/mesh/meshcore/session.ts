@@ -12,16 +12,18 @@
  */
 
 import { hopCount, isEmptyChannel, splitChannelText } from './codec'
-import type {
-  McBattery,
-  McContact,
-  McDeviceInfo,
-  McIncoming,
-  McLoginResult,
-  McSelfInfo,
-  McSent,
-} from './codec'
+import type { McBattery, McContact, McDeviceInfo, McIncoming, McSelfInfo, McSent } from './codec'
 import { MeshCoreClient, MeshCoreError, keyPrefix, type MeshCoreClientOptions } from './client'
+import { RemoteRequests, supported, accessMs, type Access, type Probe } from './repeater'
+import { settingsFrames, type RadioSettings } from './settings'
+import {
+  contactState,
+  validName,
+  type ContactCard,
+  parseContact,
+  contactLink,
+  newContact,
+} from './contacts'
 import type { FrameLink } from './framing'
 import { ADV_TYPE, ERR_CODE, OUT_PATH_UNKNOWN, TXT_TYPE } from './constants'
 import { channelId, channelKind, type ChannelKind } from './channels'
@@ -129,6 +131,12 @@ export class MeshCoreSession {
   device: McDeviceInfo | null = null
 
   private readonly client: MeshCoreClient
+  private readonly remote: RemoteRequests
+  private access?: Access
+  private loginRevision = 0
+  private configuring = false
+  private adding = false
+  private uncertain = false
   private readonly opts: typeof DEFAULTS
   private readonly listeners: { [K in keyof SessionEvents]: Set<SessionEvents[K]> } = {
     message: new Set(),
@@ -148,6 +156,7 @@ export class MeshCoreSession {
   private constructor(link: FrameLink, options: SessionOptions) {
     this.client = new MeshCoreClient(link, options)
     this.opts = { ...DEFAULTS, ...stripUndefined(options) }
+    this.remote = new RemoteRequests(this.client, this.opts.loginMinWaitMs)
     // Подписки — до знакомства с радио: уведомление о сообщениях может прийти
     // в ответ на первую же команду.
     this.client.on('message', (m) => this.queueIncoming(m))
@@ -155,6 +164,7 @@ export class MeshCoreSession {
     this.client.on('advert', (key) => void this.refreshContact(key))
     this.client.on('pathUpdated', (key) => void this.refreshContact(key))
     this.client.on('contactDeleted', (key) => {
+      if (this.access?.key === key) this.logoutRepeater()
       if (this.contacts.delete(key)) this.emit('contacts')
     })
     this.client.on('discovered', (c) => this.emit('discovered', c))
@@ -275,13 +285,40 @@ export class MeshCoreSession {
 
   /** Добавить на радио узел, который объявился, но в контакты не попал. */
   async addContact(contact: McContact): Promise<void> {
-    await this.client.addContact({
-      ...contact,
-      // Путь нам неизвестен: первые сообщения пойдут flood'ом.
-      outPathLen: OUT_PATH_UNKNOWN,
-      lastMod: Math.floor(Date.now() / 1000),
-    })
-    await this.refreshContact(contact.publicKey)
+    if (this.adding) throw new MeshCoreError('rejected')
+    this.adding = true
+    try {
+      // Recheck the device table after the preview. ADD_UPDATE would otherwise overwrite a peer.
+      await this.reloadContacts()
+      const state = () => contactState(contact, this.self.publicKey, this.contacts.values())
+      if (state() === 'duplicate') return
+      if (state() !== 'new') throw new MeshCoreError('rejected')
+      await this.client.addContact(
+        {
+          ...contact,
+          // Путь нам неизвестен: первые сообщения пойдут flood'ом.
+          outPathLen: OUT_PATH_UNKNOWN,
+          lastMod: Math.floor(Date.now() / 1000),
+        },
+        () => state() === 'new'
+      )
+      await this.refreshContact(contact.publicKey)
+      if (state() !== 'duplicate') throw new MeshCoreError('bad_frame')
+    } finally {
+      this.adding = false
+    }
+  }
+
+  async importCard(input: ContactCard) {
+    const card = parseContact(contactLink(input))
+    if (!card) throw new MeshCoreError('bad_frame')
+    await this.addContact(newContact(card))
+  }
+
+  async shareContact(key: string) {
+    const target = this.contacts.get(key)
+    if (!target) throw new MeshCoreError('rejected')
+    await this.client.shareContact(key, () => this.contacts.get(key) === target)
   }
 
   /**
@@ -299,49 +336,109 @@ export class MeshCoreSession {
 
   async removeContact(publicKey: string): Promise<void> {
     await this.client.removeContact(publicKey)
+    if (this.access?.key === publicKey) this.logoutRepeater()
     if (this.contacts.delete(publicKey)) this.emit('contacts')
   }
 
   /** Объявить себя: `flood` — всей сети, иначе только соседям. */
   async sendAdvert(flood: boolean): Promise<void> {
+    if (this.configuring || this.uncertain) throw new MeshCoreError('disabled')
     await this.client.sendSelfAdvert(flood)
   }
 
   async rename(name: string): Promise<void> {
-    await this.client.setAdvertName(name)
+    if (this.configuring || !validName(name.trim())) throw new MeshCoreError('rejected')
+    await this.client.setAdvertName(name.trim())
     this.self = { ...this.self, name: name.trim() }
   }
 
-  /**
-   * Войти в комнату (room server) с паролем. Ответ комнаты идёт по эфиру —
-   * ждём его чуть дольше, чем радио оценило путь. После входа радио само
-   * держит связь, а комната присылает посты, которых здесь ещё не было.
-   */
-  async login(publicKey: string, password: string): Promise<{ ok: boolean; isAdmin: boolean }> {
-    const prefix = publicKey.slice(0, 12).toLowerCase()
-    let stop: () => void = () => {}
-    const answer = new Promise<McLoginResult>((resolve) => {
-      stop = this.client.on('login', (r) => {
-        if (r.prefix === prefix) resolve(r)
-      })
-    })
+  async configure(value: RadioSettings) {
+    const frames = settingsFrames(this.self, this.device, value)
+    if (!frames || this.configuring || this.uncertain) throw new MeshCoreError('rejected')
+    this.configuring = true
     try {
-      const sent = await this.client.sendLogin(publicKey, password)
-      const waitMs = Math.min(Math.max(sent.timeoutMs * 2, this.opts.loginMinWaitMs), 60_000)
-      let timer: ReturnType<typeof setTimeout> | null = null
-      const timeout = new Promise<never>((_, reject) => {
-        timer = setTimeout(
-          () => reject(new MeshCoreError('timeout', null, 'login_timeout')),
-          waitMs
-        )
-      })
-      const r = await Promise.race([answer, timeout]).finally(() => {
-        if (timer) clearTimeout(timer)
-      })
-      return { ok: r.ok, isAdmin: (r.permissions & 1) === 1 }
+      let failure: unknown
+      try {
+        for (const frame of frames) await this.client.configure(frame)
+      } catch (error) {
+        failure = error
+      }
+      // Commands persist independently. Keep privacy changes even on a partial failure.
+      this.uncertain = true
+      const current = await this.client.readSelf()
+      if (current.publicKey !== this.self.publicKey) throw new MeshCoreError('bad_frame')
+      this.self = current
+      this.uncertain = false
+      if (failure) throw failure
+      if (settingsFrames(this.self, this.device, value)?.length !== 0)
+        throw new MeshCoreError('bad_frame')
     } finally {
-      stop()
+      this.configuring = false
     }
+  }
+
+  private unique(key: string, type: number) {
+    const peer = this.findContact(key.slice(0, 8))
+    return peer?.publicKey === key && peer.type === type
+  }
+
+  async login(publicKey: string, password: string) {
+    if (!this.contacts.has(publicKey)) await this.refreshContact(publicKey)
+    const r = await this.remote.login(publicKey, password, () =>
+      this.unique(publicKey, ADV_TYPE.ROOM)
+    )
+    return { ok: r.ok, isAdmin: (r.permissions & 1) === 1 }
+  }
+
+  async loginRepeater(key: string, password: string) {
+    if ((this.device?.firmwareVerCode ?? 0) < 3) throw new MeshCoreError('disabled')
+    this.logoutRepeater()
+    const revision = this.loginRevision
+    const r = await this.remote.login(
+      key,
+      password,
+      () => revision === this.loginRevision && this.unique(key, ADV_TYPE.REPEATER)
+    )
+    if (!r.ok) throw new MeshCoreError('rejected')
+    this.access = {
+      key,
+      admin: !!(r.permissions & 1),
+      level: r.level ?? 0,
+      until: Date.now() + accessMs,
+    }
+    return { ...this.access }
+  }
+
+  logoutRepeater() {
+    this.loginRevision++
+    this.access = undefined
+  }
+
+  async queryRepeater(key: string, action: Probe) {
+    const a = this.access
+    const c = this.contacts.get(key)
+    const allowed = () =>
+      !!a &&
+      a === this.access &&
+      a.key === key &&
+      a.until > Date.now() &&
+      this.unique(key, ADV_TYPE.REPEATER) &&
+      supported(this.device?.firmwareVerCode ?? 0, action, a)
+    if (!c || !allowed()) throw new MeshCoreError('disabled')
+    const via = c.outPath ?? []
+    if (action === 'trace') {
+      // Unknown path: probe direct reachability only. Never guess a colliding hash.
+      const width = via[0]?.length === 2 ? 2 : 4
+      if (
+        (!c.outPath && c.outPathLen !== OUT_PATH_UNKNOWN && c.outPathLen !== 0) ||
+        this.findContact(key.slice(0, width)) !== c ||
+        via.some(
+          (p) => [...this.contacts.values()].filter((x) => x.publicKey.startsWith(p)).length > 1
+        )
+      )
+        throw new MeshCoreError('disabled')
+    }
+    return this.remote.read(action, key, via, allowed)
   }
 
   async battery(): Promise<McBattery> {
@@ -471,6 +568,11 @@ export class MeshCoreSession {
     onUpdate: (u: DeliveryUpdate) => void,
     allowed: () => boolean = () => true
   ): Promise<DeliveryStatus> {
+    const unique = () => this.findContact(keyPrefix(peerKey))?.publicKey === peerKey
+    if (!unique()) {
+      onUpdate({ status: 'failed', attempt: 0, flood: false, error: 'not_in_contacts' })
+      return 'failed'
+    }
     const delivery: Delivery = {
       onUpdate,
       delivered: false,
@@ -483,7 +585,7 @@ export class MeshCoreSession {
     let lastFlood = false
     let busyRetries = 0
     for (let attempt = 0; attempt < this.opts.maxAttempts && !delivery.delivered; attempt++) {
-      if (this.closed || !allowed()) break
+      if (this.closed || !allowed() || !unique()) break
       // Последняя попытка — по всей сети: выученный путь мог устареть.
       if (attempt === this.opts.maxAttempts - 1 && attempt > 0 && !lastFlood) {
         try {
@@ -500,7 +602,7 @@ export class MeshCoreSession {
           text,
           timestamp,
           attempt,
-          () => !delivery.delivered && allowed()
+          () => !delivery.delivered && allowed() && unique()
         )
       } catch (e) {
         if (delivery.delivered) break
@@ -603,6 +705,8 @@ export class MeshCoreSession {
   private stop(): void {
     if (this.closed) return
     this.closed = true
+    this.logoutRepeater()
+    this.remote.stop()
     if (this.pollTimer) clearInterval(this.pollTimer)
     this.pollTimer = null
     for (const d of this.deliveries.values()) d.wake?.()

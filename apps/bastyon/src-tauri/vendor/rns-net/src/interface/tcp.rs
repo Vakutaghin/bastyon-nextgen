@@ -28,6 +28,8 @@ pub struct TcpClientConfig {
     pub connect_timeout: Duration,
     /// Linux network interface to bind the socket to (e.g. "usb0").
     pub device: Option<String>,
+    pub control: super::ListenerControl,
+    pub retry_initial: bool,
     pub runtime: Arc<Mutex<TcpClientRuntime>>,
 }
 
@@ -70,6 +72,8 @@ impl Default for TcpClientConfig {
             max_reconnect_tries: None,
             connect_timeout: Duration::from_secs(5),
             device: None,
+            control: Default::default(),
+            retry_initial: false,
             runtime: Arc::new(Mutex::new(TcpClientRuntime {
                 target_host: "127.0.0.1".into(),
                 target_port: 4242,
@@ -198,12 +202,17 @@ fn set_socket_options(stream: &TcpStream) -> io::Result<()> {
 /// Try to connect to the target host:port with timeout.
 fn try_connect(config: &TcpClientConfig) -> io::Result<TcpStream> {
     let runtime = lock_or_recover(&config.runtime, "tcp client runtime").clone();
-    let addr_str = format!("{}:{}", config.target_host, config.target_port);
-    let addr = addr_str
+    if config.control.should_stop() {
+        return Err(io::ErrorKind::Interrupted.into());
+    }
+    let addr = (config.target_host.as_str(), config.target_port)
         .to_socket_addrs()?
         .next()
         .ok_or_else(|| io::Error::new(io::ErrorKind::AddrNotAvailable, "no addresses resolved"))?;
 
+    if config.control.should_stop() {
+        return Err(io::ErrorKind::Interrupted.into());
+    }
     #[cfg(target_os = "linux")]
     let stream = if let Some(ref device) = config.device {
         connect_with_device(&addr, device, runtime.connect_timeout)?
@@ -338,11 +347,32 @@ fn socket_addr_to_raw(addr: &std::net::SocketAddr) -> (libc::sockaddr_storage, l
     }
 }
 
+// Replaced by InterfaceUp when a hub unavailable at startup comes back.
+struct OfflineWriter;
+impl Writer for OfflineWriter {
+    fn send_frame(&mut self, _: &[u8]) -> io::Result<()> {
+        Err(io::ErrorKind::NotConnected.into())
+    }
+}
+
 /// Connect and start the reader thread. Returns the writer for the driver.
 pub fn start(config: TcpClientConfig, tx: EventSender) -> io::Result<Box<dyn Writer>> {
-    let stream = try_connect(&config)?;
-    let reader_stream = stream.try_clone()?;
+    let stream = match try_connect(&config) {
+        Ok(stream) => stream,
+        Err(_) if config.retry_initial => {
+            thread::Builder::new()
+                .name(format!("tcp-retry-{}", config.interface_id.0))
+                .spawn(move || {
+                    if let Some(stream) = reconnect(&config, &tx) {
+                        reader_loop(stream, config, tx);
+                    }
+                })?;
+            return Ok(Box::new(OfflineWriter));
+        }
+        Err(e) => return Err(e),
+    };
     let writer_stream = stream.try_clone()?;
+    let reader_stream = config.control.track(stream)?;
 
     let id = config.interface_id;
     // Initial connect: writer is None because it's returned directly to the caller
@@ -364,17 +394,19 @@ pub fn start(config: TcpClientConfig, tx: EventSender) -> io::Result<Box<dyn Wri
 
 /// Reader thread: reads from socket, HDLC-decodes, sends frames to driver.
 /// On disconnect, attempts reconnection.
-fn reader_loop(mut stream: TcpStream, config: TcpClientConfig, tx: EventSender) {
+fn reader_loop(mut stream: Arc<TcpStream>, config: TcpClientConfig, tx: EventSender) {
     let id = config.interface_id;
     let mut decoder = hdlc::Decoder::new();
     let mut buf = [0u8; 4096];
 
     loop {
-        match stream.read(&mut buf) {
+        match (&*stream).read(&mut buf) {
             Ok(0) => {
                 // Connection closed by peer
                 log::warn!("[{}] connection closed", config.name);
-                let _ = tx.send(Event::InterfaceDown(id));
+                if config.control.should_stop() || tx.send(Event::InterfaceDown(id)).is_err() {
+                    return;
+                }
                 match reconnect(&config, &tx) {
                     Some(new_stream) => {
                         stream = new_stream;
@@ -382,7 +414,9 @@ fn reader_loop(mut stream: TcpStream, config: TcpClientConfig, tx: EventSender) 
                         continue;
                     }
                     None => {
-                        log::error!("[{}] reconnection failed, giving up", config.name);
+                        if !config.control.should_stop() {
+                            log::error!("[{}] reconnection failed, giving up", config.name);
+                        }
                         return;
                     }
                 }
@@ -405,7 +439,9 @@ fn reader_loop(mut stream: TcpStream, config: TcpClientConfig, tx: EventSender) 
             }
             Err(e) => {
                 log::warn!("[{}] read error: {}", config.name, e);
-                let _ = tx.send(Event::InterfaceDown(id));
+                if config.control.should_stop() || tx.send(Event::InterfaceDown(id)).is_err() {
+                    return;
+                }
                 match reconnect(&config, &tx) {
                     Some(new_stream) => {
                         stream = new_stream;
@@ -413,7 +449,9 @@ fn reader_loop(mut stream: TcpStream, config: TcpClientConfig, tx: EventSender) 
                         continue;
                     }
                     None => {
-                        log::error!("[{}] reconnection failed, giving up", config.name);
+                        if !config.control.should_stop() {
+                            log::error!("[{}] reconnection failed, giving up", config.name);
+                        }
                         return;
                     }
                 }
@@ -424,11 +462,29 @@ fn reader_loop(mut stream: TcpStream, config: TcpClientConfig, tx: EventSender) 
 
 /// Attempt to reconnect with retry logic. Returns the new reader stream on success.
 /// Sends the new writer to the driver via InterfaceUp event.
-fn reconnect(config: &TcpClientConfig, tx: &EventSender) -> Option<TcpStream> {
+fn reconnect(config: &TcpClientConfig, tx: &EventSender) -> Option<Arc<TcpStream>> {
     let mut attempts = 0u32;
     loop {
         let runtime = lock_or_recover(&config.runtime, "tcp client runtime").clone();
-        thread::sleep(runtime.reconnect_wait);
+        let delay = if config.retry_initial {
+            // First retry after 5s. Cap repeated failures at 5 minutes.
+            runtime
+                .reconnect_wait
+                .saturating_mul(1 << attempts.min(6))
+                .min(Duration::from_secs(300))
+        } else {
+            runtime.reconnect_wait
+        };
+        let deadline = std::time::Instant::now() + delay;
+        while let Some(left) = deadline.checked_duration_since(std::time::Instant::now()) {
+            if config.control.should_stop() {
+                return None;
+            }
+            thread::sleep(left.min(Duration::from_millis(250)));
+        }
+        if config.control.should_stop() {
+            return None;
+        }
         attempts += 1;
 
         if let Some(max) = runtime.max_reconnect_tries {
@@ -455,11 +511,13 @@ fn reconnect(config: &TcpClientConfig, tx: &EventSender) -> Option<TcpStream> {
                 let new_writer: Box<dyn Writer> = Box::new(TcpWriter {
                     stream: writer_stream,
                 });
-                let _ = tx.send(Event::InterfaceUp(
+                let new_stream = config.control.track(new_stream).ok()?;
+                tx.send(Event::InterfaceUp(
                     config.interface_id,
                     Some(new_writer),
                     None,
-                ));
+                ))
+                .ok()?;
                 return Some(new_stream);
             }
             Err(e) => {
@@ -504,6 +562,7 @@ impl InterfaceFactory for TcpClientFactory {
             target_port,
             interface_id: id,
             device: params.get("device").cloned(),
+            retry_initial: params.get("retry_initial").is_some_and(|s| s == "yes"),
             ..TcpClientConfig::default()
         }))
     }

@@ -55,11 +55,18 @@ interface MeshRadioPlugin {
   cancelMessage(o: { tag: string }): Promise<void>
   showMessage(o: { title: string; body: string; tag: string; channel: string }): Promise<void>
   requestNotifications(): Promise<{ enabled: boolean }>
+  backgroundService(options: { enabled?: boolean }): Promise<{ enabled: boolean }>
   notificationStatus(): Promise<{ enabled: boolean }>
   addListener(event: 'radio', cb: (ev: RadioEvent) => void): Promise<PluginListenerHandle>
 }
 
 const MeshRadio = registerPlugin<MeshRadioPlugin>('MeshRadio')
+
+export async function backgroundService(enabled?: boolean): Promise<boolean> {
+  const result = await MeshRadio.backgroundService(enabled === undefined ? {} : { enabled })
+  if (typeof result?.enabled !== 'boolean') throw new Error('unsupported')
+  return result.enabled
+}
 
 export function isCapacitorRadioAvailable(): boolean {
   return Capacitor.getPlatform() === 'android' && Capacitor.isPluginAvailable('MeshRadio')

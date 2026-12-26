@@ -157,12 +157,16 @@ describe('mesh chats', () => {
     expect(notify).toHaveBeenCalledTimes(1)
     expect(notify).toHaveBeenCalledWith('Bob', 'Ты где?')
 
-    // История — с диска: после перезапуска диалог и сообщение на месте.
+    // После перезапуска диалог доступен и без адаптера.
+    await useMeshConnectionStore().disconnect()
+    radio.current = null
     setActivePinia(createPinia())
     const again = useMeshChatStore()
     await again.openDialog(dialog.id)
     expect(again.messengerMessages(dialog.id).map((m) => m.text)).toEqual(['Ты где?'])
     expect(again.dialogs[0]!.unread).toBe(0)
+    expect(await useMeshConnectionStore().connect(TARGET)).toBe('port_not_found')
+    expect(again.messengerMessages(dialog.id)).toHaveLength(1)
   })
 
   it('does not count a message in the chat that is open on screen', async () => {

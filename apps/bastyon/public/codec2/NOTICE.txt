@@ -1,0 +1,12 @@
+Codec2 1.2.0, David Rowe and contributors. GNU LGPL 2.1 (see COPYING).
+KISS FFT by Mark Borgerding (see KISS-FFT.txt).
+Upstream https://github.com/drowe67/codec2/releases/tag/1.2.0
+Upstream tar.gz SHA256 cbccae52b2c2ecc5d2757e407da567eb681241ff8dadce39d779a7219dbcf449
+The standalone WebAssembly library is built separately from the application.
+The included source archive contains the unmodified library sources used,
+headers, codebooks and code generator. No warranty.
+To rebuild, extract source.tar.gz into an empty directory and run
+sh /path/to/build.sh from there with cc and Emscripten 4.0.23 on PATH.
+Replace codec2.wasm in public/codec2 before packaging the client.
+Modification for personal use and reverse engineering to debug modifications
+of this library are permitted under the LGPL.

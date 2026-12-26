@@ -1,5 +1,5 @@
 /**
- * Голосовое в чате LXMF: запись MediaRecorder → Ogg Opus (src/mesh/voice.ts),
+ * Голосовое в чате LXMF: запись MediaRecorder → Ogg Opus или Codec2 (src/mesh/voice.ts),
  * как у Sideband. Кнопка: первое нажатие — запись, второе — отправить,
  * «✕» — отменить. Запись дольше MAX_SECONDS останавливается и уходит сама.
  */
@@ -7,12 +7,13 @@
 import { useMicrophoneActivityStore } from '@/stores/microphone-activity-store'
 import { computed, onBeforeUnmount, ref } from 'vue'
 import type { MeshAttachment } from '@/db/types'
+import { secondsLimit, type Rate } from '@/mesh/codec2/frames'
 import { VOICE_BITRATE, VOICE_TYPES, voiceAttachment } from '@/mesh/voice'
 
 /** Две минуты: около 240 КБ даже у WebKit, в предел сообщения LXMF влезает. */
-export const MAX_SECONDS = 120
+export const MAX_SECONDS = secondsLimit
 
-export type MeshVoiceError = 'unsupported' | 'not_opus' | { mic: unknown }
+export type MeshVoiceError = 'unsupported' | 'not_opus' | 'codec2' | { mic: unknown }
 
 function supportedType(): string | null {
   const MR = (window as Window & { MediaRecorder?: typeof MediaRecorder }).MediaRecorder
@@ -24,6 +25,9 @@ export function useMeshVoice(opts: {
   onError: (e: MeshVoiceError) => void
 }) {
   const mic = useMicrophoneActivityStore()
+  const format = ref<Rate | 'opus'>('opus')
+  const encoding = ref(false)
+  let conversion: AbortController | undefined
   let reserved = false
   let generation = 0
   const recording = ref(false)
@@ -49,19 +53,36 @@ export function useMeshVoice(opts: {
     recording.value = false
   }
 
-  async function finish(type: string): Promise<void> {
+  async function finish(type: string, mode: Rate | 'opus'): Promise<void> {
     const run = generation
-    const blob = new Blob(chunks, { type })
-    chunks = []
-    const data = new Uint8Array(await blob.arrayBuffer())
-    if (run !== generation) return
-    const voice = voiceAttachment(data)
-    if (voice) opts.onRecorded(voice)
-    else opts.onError('not_opus')
+    const ctrl = new AbortController()
+    conversion = ctrl
+    encoding.value = true
+    try {
+      const blob = new Blob(chunks, { type })
+      chunks = []
+      const data = await blob.arrayBuffer()
+      if (run !== generation) return
+      const voice =
+        mode === 'opus'
+          ? voiceAttachment(new Uint8Array(data))
+          : await (await import('@/mesh/codec2')).encodeVoice(data, mode, ctrl.signal)
+      if (run !== generation) return
+      if (voice) opts.onRecorded(voice)
+      else opts.onError('not_opus')
+    } catch {
+      if (run === generation) opts.onError(mode === 'opus' ? 'not_opus' : 'codec2')
+    } finally {
+      if (conversion === ctrl) {
+        conversion = undefined
+        encoding.value = false
+      }
+    }
   }
 
   async function start(): Promise<void> {
-    if (mic.call || mic.recording) return
+    if (encoding.value || mic.call || mic.recording) return
+    const mode = format.value
     const type = supportedType()
     if (!type) {
       opts.onError('unsupported')
@@ -90,13 +111,19 @@ export function useMeshVoice(opts: {
     try {
       const mr = new MediaRecorder(stream, { mimeType: type, audioBitsPerSecond: VOICE_BITRATE })
       mr.ondataavailable = (ev) => {
-        if (ev.data.size > 0) chunks.push(ev.data)
+        if (attempt === generation && ev.data.size > 0) chunks.push(ev.data)
+      }
+      mr.onerror = () => {
+        if (attempt !== generation) return
+        release()
+        chunks = []
+        opts.onError('unsupported')
       }
       mr.onstop = () => {
         if (attempt !== generation) return
         const deliver = send
         release()
-        if (deliver) void finish(type)
+        if (deliver) void finish(type, mode)
         else chunks = []
       }
       mr.start()
@@ -120,20 +147,29 @@ export function useMeshVoice(opts: {
   function stop(): void {
     if (!recorder || recorder.state === 'inactive') return
     send = true
-    recorder.stop()
+    try {
+      recorder.stop()
+    } catch {
+      release()
+      opts.onError('unsupported')
+    }
   }
 
   function cancel(): void {
-    if (!recorder || recorder.state === 'inactive') {
-      release()
-      return
-    }
+    conversion?.abort()
+    conversion = undefined
+    encoding.value = false
     send = false
-    recorder.stop()
+    try {
+      if (recorder && recorder.state !== 'inactive') recorder.stop()
+    } finally {
+      release()
+      chunks = []
+    }
   }
 
   onBeforeUnmount(cancel)
 
-  const busy = computed(() => !recording.value && (mic.call || mic.recording))
-  return { busy, recording, seconds, available, start, stop, cancel }
+  const busy = computed(() => encoding.value || (!recording.value && (mic.call || mic.recording)))
+  return { busy, format, encoding, recording, seconds, available, start, stop, cancel }
 }

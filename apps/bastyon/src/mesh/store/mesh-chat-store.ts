@@ -15,7 +15,7 @@ import { defineStore } from 'pinia'
 import { computed, reactive, ref, toRaw } from 'vue'
 
 import { useAuthStore } from '@/blockchain'
-import { historyPages, readHistory, type HistoryRange } from './mesh-history'
+import { exportHistory, historyPages, readHistory, type HistoryRange } from './mesh-history'
 import { localRemoval } from './mesh-local-removal'
 import { purgeRadio } from './radio-inbox'
 import { meshReceipts } from './mesh-receipts'
@@ -115,6 +115,7 @@ export const useMeshChatStore = defineStore('mesh-chat', () => {
     if (
       fields.kind === 'direct' &&
       fields.network !== 'lxmf' &&
+      fields.network !== 'rrc' &&
       fields.peerKey &&
       !fields.unverified
     ) {
@@ -206,7 +207,9 @@ export const useMeshChatStore = defineStore('mesh-chat', () => {
   function formerOwner(d: MeshDialogRecord) {
     const owner = d.id.split(':owner:')[1]
     return (
-      !!owner && (!d.peerKey || useMeshRoutesStore().contactForDest(d.peerKey, d.network) !== owner)
+      !!owner &&
+      d.network !== 'rrc' &&
+      (!d.peerKey || useMeshRoutesStore().contactForDest(d.peerKey, d.network) !== owner)
     )
   }
 
@@ -464,6 +467,11 @@ export const useMeshChatStore = defineStore('mesh-chat', () => {
     },
     ...incoming,
     ...outgoing,
+    async ensureRrcDialog(self: string, channel: { id: string; name: string; kind: 'public' }) {
+      await ensureLoaded()
+      return (await createDialog(channelFields('rrc', self, channel))).id
+    },
+    receiveRrc: (message: Incoming) => ingest(message),
     ensureLxmfDialog,
     syncLxmfPeer,
     openDialog,
@@ -475,8 +483,12 @@ export const useMeshChatStore = defineStore('mesh-chat', () => {
       await ensureLoaded()
       const d = find(id)
       if (!d) throw new Error('Unknown mesh dialog')
-      const all = await readHistory(d, receipts, range)
-      if (find(id) !== d) throw new Error('Mesh account changed')
+      const all = await exportHistory(
+        d,
+        receipts,
+        range,
+        () => useAuthStore().address === d.account && find(id) === d
+      )
       return meshMessagesToMessenger(all)
     },
     deleteMessage: localRemoval(messages, find, receipts, recentKeys),

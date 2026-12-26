@@ -347,3 +347,18 @@ pub extern "system" fn Java_com_bastyon_app_plugins_radio_RnsNative_paths<'l>(
     let result = with_node(|n| json(&n.paths()));
     respond(&mut env, result)
 }
+
+#[no_mangle]
+pub extern "system" fn Java_com_bastyon_app_plugins_radio_RnsNative_nomad<'l>(
+    mut env: JNIEnv<'l>,
+    _class: JClass<'l>,
+    request: JString<'l>,
+) -> jstring {
+    let result = (|| {
+        let args = serde_json::from_str(&text(&mut env, &request)?)
+            .map_err(|_| "bad_args".to_string())?;
+        let handle = with_node(|n| Ok(n.handle()))?;
+        json(&handle.nomad(args)?)
+    })();
+    respond(&mut env, result)
+}

@@ -62,6 +62,8 @@ final class RnsNative {
     static native String syncConfirmed(int request);
     static native String stored(String receipt);
 
+    public static native String nomad(String request);
+
     /** Страница NomadNet: {content, binary}; блокирует до ответа узла. */
     static native String page(String node, String path, String dataJson);
 

@@ -80,7 +80,8 @@ export class RadioBridge {
 
   constructor(
     private readonly page: Page,
-    private readonly openPort: () => FakePort
+    private readonly openPort: (path: string) => FakePort,
+    private readonly paths = [PORT.path]
   ) {}
 
   private deliver(channel: number, index: number, message: unknown): void {
@@ -101,11 +102,12 @@ export class RadioBridge {
       case 'radio_serial_ports':
         return { value: [PORT] }
       case 'radio_serial_open': {
-        if (args.path !== PORT.path) return { error: `port_not_found: ${String(args.path)}` }
+        if (!this.paths.includes(String(args.path)))
+          return { error: `port_not_found: ${String(args.path)}` }
         const id = this.next++
         const channel = (args.onEvent as { __channel: number }).__channel
         let index = 0
-        const port = this.openPort()
+        const port = this.openPort(String(args.path))
         port.onBytes((bytes) =>
           this.deliver(channel, index++, { kind: 'data', bytes: Array.from(bytes) })
         )
@@ -162,7 +164,7 @@ export class RnsBridge implements Bridge {
     id: string
     to: string
     content: string
-    attachments?: Array<{ kind: string; name: string; data: string }>
+    attachments?: Array<{ kind: string; name: string; mime: string; data: string }>
     custom?: { kind: string; data: string } | null
   }> = []
   /** Страницы узла NomadNet: путь → micron; запросы — с данными форм. */
@@ -197,9 +199,18 @@ export class RnsBridge implements Bridge {
     args: Record<string, unknown>
   ): Promise<{ value?: unknown; error?: string }> {
     switch (cmd) {
+      case 'rns_nomad': {
+        const request = args.request as Record<string, unknown>
+        if (request.op === 'space') return { value: { free: 100000000 } }
+        if (request.op === 'site' || request.op === 'publish' || request.op === 'unpublish')
+          return { value: { active: request.op === 'publish', address: 'fa'.repeat(16) } }
+        return this.invoke('rns_' + request.op, request)
+      }
       case 'rns_start':
         this.channel = (args.onEvent as { __channel: number }).__channel
-        return { value: { address: RnsBridge.ADDRESS, identityHash: 'b2'.repeat(16) } }
+        return {
+          value: { address: RnsBridge.ADDRESS, codec2: true, identityHash: 'b2'.repeat(16) },
+        }
       case 'rns_status':
         return {
           value: {

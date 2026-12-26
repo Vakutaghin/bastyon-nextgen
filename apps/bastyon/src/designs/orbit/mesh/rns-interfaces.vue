@@ -21,19 +21,29 @@
     </label>
     <SC_MeshNote>{{ t('mesh.rns.ifaces.lanHint') }}</SC_MeshNote>
 
-    <SC_MeshSubtitle>{{ t('mesh.rns.ifaces.hub') }}</SC_MeshSubtitle>
-    <SC_MeshNote>{{ t('mesh.rns.ifaces.hubHint') }}</SC_MeshNote>
-    <SC_MeshForm @submit.prevent="addHub">
+    <SC_MeshField>
+      TCP
+      <SC_MeshSelect v-model="mode" @change="host = ''">
+        <option value="tcp">{{ t('mesh.rns.ifaces.hub') }}</option>
+        <option value="modem">{{ t('mesh.rns.ifaces.modem') }}</option>
+        <option value="server">{{ t('mesh.rns.ifaces.server') }}</option>
+      </SC_MeshSelect>
+    </SC_MeshField>
+    <SC_MeshNote v-if="tor">{{ t('mesh.blockedTor') }}</SC_MeshNote>
+    <SC_MeshNote v-else-if="mode === 'server'">{{ t('mesh.rns.ifaces.serverHint') }}</SC_MeshNote>
+    <SC_MeshNote v-else-if="mode === 'modem'">{{ t('mesh.rns.ifaces.modemHint') }}</SC_MeshNote>
+    <SC_MeshNote v-else>{{ t('mesh.rns.ifaces.hubHint') }}</SC_MeshNote>
+    <SC_MeshForm @submit.prevent="addEndpoint">
       <SC_MeshField>
-        {{ t('mesh.connect.host') }}
+        {{ mode === 'server' ? t('mesh.rns.ifaces.bind') : t('mesh.connect.host') }}
         <SC_MeshInput v-model="host" autocomplete="off" spellcheck="false" />
       </SC_MeshField>
       <SC_MeshFieldNarrow>
         {{ t('mesh.connect.port') }}
         <SC_MeshInput v-model="port" inputmode="numeric" autocomplete="off" />
       </SC_MeshFieldNarrow>
-      <Button variant="soft" type="submit" :disabled="!hubValid">{{
-        t('mesh.channels.add')
+      <Button variant="soft" type="submit" :disabled="!endpointValid">{{
+        mode === 'server' ? t('mesh.rns.ifaces.enable') : t('mesh.channels.add')
       }}</Button>
     </SC_MeshForm>
 
@@ -104,10 +114,12 @@ const {
   meta,
   remove,
   toggleLan,
+  mode,
+  tor,
   host,
   port,
-  hubValid,
-  addHub,
+  endpointValid,
+  addEndpoint,
   rnodeSupported,
   ports,
   rnodePort,

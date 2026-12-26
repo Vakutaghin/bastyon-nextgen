@@ -3,11 +3,19 @@
 
 use serde::{Deserialize, Serialize};
 
-/// Интерфейс Reticulum: хаб сообщества по TCP, LAN или RNode по USB.
+/// Настройки одного интерфейса Reticulum для десктопа и Android.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum IfaceConfig {
     Tcp {
+        host: String,
+        port: u16,
+    },
+    Modem {
+        host: String,
+        port: u16,
+    },
+    Server {
         host: String,
         port: u16,
     },
@@ -30,6 +38,8 @@ impl IfaceConfig {
     pub fn kind(&self) -> &'static str {
         match self {
             IfaceConfig::Tcp { .. } => "tcp",
+            IfaceConfig::Modem { .. } => "modem",
+            IfaceConfig::Server { .. } => "server",
             IfaceConfig::Auto => "auto",
             IfaceConfig::Rnode { .. } => "rnode",
         }
@@ -38,7 +48,10 @@ impl IfaceConfig {
     /// Имя интерфейса для статуса и событий.
     pub fn name(&self) -> String {
         match self {
-            IfaceConfig::Tcp { host, port } => format!("{host}:{port}"),
+            IfaceConfig::Tcp { host, port } | IfaceConfig::Modem { host, port } => {
+                format!("{host}:{port}")
+            }
+            IfaceConfig::Server { host, port } => format!("TCPServerInterface/{host}:{port}"),
             IfaceConfig::Auto => "LAN".to_string(),
             IfaceConfig::Rnode { port, .. } => format!("RNode {port}"),
         }
@@ -58,6 +71,7 @@ pub struct StartOptions {
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Started {
+    pub codec2: bool,
     pub address: String,
     pub identity_hash: String,
 }
@@ -106,6 +120,8 @@ pub struct Custom {
 #[derive(Debug, Default, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LxmfFields {
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub locations: Vec<LxmfLocation>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reply_to: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -120,6 +136,16 @@ pub struct LxmfFields {
     pub continuation_of: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub renderer: Option<u8>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LxmfLocation {
+    pub source: Option<String>,
+    pub latitude_e6: i32,
+    pub longitude_e6: i32,
+    pub accuracy_cm: u16,
+    pub time: u64,
 }
 
 /// Вложение LXMF: картинка (FIELD_IMAGE), файл (FIELD_FILE_ATTACHMENTS) или

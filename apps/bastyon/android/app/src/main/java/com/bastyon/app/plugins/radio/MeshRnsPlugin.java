@@ -340,7 +340,16 @@ public class MeshRnsPlugin extends Plugin {
      * разрешений на память). Узел может ответить страницей — она уходит в JS.
      */
     @PluginMethod
+    public void nomad(PluginCall call) {
+        transfer(call, call.getObject("request", new JSObject()));
+    }
+
+    @PluginMethod
     public void download(PluginCall call) {
+        transfer(call, null);
+    }
+
+    private void transfer(PluginCall call, JSObject request) {
         String node = call.getString("node", "");
         String path = call.getString("path", "");
         File dir = new File(getContext().getCacheDir(), "reticulum");
@@ -350,7 +359,8 @@ public class MeshRnsPlugin extends Plugin {
                 return;
             }
             try {
-                JSObject got = new JSObject(RnsNative.download(node, path, dir.getAbsolutePath()));
+                JSObject got = new JSObject(request == null ? RnsNative.download(node, path, dir.getAbsolutePath())
+                        : RnsNative.nomad(request.toString()));
                 if (!"file".equals(got.getString("kind"))) {
                     call.resolve(got);
                     return;
@@ -363,7 +373,11 @@ public class MeshRnsPlugin extends Plugin {
                         .setType(mime != null ? mime : "application/octet-stream")
                         .putExtra(Intent.EXTRA_TITLE, name);
                 getActivity().runOnUiThread(() -> {
-                    discardPending();
+                    if (pendingFile != null) {
+                        new File(got.getString("path")).delete();
+                        call.reject("rns_error: busy", "rns_error");
+                        return;
+                    }
                     pendingFile = new File(got.getString("path"));
                     pendingName = name;
                     startActivityForResult(call, intent, "downloadPicked");
@@ -393,21 +407,28 @@ public class MeshRnsPlugin extends Plugin {
             return;
         }
         pages.execute(() -> {
+            long size = 0;
             try (InputStream in = new FileInputStream(file);
                  OutputStream out = getContext().getContentResolver().openOutputStream(target)) {
                 if (out == null) throw new IOException("no output stream");
                 byte[] buf = new byte[64 * 1024];
-                long size = 0;
+
                 for (int n; (n = in.read(buf)) > 0; ) {
                     out.write(buf, 0, n);
                     size += n;
                 }
-                call.resolve(new JSObject().put("kind", "saved").put("name", name).put("size", size));
-            } catch (IOException e) {
+                out.flush();
+                if (size != file.length()) throw new IOException("short write");
+            } catch (IOException | RuntimeException e) {
+                // ACTION_CREATE_DOCUMENT provides a newly created document.
+                try { getContext().getContentResolver().delete(target, null, null); }
+                catch (RuntimeException ignored) {}
                 call.reject("rns_error: " + e.getMessage(), "rns_error");
+                return;
             } finally {
                 file.delete();
             }
+            call.resolve(new JSObject().put("kind", "saved").put("name", name).put("size", size));
         });
     }
 

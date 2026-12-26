@@ -24,6 +24,28 @@ final class MeshKeepAlive {
 
     private MeshKeepAlive() {}
 
+    private static final String PREFS = "mesh_service";
+    private static final String ENABLED = "enabled";
+
+    static synchronized void load(Context ctx) {
+        state.setEnabled(ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .getBoolean(ENABLED, true));
+    }
+
+    static synchronized boolean enabled() {
+        return state.enabled();
+    }
+
+    static synchronized boolean setEnabled(Context ctx, boolean enabled) {
+        // Called on the Capacitor plugin thread. Keep live connections and
+        // autoconnect settings independent of the foreground-service option.
+        if (!ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+                .putBoolean(ENABLED, enabled).commit()) return false;
+        state.setEnabled(enabled);
+        refresh(ctx);
+        return true;
+    }
+
     static synchronized void setTexts(Context ctx, String key, String title, String text, String channel) {
         texts.put(key, new String[] {title, text, channel});
         if (state.needed()) refresh(ctx);
@@ -53,7 +75,7 @@ final class MeshKeepAlive {
 
     private static void refresh(Context ctx) {
         Map<String, String> holders = state.labels();
-        if (holders.isEmpty()) {
+        if (!state.needed()) {
             MeshRadioService.stop(ctx);
             return;
         }

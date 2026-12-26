@@ -42,23 +42,13 @@
       <Button html-type="submit" :disabled="!nameValid">{{ t('mesh.mt.channels.create') }}</Button>
     </SC_MeshForm>
 
-    <SC_MeshSubtitle>{{ t('mesh.mt.channels.addLink') }}</SC_MeshSubtitle>
-    <SC_MeshNote>{{ t('mesh.mt.channels.linkHint') }}</SC_MeshNote>
-    <SC_MeshForm @submit.prevent="addFromLink">
-      <SC_MeshField>
-        <SC_MeshInput
-          v-model="link"
-          placeholder="https://meshtastic.org/e/#…"
-          autocomplete="off"
-          spellcheck="false"
-        />
-      </SC_MeshField>
-      <Button html-type="submit" :disabled="!linkValid">{{ t('mesh.channels.add') }}</Button>
-    </SC_MeshForm>
+    <ChannelSets v-slot="{ scan }"><QrScanner @decoded="scan" /></ChannelSets>
   </SC_MeshCard>
 </template>
 
 <script setup lang="ts">
+import QrScanner from '@/b-components/qr-scanner/qr-scanner.vue'
+import ChannelSets from '@/ui/meshtastic/channel-sets.vue'
 import Button from '@/components/button'
 import {
   SC_MeshBadge,
@@ -78,18 +68,6 @@ import {
   SC_MeshSubtitle,
 } from './mesh-page.styled'
 import { useMtChannels } from '@/features/mesh/use-mt-channels'
-const {
-  t,
-  channels,
-  openMtChannel,
-  kindText,
-  share,
-  name,
-  nameValid,
-  create,
-  link,
-  linkValid,
-  addFromLink,
-  confirmRemove,
-} = useMtChannels()
+const { t, channels, openMtChannel, kindText, share, name, nameValid, create, confirmRemove } =
+  useMtChannels()
 </script>

@@ -10,6 +10,26 @@ export interface HistoryRange {
   check?: () => void
 }
 
+export async function exportHistory(
+  d: MeshDialogRecord,
+  receipts: ReturnType<typeof meshReceipts>,
+  range: HistoryRange,
+  active: () => boolean
+) {
+  const checkOwner = () => {
+    if (!active()) throw new Error('Mesh account changed')
+  }
+  const rows = await readHistory(d, receipts, {
+    ...range,
+    check: () => {
+      range.check?.()
+      checkOwner()
+    },
+  })
+  checkOwner()
+  return rows
+}
+
 export async function readHistory(
   d: MeshDialogRecord,
   receipts: ReturnType<typeof meshReceipts>,

@@ -134,7 +134,8 @@ export function meshReceive(ingest: (msg: Incoming) => Promise<void>) {
     m: Extract<RnsEvent, { kind: 'message' }>,
     self: string,
     fromName: string | null,
-    active: () => boolean = () => true
+    active: () => boolean = () => true,
+    remember?: (samples: import('../reticulum/locations').LocationSample[]) => void
   ): Promise<void> {
     const signature = lxmfSignature(m)
     if (signature === 'invalid') return
@@ -155,6 +156,8 @@ export function meshReceive(ingest: (msg: Incoming) => Promise<void>) {
         routes.learn(binding, 'lxmf', { net: 'lxmf', dest: m.from })
       }
     }
+    if (!active()) return
+    if (signature === 'verified' && m.fields?.locations?.length) remember?.(m.fields.locations)
     const { content, relation } =
       signature === 'verified' ? lxmfContent(m) : { content: m.content, relation: undefined }
     const text = m.title && content ? `${m.title}\n${content}` : content || m.title
@@ -164,7 +167,13 @@ export function meshReceive(ingest: (msg: Incoming) => Promise<void>) {
       mime: a.mime,
       data: fromBase64(a.data),
     }))
-    if (!text && attachments.length === 0) return
+    if (!text && attachments.length === 0) {
+      // Only acknowledge an understood telemetry-only packet. Leave unknown
+      // content available for a newer receiver.
+      if (signature === 'verified' && m.fields?.locations?.length && remember)
+        discardLxmf(m.receipt)
+      return
+    }
     await ingest({
       network: 'lxmf',
       selfKey: self,
@@ -267,7 +276,10 @@ export function notifyIncoming(dialog: MeshDialogRecord, record: MeshMessageReco
       ui.isMeshMuted(
         dialog.id,
         dialog.id.split(':owner:')[1] ??
-          (dialog.peerKey && useMeshRoutesStore().contactForDest(dialog.peerKey, dialog.network)),
+          (dialog.network === 'rrc'
+            ? null
+            : dialog.peerKey &&
+              useMeshRoutesStore().contactForDest(dialog.peerKey, dialog.network)),
         owner
       )
     )

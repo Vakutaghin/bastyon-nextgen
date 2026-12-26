@@ -7,6 +7,7 @@
       </SC_MeshCardTitle>
     </SC_MeshCardHead>
 
+    <MtDiagnostics />
     <SC_MeshNote v-if="nodes.length === 0">{{ t('mesh.mt.nodes.empty') }}</SC_MeshNote>
 
     <template v-else>
@@ -53,6 +54,7 @@
 </template>
 
 <script setup lang="ts">
+import MtDiagnostics from '@/ui/meshtastic/diagnostics.vue'
 import Button from '@/components/button'
 import {
   SC_MeshBadge,
