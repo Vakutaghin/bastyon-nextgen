@@ -1,3 +1,4 @@
+import { checkMarkdownPaste } from './support/composer-markdown'
 import { test, expect, type Page } from '@playwright/test'
 import { useMockNode, type MockNodeData } from './support/mock-node'
 
@@ -122,4 +123,9 @@ test('категория добавляет все теги, сохраняя н
   }
   await expect(picker.locator('option[value="c5"]')).toBeDisabled()
   await expect(picker).toHaveValue('')
+})
+
+test('Вставка Markdown в пост и статью', async ({ page }) => {
+  const editor = await openComposer(page)
+  await checkMarkdownPaste(editor)
 })

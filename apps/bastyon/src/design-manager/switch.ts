@@ -69,7 +69,8 @@ function blockMessage(hasEdits: () => boolean): string | undefined {
     // Как при открытии песочных часов. Пропущенное подтверждение может
     // прийти после клика. Переход всё равно требует явного согласия.
     void pending.checkWithNode()
-    if (pending.items.length) return t('header.designPending', { total: pending.items.length })
+    const total = pending.awaitingBlock().length
+    if (total) return t('header.designPending', { total })
   }
 }
 

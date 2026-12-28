@@ -39,6 +39,18 @@ export const SC_Bar = styled.header`
     flex: none;
   }
 
+  @media (max-width: ${() => BREAKPOINTS.MOBILE}) {
+    .tools[data-scheduled] {
+      flex-shrink: 1;
+    }
+
+    .tools[data-scheduled] > button[data-icon] {
+      flex: 0 1 var(--orbit-target);
+      min-width: 32px;
+      padding-inline: 4px;
+    }
+  }
+
   .tools > button {
     position: relative;
   }

@@ -2,7 +2,7 @@
  * Извлечение метаданных из медиа-файлов перед загрузкой в комнату:
  * - {@link extractImageDimensions} — натуральные размеры (или null если не картинка)
  * - {@link extractVideoMetadata} — duration + размеры + first-frame poster (JPEG blob).
- *   Poster НЕ шифруется — клиенты видят превью до расшифровки самого видео.
+ *   Превью и файл защищаются отдельно при отправке.
  * - {@link stripPhotoMetadata} — фото без EXIF (место съёмки, модель, время).
  * - {@link prepareChatPhoto} — фото для чата: без EXIF и не больше 2048 px.
  */
@@ -213,9 +213,11 @@ export function extractVideoMetadata(
     }) => {
       if (done) return
       done = true
+      clearTimeout(timeout)
       URL.revokeObjectURL(url)
       resolve(result)
     }
+    const timeout = setTimeout(() => finalize({ duration: 0, w: 0, h: 0, posterBlob: null }), 10000)
     video.onerror = () => finalize({ duration: 0, w: 0, h: 0, posterBlob: null })
     video.onloadedmetadata = () => {
       const duration = isFinite(video.duration) ? video.duration : 0

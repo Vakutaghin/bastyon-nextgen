@@ -84,7 +84,7 @@ const link = (c: Category) => ({ name: 'category', params: { id: String(c.id) } 
 <style scoped>
 .mega {
   display: grid;
-  grid-template-columns: 344px 1fr;
+  grid-template-columns: min(344px, 45%) minmax(0, 1fr);
   max-height: calc(100vh - 140px);
   border-radius: 0 0 var(--radius-xl) var(--radius-xl);
   background: var(--surface);
@@ -122,7 +122,13 @@ const link = (c: Category) => ({ name: 'category', params: { id: String(c.id) } 
   text-decoration: none;
 }
 
+.mega__root span,
+.mega__panel {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
 .mega__root .ui-icon {
+  flex: none;
   color: var(--text3);
 }
 
@@ -159,7 +165,7 @@ const link = (c: Category) => ({ name: 'category', params: { id: String(c.id) } 
 .mega__groups {
   margin-top: 20px;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr));
   gap: 28px 40px;
 }
 

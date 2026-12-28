@@ -40,6 +40,7 @@
   --gutter: 24px;
   --page-pad: 24px;
   --tabbar-h: 64px;
+  --catalog-nav-height: 57px;
 
   /* Layers */
   --z-header: 100;

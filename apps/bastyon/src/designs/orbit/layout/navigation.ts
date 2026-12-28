@@ -12,6 +12,7 @@ import {
   Blocks,
   Bookmark,
   Bug,
+  CalendarClock,
   CircleHelp,
   CirclePlay,
   Crown,
@@ -58,6 +59,7 @@ export type Command =
   | 'switchAccount'
   | 'signout'
   | 'pending'
+  | 'scheduled'
   | 'update'
   | 'compose'
   | 'refresh'
@@ -119,6 +121,7 @@ export const actions = {
   services: ['miniapps.pageTitle', LayoutGrid],
   notifications: ['header.notifications', Bell],
   pending: ['header.pendingTitle', Hourglass],
+  scheduled: ['header.scheduledTitle', CalendarClock],
   messenger: ['bottomNav.messenger', MessageCircle],
   tor: ['Tor', ShieldCheck],
   ipfs: ['IPFS', Globe],

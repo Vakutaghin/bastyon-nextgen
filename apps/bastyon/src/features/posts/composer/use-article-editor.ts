@@ -8,6 +8,8 @@ import type { ChainedCommands, Editor, Extensions } from '@tiptap/core'
 import type { ArticleContent } from '@/blockchain/core/actions/post-action'
 import { useArticleImages } from '@/features/posts/composer/use-article-images'
 import { imageFiles } from '@/features/posts/composer/use-composer-files'
+import { markdownSource, readMarkdown } from './markdown-input'
+import { renderArticleMarkdown } from './article-markdown'
 import { articleToDoc, docToArticle } from '@/features/posts/composer/article-doc'
 export interface ArticleEditorProps {
   modelValue?: ArticleContent | null
@@ -67,6 +69,12 @@ export function useArticleEditor(
       attributes: { 'aria-label': t('postComposer.articlePlaceholder'), 'aria-multiline': 'true' },
       handleKeyDown: (_view, event) => onEditorKeydown(event),
       handlePaste: (_view, event) => {
+        if (props.disabled) return false
+        const source = markdownSource(event.clipboardData, !editor.value?.isActive('codeBlock'))
+        if (source) {
+          void insertMarkdown(source)
+          return true
+        }
         const files = imageFiles(event.clipboardData)
         if (!files.length) return false
         void insertImages(files)
@@ -74,9 +82,14 @@ export function useArticleEditor(
       },
       handleDrop: (view, event, _slice, moved) => {
         if (moved) return false
+        const source = markdownSource(event.dataTransfer)
         const files = imageFiles(event.dataTransfer)
-        if (!files.length) return false
+        if (props.disabled || (!source && !files.length)) return false
         const at = view.posAtCoords({ left: event.clientX, top: event.clientY })?.pos
+        if (source) {
+          void insertMarkdown(source, at)
+          return true
+        }
         void insertImages(files, at)
         return true
       },
@@ -89,6 +102,21 @@ export function useArticleEditor(
     },
     onSelectionUpdate: ({ editor: current }) => syncSlash(current),
   })
+
+  async function insertMarkdown(source: File | string, at?: number) {
+    const current = editor.value
+    if (!current) return
+    const { doc, selection } = current.state
+    const text = await readMarkdown(source)
+    if (!text || props.disabled || current.isDestroyed || current.state.doc !== doc) return
+    const html = renderArticleMarkdown(text)
+    if (html)
+      current
+        .chain()
+        .focus()
+        .insertContentAt(at ?? { from: selection.from, to: selection.to }, html)
+        .run()
+  }
 
   const { imageInputRef, uploading, insertImages, onImagesPicked } = useArticleImages(
     () => editor.value,

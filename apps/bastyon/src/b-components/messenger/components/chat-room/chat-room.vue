@@ -2,7 +2,14 @@
   <SC_ChatRoomContainer ref="containerRef" :data-drag="composer?.isDragging">
     <!-- Чат с поддержкой: сведения о приложении одной кнопкой (закреплена над перепиской). -->
     <SupportReportBar
-      v-if="!inviteMode && !pendingInvite && isSupportChat && activeRoomId"
+      v-if="
+        !inviteMode &&
+        !pendingInvite &&
+        isSupportChat &&
+        activeRoomId &&
+        !meshRoute?.viaMesh &&
+        !meshRoute?.blocked
+      "
       :chat-id="activeRoomId"
     />
 
@@ -220,7 +227,7 @@ import { usePartnerInfo } from '@/features/messenger/room/use-partner-info'
 import MeshAddresses from './mesh-addresses.vue'
 import MeshRouteBar from './mesh-route-bar.vue'
 import SupportReportBar from '../support-report/support-report-bar.vue'
-import { useSupportChat } from '../support-report/use-support-chat'
+import { useSupportChat } from '@/features/messenger/room/use-support-chat'
 import { supportReportPreview } from '@/features/messenger/lib/support-report-preview'
 import { useMessengerPrivacyStore } from '@/features/messenger/store/messenger-privacy-store'
 import {

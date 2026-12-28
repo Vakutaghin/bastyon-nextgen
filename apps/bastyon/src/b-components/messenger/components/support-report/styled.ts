@@ -182,6 +182,7 @@ export const SC_ConsentNote = styled.p`
 `
 
 export const SC_ConsentPreviewLabel = styled.div`
+  overflow-wrap: anywhere;
   font-size: 13px;
   font-weight: 500;
   color: var(--ui-text-muted);

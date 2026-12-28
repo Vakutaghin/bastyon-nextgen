@@ -96,8 +96,8 @@ test('«Сведения о приложении»: окно между стро
   await login.locator('input, textarea').first().fill(MNEMONIC)
   await login.getByRole('button', { name: 'Войти' }).click()
   await expect(login).toBeHidden({ timeout: 30_000 })
-  await settleOfflineMessenger(page, DATA.profiles)
   await page.getByRole('navigation').getByRole('button', { name: 'Чаты', exact: true }).click()
+  await settleOfflineMessenger(page, DATA.profiles)
 
   // Чат с поддержкой. Сервер чатов закрыт: комнаты нет, собеседника по ней
   // не узнать — его адрес отдаёт подменённая функция стора.
@@ -136,6 +136,7 @@ test('«Сведения о приложении»: окно между стро
   await page.getByRole('button', { name: 'Отправить сведения о приложении' }).click()
   const dialog = page.getByRole('dialog', { name: 'Отправить сведения о приложении?' })
   await expect(dialog.locator('pre')).toBeVisible({ timeout: 15_000 })
+  await expect(dialog).toContainText(/bastyon-report-.*\.json/)
   const send = dialog.getByRole('button', { name: 'Отправить' })
   await expect(send).toBeVisible()
 

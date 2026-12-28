@@ -9,7 +9,7 @@ import { SC_Invite } from './rows.styled'
 
 const props = defineProps<{ dialog?: Dialog; chatId: string; inviterId: string }>()
 const { t } = useI18n()
-const { title, state, declining, accept, decline } = useChatInvite(props)
+const { title, invitedAt, state, declining, accept, decline } = useChatInvite(props)
 </script>
 <template>
   <SC_Invite data-testid="chat-invite">
@@ -20,6 +20,7 @@ const { title, state, declining, accept, decline } = useChatInvite(props)
       :image="dialog.partner.avatar"
     />
     <h3>{{ title }} <TopicLink topic="chats#invites" /></h3>
+    <small v-if="invitedAt">{{ invitedAt }}</small>
     <p v-if="state === 'gone' || state === 'failed'" role="alert">
       {{ t('messenger.invite.' + state) }}
     </p>

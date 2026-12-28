@@ -46,7 +46,7 @@ const {
   senderPrefix,
   lastMessagePreview,
   invitePreview,
-  formatTime,
+  rowTime,
   isMine,
   lastMark,
   lastFailed,
@@ -167,9 +167,7 @@ async function apply() {
           <BellOff v-if="dialog.muted" :size="14" :aria-label="t('messenger.notifyMuted')" />
           <AtSign v-if="onlyMentions" :size="14" :aria-label="t('messenger.notifyMentions')" />
           <EyeOff v-if="screenedTitle" :size="14" :aria-label="screenedTitle" />
-          <time>{{
-            formatTime(lastMessage?.timestamp ?? (dialog.invite ? dialog.createdAt : undefined))
-          }}</time>
+          <time v-if="rowTime">{{ rowTime }}</time>
         </template>
         <template #detail>
           <small v-if="callAction" class="call">

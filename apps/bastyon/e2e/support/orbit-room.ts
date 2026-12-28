@@ -55,6 +55,8 @@ async function seed(page: Page, width = 1440) {
       })
     }
     stores.get('messenger')!.loadMoreMessages = async (chatId: string) => {
+      const { loadOlderPage } = window as Window & { loadOlderPage?: () => Promise<boolean | void> }
+      if ((await loadOlderPage?.()) === false) return
       const messages = chat.messages as Record<string, unknown[]>
       messages[chatId]!.unshift({
         id: '$older',

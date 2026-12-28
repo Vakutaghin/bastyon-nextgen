@@ -2,6 +2,7 @@
 import { useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { X } from '@lucide/vue'
+import { scrollReader } from '@/helpers/a11y/scroll-reader'
 import { layerRoot } from '@/services/layers/layer-root'
 import OrbitButton from '../controls/orbit-button.vue'
 import { useDialog } from './use-dialog'
@@ -54,7 +55,13 @@ const { setBackdrop, setDialog, start, outside } = useDialog(
             <X :size="21" aria-hidden="true" />
           </OrbitButton>
         </header>
-        <div><slot /></div>
+        <div
+          :tabindex="placement === 'reader' ? -1 : undefined"
+          @keydown.self="placement === 'reader' && scrollReader($event)"
+          :data-autofocus="placement === 'reader' || undefined"
+        >
+          <slot />
+        </div>
         <footer v-if="$slots.actions"><slot name="actions" /></footer>
       </SC_Dialog>
     </SC_Backdrop>

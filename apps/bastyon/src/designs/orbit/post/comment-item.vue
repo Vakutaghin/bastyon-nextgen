@@ -64,7 +64,7 @@ const menu = computed(() => {
     items.push({
       id: 'mention',
       label: t('comments.replyToAuthor'),
-      disabled: form.replySubmitting.value,
+      disabled: form.replyUploading.value,
     })
   if (edit.canEditComment(c))
     items.push({ id: 'edit', label: t('comments.edit'), disabled: !!edit.editingCommentId.value })
@@ -188,7 +188,7 @@ const { feedback, copy } = useCopyLink(() =>
         <OrbitButton
           v-if="canWrite"
           variant="ghost"
-          :disabled="form.replySubmitting.value"
+          :disabled="form.replyUploading.value"
           @click="reply(comment)"
           >{{ t('comments.reply') }}</OrbitButton
         >

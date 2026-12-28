@@ -1,6 +1,7 @@
 <template>
   <SC_ImageMessage>
     <SC_ImageFrame
+      :ref="observe"
       :aspect="aspectRatio"
       :is-local="isLocal"
       :style="frameStyle"
@@ -48,7 +49,7 @@ import { ref, computed, watch, onUnmounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { Message } from '@/features/messenger/types'
 import { useMessengerStore } from '@/features/messenger/store'
-import { useTorMedia } from '@/composables/use-tor-media'
+import { useVisibleMedia } from '@/features/messenger/room/use-visible-media'
 import { useCloseOnBack } from '@/composables/use-back-button'
 import MediaDownloadButton from '@/components/media-download-button/media-download-button.vue'
 import {
@@ -70,7 +71,7 @@ const props = defineProps<{
 
 const { t } = useI18n()
 const store = useMessengerStore()
-const { mediaBlocked } = useTorMedia()
+const { visible, observe } = useVisibleMedia()
 
 const isLocal = computed(
   () => typeof props.message.url === 'string' && props.message.url.startsWith('blob:')
@@ -107,7 +108,10 @@ const frameStyle = computed(() =>
   size.value ? { width: `${Math.min(size.value.w, MAX_WIDTH)}px` } : {}
 )
 
-const alt = computed(() => props.message.info?.name || 'image')
+const alt = computed(() => {
+  const name = props.message.info?.name
+  return typeof name === 'string' && name ? name : 'image'
+})
 
 const resolvedSrc = ref<string | null>(null)
 const isLoading = ref(false)
@@ -116,35 +120,26 @@ const lightboxOpen = ref(false)
 /** Что сохраняет «Скачать» в просмотрщике: расшифрованная картинка или её адрес. */
 const downloadSrc = computed<string>(() => resolvedSrc.value ?? '')
 
-const needsDecrypt = computed(() => {
-  if (isLocal.value) return false
-  return !!props.message.info?.secrets
-})
-
-const ensureSrc = async () => {
-  if (resolvedSrc.value || isLoading.value) return
+let generation = 0
+async function ensureSrc(refresh = false) {
+  if (isLoading.value) return
   if (isLocal.value) {
     resolvedSrc.value = props.message.url || null
     return
   }
-  if (!needsDecrypt.value && !mediaBlocked.value) {
-    // Не зашифровано — браузер сам подтянет mxc/http
-    resolvedSrc.value = props.message.info?.httpUrl || props.message.url || null
-    return
-  }
-  // Зашифровано — или Tor: webview не грузит <img> сам (CSP), тянем через
-  // matrixFetch (torified) в blob (V21). Незашифрованное fetchAndDecryptMedia
-  // пропускает как есть.
+  if (!visible.value && !refresh) return
+  const seq = ++generation
   isLoading.value = true
   decryptFailed.value = false
   try {
-    const url = await store.fetchAndDecryptMedia(props.message, 'image/jpeg')
-    if (url) resolvedSrc.value = url
-    else decryptFailed.value = true
-  } catch (_e) {
-    decryptFailed.value = true
+    const url = await store.fetchAndDecryptMedia(props.message, 'image/jpeg', refresh)
+    if (seq !== generation) return
+    resolvedSrc.value = url
+    decryptFailed.value = !url
+  } catch {
+    if (seq === generation) decryptFailed.value = true
   } finally {
-    isLoading.value = false
+    if (seq === generation) isLoading.value = false
   }
 }
 
@@ -163,7 +158,7 @@ const onImageError = () => {
 const retry = () => {
   resolvedSrc.value = null
   decryptFailed.value = false
-  ensureSrc()
+  void ensureSrc(true)
 }
 
 const openLightbox = () => {
@@ -185,25 +180,16 @@ const onEsc = (e: KeyboardEvent) => {
 }
 
 watch(
-  () => props.message.id,
+  [() => props.message.id, () => props.message.url, visible],
   () => {
+    generation++
+    isLoading.value = false
     resolvedSrc.value = null
     loadedSize.value = null
     decryptFailed.value = false
-    ensureSrc()
+    void ensureSrc()
   },
   { immediate: true }
-)
-
-// Своё фото: пока готовилось — выбранный снимок, потом — подготовленный
-// (новая ссылка). Выбранный мог и не показаться (HEIC) — подготовленный покажем.
-watch(
-  () => props.message.url,
-  (url) => {
-    if (!isLocal.value || !url || url === resolvedSrc.value) return
-    resolvedSrc.value = url
-    decryptFailed.value = false
-  }
 )
 
 watch(lightboxOpen, (open) => {

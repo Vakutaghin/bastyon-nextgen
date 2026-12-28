@@ -36,7 +36,7 @@ export const SC_Sections = styled.div`
   margin: 0 auto;
   gap: 12px;
 
-  @media (max-width: ${BREAKPOINTS.MOBILE}) {
+  @media (max-width: ${() => BREAKPOINTS.MOBILE}) {
     gap: 8px;
   }
 
@@ -62,7 +62,7 @@ export const SC_MessengerWrapper = styled.div`
     background-color: var(--ui-bg-elevated);
   }
 
-  @media (max-width: ${BREAKPOINTS.MOBILE}) {
+  @media (max-width: ${() => BREAKPOINTS.MOBILE}) {
     padding: 6px;
   }
 `
@@ -130,14 +130,21 @@ export const SC_Right = styled.div`
   gap: 10px;
   margin-left: 12px;
 
-  @media (max-width: ${BREAKPOINTS.TABLET}) {
+  @media (max-width: ${() => BREAKPOINTS.TABLET}) {
     gap: 6px;
     margin-left: 8px;
   }
 
-  @media (max-width: ${BREAKPOINTS.MOBILE}) {
+  @media (max-width: ${() => BREAKPOINTS.MOBILE}) {
     gap: 4px;
     margin-left: 4px;
+  }
+
+  @media (max-width: ${() => BREAKPOINTS.SMALL_MOBILE}) {
+    &:has([data-events='scheduled']) {
+      gap: 0;
+      margin-left: 0;
+    }
   }
 
   ${() => SHELL.RAIL} & {

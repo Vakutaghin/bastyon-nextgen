@@ -56,7 +56,7 @@ export function useIpfsViewer() {
   const phase = ref<Phase>('loading')
   const slow = ref(false)
   const progress = ref<{ done: number; total: number } | null>(null)
-  const failure = ref({ heading: '', detail: '' })
+  const failure = ref({ heading: '', detail: '', retryable: false })
   const name = ref<NameInfo | null>(null)
   const file = ref<ViewFile | null>(null)
   const preview = shallowRef<Preview | null>(null)
@@ -141,12 +141,23 @@ export function useIpfsViewer() {
     phase.value = 'error'
     if (e instanceof TransportError && e.reason === 'timeout') {
       failure.value = {
+        retryable: true,
         heading: t('header.ipfsViewerNotFound'),
         detail: t('header.ipfsViewerNotFoundDetail'),
       }
       return
     }
-    failure.value = { heading: t('header.ipfsViewerFailed'), detail: webErrorText(e, null) }
+    failure.value = {
+      heading: t('header.ipfsViewerFailed'),
+      detail: webErrorText(e, null),
+      retryable: e instanceof TransportError,
+    }
+  }
+
+  function retry(): void {
+    if (!viewer.open || phase.value !== 'error' || !failure.value.retryable || !current.value)
+      return
+    void load(current.value)
   }
 
   async function load(target: IpfsTarget): Promise<void> {
@@ -362,6 +373,7 @@ export function useIpfsViewer() {
     loadingHeading,
     loadingDetail,
     failure,
+    retry,
     file,
     preview,
     noPreviewText,

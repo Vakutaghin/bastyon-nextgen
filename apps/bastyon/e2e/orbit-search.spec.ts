@@ -203,12 +203,24 @@ test('IPFS - публичный файл, приватное подтвержд�
       contentType: 'text/javascript',
       body: `
  export function stopIpfsNode(){}
- export async function loadIpfsNode(){return {openIpfs:async()=>({entity:{kind:'file',size:5,chunks:(async function*(){yield new TextEncoder().encode('hello')})()}})}}`,
+ import { TransportError } from '/src/helpers/ipfs/ipfs-errors.ts'
+ let first = true
+ export async function loadIpfsNode(){return {openIpfs:async()=>{
+   if (first) { first = false; throw new TransportError('timeout', 'test') }
+   return {entity:{kind:'file',size:5,chunks:(async function*(){yield new TextEncoder().encode('hello')})()}}
+ }}}`,
     })
   )
   const calls = await setup(page)
   await open(page)
   await paste(page, 'ipfs://' + cid + '/readme.txt')
+  const viewer = page.getByRole('dialog')
+  await expect(viewer.getByRole('alert')).toContainText('Не удалось получить данные из IPFS')
+  await page.setViewportSize({ width: 355, height: 533 })
+  const retry = viewer.getByRole('button', { name: 'Повторить', exact: true })
+  await expect(retry).toBeInViewport({ ratio: 1 })
+  await retry.click()
+  await page.setViewportSize({ width: 1440, height: 850 })
   await expect(page.getByRole('dialog').locator('pre')).toHaveText('hello')
   await page.keyboard.press('Escape')
   await open(page)

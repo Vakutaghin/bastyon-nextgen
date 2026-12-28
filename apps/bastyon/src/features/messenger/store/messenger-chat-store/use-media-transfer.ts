@@ -14,6 +14,10 @@ export function useMediaTransfer(chatCrypto: ChatCrypto) {
 
   /** Кэш расшифрованных blob-URL по eventId — чтобы не дешифровать одно и то же повторно. */
   const decryptedMediaUrls = new Map<string, string>()
+  const pending = new Map<string, Promise<string | null>>()
+  let generation = 0
+  const cacheKey = (message: Message) =>
+    JSON.stringify([message.chatId, message.id, message.url, message.info?.httpUrl])
 
   /**
    * Секрет вложения (ключ файла), развёрнутый pcrypto. Голосовому он нужен
@@ -115,11 +119,50 @@ export function useMediaTransfer(chatCrypto: ChatCrypto) {
     if (!message.url) throw new Error('Missing attachment URL')
     const local = localMediaBlob(message.url)
     if (local) return local
-    const response = await (
-      await import('@/helpers/api/request')
-    ).matrixFetch(message.info?.httpUrl || message.url, { mode: 'cors' })
-    if (!response.ok) throw new Error(`HTTP ${response.status}`)
-    const raw = await response.blob()
+    const run = generation
+    const { matrixFetch } = await import('@/helpers/api/request')
+    const primary = message.info?.httpUrl || message.url
+    const alternate =
+      message.type === 'image' && message.url !== primary && /^https?:/.test(message.url)
+        ? message.url
+        : null
+    async function download() {
+      for (let attempt = 0; ; attempt++) {
+        if (run !== generation) throw new Error('Session changed')
+        const controller = new AbortController()
+        const timeout =
+          message.type === 'image' ? setTimeout(() => controller.abort(), 30000) : undefined
+        let retryable = true
+        try {
+          const address = attempt && alternate ? alternate : primary
+          const response = await matrixFetch(address, { mode: 'cors', signal: controller.signal })
+          if (!response.ok) {
+            retryable =
+              response.status >= 500 ||
+              response.status === 408 ||
+              (attempt === 0 && !!alternate && response.status === 404)
+            throw new Error('HTTP ' + response.status)
+          }
+          const data = await response.blob()
+          if (message.type === 'image' && (!data.size || data.type.startsWith('text/')))
+            throw new Error('Invalid image response')
+          return data
+        } catch (error) {
+          if (
+            message.type !== 'image' ||
+            attempt >= 2 ||
+            !retryable ||
+            (!controller.signal.aborted && (error as Error).name === 'AbortError')
+          )
+            throw error
+        } finally {
+          clearTimeout(timeout)
+        }
+        await new Promise((resolve) => setTimeout(resolve, 400 * (attempt + 1)))
+      }
+    }
+    const raw = await download()
+    if (run !== generation) throw new Error('Session changed')
     const blob =
       message.type === 'audio' && message.info?.secrets
         ? await decryptAudioData(raw, message)
@@ -135,20 +178,30 @@ export function useMediaTransfer(chatCrypto: ChatCrypto) {
    */
   const fetchAndDecryptMedia = async (
     message: Message,
-    fallbackMime = 'application/octet-stream'
+    fallbackMime = 'application/octet-stream',
+    refresh = false
   ): Promise<string | null> => {
     if (!message.url) return null
-    const cached = decryptedMediaUrls.get(message.id)
-    if (cached) return cached
-
+    const key = cacheKey(message)
+    const cached = decryptedMediaUrls.get(key)
+    if (cached && !refresh) return cached
+    const existing = pending.get(key)
+    if (existing) return existing
+    const run = generation
+    const task = attachmentBlob(message, fallbackMime)
+      .then((blob) => {
+        if (run !== generation) return null
+        const url = URL.createObjectURL(blob)
+        if (cached) URL.revokeObjectURL(cached)
+        decryptedMediaUrls.set(key, url)
+        return url
+      })
+      .catch(() => null)
+    pending.set(key, task)
     try {
-      const decrypted = await attachmentBlob(message, fallbackMime)
-      const url = URL.createObjectURL(decrypted)
-      decryptedMediaUrls.set(message.id, url)
-      return url
-    } catch (e) {
-      console.error('[ChatStore] fetchAndDecryptMedia failed:', e)
-      return null
+      return await task
+    } finally {
+      if (pending.get(key) === task) pending.delete(key)
     }
   }
 
@@ -165,6 +218,8 @@ export function useMediaTransfer(chatCrypto: ChatCrypto) {
         /* ignore */
       }
     }
+    generation++
+    pending.clear()
     decryptedMediaUrls.clear()
     fileSecrets.clear()
   }

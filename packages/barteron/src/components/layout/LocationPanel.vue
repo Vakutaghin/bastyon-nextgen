@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, onBeforeUnmount, ref, shallowRef } from 'vue'
 import { useMarketI18n as useI18n } from '../../i18n'
-import type { FoundPlace } from '../../api/geo'
+import type { Region } from '../../lib/regions'
+import { searchRegions, type FoundPlace } from '../../api/geo'
 import { useAddressSearch } from '../../composables/address-search'
 import { DEFAULT_RADIUS, formatRadius, RADIUS_PRESETS, radiusPreset } from '../../lib/area'
 import type { LatLng } from '../../lib/geohash'
@@ -29,6 +30,41 @@ function openSettings() {
   void session.sdk?.helpers
     .opensettings()
     .catch(() => showToast(t('native.settingsError'), { kind: 'error' }))
+}
+
+const byRegion = ref(!!location.regions.length)
+const selected = shallowRef([...location.regions])
+const regionQuery = ref('')
+const choices = shallowRef<Region[]>([])
+const state = ref<'idle' | 'loading' | 'empty' | 'failed'>('idle')
+let pending: AbortController | undefined
+function cancel() {
+  pending?.abort()
+  choices.value = []
+  state.value = 'idle'
+}
+onBeforeUnmount(cancel)
+async function findRegions() {
+  cancel()
+  if (!regionQuery.value.trim()) return
+  const run = (pending = new AbortController())
+  state.value = 'loading'
+  try {
+    const found = await searchRegions(regionQuery.value, {
+      locale: locale.value,
+      signal: run.signal,
+    })
+    if (run.signal.aborted) return
+    choices.value = found
+    state.value = found.length ? 'idle' : 'empty'
+  } catch {
+    if (!run.signal.aborted) state.value = 'failed'
+  }
+}
+function add(region: Region) {
+  selected.value = [...selected.value, region]
+  regionQuery.value = ''
+  cancel()
 }
 
 const center = ref<LatLng>(location.mapCenter)
@@ -61,7 +97,8 @@ async function locate() {
 }
 
 function save() {
-  location.setArea({ center: center.value, radiusKm: radius.value })
+  if (byRegion.value) location.setRegions(selected.value)
+  else location.setArea({ center: center.value, radiusKm: radius.value })
   emit('done')
 }
 
@@ -81,87 +118,168 @@ function everywhere() {
       <span v-else class="loc__badge">{{ t('location.everywhere') }}</span>
     </div>
 
-    <div class="loc__search">
-      <label class="loc__field">
-        <UiIcon name="search" :size="18" />
-        <span class="visually-hidden">{{ t('location.addressLabel') }}</span>
-        <input
-          v-model="query"
-          type="search"
-          class="loc__input"
-          :placeholder="t('location.addressPlaceholder')"
-          autocomplete="off"
-        />
-      </label>
+    <div class="loc__chips">
       <button
-        v-if="location.canLocate"
+        v-for="mode in [false, true]"
+        :key="String(mode)"
         type="button"
-        class="loc__locate"
-        :aria-label="t('location.locate')"
-        :disabled="locating"
-        @click="locate"
+        class="loc__chip"
+        :class="{ 'loc__chip--on': mode === byRegion }"
+        :aria-pressed="mode === byRegion"
+        @click="byRegion = mode"
       >
-        <UiIcon name="send" :size="18" />
+        {{ t(mode ? 'location.regions' : 'location.byRadius') }}
       </button>
-      <ul v-if="results.length" class="loc__results" role="listbox">
-        <li v-for="place in results" :key="place.point.join()">
-          <button type="button" class="loc__result" @click="pick(place)">{{ place.label }}</button>
-        </li>
-      </ul>
-      <p v-else-if="searching" class="loc__note">{{ t('location.searching') }}</p>
-      <p v-else-if="searchFailed" class="loc__note">{{ t('location.searchFailed') }}</p>
-      <!-- s8-system-desktop «Геолокация запрещена»: the city by hand still works. -->
-      <div
-        v-if="location.canLocate && location.locationError"
-        class="loc__denied"
-        data-testid="location-denied"
-      >
-        <strong v-if="location.deviceStatus === 'denied'">{{ t('location.deniedTitle') }}</strong>
-        <span role="alert">{{ t(location.locationError) }}</span>
-        <UiButton
-          v-if="location.deviceStatus !== 'denied'"
-          variant="ghost"
-          :size="32"
-          @click="locate"
-          >{{ t('ui.retry') }}</UiButton
-        >
-        <UiButton
-          v-else
-          variant="ghost"
-          :size="32"
-          external
-          class="loc__settings"
-          @click="openSettings"
-          >{{ t('system.permissions.settings') }}</UiButton
-        >
-      </div>
     </div>
-
-    <AreaMap v-model:center="center" :radius-km="radius" :height="170" />
-
-    <div class="loc__group">
-      <span id="loc-radius" class="loc__label">{{ t('location.radius') }}</span>
-      <div class="loc__chips" role="radiogroup" aria-labelledby="loc-radius">
+    <template v-if="byRegion">
+      <form class="loc__search" @submit.prevent="findRegions">
+        <label class="loc__field">
+          <input
+            v-model="regionQuery"
+            type="search"
+            class="loc__input"
+            :aria-label="t('location.regionQuery')"
+            :placeholder="t('location.regionQuery')"
+            autocomplete="off"
+            @input="cancel"
+          />
+        </label>
         <button
-          v-for="km in RADIUS_PRESETS"
-          :key="km"
-          type="button"
-          role="radio"
-          class="loc__chip"
-          :class="{ 'loc__chip--on': preset === km }"
-          :aria-checked="preset === km"
-          @click="radius = km"
+          type="submit"
+          class="loc__locate"
+          :aria-label="t('location.regionQuery')"
+          :disabled="!regionQuery.trim() || state === 'loading'"
         >
-          {{ formatRadius(km, locale, units) }}
+          <UiIcon name="search" :size="18" />
+        </button>
+        <p v-if="state !== 'idle'" class="loc__note" role="status">
+          {{
+            t(
+              state === 'empty'
+                ? 'location.noRegions'
+                : state === 'failed'
+                  ? 'location.searchFailed'
+                  : 'location.searching'
+            )
+          }}
+        </p>
+        <ul v-if="choices.length" class="loc__results">
+          <li v-for="item in choices" :key="item.id">
+            <button
+              type="button"
+              class="loc__result"
+              :disabled="selected.some((r) => r.id === item.id)"
+              @click="add(item)"
+            >
+              {{ item.label }}
+            </button>
+          </li>
+        </ul>
+      </form>
+      <p class="loc__note">{{ t('location.regionHint') }}</p>
+      <div v-if="selected.length" class="loc__chips">
+        <button
+          v-for="item in selected"
+          :key="item.id"
+          type="button"
+          class="loc__chip loc__selected"
+          :aria-label="t('filters.remove', { name: item.label })"
+          @click="selected = selected.filter((r) => r.id !== item.id)"
+        >
+          {{ item.label }} ×
         </button>
       </div>
-    </div>
+      <small class="loc__note">© OpenStreetMap</small>
+    </template>
+    <template v-else>
+      <div class="loc__search">
+        <label class="loc__field">
+          <UiIcon name="search" :size="18" />
+          <span class="visually-hidden">{{ t('location.addressLabel') }}</span>
+          <input
+            v-model="query"
+            type="search"
+            class="loc__input"
+            :placeholder="t('location.addressPlaceholder')"
+            autocomplete="off"
+          />
+        </label>
+        <button
+          v-if="location.canLocate"
+          type="button"
+          class="loc__locate"
+          :aria-label="t('location.locate')"
+          :disabled="locating"
+          @click="locate"
+        >
+          <UiIcon name="send" :size="18" />
+        </button>
+        <ul v-if="results.length" class="loc__results" role="listbox">
+          <li v-for="place in results" :key="place.point.join()">
+            <button type="button" class="loc__result" @click="pick(place)">
+              {{ place.label }}
+            </button>
+          </li>
+        </ul>
+        <p v-else-if="searching" class="loc__note">{{ t('location.searching') }}</p>
+        <p v-else-if="searchFailed" class="loc__note">{{ t('location.searchFailed') }}</p>
+        <!-- s8-system-desktop «Геолокация запрещена»: the city by hand still works. -->
+        <div
+          v-if="location.canLocate && location.locationError"
+          class="loc__denied"
+          data-testid="location-denied"
+        >
+          <strong v-if="location.deviceStatus === 'denied'">{{ t('location.deniedTitle') }}</strong>
+          <span role="alert">{{ t(location.locationError) }}</span>
+          <UiButton
+            v-if="location.deviceStatus !== 'denied'"
+            variant="ghost"
+            :size="32"
+            @click="locate"
+            >{{ t('ui.retry') }}</UiButton
+          >
+          <UiButton
+            v-else
+            variant="ghost"
+            :size="32"
+            external
+            class="loc__settings"
+            @click="openSettings"
+            >{{ t('system.permissions.settings') }}</UiButton
+          >
+        </div>
+      </div>
 
+      <AreaMap v-model:center="center" :radius-km="radius" :height="170" />
+
+      <div class="loc__group">
+        <span id="loc-radius" class="loc__label">{{ t('location.radius') }}</span>
+        <div class="loc__chips" role="radiogroup" aria-labelledby="loc-radius">
+          <button
+            v-for="km in RADIUS_PRESETS"
+            :key="km"
+            type="button"
+            role="radio"
+            class="loc__chip"
+            :class="{ 'loc__chip--on': preset === km }"
+            :aria-checked="preset === km"
+            @click="radius = km"
+          >
+            {{ formatRadius(km, locale, units) }}
+          </button>
+        </div>
+      </div>
+    </template>
     <div class="loc__actions">
       <UiButton variant="neutral" :size="44" @click="everywhere">
         {{ t('location.allRegions') }}
       </UiButton>
-      <UiButton :size="44" :disabled="!changed" data-testid="location-save" @click="save">
+      <UiButton
+        :size="44"
+        :disabled="byRegion ? !selected.length : !changed"
+        data-testid="location-save"
+        @click="save"
+      >
         {{ t('location.save') }}
       </UiButton>
     </div>
@@ -375,6 +493,12 @@ function everywhere() {
   font: 400 13px / 18px var(--font-sans);
 }
 
+.loc__selected {
+  height: auto;
+  min-height: 32px;
+  padding-block: 6px;
+  overflow-wrap: anywhere;
+}
 .loc__chip:hover {
   background: var(--muted-hover);
 }

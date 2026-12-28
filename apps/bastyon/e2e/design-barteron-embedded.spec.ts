@@ -307,6 +307,44 @@ for (const design of designs) {
       await expect(panel).toHaveCount(0)
       await check()
     })
+    test('регион по границам в каталоге', async ({ page }) => {
+      const { visit, root, check } = await setup(page, design)
+      await page.route('https://nominatim.openstreetmap.org/search?*', (route) =>
+        route.fulfill({
+          headers: { 'Access-Control-Allow-Origin': '*' },
+          json: [
+            {
+              category: 'boundary',
+              osm_type: 'relation',
+              osm_id: 55,
+              display_name: 'Тестовый край',
+              geojson: {
+                type: 'Polygon',
+                coordinates: [
+                  [
+                    [35, 54],
+                    [39, 54],
+                    [39, 58],
+                    [35, 58],
+                    [35, 54],
+                  ],
+                ],
+              },
+            },
+          ],
+        })
+      )
+      await visit(base)
+      await root.getByTestId('header-location').click({ timeout: 30000 })
+      const panel = root.getByTestId('location-panel')
+      await panel.getByRole('button', { name: 'По регионам' }).click()
+      await panel.getByRole('searchbox').fill('Тестовый край')
+      await panel.getByRole('searchbox').press('Enter')
+      await panel.getByRole('button', { name: 'Тестовый край' }).click()
+      await panel.getByTestId('location-save').click()
+      await expect(root.getByTestId('header-location')).toContainText('Тестовый край')
+      await check()
+    })
     test('права, перенос, защита формы и смена владельца', async ({ page }) => {
       const { visit, root, check } = await setup(page, design)
       await visit('/miniapps')
@@ -429,15 +467,35 @@ for (const design of designs) {
         await search.fill('велосипед')
         await search.press('Enter')
         await expect(page).toHaveURL(/category\/search\?search=/)
-        const card = root.getByRole('link', { name: bike, exact: true }).first()
-        await expect(card).toHaveAttribute('href', offer)
+        const results = page.url()
+        const list = root.getByTestId('catalog').getByTestId('offer-list')
+        const card = list.getByRole('link', { name: bike, exact: true })
+        const href = new URL(results).hash.startsWith('#/') ? '#' + offer : offer
+        await expect(card).toHaveAttribute('href', href)
+        const second = list.locator('a[href*="/barter/"]').nth(1)
+        const neighbor = await second.evaluate((el) => (el as HTMLAnchorElement).href)
         await card.click()
         await expect(page).toHaveURL(new RegExp(offer + '$'))
         await expect(root.getByRole('heading', { name: bike })).toBeVisible()
         await check()
-        await page.goBack()
+        const nav = root.getByTestId('catalog-navigation')
+        const back = nav.getByRole('button', { name: 'К результатам поиска' })
+        await expect(back).toBeVisible()
+        await root.evaluate((el) => (el.scrollTop = 480))
+        const step = nav.getByRole('button', { name: 'Следующее объявление' })
+        await expect(step).toBeInViewport()
+        await step.click()
+        await expect(page).toHaveURL(neighbor)
+        await expect.poll(() => root.evaluate((el) => el.scrollTop)).toBe(0)
+        await check()
+        await back.click()
+        await expect(page).toHaveURL(results)
         await expect(card).toBeVisible()
         await page.goForward()
+        await expect(back).toBeVisible()
+        await page.goBack()
+        await expect(card).toBeVisible()
+        await card.click()
         await expect(root.getByRole('heading', { name: bike })).toBeVisible()
         await page.getByTestId('miniapp-close').click()
         await page.getByRole('button', { name: 'Закрыть', exact: true }).last().click()

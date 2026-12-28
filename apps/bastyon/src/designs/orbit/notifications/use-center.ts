@@ -32,7 +32,7 @@ export function provideNotifications() {
   function close() {
     panel.onOpenChange(false)
     pending.previewOpen.value = false
-    pending.visible.value = false
+    pending.panel.value = null
     post.value = undefined
   }
   watch(() => route.fullPath, close)

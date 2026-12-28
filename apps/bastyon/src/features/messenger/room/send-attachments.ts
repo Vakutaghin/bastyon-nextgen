@@ -18,8 +18,9 @@ export async function sendAttachments(
     if (!asFile && file.type.startsWith('image/')) {
       const send = store.stageImage(chatId, file, { name: file.name })
       if (send) queue.push(send)
+    } else if (!asFile && file.type.startsWith('video/')) {
+      queue.push(() => store.sendVideo(chatId, file, { name: file.name }))
     } else {
-      // Видео и прочие файлы отправляются как m.file — отдельный m.video отключён.
       queue.push(() => store.sendFile(chatId, file, { name: file.name }))
     }
   }

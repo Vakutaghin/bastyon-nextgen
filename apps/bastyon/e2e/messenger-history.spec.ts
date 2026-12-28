@@ -1,5 +1,6 @@
 import { test, expect, type Page } from '@playwright/test'
 import { useMockNode, type MockNodeData } from './support/mock-node'
+import { settleOfflineMessenger } from './support/offline-messenger'
 import { onScreen } from './support/on-screen'
 
 /**
@@ -80,6 +81,7 @@ async function signedInWithDialogs(page: Page): Promise<void> {
   await dialog.locator('input, textarea').first().fill(MNEMONIC)
   await dialog.getByRole('button', { name: 'Войти' }).click()
   await expect(dialog).toBeHidden({ timeout: 30_000 })
+  await settleOfflineMessenger(page, DATA.profiles)
   await page.evaluate(
     async ({ dialogs, dm, empty, broken, bob, now }) => {
       const stores = (
@@ -170,6 +172,7 @@ test('приглашения и удалённое в списке чатов', 
 
   await expect(row('alice_ng').first()).toContainText('Приглашение в чат', { timeout: 30_000 })
   await expect(row('Книжный клуб')).toContainText('bob_ng: приглашение в группу')
+  await expect(row('Книжный клуб')).toContainText(/\d{2}\.\d{2}\.\d{4},?\s+\d{2}:\d{2}/)
   await expect(row('Сообщение удалено')).toContainText('bob_ng')
 })
 
@@ -181,6 +184,7 @@ test('приглашение открывается окном «Принять 
   await expect(invite).toContainText('bob_ng приглашает вас в группу «Книжный клуб»', {
     timeout: 30_000,
   })
+  await expect(invite).toContainText(/\d{2}\.\d{2}\.\d{4},?\s+\d{2}:\d{2}/)
   await expect(invite.getByRole('button', { name: 'Принять' })).toBeVisible()
   await expect(invite.getByRole('button', { name: 'Отклонить' })).toBeVisible()
   await expect(page.getByPlaceholder('Введите сообщение...')).toHaveCount(0)

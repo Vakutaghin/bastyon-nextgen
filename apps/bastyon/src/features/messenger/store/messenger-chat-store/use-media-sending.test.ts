@@ -4,6 +4,7 @@ import { encryptAudioBlob } from '../../services/encryption-service'
 import { encryptBlobWithRandomKey } from '../../services/media-encrypt'
 import {
   extractImageDimensions,
+  extractVideoMetadata,
   prepareChatPhoto,
   stripPhotoMetadata,
 } from '../../services/media-metadata'
@@ -32,6 +33,32 @@ describe('useMediaSending', () => {
     )
     // у файла нет object-URL — revoke не зовётся
     expect(URL.revokeObjectURL).not.toHaveBeenCalled()
+  })
+
+  it('отчёт для личного чата при повторе не уходит в группу', async () => {
+    const { api, messages } = setup()
+    matrix.sendFile.mockRejectedValueOnce(new Error('offline'))
+    const file = new File(['{}'], 'report.json', { type: 'application/json' })
+    await api.sendFile('!c:host', file, { directOnly: true })
+    const failed = messages['!c:host']![0]!
+    expect(failed.status).toBe('failed')
+    expect(matrix.sendFile).toHaveBeenCalledWith(
+      '!c:host',
+      expect.objectContaining({
+        name: file.name,
+        mimetype: file.type,
+        secrets: { wrapped: true },
+      }),
+      expect.any(Function)
+    )
+    chat.direct = false
+    await api.retryMedia('!c:host', failed.id)
+    expect(matrix.sendFile).toHaveBeenCalledTimes(1)
+    expect(failed.status).toBe('failed')
+    chat.direct = true
+    await api.retryMedia('!c:host', failed.id)
+    expect(matrix.sendFile).toHaveBeenCalledTimes(2)
+    expect(messages['!c:host']).toEqual([])
   })
 
   it('sendImage: object-URL освобождается только после отправки', async () => {
@@ -202,7 +229,34 @@ describe('useMediaSending', () => {
     expect(data).not.toHaveProperty('waveform')
   })
 
-  it('sendVideo: постер грузится параллельно, оба object-URL освобождаются', async () => {
+  it('encrypts the poster separately before uploading it in a private room', async () => {
+    const { api } = setup()
+    const posterBlob = new Blob(['frame'], { type: 'image/jpeg' })
+    vi.mocked(extractVideoMetadata).mockResolvedValueOnce({
+      duration: 1.5,
+      w: 30,
+      h: 40,
+      posterBlob,
+    })
+    await api.sendVideo('!c:host', new Blob(['v']))
+    expect(encryptBlobWithRandomKey).toHaveBeenCalledWith(posterBlob)
+    expect(encryptBlobWithRandomKey).toHaveBeenCalledTimes(2)
+    const uploaded = vi.mocked(encryptBlobWithRandomKey).mock.results[1]!.value
+    expect(matrix.uploadContent).toHaveBeenCalledWith(
+      (await uploaded).encryptedBlob,
+      expect.anything()
+    )
+    expect(matrix.sendVideo).toHaveBeenCalledWith(
+      '!c:host',
+      expect.objectContaining({
+        thumbnailUrl: 'mxc://poster',
+        thumbnailSecrets: { wrapped: true },
+      }),
+      expect.any(Function)
+    )
+  })
+
+  it('sendVideo: без постера освобождается локальный URL', async () => {
     const { api } = setup()
     await api.sendVideo('!c:host', new Blob(['v']))
     expect(matrix.uploadContent).not.toHaveBeenCalled() // posterBlob = null

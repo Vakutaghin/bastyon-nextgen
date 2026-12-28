@@ -82,6 +82,7 @@ const {
   canReset,
   audioFailed,
   canPublish,
+  validationError,
   publishLabel,
   mediaBusy,
   videoUploading,
@@ -108,6 +109,11 @@ const {
   updateMentions,
 } = input
 const { settingsSummary, titlePlaceholder, showError, hintText } = labels
+const tagWarning = computed(() =>
+  !missing.value && !audioFailed.value && !waitingForVideo.value && validationError.value === 'tags'
+    ? hintText.value
+    : ''
+)
 const headline = computed(() =>
   articleMode.value || needsCaption.value ? titlePlaceholder.value : t('articleEditor.heading')
 )
@@ -345,6 +351,7 @@ function keydown(e: KeyboardEvent) {
         v-if="!isRepost"
         :tags="tags"
         :full="tagsFull"
+        :warning="tagWarning"
         :max="MAX_TAGS"
         v-model:input-value="tagInput"
         :disabled="submitting"
@@ -365,9 +372,12 @@ function keydown(e: KeyboardEvent) {
       /></OrbitButton>
       <PostOptions v-if="settingsOpen" :editor="editor" />
       <small v-if="missing" role="alert">{{ t('postCard.repostDeleted') }}</small>
-      <small v-else-if="hintText" role="status" :data-error="showError || audioFailed">{{
-        hintText
-      }}</small>
+      <small
+        v-else-if="hintText && !tagWarning"
+        role="status"
+        :data-error="showError || audioFailed"
+        >{{ hintText }}</small
+      >
       <Confirmation
         v-if="clearing"
         :question="{

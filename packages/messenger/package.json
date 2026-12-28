@@ -14,6 +14,9 @@
     "./login": "./src/login.ts",
     "./sync-error": "./src/sync-error.ts",
     "./yield-to-main": "./src/yield-to-main.ts",
+    "./media-encrypt": "./src/media-encrypt.ts",
+    "./media-decrypt": "./src/media-decrypt.ts",
+    "./inbox-media": "./src/inbox-media.ts",
     "./inbox": "./src/inbox.ts"
   },
   "dependencies": {

@@ -100,13 +100,20 @@ export function useChatPicker({ tooLargeForChat, canOpenChat }: ChatPickerOption
     })().catch(() => appToast.error({ message: t('postCard.shareFailed') }))
     if (chats.length === 1) {
       const id = chats[0]!.id
+      const key = `share-to-chat-${id}`
       appToast.success({
         message: t('shareToChat.sentTo', { name: chats[0]!.partner.name ?? '' }),
         ...(canOpenChat
           ? {
+              key,
               description: t('shareToChat.open'),
               onClick: () => {
-                if (owner === messenger.currentUser?.id) void messenger.openChat(id)
+                appToast.close(key)
+                if (owner !== messenger.currentUser?.id) return
+                // openChat selects a room but does not show the messenger. Select it
+                // immediately so a pending login cannot override a later navigation.
+                if (!messenger.isOpen && !messenger.isFullScreen) void messenger.openMessenger()
+                void messenger.openChat(id)
               },
             }
           : {}),

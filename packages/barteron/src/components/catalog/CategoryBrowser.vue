@@ -191,8 +191,15 @@ function back() {
   gap: 8px;
 }
 
+.cb__name,
+.cb__back,
 .cb__chip {
-  height: 36px;
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.cb__chip {
+  min-height: 36px;
   padding: 0 12px;
   border: 0;
   border-radius: var(--radius-full);

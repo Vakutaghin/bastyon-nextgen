@@ -107,7 +107,7 @@ function createActions(
   function reply(comment: GetComment, mention = false) {
     if (
       busy.value ||
-      form.replySubmitting.value ||
+      form.replyUploading.value ||
       !editDelete.canInteractWithComment(comment) ||
       visibility.shouldHideContent(comment)
     )

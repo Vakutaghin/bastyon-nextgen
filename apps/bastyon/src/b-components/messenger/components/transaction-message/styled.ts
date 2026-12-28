@@ -87,3 +87,13 @@ export const SC_ExplorerLink = styled.a`
     text-decoration: underline;
   }
 `
+
+export const SC_Load = styled.button`
+  cursor: pointer;
+  border: 0;
+  padding: 6px 8px;
+  border-radius: var(--ui-radius-md);
+  background: var(--ui-bg-control);
+  color: inherit;
+  font: inherit;
+`

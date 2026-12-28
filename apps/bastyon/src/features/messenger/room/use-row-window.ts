@@ -94,7 +94,8 @@ export function useRowWindow<T>(
 
   function showMore(): void {
     const start = bounds.value[0]
-    if (start <= 0) return
+    // Даже если первая порция целиком помещается в FIRST_ROWS, явная
+    // догрузка должна показать добавленные сверху строки, сохранив прежние.
     const next = start - MORE_ROWS
     from.value = next <= 0 ? null : keyOf(rows.value[next] as T)
   }

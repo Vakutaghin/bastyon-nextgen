@@ -18,6 +18,8 @@ export interface ModalProps {
   fullWidth?: boolean
   /** По центру экрана; иначе 100px от верха, как у antd. */
   centered?: boolean
+  /** Дать фокус прокручиваемой области чтения сразу при открытии. */
+  focusBody?: boolean
   /** Крестик в углу. По умолчанию есть. */
   closable?: boolean
   /** Нажатие по маске закрывает. По умолчанию да. */

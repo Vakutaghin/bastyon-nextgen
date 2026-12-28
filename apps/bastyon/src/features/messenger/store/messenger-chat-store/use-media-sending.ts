@@ -117,6 +117,8 @@ export function useMediaSending(
     const state = earlier ? txnState(chatId, earlier) : null
     if (state?.kind === 'delivered') return
     if (state?.kind === 'pending') throw new Error('media message is still being sent')
+    const direct = payload.directOnly ? await prepareRoom(chatId) : null
+    if (direct && !isTetatetchat(direct)) throw new Error('Direct chat required')
     if (state?.kind === 'unsent') {
       if (
         departedDirectPeer(matrixService.getRoom(chatId), matrixService.getClient()?.getUserId?.())
@@ -127,7 +129,7 @@ export function useMediaSending(
       return
     }
 
-    const room = await prepareRoom(chatId)
+    const room = direct ?? (await prepareRoom(chatId))
     const onProgress = createProgressHandler(messages, chatId, id)
     const info = find(chatId, id)?.info
     const now = Date.now()
@@ -199,14 +201,15 @@ export function useMediaSending(
       }
       case 'video': {
         const poster = payload.poster
-        const [posterMxcUrl, sealed] = await Promise.all([
-          poster
-            ? matrixService
-                .uploadContent(poster, { name: 'poster.jpg', type: 'image/jpeg' })
+        const sealed = await sealForRoom(room, now, payload.blob)
+        // Never upload a clear frame of an encrypted clip, even if membership changes.
+        const thumbnail = poster ? await sealForRoom(room, now, poster).catch(() => null) : null
+        const posterMxcUrl =
+          thumbnail && (!sealed.secrets || thumbnail.secrets)
+            ? await matrixService
+                .uploadContent(thumbnail.blob, { name: 'poster.jpg', type: thumbnail.blob.type })
                 .catch(() => null)
-            : Promise.resolve(null),
-          sealForRoom(room, now, payload.blob),
-        ])
+            : null
         await matrixService.sendVideo(
           chatId,
           {
@@ -219,7 +222,8 @@ export function useMediaSending(
             height: info?.h || undefined,
             thumbnailUrl: posterMxcUrl || undefined,
             thumbnailMimetype: poster?.type || 'image/jpeg',
-            thumbnailSize: poster?.size,
+            thumbnailSize: thumbnail?.size,
+            thumbnailSecrets: thumbnail?.secrets,
           },
           onProgress
         )
@@ -367,6 +371,7 @@ export function useMediaSending(
   }
 
   const sendVideo = async (chatId: string, file: File | Blob, meta?: { name?: string }) => {
+    if (file.size > FILE_SIZE_LIMIT_BYTES) throw new Error('Video too large')
     const name = (file instanceof File ? file.name : undefined) || meta?.name || 'video'
     const { duration, w, h, posterBlob } = await extractVideoMetadata(file)
     const payload: MediaPayload = { kind: 'video', blob: file, name, duration, poster: posterBlob }
@@ -384,7 +389,11 @@ export function useMediaSending(
     )
   }
 
-  const sendFile = async (chatId: string, file: File | Blob, meta?: { name?: string }) => {
+  const sendFile = async (
+    chatId: string,
+    file: File | Blob,
+    meta?: { name?: string; directOnly?: boolean }
+  ) => {
     if (file.size > FILE_SIZE_LIMIT_BYTES) {
       console.error('[ChatStore] File too large:', file.size, 'limit:', FILE_SIZE_LIMIT_BYTES)
       return
@@ -394,7 +403,7 @@ export function useMediaSending(
     // Тип пустой — файл из облака на Android: картинку узнаём по байтам.
     const blob =
       !file.type || file.type.startsWith('image/') ? await stripPhotoMetadata(file) : file
-    const payload: MediaPayload = { kind: 'file', blob, name }
+    const payload: MediaPayload = { kind: 'file', blob, name, directOnly: meta?.directOnly }
     await start(
       chatId,
       payload,

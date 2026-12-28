@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import TopicLink from '../help/topic-link.vue'
 import { useI18n } from 'vue-i18n'
 import { Clock3, ExternalLink } from '@lucide/vue'
@@ -9,16 +10,25 @@ import { useCenter } from './use-center'
 import { SC_Events } from './styled'
 
 const { t } = useI18n()
-const { visible, pendingItems, kindLabel, cleanText, openPreview, go } = useCenter().pending
+const { panel, scheduledItems, pendingItems, kindLabel, statusLabel, cleanText, openPreview, go } =
+  useCenter().pending
+const items = computed(() =>
+  panel.value === 'scheduled' ? scheduledItems.value : pendingItems.value
+)
 </script>
 <template>
-  <OrbitDialog v-model:open="visible" :title="t('header.pendingTitle')" placement="reader">
-    <p v-if="!pendingItems.length" role="status">{{ t('header.noActiveEvents') }}</p>
+  <OrbitDialog
+    :open="!!panel"
+    @update:open="panel = null"
+    :title="t(panel === 'scheduled' ? 'header.scheduledTitle' : 'header.pendingTitle')"
+    placement="reader"
+  >
+    <p v-if="!items.length" role="status">{{ t('header.noActiveEvents') }}</p>
     <SC_Events v-else>
-      <li v-for="item in pendingItems" :key="item.key">
+      <li v-for="item in items" :key="item.key">
         <div class="line">
           <strong>{{ kindLabel(item) }}</strong
-          ><small><Clock3 :size="15" />{{ t('header.awaitingConfirmation') }}</small>
+          ><small><Clock3 :size="15" />{{ statusLabel(item) }}</small>
         </div>
         <template v-if="item.kind === 'tx'">
           <div v-if="item.title">{{ item.title }}</div>

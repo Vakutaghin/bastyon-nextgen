@@ -17,6 +17,7 @@ import { layoutPins } from './pins'
  * the page decides when to search there.
  */
 const props = defineProps<{
+  regions?: import('../../lib/regions').Region[]
   offers: readonly Offer[]
   center: LatLng
   radiusKm: number
@@ -36,6 +37,7 @@ const el = ref<HTMLElement>()
 const failed = ref(false)
 const map = shallowRef<Leaflet.Map>()
 let leaflet: L | null = null
+let outlines: Leaflet.GeoJSON | undefined
 let circle: Leaflet.Circle | null = null
 let layer: Leaflet.LayerGroup | null = null
 let applied: LatLng = props.center
@@ -117,6 +119,28 @@ function flyTo(center: LatLng) {
   map.value?.setView(center, map.value.getZoom())
 }
 
+function showRegions() {
+  const m = map.value
+  if (!leaflet || !m || !circle || !el.value) return
+  outlines?.remove()
+  outlines = undefined
+  if (!props.regions?.length) {
+    circle.addTo(m)
+    return
+  }
+  circle.remove()
+  const primary = getComputedStyle(el.value).getPropertyValue('--primary').trim()
+  const shape = {
+    type: 'MultiPolygon' as const,
+    coordinates: props.regions.flatMap((r) => r.polygons),
+  }
+  outlines = leaflet
+    .geoJSON(shape, { interactive: false, style: { color: primary, weight: 2, fillOpacity: 0.05 } })
+    .addTo(m)
+  m.fitBounds(outlines.getBounds(), { padding: [20, 20] })
+}
+watch(() => props.regions, showRegions)
+
 onMounted(async () => {
   try {
     leaflet = await loadLeaflet()
@@ -152,7 +176,8 @@ onMounted(async () => {
   m.on('zoomend', draw)
   m.on('click', () => emit('select', null))
   map.value = m
-  if (props.zoom === undefined) m.fitBounds(circle.getBounds(), { padding: [24, 24] })
+  if (props.regions?.length) showRegions()
+  else if (props.zoom === undefined) m.fitBounds(circle.getBounds(), { padding: [24, 24] })
   draw()
   emit('move', [m.getCenter().lat, m.getCenter().lng], m.getZoom())
 })

@@ -1,6 +1,11 @@
 <template>
   <SC_VideoMessage>
-    <SC_VideoFrame :aspect="aspectRatio" :is-local="isLocal" :style="frameStyle">
+    <SC_VideoFrame
+      :ref="observePoster"
+      :aspect="aspectRatio"
+      :is-local="isLocal"
+      :style="frameStyle"
+    >
       <!-- 1) Видео ещё не запустили — показываем poster + Play-кнопку -->
       <template v-if="!playerActive">
         <SC_Poster v-if="posterSrc" :src="posterSrc" :alt="alt" loading="lazy" />
@@ -10,7 +15,7 @@
           v-if="!isLoading && !loadError"
           type="button"
           :aria-label="t('chat.play')"
-          @click="startPlayback"
+          @click="startPlayback()"
         >
           <SC_PlayIcon />
         </SC_PlayOverlay>
@@ -45,6 +50,7 @@
 </template>
 
 <script setup lang="ts">
+import { useVideoPoster } from '@/features/messenger/room/use-visible-media'
 import { ref, computed, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { Message } from '@/features/messenger/types'
@@ -97,25 +103,12 @@ const frameStyle = computed(() => {
   return {}
 })
 
-const alt = computed(() => props.message.info?.name || 'video')
-
-const posterSrc = computed<string | null>(() => {
-  const info = props.message.info
-  return info?.posterUrl || info?.thumbnail_url || null
+const alt = computed(() => {
+  const name = props.message.info?.name
+  return typeof name === 'string' && name ? name : 'video'
 })
 
-const durationMs = computed<number>(() => {
-  const d = props.message.info?.duration
-  return typeof d === 'number' ? d : 0
-})
-
-const durationLabel = computed<string | null>(() => {
-  if (!durationMs.value) return null
-  const totalSec = Math.round(durationMs.value / 1000)
-  const m = Math.floor(totalSec / 60)
-  const s = totalSec % 60
-  return `${m}:${s.toString().padStart(2, '0')}`
-})
+const { posterSrc, observePoster, durationLabel } = useVideoPoster(props)
 
 const needsDecrypt = computed(() => {
   if (isLocal.value) return false
@@ -127,7 +120,7 @@ const resolvedSrc = ref<string | null>(null)
 const isLoading = ref(false)
 const loadError = ref(false)
 
-const startPlayback = async () => {
+const startPlayback = async (refresh = false) => {
   if (isLocal.value) {
     resolvedSrc.value = props.message.url || null
     playerActive.value = true
@@ -146,14 +139,14 @@ const startPlayback = async () => {
   isLoading.value = true
   loadError.value = false
   try {
-    const url = await store.fetchAndDecryptMedia(props.message, 'video/mp4')
+    const url = await store.fetchAndDecryptMedia(props.message, 'video/mp4', refresh)
     if (url) {
       resolvedSrc.value = url
       playerActive.value = true
     } else {
       loadError.value = true
     }
-  } catch (_e) {
+  } catch {
     loadError.value = true
   } finally {
     isLoading.value = false
@@ -168,7 +161,7 @@ const onVideoError = () => {
 const retry = () => {
   resolvedSrc.value = null
   loadError.value = false
-  startPlayback()
+  void startPlayback(true)
 }
 
 watch(

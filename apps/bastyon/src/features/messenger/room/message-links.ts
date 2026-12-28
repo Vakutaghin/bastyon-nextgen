@@ -1,3 +1,4 @@
+import { parseTransactionLink } from '@/helpers/common/deep-link'
 import { MESSAGE_URL_PATTERN } from './link-pattern'
 import { parseBasytonLink, toBasytonHttpsUrl } from '@/helpers/common/bastyon-link'
 import { parseEntityLink } from '@/features/messenger/lib/entity-link'
@@ -68,6 +69,8 @@ export function formatMessageSegments(raw: string): MessageSegment[] {
 
 /** Вид карточки ссылки. Внешнее превью требует разрешения на сетевой запрос. */
 export function messageLinkPreview(url: string, allowExternal: boolean) {
+  const txid = parseTransactionLink(url)
+  if (txid) return { kind: 'transaction', txid, automatic: allowExternal } as const
   const post = parseBasytonLink(url)
   if (post) return { kind: 'post', target: post } as const
   const entity = parseEntityLink(url)
@@ -94,7 +97,7 @@ export function firstMessageLink(text: string): string | null {
 
 /** Ссылка из текста или из `href` — в том виде, в каком её копировать. */
 export function shareableLink(raw: string): string | null {
-  if (!/^(?:https?|ftp|bastyon|ipfs|ipns):\/\//i.test(raw)) return null
+  if (!/^(?:https?|ftp|bastyon|pocketnet|ipfs|ipns):\/\//i.test(raw)) return null
   if (!raw.toLowerCase().startsWith('bastyon://')) return raw
   const target = parseBasytonLink(raw)
   return target ? toBasytonHttpsUrl(target) : raw

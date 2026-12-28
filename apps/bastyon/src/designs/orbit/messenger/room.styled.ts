@@ -187,6 +187,18 @@ export const SC_Room = styled.div`
     color: var(--ui-primary);
   }
 
+  .message-report summary {
+    cursor: pointer;
+  }
+
+  .message-report pre {
+    max-height: 14rem;
+    overflow: auto;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    font-size: var(--orbit-font-sm);
+  }
+
   .copy {
     white-space: pre-wrap;
   }
@@ -351,6 +363,12 @@ export const SC_Room = styled.div`
     box-shadow: inset 0 0 0 3px var(--ui-bg-panel);
   }
 
+  .event[data-select-id] .bubble,
+  .event[data-select-id] .bubble * {
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
   .event[data-selected='true'] {
     border-radius: var(--ui-radius-md);
     background: var(--orbit-soft);
@@ -408,6 +426,53 @@ export const SC_Room = styled.div`
     cursor: pointer;
     border: 0;
     overflow-wrap: anywhere;
+  }
+
+  .photo-anchor {
+    display: block;
+  }
+
+  .video-preview img {
+    max-height: 220px;
+    object-fit: contain;
+  }
+
+  .video-preview span {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .tx-preview {
+    cursor: auto;
+    padding: 12px;
+    gap: 3px;
+  }
+
+  .tx-preview span,
+  .tx-preview footer,
+  .tx-preview a {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    flex-wrap: wrap;
+  }
+
+  .tx-preview b {
+    font-size: 1.15rem;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .tx-preview footer {
+    justify-content: space-between;
+    margin-top: 6px;
+  }
+
+  .tx-preview a {
+    color: var(--ui-primary);
+    text-decoration: underline;
+    text-underline-offset: 3px;
   }
 
   .photo,

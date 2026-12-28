@@ -70,7 +70,15 @@ test('Операция во время подтверждения блокиру
     const { usePendingTransactionsStore } =
       await import('/src/stores/pending-transactions-store.ts')
     usePendingTransactionsStore().$patch({
-      items: [{ kind: 'transfer', txid: 'a'.repeat(64), createdAt: Date.now() }],
+      items: [
+        {
+          kind: 'post',
+          txid: 'b'.repeat(64),
+          createdAt: Date.now(),
+          notBefore: Date.now() + 86400000,
+        },
+        { kind: 'transfer', txid: 'a'.repeat(64), createdAt: Date.now() },
+      ],
     })
   })
   await confirm.click()
@@ -192,4 +200,100 @@ test('Неизвестный дизайн и отказ чтения остав�
   await expect(page.locator('body')).toHaveAttribute('data-before-switch', 'yes')
   await expect(button(page, 'Orbit')).toBeVisible()
   await client.fits()
+})
+
+test('Две отложенные публикации сохраняются при переходе из Classic в Orbit и обратно', async ({
+  page,
+}) => {
+  test.setTimeout(90000)
+  const app = await prepareDesign(page, 'Classic', { profiles: [], posts: [] }, 'ru', true)
+  await app.visit('/')
+  await expect(button(page, 'Orbit')).toBeVisible({ timeout: 25000 })
+  await signInTestUser(page)
+  const scheduled = await page.evaluate(async () => {
+    const { usePendingTransactionsStore } =
+      await import('/src/stores/pending-transactions-store.ts')
+    const { trackPendingPost } = await import('/src/features/posts/pending-post.ts')
+    const pending = usePendingTransactionsStore()
+    return [13, 14].map((days) => {
+      const at = Math.floor(Date.now() / 1000) + days * 86400
+      const txid = days.toString(16).repeat(64)
+      pending.add({ txid, operationType: 'share', meta: { kind: 'post', notBefore: at * 1000 } })
+      trackPendingPost(
+        { language: 'ru', message: 'Запись на день ' + days, settings: { t: at } },
+        txid
+      )
+      return [txid, at * 1000]
+    })
+  })
+  const clock = page.getByRole('button', { name: /Ожидают подтверждения/ }).first()
+  const calendar = page.getByRole('button', { name: /^Отложенные публикации/ })
+  await expect(calendar).toContainText('2')
+  await expect(clock).toBeHidden()
+  const confirm = page.getByRole('button', { name: 'Переключить', exact: true })
+  for (const [target, next] of [
+    ['Orbit', 'Classic'],
+    ['Classic', 'Orbit'],
+  ] as const) {
+    await button(page, target).click()
+    await expect(confirm).toBeVisible()
+    await confirm.click()
+    await expect(button(page, next)).toBeVisible({ timeout: 25000 })
+    await signInTestUser(page)
+    await expect(calendar).toContainText('2')
+    await expect(clock).toBeHidden()
+    const restored = await page.evaluate(async () => {
+      const { usePendingTransactionsStore } =
+        await import('/src/stores/pending-transactions-store.ts')
+      return usePendingTransactionsStore().items.map((item) => [item.txid, item.notBefore])
+    })
+    expect(restored).toEqual(scheduled)
+    await calendar.click()
+    await expect(
+      page.getByRole('listitem').filter({ hasText: /Опубликуется .*\d+:\d{2}/ })
+    ).toHaveCount(2)
+    await expect(
+      page
+        .getByRole('listitem')
+        .filter({ hasText: /Запись на день/ })
+        .first()
+    ).toContainText('Запись на день 13')
+    await expect(page.getByText('Запись на день 14', { exact: true }).first()).toBeVisible()
+    await page.getByRole('button', { name: 'Перейти к посту' }).first().click()
+    const preview = page.getByRole('dialog', { name: 'Просмотр поста' })
+    await expect(preview).toContainText('Запись на день 13')
+    await expect(preview).toContainText(/Опубликуется .*\d+:\d{2}/)
+    await expect(preview).not.toContainText('дождитесь его')
+    await page.keyboard.press('Escape')
+    await expect(preview).toBeHidden()
+    await app.fits()
+    // Одновременное ожидание блока и даты публикации. Оба счётчика независимы.
+    await page.evaluate(async () => {
+      const { trackPendingPost } = await import('/src/features/posts/pending-post.ts')
+      trackPendingPost({ language: 'ru', message: 'Обычный пост' }, 'a'.repeat(64))
+    })
+    await expect(clock).toContainText('1')
+    await expect(calendar).toContainText('2')
+    await page.setViewportSize({ width: 320, height: 780 })
+    await expect(calendar).toBeInViewport({ ratio: 1 })
+    await expect(clock).toBeInViewport({ ratio: 1 })
+    await expect
+      .poll(() =>
+        calendar.evaluate((el) => {
+          const bar = el.closest('[data-screen-edge="top"]')!
+          return bar.scrollWidth - bar.clientWidth
+        })
+      )
+      .toBeLessThanOrEqual(1)
+    await clock.click()
+    await expect(page.getByRole('listitem').filter({ hasText: 'Обычный пост' })).toHaveCount(1)
+    await expect(page.getByRole('listitem').filter({ hasText: /Запись на день/ })).toHaveCount(0)
+    await page.keyboard.press('Escape')
+    await page.evaluate(async () => {
+      const { usePendingPostsStore } = await import('/src/stores/pending-posts-store.ts')
+      usePendingPostsStore().dismiss('a'.repeat(64))
+    })
+    await expect(clock).toBeHidden()
+    await page.setViewportSize({ width: 1440, height: 880 })
+  }
 })

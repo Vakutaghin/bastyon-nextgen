@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import VideoReview from '@/ui/chat-video/review.vue'
 import VoiceFormat from '@/ui/mesh-voice/voice-format.vue'
 import { archiveBoundaryOf, ARCHIVE_TAIL } from '@/features/messenger/lib/archive-merge'
 import { isMeshDialogId } from '@/mesh/ids'
@@ -20,6 +21,8 @@ import type { MessageHit } from '@/features/messenger/list/use-message-search'
 import AccountSummary from '../controls/account-summary.vue'
 import OrbitButton from '../controls/orbit-button.vue'
 import OrbitLoader from '../loader/orbit-loader.vue'
+import { useSupportChat } from '@/features/messenger/room/use-support-chat'
+import SupportReportBar from './support-report-bar.vue'
 import RoomHeading from './room-heading.vue'
 import RoomMessage from './room-message.vue'
 import { useRoomScroll, type RoomPosition } from './use-room-scroll'
@@ -33,7 +36,8 @@ const props = defineProps<{
   positions: Map<string, RoomPosition>
 }>()
 const { t } = useI18n()
-const { shown, hidden, older, away, scroll, latest, viewport, reveal } = useRoomScroll(props)
+const { shown, hidden, canLoad, loading, older, away, scroll, latest, viewport, reveal } =
+  useRoomScroll(props)
 const {
   store,
   replyId,
@@ -42,7 +46,6 @@ const {
   partner,
   focusInput,
   replying,
-  chat,
   partnerName,
   partnerAvatar,
   reputation,
@@ -58,11 +61,11 @@ const {
   lines,
   errorText,
   errorDetails,
-  canLoad,
   keydown,
   send,
   reinvite,
 } = useRoom(props, latest)
+const { isSupportChat } = useSupportChat(() => partner.value)
 const mesh = isMeshDialogId(props.chatId)
 const radio = ref<InstanceType<typeof MeshComposer>>()
 const archiveBoundary = computed(() => archiveBoundaryOf(store.activeMessages))
@@ -149,6 +152,16 @@ defineExpose({ toggleSearch, back })
 <template>
   <SC_Room ref="roomEl" :data-drag="isDragging" data-testid="chat-room">
     <div v-if="!detail" class="heading"><RoomHeading @search="toggleSearch" /></div>
+    <SupportReportBar
+      v-if="
+        isSupportChat &&
+        allowed &&
+        !target &&
+        !store.activeMeshRoute?.viaMesh &&
+        !store.activeMeshRoute?.blocked
+      "
+      :chat-id="chatId"
+    />
     <RoomSearch v-model:open="searchOpen" :navigation="navigation" />
     <div v-if="target" class="start">
       <div>
@@ -184,7 +197,7 @@ defineExpose({ toggleSearch, back })
         @dragstart="gestures.onDragStart"
       >
         <div ref="content" class="content">
-          <div v-if="store.isMessagesLoading || chat.isLoadingMore" class="note" role="status">
+          <div v-if="loading" class="note" role="status">
             <OrbitLoader />{{ t('messenger.loadingMessages') }}
           </div>
           <div v-else-if="store.activeHistory?.error" class="note" role="alert">
@@ -195,7 +208,7 @@ defineExpose({ toggleSearch, back })
             }}</OrbitButton>
           </div>
           <div v-else-if="hidden || canLoad" class="note">
-            <OrbitButton variant="soft" data-testid="chat-older" @click="older">{{
+            <OrbitButton variant="soft" data-testid="chat-older" @click="older()">{{
               t('search.loadMore')
             }}</OrbitButton>
           </div>
@@ -337,6 +350,7 @@ defineExpose({ toggleSearch, back })
           <LockKeyhole :size="16" :aria-label="t('messenger.slideToLock')"
         /></span>
       </template>
+      <VideoReview ref="videoReview" />
       <input ref="picker" type="file" hidden multiple @change="picked" />
       <OrbitMenu
         v-if="

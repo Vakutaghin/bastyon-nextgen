@@ -143,6 +143,7 @@ export function useFeedPage(detail = false) {
         messenger: account.value ? messenger.totalUnreadCount : 0,
         notifications: center.unreadCount.value,
         pending: center.pending.pendingCount.value,
+        scheduled: center.pending.scheduledCount.value,
       },
       torRouteProblem: !!tor.routeProblem,
       header: headerItems.value.filter(
@@ -212,8 +213,8 @@ export function useFeedPage(detail = false) {
       return
     }
     if (id === 'notifications') return center.onOpenChange(true)
-    if (id === 'pending') {
-      center.pending.visible.value = true
+    if (id === 'pending' || id === 'scheduled') {
+      center.pending.panel.value = id
       return
     }
     if (id === 'profile' && auth.getUserAddress)

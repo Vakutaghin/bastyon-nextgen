@@ -9,7 +9,8 @@ import { pendingPostDeadline, usePendingPostsStore } from '@/stores'
 /**
  * Оптимистичная публикация: пост уже в мемпуле (есть txid), но ещё не в
  * блокчейне. Автор сразу видит его в своей ленте профиля с пометкой «не
- * опубликовано» и в «песочных часах». Правку не кладём: это не новый пост.
+ * опубликовано» и в шапке (до назначенного времени в календаре, потом в песочных часах).
+ * Правку не кладём: это не новый пост.
  */
 export function trackPendingPost(post: SharePostData, txid: string): void {
   const address = useAuthStore().getUserAddress

@@ -12,7 +12,7 @@ import { useSessionStore } from '../stores/session'
 import { useCatalogList } from './catalog-list'
 
 /** `failFeed(n)` — the n-th feed request fails (1 — the first page). */
-function setup(failFeed: number[] = []) {
+function setup(failFeed: number[] = [], region?: () => boolean) {
   const pinia = createPinia()
   setActivePinia(pinia)
   void setLocale('ru')
@@ -40,7 +40,7 @@ function setup(failFeed: number[] = []) {
   const wrapper = mount(
     defineComponent({
       setup() {
-        list = useCatalogList(request, null, { failed, retryPrepare })
+        list = useCatalogList(request, null, { failed, retryPrepare, region })
         return () => h('div')
       },
     }),
@@ -57,7 +57,7 @@ function setup(failFeed: number[] = []) {
       },
     }
   )
-  return { list, request, failed, retryPrepare, wrapper }
+  return { list, request, failed, retryPrepare, wrapper, requests: () => feedCalls }
 }
 
 describe('a catalog list waiting for its request', () => {
@@ -84,6 +84,18 @@ describe('a catalog list waiting for its request', () => {
     request.value = { kind: 'feed', request: { orderBy: 'height', orderDesc: true, pageSize: 12 } }
     await vi.waitFor(() => expect(list.offers.value.length).toBeGreaterThan(0))
     expect(list.loading.value).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('skips pages outside the selected region and leaves the next page accessible', async () => {
+    const { list, request, wrapper, requests } = setup([], () => false)
+    request.value = { kind: 'feed', request: { orderBy: 'height', orderDesc: true, pageSize: 2 } }
+    await vi.waitFor(() => expect(requests()).toBe(4))
+    await vi.waitFor(() => expect(list.loadingMore.value).toBe(false))
+    expect(list.offers.value).toEqual([])
+    expect(list.hasMore.value).toBe(true)
+    list.more()
+    await vi.waitFor(() => expect(requests()).toBeGreaterThan(4))
     wrapper.unmount()
   })
 

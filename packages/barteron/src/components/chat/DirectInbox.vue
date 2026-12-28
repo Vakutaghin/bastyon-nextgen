@@ -5,6 +5,9 @@ import { chatLink } from '../../config/links'
 import { useUiStore } from '../../stores/ui'
 import { useSessionStore } from '../../stores/session'
 import { useMarketI18n } from '../../i18n'
+import ChatMedia from './ChatMedia.vue'
+import { prepareMedia } from './prepare-media'
+import UiIcon from '../../ui/UiIcon.vue'
 import UiDialog from '../../ui/UiDialog.vue'
 import UiButton from '../../ui/UiButton.vue'
 import UiAvatar from '../../ui/UiAvatar.vue'
@@ -19,6 +22,27 @@ const owner = session.address
 const rooms = ref<Awaited<ReturnType<typeof inbox.list>>>([])
 const history = ref<Awaited<ReturnType<typeof inbox.history>>>()
 const draft = ref('')
+const picker = ref<HTMLInputElement>()
+const attachment = ref<File>()
+const preview = ref('')
+function discard() {
+  if (preview.value) URL.revokeObjectURL(preview.value)
+  preview.value = ''
+  attachment.value = undefined
+}
+function choose() {
+  const file = picker.value?.files?.[0]
+  if (!file || !picker.value) return
+  picker.value.value = ''
+  discard()
+  if (!/^(image|video)\//.test(file.type) || !file.size || file.size > 25 * 1024 * 1024) {
+    error.value = t('chat.mediaLimit')
+    return
+  }
+  error.value = ''
+  attachment.value = file
+  preview.value = URL.createObjectURL(file)
+}
 const error = ref('')
 const sending = ref(false)
 const loading = ref(false)
@@ -99,14 +123,23 @@ async function enter(id: string, accept = false) {
 async function send() {
   const id = room.value
   const text = draft.value.trim()
-  if (!id || !text || sending.value || loading.value) return
+  const media = attachment.value
+  if (!id || (!text && !media) || sending.value || loading.value) return
   clearTimeout(timer)
   const run = ++epoch
   sending.value = true
   try {
-    await sdk.chat.send({ roomid: id, content: { body: text } })
-    if (!valid(run)) return
-    draft.value = ''
+    if (media && inbox.sendMedia) {
+      const prepared = await prepareMedia(media)
+      if (!valid(run)) return
+      await inbox.sendMedia(id, prepared)
+      if (!valid(run)) return
+      discard()
+    } else {
+      await sdk.chat.send({ roomid: id, content: { body: text } })
+      if (!valid(run)) return
+      draft.value = ''
+    }
     if (area.value) area.value.scrollTop = area.value.scrollHeight
     void refresh(false, true)
   } catch (reason) {
@@ -118,6 +151,7 @@ async function send() {
 watch(
   room,
   (id) => {
+    discard()
     ++epoch
     clearTimeout(timer)
     draft.value = ''
@@ -127,6 +161,7 @@ watch(
   { immediate: true, flush: 'sync' }
 )
 onBeforeUnmount(() => {
+  discard()
   epoch++
   clearTimeout(timer)
 })
@@ -203,12 +238,20 @@ function follow(path: string) {
             :class="{ mine: message.mine }"
           >
             <small v-if="message.sender">{{ message.sender }}</small>
-            <div v-for="({ line, label, path }, i) in lines(message.text)" :key="i">
-              <button v-if="path" type="button" class="action" @click="follow(path)">
-                {{ t(label) }}
-              </button>
-              <template v-else>{{ line }}</template>
-            </div>
+            <ChatMedia
+              v-if="message.media && inbox.readMedia"
+              :room="room"
+              :event="message.id"
+              :kind="message.media"
+            />
+            <template v-else>
+              <div v-for="({ line, label, path }, i) in lines(message.text)" :key="i">
+                <button v-if="path" type="button" class="action" @click="follow(path)">
+                  {{ t(label) }}
+                </button>
+                <template v-else>{{ line }}</template>
+              </div>
+            </template>
             <small>{{ time(message.at) }}</small>
           </div>
         </div>
@@ -219,7 +262,39 @@ function follow(path: string) {
           >{{ t('chat.reinvite') }}</UiButton
         >
         <form v-else @submit.prevent="send">
+          <input
+            v-if="inbox.sendMedia"
+            ref="picker"
+            hidden
+            type="file"
+            accept="image/*,video/*"
+            @change="choose"
+          />
+          <button
+            v-if="inbox.sendMedia && !attachment"
+            class="action"
+            :aria-label="t('chat.media')"
+            :title="t('chat.media')"
+            :disabled="sending"
+            type="button"
+            @click="picker?.click()"
+          >
+            <UiIcon name="photo" :size="23" />
+          </button>
+          <div v-if="attachment" class="preview">
+            <video
+              v-if="attachment.type.startsWith('video/')"
+              :src="preview"
+              controls
+              playsinline
+            />
+            <img v-else :src="preview" :alt="attachment.name" />
+            <button type="button" :disabled="sending" class="action" @click="discard">
+              {{ t('chat.cancel') }}
+            </button>
+          </div>
           <textarea
+            v-else
             v-model="draft"
             :disabled="sending"
             rows="2"
@@ -228,15 +303,28 @@ function follow(path: string) {
             :aria-label="t('chat.placeholder')"
             @keydown.enter.exact.prevent="send"
           ></textarea>
-          <UiButton type="submit" :disabled="!draft.trim() || loading" :loading="sending">{{
-            t('chat.send')
-          }}</UiButton>
+          <UiButton
+            type="submit"
+            :disabled="(!draft.trim() && !attachment) || loading"
+            :loading="sending"
+            >{{ t('chat.send') }}</UiButton
+          >
         </form>
       </template>
     </section>
   </UiDialog>
 </template>
 <style scoped>
+.preview {
+  min-width: 0;
+  flex: 1;
+}
+.preview img,
+.preview video {
+  width: 100%;
+  max-height: 24vh;
+  object-fit: contain;
+}
 .inbox {
   display: grid;
   gap: 12px;

@@ -1,5 +1,5 @@
 import { computed } from 'vue'
-import { formatClock } from '@/helpers/common/date-formatter'
+import { formatClock, formatDateTimeNumeric } from '@/helpers/common/date-formatter'
 import { parseIpfsFileLink, parseIpfsNameLink } from '@/helpers/ipfs/ipfs-link'
 import { supportReportPreview } from '@/features/messenger/lib/support-report-preview'
 import { plainMentions } from '@/features/messenger/lib/mentions'
@@ -193,9 +193,12 @@ export function useChatRow(props: { dialog: Dialog }) {
     })
   })
 
-  function formatTime(timestamp?: number): string {
-    return timestamp ? formatClock(timestamp) : ''
-  }
+  const rowTime = computed(() => {
+    const { invite, createdAt } = props.dialog
+    if (invite && createdAt) return formatDateTimeNumeric(createdAt)
+    const time = lastMessage.value?.timestamp
+    return time ? formatClock(time) : ''
+  })
 
   function isMine(message: Message): boolean {
     return message.senderId === 'me' || message.senderId === store.currentUser.id
@@ -266,7 +269,7 @@ export function useChatRow(props: { dialog: Dialog }) {
     isActive,
     lastMessagePreview,
     invitePreview,
-    formatTime,
+    rowTime,
     isMine,
     lastMark,
     lastFailed,

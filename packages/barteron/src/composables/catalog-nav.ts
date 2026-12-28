@@ -1,4 +1,7 @@
-import { useRouter, type RouteLocationRaw } from 'vue-router'
+import { computed } from 'vue'
+import { marketPath } from '../config/links'
+import { useSessionStore } from '../stores/session'
+import { useRoute, useRouter, type RouteLocationRaw } from 'vue-router'
 import { useSearchHistoryStore } from '../stores/search-history'
 
 /**
@@ -44,4 +47,20 @@ export function useCatalogNav() {
   }
 
   return { search, category }
+}
+
+/** Only a real catalog history entry qualifies. Shared offer URLs stay unchanged. */
+export function useCatalogOrigin() {
+  const route = useRoute()
+  const router = useRouter()
+  const session = useSessionStore()
+  return computed(() => {
+    if (route.name !== 'barterItem' || !route.params.id) return null
+    const back = window.history.state?.back
+    if (typeof back !== 'string') return null
+    const path = session.mode === 'embedded' ? marketPath(back) : back
+    if (!path.startsWith('/category/')) return null
+    const source = router.resolve(path)
+    return source.name === 'category' ? source : null
+  })
 }

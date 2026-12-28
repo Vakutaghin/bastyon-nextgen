@@ -5,7 +5,7 @@
 import { mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { reactive } from 'vue'
+import { reactive, computed } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
 
 import { useAppPreferencesStore } from '@/stores/app-preferences-store'
@@ -13,17 +13,24 @@ import { i18n, setI18nLocale } from '@/i18n'
 
 const mocks = vi.hoisted(() => ({
   store: null as unknown as Record<string, unknown>,
+  query: vi.fn(),
   download: vi.fn(async (_url: string, _name?: string) => 'saved' as const),
 }))
 
 vi.mock('@/features/messenger/store', () => ({ useMessengerStore: () => mocks.store }))
+vi.mock('@/composables/use-block-explorer-queries', () => ({
+  useTransactionDetails: (id: { value: string }) => ({
+    isLoading: { value: false },
+    isError: { value: false },
+    data: computed(() => (id.value ? mocks.query(id.value) : undefined)),
+  }),
+}))
 vi.mock('@/helpers/common/download-media', () => ({ downloadMedia: mocks.download }))
 vi.mock('vue-router', async (original) => ({
   ...(await original<typeof import('vue-router')>()),
   useRouter: () => ({ push: vi.fn() }),
 }))
 
-import { buildReportMessages } from '@/features/messenger/lib/support-report'
 import { addressToHex } from '@nextgen/messenger/address-codec'
 import type { Message } from '@/features/messenger/types'
 import MessageItem from './message-item.vue'
@@ -88,8 +95,13 @@ beforeEach(() => {
 
 describe('сведения для поддержки в переписке', () => {
   it('сразу окошко: моноширинный JSON, кнопка копирования, подписи-текста нет', () => {
-    const [text] = buildReportMessages(JSON_TEXT, () => 'Сведения о приложении для поддержки')
-    const w = render(text!)
+    const text = [
+      'Сведения о приложении для поддержки',
+      '```bastyon-report a1b2c3d4 1/1',
+      JSON_TEXT,
+      '```',
+    ].join('\n')
+    const w = render(text)
     // Без ожиданий: так выглядит самый первый кадр.
     expect(w.find('.message-text').exists()).toBe(false)
     expect(w.find('pre').text()).toBe(JSON_TEXT)
@@ -98,11 +110,8 @@ describe('сведения для поддержки в переписке', () 
   })
 
   it('часть отчёта подписана номером', () => {
-    const [, second] = buildReportMessages(
-      Array.from({ length: 400 }, (_, i) => `"line ${i}": "${'x'.repeat(40)}"`).join('\n'),
-      (part, total) => `Сведения (${part}/${total})`
-    )
-    expect(render(second!).text()).toContain('часть 2 из')
+    const second = ['Сведения (2/3)', '```bastyon-report a1b2c3d4 2/3', JSON_TEXT, '```'].join('\n')
+    expect(render(second).text()).toContain('часть 2 из 3')
   })
 
   it('обычный текст остаётся текстом', () => {
@@ -149,6 +158,51 @@ describe('ссылки в сообщении', () => {
     expect(body.findAll('.message-preview')).toHaveLength(1)
     expect(body.get('.message-preview').element).toBe(first)
     expect(body.findAll('.message-inline a')).toHaveLength(11)
+  })
+
+  const receiptId = 'c'.repeat(64)
+  const receipt = 'bastyon://i?stx=' + receiptId + '&node=node.invalid:38081'
+
+  it('показывает сумму и адреса из ответа ноды, сохраняя ссылку', () => {
+    mocks.query.mockReturnValue({
+      data: [
+        {
+          type: 1,
+          txid: receiptId,
+          height: 50,
+          vin: [{ address: 'sender' }],
+          vout: [{ value: 1.23, scriptPubKey: { addresses: ['recipient'] } }],
+        },
+      ],
+    })
+    const body = render(receipt).get('.message-text')
+    expect(body.text()).toContain('1.23 PKOIN')
+    expect(body.text()).toContain('от sender')
+    expect(body.text()).toContain('на recipient')
+    expect(body.text()).not.toContain('node.invalid')
+    expect(body.get('a').attributes('href')).toBe(receipt)
+  })
+
+  it('не загружает данные в Mesh и зашифрованных сообщениях до нажатия', async () => {
+    mocks.query.mockClear().mockReturnValue({ data: [{ txid: 'd'.repeat(64), type: 1 }] })
+    for (const fields of [{ encrypted: true }, { transport: 'meshcore' }] as const) {
+      const body = render(receipt, undefined, fields).get('.message-text')
+      expect(mocks.query).not.toHaveBeenCalled()
+      await body.get('button').trigger('click')
+      expect(mocks.query).toHaveBeenCalledWith(receiptId)
+      expect(body.text()).toContain('Транзакция не найдена')
+      mocks.query.mockClear()
+    }
+  })
+
+  it('при отключенных превью сокращает ссылку без запроса к ноде', () => {
+    useAppPreferencesStore().linkPreviews = false
+    mocks.query.mockClear()
+    const body = render(receipt).get('.message-text')
+    expect(body.get('a').text()).toBe('Транзакция cccccccc…cccccc')
+    expect(body.get('a').attributes('href')).toBe(receipt)
+    expect(body.find('.message-preview').exists()).toBe(false)
+    expect(mocks.query).not.toHaveBeenCalled()
   })
 
   it('отключение предпросмотра оставляет адрес на месте', () => {

@@ -2,29 +2,24 @@
 import { computed, ref, watch } from 'vue'
 import { useMarketI18n as useI18n } from '../i18n'
 import { useRoute, useRouter } from 'vue-router'
-import { useAccount, useCategories } from '../api/queries'
 import CategoryBrowser from '../components/catalog/CategoryBrowser.vue'
 import FiltersPanel from '../components/catalog/FiltersPanel.vue'
 import OfferList from '../components/catalog/OfferList.vue'
 import RatesNotice from '../components/catalog/RatesNotice.vue'
 import AppLayout from '../components/layout/AppLayout.vue'
 import { useAreaPhrase } from '../components/layout/location-label'
-import { categoryParam, categoryRoute, searchQuery } from '../composables/catalog-nav'
-import { useCatalogList } from '../composables/catalog-list'
+import { categoryRoute, searchQuery } from '../composables/catalog-nav'
+import { useCatalogResults } from '../composables/catalog-results'
 import { formatRadius } from '../lib/area'
 import {
-  catalogRequest,
   filterChips,
   filtersQuery,
-  parseFilters,
   resetFilters,
   withoutChip,
   type CatalogFilters,
   type FilterChip,
 } from '../models/filters'
-import { SORT_KEYS, useCatalogPrefsStore, type SortKey } from '../stores/catalog-prefs'
-import { useLocationStore } from '../stores/location'
-import { useSessionStore } from '../stores/session'
+import { SORT_KEYS, type SortKey } from '../stores/catalog-prefs'
 import { useUiStore } from '../stores/ui'
 import UiBreadcrumbs, { type Crumb } from '../ui/UiBreadcrumbs.vue'
 import UiButton from '../ui/UiButton.vue'
@@ -38,43 +33,16 @@ import UiSelect from '../ui/UiSelect.vue'
  * Catalog and search (s2-catalog-desktop/mobile/states): `/category/:id`,
  * `/category/search?search=…` for all categories, as in the old app.
  */
-const PAGE_SIZE = 12
-
 const { t, locale } = useI18n()
 const route = useRoute()
 const router = useRouter()
-const session = useSessionStore()
-const location = useLocationStore()
-const prefs = useCatalogPrefsStore()
 const ui = useUiStore()
-const categories = useCategories()
-const account = useAccount(() => session.address)
 const areaPhrase = useAreaPhrase()
 
-const category = computed(() => categoryParam(route.params.id))
-const filters = computed(() => parseFilters(route.query))
-const tree = computed(() => categories.tree.value)
+const { category, filters, categories, tree, location, prefs, myListTags, list } =
+  useCatalogResults(() => route)
 const current = computed(() => tree.value?.get(category.value) ?? null)
 const name = (id: number | null | undefined) => categories.label(id) ?? ''
-const myListTags = computed(() => account.data.value?.tags ?? [])
-
-const request = computed(() =>
-  tree.value
-    ? catalogRequest({
-        category: category.value,
-        filters: filters.value,
-        tree: tree.value,
-        location: location.feedLocation,
-        order: prefs.order,
-        pageSize: PAGE_SIZE,
-        myListTags: myListTags.value,
-      })
-    : null
-)
-const list = useCatalogList(request, filters, {
-  failed: () => categories.error.value,
-  retryPrepare: categories.retry,
-})
 
 function apply(next: CatalogFilters) {
   void router.replace({ query: filtersQuery(next) })
@@ -398,12 +366,21 @@ function back() {
             <UiIcon name="info" :size="20" />
             <span>
               {{
+                location.regionLabel ||
                 t('catalog.geoNotice', {
                   radius,
                   place: location.placeName ?? t('location.chosenPlace'),
                 })
               }}
-              <RouterLink :to="mapRoute">{{ t('catalog.geoChange') }}</RouterLink>
+              <button
+                v-if="location.regionLabel"
+                type="button"
+                class="catalog__link"
+                @click="ui.openLocation()"
+              >
+                {{ t('location.change') }}
+              </button>
+              <RouterLink v-else :to="mapRoute">{{ t('catalog.geoChange') }}</RouterLink>
               {{ t('catalog.geoOr') }}
               <button type="button" class="catalog__link" @click="location.reset(true)">
                 {{ t('catalog.geoEverywhere') }}
@@ -449,14 +426,19 @@ function back() {
                   v-else-if="location.filtered"
                   icon="location"
                   :title="
-                    current
-                      ? t('catalog.emptyGeo', { radius, name: name(current.id) })
-                      : t('catalog.emptyGeoAll', { radius })
+                    location.regionLabel
+                      ? t('location.emptyRegions')
+                      : current
+                        ? t('catalog.emptyGeo', { radius, name: name(current.id) })
+                        : t('catalog.emptyGeoAll', { radius })
                   "
                   :text="t('catalog.emptyGeoText')"
                 >
                   <div class="catalog__empty-actions">
-                    <UiButton :to="mapRoute">{{ t('catalog.geoChangeButton') }}</UiButton>
+                    <UiButton v-if="location.regionLabel" @click="ui.openLocation()">{{
+                      t('location.title')
+                    }}</UiButton>
+                    <UiButton v-else :to="mapRoute">{{ t('catalog.geoChangeButton') }}</UiButton>
                     <UiButton variant="neutral" @click="location.reset(true)">
                       {{ t('location.allRegions') }}
                     </UiButton>

@@ -5,6 +5,8 @@ import ItemBuyBox from '../../components/item/ItemBuyBox.vue'
 import ItemGallery from '../../components/item/ItemGallery.vue'
 import ItemReviews from '../../components/item/ItemReviews.vue'
 import ItemSection from '../../components/item/ItemSection.vue'
+import CatalogNavigation from '../../components/catalog/CatalogNavigation.vue'
+import { useCatalogOrigin } from '../../composables/catalog-nav'
 import AppLayout from '../../components/layout/AppLayout.vue'
 import PointsMap from '../../components/map/PointsMap.vue'
 import UiAvatar from '../../ui/UiAvatar.vue'
@@ -31,6 +33,7 @@ const PhotoViewer = defineAsyncComponent(() => import('../../components/item/Pho
  * Buyers pick it on an offer page; nothing is bought here.
  */
 const props = defineProps<{ offer: Offer }>()
+const origin = useCatalogOrigin()
 const { t, locale } = useI18n()
 const session = useSessionStore()
 const location = useLocationStore()
@@ -110,6 +113,7 @@ const viewerIndex = ref(0)
 
 <template>
   <AppLayout :scope="offer.tag">
+    <CatalogNavigation v-if="origin" :source="origin" />
     <div class="pp container" data-testid="item-page" data-kind="pickup">
       <div class="pp__head">
         <UiBreadcrumbs :items="page.crumbs.value" />
@@ -468,6 +472,10 @@ const viewerIndex = ref(0)
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
   gap: 24px;
+}
+
+.results + .pp .pp__aside {
+  top: calc(var(--catalog-nav-height) + 16px);
 }
 
 .pp__aside {

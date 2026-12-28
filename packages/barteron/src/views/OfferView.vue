@@ -3,6 +3,8 @@ import { computed, defineAsyncComponent, watch } from 'vue'
 import { useMarketI18n as useI18n } from '../i18n'
 import { useRoute } from 'vue-router'
 import { useOffer } from '../api/queries'
+import CatalogNavigation from '../components/catalog/CatalogNavigation.vue'
+import { useCatalogOrigin } from '../composables/catalog-nav'
 import AppLayout from '../components/layout/AppLayout.vue'
 import { isBanned } from '../config/ban'
 import { isPickupPoint } from '../models/offer'
@@ -23,6 +25,7 @@ const PickupPointPage = defineAsyncComponent(() => import('./item/PickupPointPag
  * offer as buyers see it.
  */
 const route = useRoute()
+const origin = useCatalogOrigin()
 const { t } = useI18n()
 const session = useSessionStore()
 const tx = useTxStore()
@@ -66,15 +69,17 @@ watch(
 </script>
 
 <template>
-  <PickupPointPage v-if="kind === 'pickup'" :offer="offer!" />
-  <OwnOfferPage v-else-if="kind === 'own'" :offer="offer!" />
+  <PickupPointPage v-if="kind === 'pickup'" :key="'pickup-' + id" :offer="offer!" />
+  <OwnOfferPage v-else-if="kind === 'own'" :key="'own-' + id" :offer="offer!" />
   <OfferPage
     v-else-if="kind === 'other'"
+    :key="id"
     :offer="offer!"
     :preview="offer!.address === session.address"
   />
 
   <AppLayout v-else>
+    <CatalogNavigation v-if="origin" :source="origin" />
     <div class="container ov" data-testid="item-page" :data-state="state">
       <div v-if="state === 'loading'" class="ov__loading" aria-busy="true">
         <UiSkeleton width="40%" height="14px" />

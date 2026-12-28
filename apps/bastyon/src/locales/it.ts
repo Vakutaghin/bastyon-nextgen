@@ -359,6 +359,7 @@ export default {
     actionSentTip: 'ti ha inviato una mancia',
     actionPaidSubscription: 'ha pagato un abbonamento',
     noActiveEvents: 'Nessun evento attivo',
+    scheduledTitle: 'Post programmati',
     pendingTitle: 'In attesa di conferma',
     awaitingConfirmation: 'Non ancora sulla blockchain',
     goToPost: 'Apri il post',
@@ -520,9 +521,10 @@ export default {
     ipfsBrowserForget: 'Rimuovi dai recenti',
     ipfsViewerSearching: 'Ricerca nella rete IPFS…',
     ipfsViewerSlow: 'Il nodo cerca chi condivide questo indirizzo. Può volerci fino a un minuto.',
-    ipfsViewerNotFound: 'Non trovato nella rete IPFS',
+    ipfsViewerRetry: 'Riprova',
+    ipfsViewerNotFound: 'Impossibile recuperare i dati da IPFS',
     ipfsViewerNotFoundDetail:
-      'Al momento nessuno condivide questo indirizzo, oppure il link contiene un errore. I contenuti che vengono aggiornati, come i siti web, cambiano indirizzo nel tempo: un link vecchio potrebbe non funzionare più.',
+      'Controlla il link. Se un computer condivide il file, lascia Bastyon aperto su quel computer. Anche un nodo attivo può essere irraggiungibile dalla tua rete. Riprova tra qualche minuto o cambia rete.',
     ipfsUninstallConfirmTitle: 'Rimuovere il modulo IPFS?',
     ipfsUninstallConfirmContent:
       'Il binario di Kubo e la cache locale dei blocchi verranno eliminati e i tuoi file non saranno più condivisi. I link IPFS si potranno comunque aprire senza il modulo, con il nodo IPFS nella finestra dell’app.',
@@ -570,7 +572,7 @@ export default {
       'Il nome non è stato trovato in rete: non viene aggiornato da tempo o non è ancora stato pubblicato.',
     ipfsNameInvalid: 'Il record di questo nome non ha superato il controllo della firma.',
     ipfsNetNotFound:
-      'Il file non è stato trovato in rete. Molto probabilmente chi l’ha condiviso è offline. Riprova più tardi.',
+      'Tempo scaduto per il download da IPFS. Verifica che il computer condivida ancora il file. Riprova più tardi o cambia rete.',
     ipfsNetFailed:
       'Il nodo IPFS non è riuscito a raggiungere la rete. Controlla la connessione a internet e riprova.',
     ipfsNetMismatch:
@@ -1593,6 +1595,8 @@ export default {
       'Trascina per ridimensionare la finestra. Doppio clic per la dimensione originale',
     sendHint: 'Invio per inviare, Maiusc+Invio per andare a capo',
     attach: 'Allega',
+    media: 'Foto e video',
+    noReduction: 'Impossibile ridurre le dimensioni del video',
     photo: 'Foto',
     file: 'File',
     sendPkoin: 'Invia PKOIN',
@@ -1778,14 +1782,11 @@ export default {
       copy: 'Copia',
       copied: 'Copiato',
       copyFailed: 'Impossibile copiare',
-      caption: 'Dati dell’app per il supporto',
-      captionPart: 'Dati dell’app per il supporto ({part}/{total})',
       barLabel: 'Invia i dati dell’app',
       barHint: 'Versione, sistema, errori — senza chiavi',
       barAction: 'Invia',
       consentTitle: 'Inviare i dati dell’app?',
-      consentLead:
-        'Così il supporto troverà più facilmente la causa del problema. In chat arriverà un messaggio con:',
+      consentLead: 'Il supporto riceverà un file JSON con i seguenti dati.',
       consentItems: {
         app: 'la versione di Bastyon, dove gira (computer, telefono, browser) e da quanti minuti è aperta',
         system:
@@ -1798,9 +1799,8 @@ export default {
         sync: 'come procede la sincronizzazione delle chat: quando sono partite le richieste al server delle chat e quanto sono durate, la dimensione delle risposte e i cambi di stato, senza contenuti',
       },
       consentNever:
-        'Chiavi, frase di recupero, password, messaggi, contatti e cronologia non vengono inviati. Il messaggio è cifrato come tutta la chat privata.',
+        'Chiavi, frase di recupero, password, messaggi, contatti e cronologia non vengono inviati. Il file è cifrato come tutta la chat privata.',
       consentPreview: 'Ecco esattamente cosa verrà inviato:',
-      consentPreviewParts: 'Ecco esattamente cosa verrà inviato (messaggi: {count}):',
       send: 'Invia',
       collectFailed: 'Impossibile raccogliere i dati',
     },
@@ -2890,6 +2890,7 @@ export default {
     uploading: 'caricamento {progress}%',
     downloadError: 'errore di download',
     download: 'Scarica',
+    loadTransaction: 'Carica dettagli della transazione',
     pkoinSent: 'Trasferimento di PKOIN',
     pkoinReceived: 'PKOIN ricevuti',
     close: 'Chiudi',
@@ -4482,6 +4483,7 @@ export default {
     audioRemove: 'Rimuovi «{title}»',
     audioPartTitle: 'Titolo della registrazione {n}',
     audiosLegacyHint: 'Nel Bastyon precedente si sente solo la prima registrazione.',
+    markdownFailed: 'Impossibile leggere il Markdown. Verifica il contenuto del file.',
     audioOnly: 'Nell’elenco va solo l’audio.',
     audioTitlePlaceholder: 'Titolo',
     waitingForAudio:

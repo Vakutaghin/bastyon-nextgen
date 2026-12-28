@@ -13,6 +13,8 @@ import ItemNotice from '../../components/item/ItemNotice.vue'
 import ItemReviews from '../../components/item/ItemReviews.vue'
 import ItemSection from '../../components/item/ItemSection.vue'
 import type { MyOfferOption } from '../../components/item/ProposeExchangeDialog.vue'
+import CatalogNavigation from '../../components/catalog/CatalogNavigation.vue'
+import { useCatalogOrigin } from '../../composables/catalog-nav'
 import AppLayout from '../../components/layout/AppLayout.vue'
 import FavoriteButton from '../../components/offer/FavoriteButton.vue'
 import OfferTile from '../../components/offer/OfferTile.vue'
@@ -75,6 +77,7 @@ const props = defineProps<{
   draftBack?: RouteLocationRaw
 }>()
 
+const origin = useCatalogOrigin()
 const { t, locale } = useI18n()
 const router = useRouter()
 const session = useSessionStore()
@@ -357,6 +360,7 @@ const exchangeTitle = computed(() =>
 
 <template>
   <AppLayout :scope="offer.tag">
+    <CatalogNavigation v-if="origin" :source="origin" />
     <div class="op container" data-testid="item-page" data-kind="other">
       <!-- Preview of my own offer, or why it cannot be bought -->
       <ItemNotice
@@ -451,7 +455,13 @@ const exchangeTitle = computed(() =>
             >
               <template #overlay>
                 <div class="op__overlay">
-                  <button type="button" class="op__round" :aria-label="t('ui.back')" @click="back">
+                  <button
+                    v-if="!origin"
+                    type="button"
+                    class="op__round"
+                    :aria-label="t('ui.back')"
+                    @click="back"
+                  >
                     <UiIcon name="back" :size="22" :stroke="2" />
                   </button>
                   <span v-if="id" class="op__overlay-end">
@@ -836,6 +846,10 @@ const exchangeTitle = computed(() =>
   background: var(--surface);
 }
 
+.results + .op .op__aside {
+  top: calc(var(--catalog-nav-height) + 16px);
+}
+
 .op__aside {
   position: sticky;
   top: 16px;
@@ -996,6 +1010,7 @@ const exchangeTitle = computed(() =>
   }
 
   .op__overlay-end {
+    margin-left: auto;
     display: flex;
     gap: 8px;
     /* The host close button may sit at the top right (lib/host-insets.ts). */

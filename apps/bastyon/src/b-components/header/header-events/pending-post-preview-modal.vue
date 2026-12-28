@@ -7,7 +7,7 @@
     :title="t('header.pendingPostPreviewTitle')"
     @cancel="close"
   >
-    <SC_PreviewNote :confirmed="confirmed">
+    <SC_PreviewNote v-if="!scheduled" :confirmed="confirmed">
       <CheckCircleOutlined v-if="confirmed" />
       <ClockCircleOutlined v-else />
       <span>{{
@@ -42,6 +42,7 @@ const props = defineProps<{
   author: AdaptedPost['author'] | null
   /** Пост подтвердился сетью, пока модалка открыта: пометка меняется, бейдж снимается. */
   confirmed?: boolean
+  scheduled?: boolean
 }>()
 
 const emit = defineEmits<{ 'update:open': [value: boolean] }>()

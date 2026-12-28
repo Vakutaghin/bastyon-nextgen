@@ -101,7 +101,7 @@ const { groups, account, header, shortcuts, accessible } = useNavigation(
           ><Search :size="20" /><span>{{ t('search.placeholder') }}</span
           ><kbd>/</kbd></SC_Search
         >
-        <div class="tools">
+        <div class="tools" :data-scheduled="state.badges?.scheduled || undefined">
           <slot name="events" />
           <DownloadCenter v-if="state.account" />
           <OrbitButton
@@ -111,7 +111,10 @@ const { groups, account, header, shortcuts, accessible } = useNavigation(
             :icon-label="accessible(item)"
             :title="item.label"
             :aria-haspopup="
-              item.id === 'notifications' || item.id === 'pending' || item.id === 'messenger'
+              item.id === 'notifications' ||
+              item.id === 'pending' ||
+              item.id === 'scheduled' ||
+              item.id === 'messenger'
                 ? 'dialog'
                 : undefined
             "

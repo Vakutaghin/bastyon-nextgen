@@ -41,7 +41,14 @@
                   <slot name="title">{{ title }}</slot>
                 </div>
               </div>
-              <div class="ui-modal__body"><slot /></div>
+              <div
+                class="ui-modal__body"
+                :tabindex="focusBody ? -1 : undefined"
+                @keydown.self="focusBody && scrollReader($event)"
+                :data-autofocus="focusBody || undefined"
+              >
+                <slot />
+              </div>
               <div v-if="hasFooter" class="ui-modal__footer">
                 <slot name="footer">
                   <component :is="() => footer" v-if="footer !== undefined" />
@@ -79,6 +86,7 @@ import Button from '@/components/button'
 import { CloseOutlined } from '@/components/icons'
 import UiPortal from '@/components/ui-core/ui-portal.vue'
 import { useElementRef } from '@/services/layers/trigger'
+import { scrollReader } from '@/helpers/a11y/scroll-reader'
 import { t } from '@/i18n'
 import { useModal } from './modal'
 import type { ModalEmits, ModalProps } from './types'

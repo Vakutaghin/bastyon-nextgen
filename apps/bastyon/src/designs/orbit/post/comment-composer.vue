@@ -28,6 +28,7 @@ const {
   replyImagesFull,
   replyImagesProcessing: processing,
   replySubmitting: sending,
+  replyUploading: uploading,
   rootLengthHint: hint,
   rootLengthValid,
   hasReplyContent,
@@ -71,7 +72,7 @@ function filesChanged(event: Event) {
   el.value = ''
 }
 function keydown(event: KeyboardEvent) {
-  if (!canSend.value || sending.value) return
+  if (!canSend.value || uploading.value) return
   form.handleReplyKeydown(event)
   if (event.defaultPrevented) event.stopPropagation()
 }
@@ -88,7 +89,7 @@ function emoji(value: string) {
       <OrbitButton
         variant="ghost"
         :icon-label="t('comments.cancel')"
-        :disabled="sending"
+        :disabled="uploading"
         @click="closeReply"
         ><X :size="18"
       /></OrbitButton>
@@ -99,7 +100,7 @@ function emoji(value: string) {
       :aria-label="placeholder"
       :placeholder="placeholder"
       :value="draft"
-      :readonly="sending"
+      :readonly="uploading"
       :aria-invalid="!!hint?.isOver"
       @focus="focus"
       @input="input"
@@ -135,7 +136,7 @@ function emoji(value: string) {
         <OrbitButton
           variant="soft"
           :icon-label="t('comments.removeImage')"
-          :disabled="sending"
+          :disabled="uploading"
           @click="form.removeReplyImage(image.id)"
           ><X :size="16"
         /></OrbitButton>
@@ -148,7 +149,7 @@ function emoji(value: string) {
         variant="ghost"
         :icon-label="t('comments.attachImage')"
         :title="t('comments.attachImage')"
-        :disabled="replyImagesFull || sending"
+        :disabled="replyImagesFull || uploading"
         :busy="!!processing"
         @click="fileInput?.click()"
         ><ImagePlus :size="20"
@@ -156,7 +157,7 @@ function emoji(value: string) {
       <OrbitButton
         variant="ghost"
         :icon-label="t('comments.emoji')"
-        :disabled="sending"
+        :disabled="uploading"
         @click="picker = true"
         ><Smile :size="20"
       /></OrbitButton>

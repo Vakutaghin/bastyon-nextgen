@@ -57,11 +57,6 @@ export function useRoom(props: { chatId: string; target: string | null }, latest
       return !store.activeMessages.length
     },
   })
-  const canLoad = computed(() => {
-    if (store.hasOlderMesh) return true
-    const h = store.activeHistory
-    return !!h && !h.error && (!h.reachedStart || !!h.archiveMore) && !isMeshDialogId(chatId)
-  })
   const allowed = computed(
     () =>
       !creating.value &&
@@ -171,7 +166,6 @@ export function useRoom(props: { chatId: string; target: string | null }, latest
     partner,
     focusInput,
     replying,
-    chat,
     partnerName,
     partnerAvatar,
     reputation,
@@ -187,7 +181,6 @@ export function useRoom(props: { chatId: string; target: string | null }, latest
     lines,
     errorText,
     errorDetails,
-    canLoad,
     keydown,
     send,
     reinvite,

@@ -20,6 +20,7 @@
       />
 
       <SC_InviteTitle>{{ title }}</SC_InviteTitle>
+      <SC_InviteText v-if="invitedAt">{{ invitedAt }}</SC_InviteText>
 
       <SC_InviteText v-if="state === 'gone'" class="error" role="alert">
         {{ t('messenger.invite.gone') }}
@@ -95,5 +96,5 @@ const props = defineProps<{
 }>()
 
 const { t } = useI18n()
-const { state, declining, inviterName, title, accept, decline } = useChatInvite(props)
+const { state, declining, invitedAt, inviterName, title, accept, decline } = useChatInvite(props)
 </script>

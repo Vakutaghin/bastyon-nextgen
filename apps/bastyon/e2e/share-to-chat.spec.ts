@@ -111,6 +111,10 @@ test('пост из ленты — в чат: ссылка bastyon.com с под
   await expect(modal).toBeHidden()
 
   expect(await sentTo(page, DM_BOB)).toEqual([`Глянь\nhttps://bastyon.com/post?s=${POST}`])
+  const notice = page.getByText('Нажмите, чтобы открыть чат', { exact: true })
+  await notice.click()
+  await expect(page.getByTestId('message-list')).toBeVisible()
+  await expect(notice).toHaveCount(0)
   await expect(page.getByText('Ошибка (vue:render function)')).toHaveCount(0)
 })
 

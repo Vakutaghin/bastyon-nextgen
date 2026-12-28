@@ -26,6 +26,14 @@ function publicResource(url: URL): boolean {
     )
   if (url.href === USD_BYN) return true
   if (url.origin === NOMINATIM) {
+    if (url.pathname === '/search' && q.get('format') === 'jsonv2')
+      return (
+        only('q', 'limit', 'format', 'polygon_geojson', 'polygon_threshold', 'accept-language') &&
+        !!q.get('q')?.trim() &&
+        q.get('limit') === '8' &&
+        q.get('polygon_geojson') === '1' &&
+        q.get('polygon_threshold') === '0.002'
+      )
     if (q.get('format') !== 'json' || q.get('addressdetails') !== '1') return false
     if (url.pathname === '/search')
       return (

@@ -1,5 +1,6 @@
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { formatDateTimeNumeric } from '@/helpers/common/date-formatter'
 import { logger } from '@/services/logger'
 import { chatUserName, getAddressFromMatrixId } from '@/features/messenger/helpers'
 import { syncErrorReason } from '@nextgen/messenger/sync-error'
@@ -18,6 +19,10 @@ export function useChatInvite(props: {
   type InviteState = 'idle' | 'accepting' | 'failed' | 'gone'
   const state = ref<InviteState>('idle')
   const declining = ref(false)
+  const invitedAt = computed(() => {
+    const time = props.dialog?.createdAt
+    return time ? formatDateTimeNumeric(time) : ''
+  })
   watch(
     () => props.chatId,
     () => {
@@ -79,5 +84,5 @@ export function useChatInvite(props: {
       if (props.chatId === chatId) declining.value = false
     }
   }
-  return { state, declining, inviterName, title, accept, decline }
+  return { state, declining, invitedAt, inviterName, title, accept, decline }
 }

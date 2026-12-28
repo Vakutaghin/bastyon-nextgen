@@ -80,6 +80,7 @@ export const SC_EventItem = styled.div`
 /** Верхняя строка карточки: чип-тип слева, статус «в блокчейне ещё нет» справа. */
 export const SC_EventTop = styled.div`
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
@@ -104,7 +105,7 @@ export const SC_PendingTag = styled.div`
   gap: 4px;
   font-size: 12px;
   color: var(--ui-text-dimmed);
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 `
 
 /** Панель с содержимым события (визуально отделяет текст от метаданных). */

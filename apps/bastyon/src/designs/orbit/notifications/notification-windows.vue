@@ -13,7 +13,7 @@ import { useCenter } from './use-center'
 const { t } = useI18n()
 const router = useRouter()
 const { post, visible, pending, close } = useCenter()
-const { visible: showPending, previewOpen, previewConfirmed, previewPost, myAuthor } = pending
+const { panel, previewScheduled, previewOpen, previewConfirmed, previewPost, myAuthor } = pending
 const preview = computed(() => {
   if (!previewPost.value || !myAuthor.value) return
   const adapted = pendingPostToAdapted(previewPost.value, myAuthor.value)
@@ -26,7 +26,7 @@ function feed() {
 </script>
 <template>
   <NotificationList v-if="visible" />
-  <PendingEvents v-if="showPending" />
+  <PendingEvents v-if="panel" />
   <OrbitDialog
     v-if="post"
     :open="true"
@@ -45,7 +45,7 @@ function feed() {
     :title="t('header.pendingPostPreviewTitle')"
     placement="reader"
   >
-    <p role="status">
+    <p v-if="!previewScheduled" role="status">
       {{
         t(previewConfirmed ? 'header.pendingPostConfirmedNote' : 'header.pendingPostPreviewNote')
       }}

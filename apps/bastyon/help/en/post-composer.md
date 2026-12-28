@@ -16,6 +16,8 @@ Under the text there is a tags line, and below it a toolbar: **“Add images”*
 
 At the top of the window there is a **“Post”** / **“Article”** switch: a long text with headings and images between paragraphs is easier to write as an [article](articles.md).
 
+Copy a `.md` or `.markdown` file and paste it into the text field, or drop it there. A post keeps the original Markdown characters. To format headings and lists, switch to **"Article"** before pasting.
+
 A post's length is limited: together with its service fields it has to fit into about 60,000 characters, an article into 120,000. That is a lot for an ordinary post; if the app says **“The post exceeds the allowed size”**, split the text into several posts or make it an [article](articles.md).
 
 ## Mentions

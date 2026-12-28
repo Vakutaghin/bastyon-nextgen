@@ -6,7 +6,7 @@
  * отдаются лентой. Такой пост показывается:
  *   - в ленте профиля автора — ТОЛЬКО ему, с пометкой «не опубликовано в блокчейне»
  *     (см. use-profile-feed + pending-post-adapter);
- *   - в шапке в выпадашке «песочных часов» (см. header-events.vue).
+ *   - в шапке в календаре или песочных часах (см. header-events.vue).
  *
  * Ключевание по адресу автора (в отличие от comments-store, где ключ — postId),
  * потому что pending-пост принадлежит ленте конкретного профиля.
@@ -121,7 +121,7 @@ export const usePendingPostsStore = defineStore('pending-posts', {
         return [...list].sort((a, b) => b.createdAt - a.createdAt)
       }
     },
-    /** Сколько постов ждут блока — для индикатора в шапке. */
+    /** Все ожидающие посты, в том числе отложенные. */
     pendingCount(state): number {
       let n = 0
       for (const list of Object.values(state.pendingByAddress)) n += list.filter(isWaiting).length

@@ -86,7 +86,7 @@
       </div>
 
       <div v-else class="message-text">
-        <div class="message-inline">
+        <div v-if="messageSegments.length" class="message-inline">
           <template v-for="(seg, idx) in messageSegments" :key="idx">
             <span v-if="seg.kind === 'text'">{{ seg.text }}</span>
             <a
@@ -95,7 +95,7 @@
               :href="seg.url"
               target="_blank"
               rel="noopener noreferrer"
-              >{{ seg.url }}</a
+              >{{ seg.label }}</a
             >
             <MentionLink v-else :address="seg.address" :name="seg.name" />
           </template>
@@ -110,9 +110,19 @@
         <SC_MeshRouteButton v-if="canShareBack" type="button" @click.stop="shareBack">
           📡 {{ t('mesh.route.shareBack') }}
         </SC_MeshRouteButton>
-        <LinkPreviewList :key="message.id" :items="previewItems" v-slot="{ item: { preview } }">
+        <LinkPreviewList
+          :key="message.id"
+          :items="previewItems"
+          v-slot="{ item: { preview, url } }"
+        >
           <div v-if="preview" class="message-preview">
-            <PostEmbed v-if="preview.kind === 'post'" :target="preview.target" />
+            <TransactionPreview
+              v-if="preview.kind === 'transaction'"
+              :txid="preview.txid"
+              :automatic="preview.automatic"
+              :url="url"
+            />
+            <PostEmbed v-else-if="preview.kind === 'post'" :target="preview.target" />
             <EntityEmbed v-else-if="preview.kind === 'entity'" :target="preview.target" />
             <IpfsFileMessage
               v-else-if="preview.kind === 'ipfs'"
@@ -250,6 +260,7 @@ import AudioMessage from '../audio-message/audio-message.vue'
 import ImageMessage from '../image-message/image-message.vue'
 import VideoMessage from '../video-message/video-message.vue'
 import FileMessage from '../file-message/file-message.vue'
+import TransactionPreview from '../transaction-message/transaction-preview.vue'
 import TransactionMessage from '../transaction-message/transaction-message.vue'
 import IpfsFileMessage from '../ipfs-file-message/ipfs-file-message.vue'
 import IpfsNameMessage from '../ipfs-file-message/ipfs-name-message.vue'

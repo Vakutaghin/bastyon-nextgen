@@ -6,7 +6,7 @@ import {
   type CatalogFilters,
   type CatalogRequest,
 } from '../models/filters'
-import { isOfferActive } from '../models/offer'
+import { isOfferActive, type Offer } from '../models/offer'
 
 /** Pages fetched on their own when the new filters hide almost everything. */
 const AUTO_PAGES = 3
@@ -26,16 +26,21 @@ export function useCatalogList(
    * No request yet means what it waits for (the category tree) is loading:
    * the list is «loading», not «nothing found». `failed` — it did not come.
    */
-  prepare: { failed?: MaybeRefOrGetter<unknown>; retryPrepare?: () => void } = {}
+  prepare: {
+    region?: (offer: Offer) => boolean
+    failed?: MaybeRefOrGetter<unknown>
+    retryPrepare?: () => void
+  } = {}
 ) {
   const req = computed(() => toValue(request))
   const feed = useFeed(() => (req.value?.kind === 'feed' ? req.value.request : null))
   const deals = useDeals(() => (req.value?.kind === 'deals' ? req.value.request : null))
   const query = computed(() => (req.value?.kind === 'deals' ? deals : feed))
 
+  const visibleOffer = (o: Offer) => isOfferActive(o) && (!prepare.region || prepare.region(o))
   const offers = computed(() => {
     const f = toValue(filters)
-    const all = pagesOffers(query.value.data.value).filter((o) => isOfferActive(o))
+    const all = pagesOffers(query.value.data.value).filter(visibleOffer)
     return f && hasLocalFilters(f) ? all.filter((o) => matchesLocalFilters(o, f)) : all
   })
 
@@ -49,11 +54,16 @@ export function useCatalogList(
   watch(pages, (count, before) => {
     const f = toValue(filters)
     const q = query.value
-    if (!f || !hasLocalFilters(f) || count <= (before ?? 0)) return
+    if (count <= (before ?? 0)) return
     const loaded = q.data.value?.pages ?? []
     const last = loaded[loaded.length - 1]
+    if (
+      (!f || !hasLocalFilters(f)) &&
+      !last?.offers.some((o) => prepare.region && !prepare.region(o))
+    )
+      return
     const visible = (last?.offers ?? []).filter(
-      (o) => isOfferActive(o) && matchesLocalFilters(o, f)
+      (o) => visibleOffer(o) && (!f || matchesLocalFilters(o, f))
     ).length
     if (visible < AUTO_BELOW && q.hasNextPage.value && auto.value < AUTO_PAGES) {
       auto.value++

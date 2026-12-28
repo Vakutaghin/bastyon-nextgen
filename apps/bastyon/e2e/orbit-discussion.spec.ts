@@ -174,7 +174,7 @@ async function simulateTransactions(page: Page) {
         body: `
     export async function sendNewComment(...args) {
       window.lastComment = args
-      return 'sent'
+      return window.sendCommentResult ? window.sendCommentResult() : 'sent'
     }
     export async function sendComment(){return 'edited'}
     export async function sendCommentScore(){return 'scored'}
@@ -183,6 +183,53 @@ async function simulateTransactions(page: Page) {
     `,
       })
   )
+}
+
+for (const rejected of [false, true]) {
+  test(`Следующий ответ можно писать до завершения отправки (${rejected ? 'отказ' : 'успех'})`, async ({
+    page,
+  }) => {
+    let finish!: () => void
+    const pending = new Promise<void>((resolve) => {
+      finish = resolve
+    })
+    let attempts = 0
+    await page.exposeFunction('sendCommentResult', async () => {
+      if (++attempts === 1) {
+        await pending
+        if (rejected) throw new Error('offline')
+        return 'first'
+      }
+      return 'second'
+    })
+    await simulateTransactions(page)
+    const { one, two, field } = await setup(page)
+    await one.getByRole('button', { name: 'Ответить', exact: true }).click()
+    await one.locator('textarea').fill('Первый ответ')
+    await one.getByRole('button', { name: 'Отправить' }).click()
+    await expect.poll(() => attempts).toBe(1)
+    await expect(field).toBeEditable()
+    await field.fill('Черновик к посту')
+    await two.getByRole('button', { name: 'Действия', exact: true }).click()
+    await expect(page.getByRole('menuitem', { name: 'Ответить автору' })).toBeEnabled()
+    await page.keyboard.press('Escape')
+    await two.getByRole('button', { name: 'Ответить', exact: true }).click()
+    const reply = two.locator('textarea')
+    await reply.fill('Второй ответ')
+    const send = two.getByRole('button', { name: 'Отправить' })
+    await expect(send).toBeDisabled()
+    await reply.press('Control+Enter')
+    await expect(reply).toHaveValue('Второй ответ')
+    expect(attempts).toBe(1)
+
+    finish()
+    await expect(send).toBeEnabled()
+    await expect(reply).toHaveValue('Второй ответ')
+    await send.click()
+    await expect(page.locator('[data-comment-id=second]')).toContainText('Второй ответ')
+    await expect(field).toHaveValue('Черновик к посту')
+    expect(attempts).toBe(2)
+  })
 }
 
 test('Ответ на ответ, статус ожидания и возвращение к корневому черновику', async ({ page }) => {

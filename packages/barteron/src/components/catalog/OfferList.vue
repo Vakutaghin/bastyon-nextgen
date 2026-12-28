@@ -81,8 +81,9 @@ const details = computed(() => {
       </details>
     </div>
 
-    <template v-else-if="offers.length">
+    <template v-else-if="offers.length || hasMore || moreError">
       <div
+        v-if="offers.length"
         class="olist__grid"
         :class="[`olist__grid--${view}`, `olist__grid--c${columns}`]"
         data-testid="offer-list"

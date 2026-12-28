@@ -11,7 +11,7 @@ import { i18n, setI18nLocale } from '@/i18n'
 
 const mocks = vi.hoisted(() => ({
   messenger: null as unknown as Record<string, unknown>,
-  toast: { success: vi.fn(), error: vi.fn() },
+  toast: { success: vi.fn(), error: vi.fn(), close: vi.fn() },
   copy: vi.fn(async (_text: string) => true),
 }))
 
@@ -74,10 +74,12 @@ beforeEach(() => {
     isChatsLoading: false,
     syncError: null,
     sendMessage: vi.fn(async () => {}),
+    openMessenger: vi.fn(async () => {}),
     openChat: vi.fn(async () => {}),
   })
   mocks.toast.success.mockClear()
   mocks.toast.error.mockClear()
+  mocks.toast.close.mockClear()
   mocks.copy.mockClear()
 })
 
@@ -159,7 +161,30 @@ describe('окно «Отправить в чат»', () => {
     const toast = mocks.toast.success.mock.calls[0]![0]
     expect(toast.message).toBe('Отправлено: Алиса')
     toast.onClick()
+    expect(mocks.toast.close).toHaveBeenCalledWith(toast.key)
+    expect(mocks.messenger.openMessenger).toHaveBeenCalledOnce()
     expect(mocks.messenger.openChat).toHaveBeenCalledWith('!a:host')
+  })
+
+  it.each(['isOpen', 'isFullScreen'])('keeps an existing messenger window (%s)', async (mode) => {
+    mocks.messenger[mode] = true
+    await render([dialog('!a:host', 'Алиса', 10)])
+    await row('Алиса').trigger('click')
+    await wrapper!.get('[data-testid="share-to-chat-send"]').trigger('click')
+    mocks.toast.success.mock.calls[0]![0].onClick()
+    expect(mocks.messenger.openMessenger).not.toHaveBeenCalled()
+    expect(mocks.messenger.openChat).toHaveBeenCalledWith('!a:host')
+  })
+
+  it('ignores an old notification after an account change', async () => {
+    mocks.messenger.currentUser = { id: 'first' }
+    await render([dialog('!a:host', 'Алиса', 10)])
+    await row('Алиса').trigger('click')
+    await wrapper!.get('[data-testid="share-to-chat-send"]').trigger('click')
+    mocks.messenger.currentUser = { id: 'second' }
+    mocks.toast.success.mock.calls[0]![0].onClick()
+    expect(mocks.messenger.openMessenger).not.toHaveBeenCalled()
+    expect(mocks.messenger.openChat).not.toHaveBeenCalled()
   })
 
   it('ничего не выбрано — «Отправить» недоступна; поиск по названию', async () => {

@@ -155,7 +155,17 @@ export function useMatchGroups(
       const result = byKey.get(groupKey(group))
       if (!result) return { ...empty, status: 'none' }
       if (result.data) {
-        const exchanges = offerExchanges(offer, result.data)
+        const data = result.data
+        const exchanges = offerExchanges(
+          offer,
+          !location.regions.length || toValue(options.anywhere)
+            ? data
+            : {
+                ...data,
+                direct: data.direct.filter(location.includes),
+                chains: data.chains.filter((c) => location.includes(c.target)),
+              }
+        )
         return { ...empty, status: 'ready', exchanges, count: exchangeCount(exchanges) }
       }
       return { ...empty, status: result.isError ? 'error' : 'pending' }

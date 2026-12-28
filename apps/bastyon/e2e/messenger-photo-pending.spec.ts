@@ -87,7 +87,21 @@ test('несколько фото: пузыри всех — сразу, с вы
       const messages = (
         s.get('messenger-chat') as unknown as { messages: Record<string, unknown[]> }
       ).messages
+      s.get('messenger')!.fetchAndDecryptMedia = async () =>
+        document.createElement('canvas').toDataURL()
       messages[dm] = [
+        {
+          id: '$remote',
+          chatId: dm,
+          senderId: bob,
+          type: 'image',
+          url: 'https://matrix.test/example',
+          info: { name: 'received.png' },
+          text: '',
+          timestamp: Date.now() - 70_000,
+          read: true,
+          status: 'sent',
+        },
         {
           id: '$hello',
           chatId: dm,
@@ -105,7 +119,25 @@ test('несколько фото: пузыри всех — сразу, с вы
   const list = page.getByTestId('message-list')
   await expect(list.getByText('Пришли фото')).toBeVisible({ timeout: 30_000 })
 
-  await page.locator('input[type="file"][accept="image/*"]').setInputFiles(photos)
+  await expect
+    .poll(() =>
+      list
+        .locator('img[alt="received.png"]')
+        .evaluate((img) => (img as HTMLImageElement).naturalWidth)
+    )
+    .toBe(300)
+
+  const media = page.locator('input[type="file"][accept="image/*,video/*"]')
+  await media.setInputFiles({
+    name: 'clip.webm',
+    mimeType: 'video/webm',
+    buffer: Buffer.from([26, 69, 223, 163]),
+  })
+  const review = page.locator('dialog[open]')
+  await expect(review.locator('video')).toHaveAttribute('src', /^blob:/)
+  await review.getByRole('button', { name: /Отмен/ }).click()
+  await expect(review).toHaveCount(0)
+  await media.setInputFiles(photos)
 
   // Все три пузыря и все три кольца — одновременно: фото не ждут друг друга.
   // Прежде следующее появлялось, когда предыдущее уже закончило, — колец

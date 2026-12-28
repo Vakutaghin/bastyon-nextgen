@@ -83,6 +83,21 @@ function parseAppUrl(raw: string): URL | null {
   }
 }
 
+/** Legacy chat receipts, shared transaction views and direct explorer links. */
+export function parseTransactionLink(raw: string): string | null {
+  if (!/stx=|explorer\/tx\//i.test(raw)) return null
+  const url = parseAppUrl(raw)
+  return url ? transactionId(url) : null
+}
+
+function transactionId(url: URL): string | null {
+  if (!/^https?:$/.test(url.protocol) || url.username || url.password) return null
+  const id = /^\/(i|transactionview)\/?$/i.test(url.pathname)
+    ? url.searchParams.get('stx')
+    : /^\/explorer\/tx\/([a-f0-9]{64})$/.exec(url.pathname)?.[1]
+  return id && HEX64_RE.test(id) ? id.toLowerCase() : null
+}
+
 /** Разделы приложения, ссылки на которые (`bastyon://wallets`) открываются как есть. */
 export const DEEP_LINK_SECTIONS: ReadonlySet<string> = new Set([
   'search',
@@ -155,9 +170,9 @@ export function resolveDeepLink(rawUrl: string): string | null {
   }
 
   // Перевод PKOIN: legacy после перевода из чата шлёт туда `i?stx=<txid>`.
-  if (head === 'i') {
-    const txid = params.get('stx') ?? ''
-    return HEX64_RE.test(txid) ? `/explorer/tx/${txid.toLowerCase()}` : '/'
+  if (head === 'i' || (head === 'transactionview' && params.has('stx'))) {
+    const txid = transactionId(url)
+    return txid ? `/explorer/tx/${txid}` : '/'
   }
 
   // Профиль: `profile?address=…`, `author?address=…` (так прежний клиент

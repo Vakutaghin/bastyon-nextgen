@@ -182,6 +182,8 @@ export interface BarteronHost {
   }
 
   inbox?: {
+    sendMedia?(id: string, file: File): Promise<unknown>
+    readMedia?(id: string, eventId: string, signal: AbortSignal): Promise<Blob>
     list(): Promise<
       {
         id: string
@@ -201,7 +203,14 @@ export interface BarteronHost {
       address: string
       older: boolean
       state: 'active' | 'departed'
-      messages: { sender?: string; id: string; mine: boolean; text: string | null; at: number }[]
+      messages: {
+        media?: 'image' | 'video'
+        sender?: string
+        id: string
+        mine: boolean
+        text: string | null
+        at: number
+      }[]
     }>
   }
   chat: {

@@ -2,7 +2,7 @@
 import { computed, ref, useId, useTemplateRef } from 'vue'
 import { vFieldList } from '../overlays/field-list'
 import { useI18n } from 'vue-i18n'
-import { Hash, Layers, X } from '@lucide/vue'
+import { CircleAlert, Hash, Layers, X } from '@lucide/vue'
 import {
   useTagField,
   type TagFieldProps,
@@ -12,12 +12,14 @@ import OrbitDialog from '../overlays/orbit-dialog.vue'
 import OrbitButton from '../controls/orbit-button.vue'
 import CategoryIcon from '../categories/category-icon.vue'
 import { SC_Choices } from './styled'
-const props = defineProps<TagFieldProps>()
+const props = defineProps<TagFieldProps & { warning?: string }>()
 const emit = defineEmits<TagFieldEvents>()
 const { t } = useI18n()
 const categories = ref(false)
 const anchor = useTemplateRef<HTMLElement>('tagField')
 const listId = useId()
+const inputId = useId()
+const warningId = useId()
 const {
   open,
   onInput,
@@ -40,6 +42,9 @@ function choose(id: string) {
 </script>
 <template>
   <div class="tags">
+    <label v-if="warning" :id="warningId" :for="inputId" class="tag-warning" role="status">
+      <CircleAlert :size="17" aria-hidden="true" />{{ warning }}
+    </label>
     <div class="row">
       <OrbitButton
         v-for="tag in tags"
@@ -53,6 +58,9 @@ function choose(id: string) {
       <label ref="tagField"
         ><Hash :size="18" /><input
           ref="inputRef"
+          :id="inputId"
+          :aria-invalid="warning ? 'true' : undefined"
+          :aria-describedby="warning ? warningId : undefined"
           role="combobox"
           aria-autocomplete="list"
           :aria-expanded="visible"

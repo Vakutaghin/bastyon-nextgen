@@ -140,7 +140,7 @@ jobs:
       matrix:
         include: ${{ fromJSON(needs.create-release.outputs.targets) }}
     # platform задает шаги подписи и упаковки. Меняется только машина.
-    runs-on: ${{ inputs.intel_only && 'macos-15' || matrix.platform }}
+    runs-on: ${{ matrix.variant == 'Intel' && 'macos-15' || matrix.platform }}
     steps:
       - uses: actions/checkout@v4
         with:

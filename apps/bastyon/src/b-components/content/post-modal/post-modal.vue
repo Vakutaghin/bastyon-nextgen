@@ -2,6 +2,7 @@
   <SC_PostModalWrapper>
     <Modal
       class="post-modal"
+      focus-body
       :open="isModalOpen"
       :full-width="false"
       :width="modalWidth"

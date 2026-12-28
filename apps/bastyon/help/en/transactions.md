@@ -14,9 +14,11 @@ Until the transaction is in a block, other people do not see it yet: the post do
 
 ## The hourglass in the header
 
-While at least one of your actions waits for a block, there is an hourglass icon in the header — on a computer and on a phone. It opens the **“Awaiting confirmation”** list: everything that is not on the blockchain yet. Each item shows the kind of action and the mark **“Not on-chain yet”**. When there is nothing to wait for, the hourglass disappears.
+While at least one of your actions waits for a block, there is an hourglass icon in the header — on a computer and on a phone. It opens the **“Awaiting confirmation”** list. Each item shows the kind of action and the mark **“Not on-chain yet”**. When there is nothing to wait for, the hourglass disappears.
 
-The list has:
+The calendar in the header counts [scheduled posts](post-settings.md) separately. At the scheduled time, the post moves to the hourglass if the network has yet to confirm it.
+
+The hourglass tracks the following actions.
 
 - posts, comments and post ratings;
 - post promotion, PKOIN transfers, donations and mini app payments — with the amount;

@@ -54,6 +54,7 @@ export function useNavigation(state: () => ShellState, mobile: () => boolean) {
       })
       .map(action)
     if (state().account && state().badges?.pending) items.unshift(action('pending'))
+    if (state().account && state().badges?.scheduled) items.unshift(action('scheduled'))
     return items
   })
   const shortcuts = computed(() => {
@@ -70,6 +71,8 @@ export function useNavigation(state: () => ShellState, mobile: () => boolean) {
       .filter((a) => a.id !== 'messenger' || state().messenger)
   })
   function accessible(item: Action) {
+    if (item.id === 'pending' || item.id === 'scheduled')
+      return item.label + ' (' + item.badge + ')'
     return item.badge ? t('a11y.withUnread', { name: item.label, n: item.badge }) : item.label
   }
   return { groups, account, header, shortcuts, accessible }

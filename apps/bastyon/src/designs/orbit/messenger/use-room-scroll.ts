@@ -1,6 +1,12 @@
-import { computed, useTemplateRef, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, useTemplateRef, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useMessengerStore } from '@/features/messenger/store'
+import { useMessengerChatStore } from '@/features/messenger/store/messenger-chat-store'
+import { isMeshDialogId } from '@/mesh/ids'
+import { appToast } from '@/services/toast/app-toast'
+import { t } from '@/i18n'
 import { useRowWindow } from '@/features/messenger/room/use-row-window'
+
+const EDGE = 150
 
 export interface RoomPosition {
   id: string
@@ -13,7 +19,19 @@ export function useRoomScroll(props: { chatId: string; positions: Map<string, Ro
   const content = useTemplateRef<HTMLElement>('content')
   const away = ref(false)
   const room = props.chatId
+  const chat = useMessengerChatStore()
+  const requesting = ref(false)
+  const loading = computed(() => requesting.value || store.isMessagesLoading || chat.isLoadingMore)
+  const canLoad = computed(() => {
+    const h = store.activeHistory
+    if (!room || store.activeChatId !== room || h?.error || h?.invitedBy) return false
+    return (
+      store.hasOlderMesh || (!!h && (!h.reachedStart || !!h.archiveMore) && !isMeshDialogId(room))
+    )
+  })
   let position = props.positions.get(room)
+  let lastTop = 0
+  let requestedFrom: string | undefined
   const { shown, hidden, hiddenBelow, focus, showMore, showNewer, toBottom } = useRowWindow(
     computed(() => store.activeMessages),
     (m) => m.id,
@@ -26,6 +44,7 @@ export function useRoomScroll(props: { chatId: string; positions: Map<string, Ro
   function remember() {
     const el = viewport.value
     if (!el) return
+    lastTop = el.scrollTop
     away.value = hiddenBelow.value > 0 || el.scrollHeight - el.clientHeight - el.scrollTop > 32
     if (!away.value) {
       position = undefined
@@ -40,16 +59,39 @@ export function useRoomScroll(props: { chatId: string; positions: Map<string, Ro
     frame = requestAnimationFrame(() => {
       const el = viewport.value
       if (!el) return
+      const upwards = el.scrollTop < lastTop
       remember()
-      if (hidden.value && el.scrollTop < 150) showMore()
-      if (hiddenBelow.value && el.scrollHeight - el.clientHeight - el.scrollTop < 150) showNewer()
+      if (el.scrollTop >= EDGE) requestedFrom = undefined
+      if (upwards && el.scrollTop < EDGE) void older(true)
+      if (hiddenBelow.value && el.scrollHeight - el.clientHeight - el.scrollTop < EDGE) showNewer()
     })
   }
-  function older() {
-    remember()
-    if (hidden.value) showMore()
-    else void store.loadMoreMessages(room)
+  async function older(automatic = false) {
+    if (loading.value || store.activeChatId !== room || !viewport.value) return
+    if (!automatic) remember()
+    if (hidden.value) return showMore()
+    if (!canLoad.value) return
+    const first = shown.value[0]?.id ?? ''
+    // Пустая страница и изменение высоты индикатора не должны зациклить запросы.
+    if (automatic && first === requestedFrom) return
+    requestedFrom = first
+    showMore()
+    requesting.value = true
+    try {
+      await store.loadMoreMessages(room)
+    } catch {
+      if (viewport.value && store.activeChatId === room)
+        appToast.error({ message: t('messenger.history.loadFailed') })
+    } finally {
+      requesting.value = false
+    }
   }
+  function fillViewport() {
+    const el = viewport.value
+    if (el && el.clientHeight && el.scrollHeight <= el.clientHeight && !hiddenBelow.value)
+      void older(true)
+  }
+  watch([loading, canLoad], fillViewport, { flush: 'post' })
   function latest() {
     toBottom()
     position = undefined
@@ -59,6 +101,7 @@ export function useRoomScroll(props: { chatId: string; positions: Map<string, Ro
     const el = viewport.value
     if (!el) return
     el.scrollTop = el.scrollHeight
+    lastTop = el.scrollTop
     position = undefined
     away.value = false
   }
@@ -77,7 +120,10 @@ export function useRoomScroll(props: { chatId: string; positions: Map<string, Ro
   }
   onMounted(() => {
     restore()
-    observer = new ResizeObserver(restore)
+    observer = new ResizeObserver(() => {
+      restore()
+      fillViewport()
+    })
     if (viewport.value) observer.observe(viewport.value)
     if (content.value) observer.observe(content.value)
   })
@@ -100,5 +146,5 @@ export function useRoomScroll(props: { chatId: string; positions: Map<string, Ro
     remember()
     return true
   }
-  return { shown, hidden, older, away, latest, scroll, reveal, viewport }
+  return { shown, hidden, loading, canLoad, older, away, latest, scroll, reveal, viewport }
 }

@@ -3,6 +3,7 @@ import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import type { PendingKind } from '@/blockchain/core/transactions/broadcast-events'
 import { usePendingTransactionsStore } from '@/stores/pending-transactions-store'
+import { formatDateTimeFull } from '@/helpers/common/date-formatter'
 import { userName } from '@/services/user-names'
 import { useAuthStore } from '@/blockchain'
 import {
@@ -14,6 +15,7 @@ import {
 import { appToast } from '@/services/toast/app-toast'
 import { resolvePostTitleFromPost } from '@/helpers/common/post-title-resolver'
 import { buildCurrentUserAuthor } from '@/helpers/common/current-user-author'
+import { usePostSchedule } from './use-post-schedule'
 import type { PendingPost } from '@/stores/pending-posts-store'
 type RatingPendingItem = {
   kind: 'rating'
@@ -33,6 +35,7 @@ type CommentPendingItem = {
 
 type PostPendingItem = {
   kind: 'post'
+  scheduledAt?: number
   key: string
   id: string
   title: string
@@ -110,26 +113,35 @@ export function usePendingEvents() {
   const PENDING_SWEEP_MS = 60_000
   let pendingSweepTimer: ReturnType<typeof setInterval> | null = null
 
+  const panel = ref<'pending' | 'scheduled' | null>(null)
+  function togglePanel(id: 'pending' | 'scheduled', open: boolean) {
+    if (open) panel.value = id
+    else if (panel.value === id) panel.value = null
+  }
   function sweepExpiredPending(): void {
+    refreshSchedule()
     pendingPostsStore.cleanupExpired()
     commentsStore.cleanupExpired()
   }
 
   onMounted(() => {
     sweepExpiredPending()
+    document.addEventListener('visibilitychange', refreshSchedule)
     pendingSweepTimer = setInterval(sweepExpiredPending, PENDING_SWEEP_MS)
   })
   onBeforeUnmount(() => {
+    document.removeEventListener('visibilitychange', refreshSchedule)
     if (pendingSweepTimer) {
       clearInterval(pendingSweepTimer)
       pendingSweepTimer = null
     }
   })
 
-  const visible = ref(false)
   // Открыли часы — свежий статус транзакций у ноды, не дожидаясь опроса.
-  watch(visible, (open) => {
-    if (open) void pendingTxStore.checkWithNode()
+  watch(panel, (id) => {
+    if (!id) return
+    refreshSchedule()
+    if (id === 'pending') void pendingTxStore.checkWithNode()
   })
 
   // Превью pending-поста в модалке (как будто уже опубликован, с пометкой).
@@ -154,17 +166,43 @@ export function usePendingEvents() {
   const myPosts = computed(() =>
     pendingPostsStore.allPending.filter((p) => p.address === authStore.getUserAddress)
   )
+  const { groups, refreshSchedule } = usePostSchedule(myPosts)
+  const scheduledCount = computed(() => groups.value.scheduled.length)
+  const scheduledItems = computed(() =>
+    groups.value.scheduled.map((p) => postItem(p, p.scheduledAt))
+  )
+  const previewScheduled = computed(() =>
+    groups.value.scheduled.some((p) => p.id === previewPost.value?.id)
+  )
+  watch(scheduledCount, (count) => {
+    if (!count) togglePanel('scheduled', false)
+  })
   const myComments = computed(() =>
     commentsStore.allPending.filter((c) => c.address === authStore.getUserAddress)
   )
   const pendingCount = computed(
-    () => pendingStore.count + myComments.value.length + myPosts.value.length + pendingTxStore.count
+    () =>
+      pendingStore.count +
+      myComments.value.length +
+      groups.value.waiting.length +
+      pendingTxStore.count
   )
 
   /** Автор превью — сам пользователь (pending-пост всегда его). */
   const myAuthor = computed(() =>
     buildCurrentUserAuthor(authStore.getUserProfile, authStore.getUserAddress)
   )
+
+  function postItem(p: PendingPost, scheduledAt?: number): PostPendingItem {
+    return {
+      kind: 'post',
+      scheduledAt,
+      key: `post:${p.id}`,
+      id: p.id,
+      title: p.caption,
+      message: p.message,
+    }
+  }
 
   const pendingItems = computed<PendingHeaderItem[]>(() => {
     const items: PendingHeaderItem[] = []
@@ -197,15 +235,7 @@ export function usePendingEvents() {
       })
     }
 
-    for (const p of myPosts.value) {
-      items.push({
-        kind: 'post',
-        key: `post:${p.id}`,
-        id: p.id,
-        title: p.caption,
-        message: p.message,
-      })
-    }
+    for (const p of groups.value.waiting) items.push(postItem(p))
 
     for (const tx of pendingTxStore.listed) {
       items.push({
@@ -235,8 +265,17 @@ export function usePendingEvents() {
   }
 
   function go(path: string): void {
-    visible.value = false
+    panel.value = null
     void router.push(path)
+  }
+
+  function statusLabel(item: PendingHeaderItem): string {
+    if (item.kind === 'post' && item.scheduledAt) {
+      return t('postMsg.txScheduled', {
+        date: formatDateTimeFull(Math.floor(item.scheduledAt / 1000)),
+      })
+    }
+    return t('header.awaitingConfirmation')
   }
 
   function kindLabel(item: PendingHeaderItem): string {
@@ -258,30 +297,35 @@ export function usePendingEvents() {
     previewPost.value = post
     previewConfirmed.value = false
     previewOpen.value = true
-    visible.value = false
+    panel.value = null
   }
 
   watch(
     () => authStore.getUserAddress,
     () => {
-      visible.value = false
+      panel.value = null
       previewOpen.value = false
       previewPost.value = null
     },
     { flush: 'sync' }
   )
   return {
-    visible,
+    panel,
+    togglePanel,
+    scheduledItems,
+    scheduledCount,
     isAuthenticated,
     pendingCount,
     pendingItems,
     previewOpen,
     previewPost,
     previewConfirmed,
+    previewScheduled,
     myAuthor,
     openPreview,
     go,
     kindLabel,
+    statusLabel,
     cleanText,
   }
 }

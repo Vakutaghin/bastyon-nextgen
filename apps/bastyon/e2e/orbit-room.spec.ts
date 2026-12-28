@@ -5,7 +5,7 @@ import { ALICE, ME } from './support/mock-album'
 import { useMockNode } from './support/mock-node'
 
 test.use({ locale: 'ru-RU' })
-import { id, input, history, row, event, entry, message, seed } from './support/orbit-room'
+import { id, input, history, row, event, entry, message, seed, thread } from './support/orbit-room'
 test('Значок в шапке открывает полный экран и разворачивает виджет с черновиком', async ({
   page,
 }) => {
@@ -44,13 +44,12 @@ test('Виджет и полный экран. Позиция чтения, до
   // После дорисовки локальных сообщений лента остается на строке 26.
   // Прокручиваем снова до начала для отдельной проверки загрузки с сервера.
   await expect(event(page, 26)).toBeInViewport()
-  await history(page).evaluate((el) => {
-    el.scrollTop = 0
-  })
-  await expect(page.getByTestId('chat-older')).toBeInViewport()
+  await expect(page.locator('[data-event="$older"]')).toHaveCount(0)
   const offset = () => event(page, 1).evaluate((el) => el.getBoundingClientRect().top)
-  const before = await offset()
-  await page.getByTestId('chat-older').click()
+  const before = await history(page).evaluate((el) => {
+    el.scrollTop = 0
+    return el.querySelector('[data-event="$1"]')!.getBoundingClientRect().top
+  })
   await expect(page.locator('[data-event="$older"]')).toHaveCount(1)
   await expect.poll(async () => Math.abs((await offset()) - before)).toBeLessThan(3)
   await input(page).fill('Черновик')
@@ -74,6 +73,62 @@ test('Виджет и полный экран. Позиция чтения, до
   await win(page).getByRole('button', { name: 'Свернуть' }).click()
   await expect(page.locator('[data-event="$sent"]')).toBeInViewport()
 })
+test('Телефон. Прокрутка у начала запрашивает одну страницу за раз и останавливается в начале истории', async ({
+  page,
+}) => {
+  await seed(page, 390)
+  await patchStore(page, 'messenger-chat', { messages: { [id]: thread.slice(-30) } })
+  let release!: () => void
+  const pending = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  let calls = 0
+  await page.exposeFunction('loadOlderPage', async () => {
+    calls++
+    if (calls === 1) await pending
+  })
+  await row(page).click()
+  await expect(event(page, 55)).toBeInViewport()
+  const scrollTo = (top: number) =>
+    history(page).evaluate((el, y) => {
+      el.scrollTop = y
+    }, top)
+  await scrollTo(120)
+  await expect.poll(() => calls).toBe(1)
+  await scrollTo(0)
+  await expect(event(page, 26)).toBeInViewport()
+  release()
+  await expect(page.locator('[data-event="$older"]')).toHaveCount(1)
+  await expect(event(page, 26)).toBeInViewport()
+  expect(calls).toBe(1)
+  await patchStore(page, 'messenger-chat', { history: { [id]: { reachedStart: true } } })
+  await scrollTo(0)
+  await expect(page.getByTestId('chat-older')).toHaveCount(0)
+  await expect(page.locator('[data-event="$older"]')).toBeInViewport()
+  expect(calls).toBe(1)
+})
+
+test('Короткая история подгружается без прокрутки и не запрашивается по кругу', async ({
+  page,
+}) => {
+  await seed(page)
+  await patchStore(page, 'messenger-chat', { messages: { [id]: [message(55)] } })
+  let calls = 0
+  await page.exposeFunction('loadOlderPage', () => {
+    calls++
+    return false
+  })
+  await row(page).click()
+  await expect.poll(() => calls).toBe(1)
+  const more = page.getByTestId('chat-older')
+  await expect(more).toBeVisible()
+  await win(page).getByRole('button', { name: 'Полноэкранный режим' }).click()
+  await expect(win(page)).toHaveAttribute('data-split', 'true')
+  expect(calls).toBe(1)
+  await more.click()
+  await expect.poll(() => calls).toBe(2)
+})
+
 test('Телефон. Запрос, переход к сообщению, возврат, восстановление прокрутки', async ({
   page,
 }) => {

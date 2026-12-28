@@ -8,6 +8,7 @@ export function useLocationLabel(separator = ' · ') {
   const { t, locale } = useI18n()
   const location = useLocationStore()
   return computed(() => {
+    if (location.regionLabel) return location.regionLabel
     const area = location.area
     if (!location.filtered || !area) return t('location.allRegions')
     const radius = formatRadius(area.radiusKm, locale.value, {
@@ -23,6 +24,7 @@ export function useAreaPhrase() {
   const { t, locale } = useI18n()
   const location = useLocationStore()
   return computed(() => {
+    if (location.regionLabel) return location.regionLabel
     const area = location.area
     if (!location.filtered || !area) return null
     const radius = formatRadius(area.radiusKm, locale.value, {

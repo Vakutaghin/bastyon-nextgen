@@ -367,6 +367,7 @@ export default {
     actionSentTip: 'vous a envoyé un pourboire',
     actionPaidSubscription: 'a payé un abonnement',
     noActiveEvents: 'Aucun événement actif',
+    scheduledTitle: 'Publications programmées',
     pendingTitle: 'En attente de confirmation',
     awaitingConfirmation: 'Pas encore dans la blockchain',
     goToPost: 'Ouvrir la publication',
@@ -530,9 +531,10 @@ export default {
     ipfsViewerSearching: 'Recherche sur le réseau IPFS…',
     ipfsViewerSlow:
       'Le nœud cherche qui partage cette adresse. Cela peut prendre jusqu’à une minute.',
-    ipfsViewerNotFound: 'Introuvable sur le réseau IPFS',
+    ipfsViewerRetry: 'Réessayer',
+    ipfsViewerNotFound: 'Impossible de récupérer les données sur IPFS',
     ipfsViewerNotFoundDetail:
-      'Personne ne partage cette adresse pour le moment, ou le lien contient une erreur. Un contenu mis à jour, comme un site web, change d’adresse avec le temps : un ancien lien peut ne plus fonctionner.',
+      'Vérifiez le lien. Si un ordinateur partage le fichier, laissez Bastyon ouvert dessus. Même en marche, le nœud peut être inaccessible depuis votre réseau. Réessayez dans quelques minutes ou changez de réseau.',
     ipfsUninstallConfirmTitle: 'Supprimer le module IPFS ?',
     ipfsUninstallConfirmContent:
       'Le binaire Kubo et le cache local des blocs seront supprimés, et vos fichiers ne seront plus partagés. Les liens IPFS pourront toujours s’ouvrir sans le module, via le nœud IPFS dans la fenêtre de l’application.',
@@ -581,7 +583,7 @@ export default {
       'Le nom est introuvable sur le réseau : il n’a pas été mis à jour depuis longtemps ou n’a pas encore été publié.',
     ipfsNameInvalid: 'L’enregistrement de ce nom n’a pas passé la vérification de signature.',
     ipfsNetNotFound:
-      'Le fichier est introuvable sur le réseau. La personne qui l’a partagé est sans doute hors ligne. Réessayez plus tard.',
+      'Le téléchargement IPFS a expiré. Vérifiez que l’ordinateur partage toujours le fichier. Réessayez plus tard ou changez de réseau.',
     ipfsNetFailed:
       'Le nœud IPFS n’a pas pu joindre le réseau. Vérifiez votre connexion internet et réessayez.',
     ipfsNetMismatch:
@@ -1617,6 +1619,8 @@ export default {
       'Faites glisser pour redimensionner la fenêtre. Double-clic pour la taille d’origine',
     sendHint: 'Entrée pour envoyer, Maj+Entrée pour une nouvelle ligne',
     attach: 'Joindre',
+    media: 'Photos et vidéos',
+    noReduction: 'Impossible de réduire la taille de la vidéo',
     photo: 'Photo',
     file: 'Fichier',
     sendPkoin: 'Envoyer des PKOIN',
@@ -1804,14 +1808,11 @@ export default {
       copy: 'Copier',
       copied: 'Copié',
       copyFailed: 'Impossible de copier',
-      caption: 'Informations sur l’application pour le support',
-      captionPart: 'Informations sur l’application pour le support ({part}/{total})',
       barLabel: 'Envoyer les informations sur l’application',
       barHint: 'Version, système, erreurs — sans clés',
       barAction: 'Envoyer',
       consentTitle: 'Envoyer les informations sur l’application ?',
-      consentLead:
-        'Le support trouvera plus facilement la cause du problème. Un message partira dans ce chat avec :',
+      consentLead: 'Le support recevra un fichier JSON contenant les informations suivantes.',
       consentItems: {
         app: 'la version de Bastyon, où elle tourne (ordinateur, téléphone, navigateur) et depuis combien de minutes',
         system:
@@ -1823,9 +1824,8 @@ export default {
         sync: 'le déroulement de la synchronisation des discussions : quand les requêtes au serveur de discussion sont parties et combien de temps elles ont pris, la taille des réponses et les changements d’état, sans contenu',
       },
       consentNever:
-        'Les clés, la phrase de récupération, le mot de passe, les messages, les contacts et l’historique ne sont pas envoyés. Le message est chiffré comme tout le chat privé.',
+        'Les clés, la phrase de récupération, le mot de passe, les messages, les contacts et l’historique ne sont pas envoyés. Le fichier est chiffré comme tout le chat privé.',
       consentPreview: 'Voici exactement ce qui sera envoyé :',
-      consentPreviewParts: 'Voici exactement ce qui sera envoyé (messages : {count}) :',
       send: 'Envoyer',
       collectFailed: 'Impossible de rassembler les informations',
     },
@@ -2919,6 +2919,7 @@ export default {
     uploading: 'envoi {progress} %',
     downloadError: 'erreur de téléchargement',
     download: 'Télécharger',
+    loadTransaction: 'Charger les détails de la transaction',
     pkoinSent: 'Transfert de PKOIN',
     pkoinReceived: 'PKOIN reçus',
     close: 'Fermer',
@@ -4532,6 +4533,7 @@ export default {
     audioRemove: 'Retirer « {title} »',
     audioPartTitle: 'Titre de l’enregistrement {n}',
     audiosLegacyHint: 'Dans l’ancien Bastyon, seul le premier enregistrement est audible.',
+    markdownFailed: 'Impossible de lire le Markdown. Vérifiez le contenu du fichier.',
     audioOnly: 'Seul l’audio va dans la liste des enregistrements.',
     audioTitlePlaceholder: 'Titre',
     waitingForAudio:

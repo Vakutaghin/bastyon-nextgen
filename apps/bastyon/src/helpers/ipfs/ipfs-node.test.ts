@@ -35,6 +35,7 @@ vi.mock('helia', () => ({
 vi.mock('@helia/dnslink', () => ({ dnsLink: () => ({ resolve: h.dnslink }) }))
 vi.mock('@helia/ipns', () => ({ ipnsResolver: () => ({ resolve: h.ipns }) }))
 
+import { changeTorRoute } from '@/helpers/tor/route-lifetime'
 import { NameError, TransportError } from './ipfs-errors'
 import { openIpfs, stopNode } from './ipfs-node'
 import { parseCid } from './ipfs-verify'
@@ -158,7 +159,26 @@ describe('openIpfs', () => {
     expect(h.sessions).toBe(2)
   })
 
-  it('минуту никто не прислал ни блока — «в сети не нашлось»', async () => {
+  it('раздача появилась позже: заново ищет корень, даже если оба первых запроса зависли', async () => {
+    vi.useFakeTimers()
+    let published = false
+    let attempts = 0
+    h.sessionGet = (cid, opts) => {
+      attempts++
+      return published ? serve(cid, opts) : silent(cid, opts)
+    }
+    h.plainGet = silent
+    const pending = text({ namespace: 'ipfs', root: SMALL_V0, path: '' })
+    await vi.advanceTimersByTimeAsync(15_000)
+    published = true
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(attempts).toBe(2)
+    expect((await pending).text).toBe('hello bastyon\n')
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(attempts).toBe(2)
+  })
+
+  it('минуту тишины - тайм-аут даже после повторного поиска', async () => {
     vi.useFakeTimers()
     h.sessionGet = silent
     h.plainGet = silent
@@ -166,6 +186,19 @@ describe('openIpfs', () => {
     const failed = expect(pending).rejects.toBeInstanceOf(TransportError)
     await vi.advanceTimersByTimeAsync(61_000)
     await failed
+  })
+
+  it('смена маршрута останавливает оба запроса и отложенный поиск', async () => {
+    vi.useFakeTimers()
+    h.sessionGet = silent
+    h.plainGet = silent
+    const pending = text({ namespace: 'ipfs', root: SMALL_V0, path: '' })
+    const failed = expect(pending).rejects.toMatchObject({ name: 'AbortError' })
+    await vi.advanceTimersByTimeAsync(7_000)
+    changeTorRoute()
+    await vi.advanceTimersByTimeAsync(60_000)
+    await failed
+    expect(h.sessions).toBe(2)
   })
 
   it('отмена обрывает ожидание сразу, без «не нашлось»', async () => {
@@ -177,7 +210,9 @@ describe('openIpfs', () => {
     const failed = expect(pending).rejects.toMatchObject({ name: 'AbortError' })
     await vi.advanceTimersByTimeAsync(7_000)
     controller.abort()
-    await vi.advanceTimersByTimeAsync(1)
+    const sessions = h.sessions
+    await vi.advanceTimersByTimeAsync(60_000)
     await failed
+    expect(h.sessions).toBe(sessions)
   })
 })

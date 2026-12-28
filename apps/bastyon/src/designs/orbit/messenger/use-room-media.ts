@@ -93,7 +93,7 @@ export function useRoomMedia(
   const asFile = ref(false)
   const mesh = useMeshShare(() => store.shareMeshBinding(room))
   const attachments = computed(() => [
-    { id: 'photo', label: t('messenger.photo') },
+    { id: 'photo', label: t(routed.options.matrix ? 'messenger.media' : 'messenger.photo') },
     { id: 'file', label: t('messenger.file') },
     ...(routed.options.matrix && partner.value && mesh.available.value
       ? [{ id: 'mesh', label: t('mesh.share.menu') }]
@@ -122,13 +122,18 @@ export function useRoomMedia(
     const el = picker.value
     if (!el) return
     asFile.value = id === 'file'
-    el.accept = asFile.value ? '' : 'image/*'
+    el.accept = asFile.value ? '' : routed.options.matrix ? 'image/*,video/*' : 'image/*'
     routed.picking()
     el.click()
   }
+  const videoReview = useTemplateRef<{ review: (files: File[]) => Promise<File[]> }>('videoReview')
   async function files(list: File[], original = false, picker = false) {
     if (!active() || voice.isRecording.value || !list.length) return
     if ((await routed.stage(list, original, picker)) || !active() || !routed.options.matrix) return
+    if (!original && list.some((f) => f.type.startsWith('video/'))) {
+      list = (await videoReview.value?.review(list)) ?? []
+      if (!list.length || !active() || !routed.options.matrix) return
+    }
     void sendAttachments(room, list, ipfs.available, { asFile: original })
     latest()
   }

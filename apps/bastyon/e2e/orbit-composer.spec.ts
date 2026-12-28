@@ -1,3 +1,4 @@
+import { checkMarkdownPaste } from './support/composer-markdown'
 import { skipWithoutWebKitMedia } from './support/webkit-media'
 import { test, expect, type Page, type Locator } from '@playwright/test'
 import { useMockNode } from './support/mock-node'
@@ -23,6 +24,12 @@ async function setup(page: Page, width = 1440, route = '', tags: string[] = []) 
       { address: other, txid: 'b'.repeat(64), message: 'Привал у озера', ago: 30 },
     ],
     comments: [],
+    linkPreviews: {
+      'https://example.org/articles/2026/': {
+        title: 'Маршрут'.repeat(16),
+        description: 'Путевые заметки '.repeat(16),
+      },
+    },
     tags,
   })
   await page.route(/\/features\/posts\/post-sender\.ts(\?.*)?$/, (route) =>
@@ -55,6 +62,41 @@ async function fits(editor: Locator) {
     .poll(() => editor.evaluate((el) => el.scrollWidth - el.clientWidth))
     .toBeLessThanOrEqual(1)
 }
+test('Длинный пост со ссылкой - без горизонтальной прокрутки, подсказка у тегов', async ({
+  page,
+}) => {
+  const editor = await setup(page, 1200)
+  await page.setViewportSize({ width: 1200, height: 740 })
+  await create(page).click()
+  const dialog = page.getByRole('dialog', { name: 'Новый пост' })
+  const input = editor.getByPlaceholder(/Добавьте теги/)
+  const note = editor.getByText('Добавьте хотя бы один тег', { exact: true })
+  await expect(note).toHaveCount(0)
+  await editor
+    .locator('textarea')
+    .fill('https://example.org/articles/2026/\n\n' + 'Заметки о прогулке в горах. '.repeat(30))
+  await expect(editor.getByTestId('link-preview-card')).toBeVisible()
+  await expect(note).toBeVisible()
+  await note.scrollIntoViewIfNeeded()
+  await expect(dialog).toHaveCSS('overflow-x', 'hidden')
+  await expect(dialog.locator(':scope > div')).toHaveCSS('overflow-x', 'hidden')
+  await fits(dialog)
+  await fits(dialog.locator(':scope > div'))
+  await fits(editor)
+  await expect(input).toHaveAttribute('aria-invalid', 'true')
+  await expect(input).toHaveAccessibleDescription('Добавьте хотя бы один тег')
+  await expect(editor.locator('.tags')).toContainText('Добавьте хотя бы один тег')
+  await note.click()
+  await expect(input).toBeFocused()
+  await input.fill('горы')
+  await input.press('Enter')
+  await expect(note).toHaveCount(0)
+  await expect(input).not.toHaveAttribute('aria-invalid', 'true')
+  await expect(button(editor, 'Опубликовать')).toBeEnabled()
+  await button(editor, 'Удалить тег горы').click()
+  await expect(note).toBeVisible()
+})
+
 const cloud = Array.from({ length: 40 }, (_, i) => 'метка' + i)
 
 test('В окне поста подсказки тегов открываются над полем и не сдвигают форму', async ({ page }) => {
@@ -408,4 +450,10 @@ test('Две аудиозаписи, переименование, порядо�
   await button(editor, 'Опубликовать').click()
   await expect(editor).toHaveCount(0)
   expect(await sent(page)).toMatchObject({ url: 'peertube://video.example.org/part-2/audio' })
+})
+
+test('Вставка Markdown в пост и статью', async ({ page }) => {
+  const editor = await setup(page)
+  await create(page).click()
+  await checkMarkdownPaste(editor)
 })

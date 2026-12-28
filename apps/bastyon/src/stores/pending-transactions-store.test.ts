@@ -276,6 +276,23 @@ describe('pending-transactions-store', () => {
     expect(h.getByPRC).toHaveBeenCalledTimes(2)
   })
 
+  it('only future posts are excluded from the operations waiting for a block', () => {
+    vi.useFakeTimers()
+    const store = usePendingTransactionsStore()
+    store.init('PAlice')
+    const at = Date.now() + 14 * 86400000
+    store.add({ txid: TX(1), operationType: 'share', meta: { kind: 'post', notBefore: at } })
+    store.add({ txid: TX(2), operationType: 'share', meta: { kind: 'post' } })
+    store.add({
+      txid: TX(3),
+      operationType: 'transaction',
+      meta: { kind: 'transfer', notBefore: at },
+    })
+    expect(store.awaitingBlock().map((i) => i.txid)).toEqual([TX(2), TX(3)])
+    vi.setSystemTime(at)
+    expect(store.awaitingBlock().map((i) => i.txid)).toEqual([TX(1), TX(2), TX(3)])
+  })
+
   it('отложенный пост: до своего времени ноду не спрашиваем, ждём час после него', async () => {
     vi.useFakeTimers()
     const store = usePendingTransactionsStore()

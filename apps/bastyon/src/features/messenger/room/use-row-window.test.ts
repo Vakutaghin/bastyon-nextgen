@@ -61,6 +61,15 @@ describe('useRowWindow', () => {
     expect(shown.value).toEqual(ids(150 - FIRST_ROWS, 150))
   })
 
+  it('явная догрузка ровно после FIRST_ROWS оставляет в окне обе страницы', async () => {
+    const { rows, shown, hidden, showMore } = setup(ids(30, 60))
+    showMore()
+    rows.value = ids(0, 60)
+    await nextTick()
+    expect(hidden.value).toBe(0)
+    expect(shown.value).toEqual(ids(0, 60))
+  })
+
   it('история сверху ждёт прокрутки; после дорисовки до начала — видна сразу', async () => {
     const { rows, shown, hidden, showMore } = setup(ids(50, 150))
     await nextTick()

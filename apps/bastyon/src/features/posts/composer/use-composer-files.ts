@@ -1,7 +1,8 @@
 import { useTemplateRef, computed, ref } from 'vue'
 import { t } from '@/i18n'
 import { appToast } from '@/services/toast/app-toast'
-import { COMPOSER_IMAGE_DRAG } from '../composer-constants'
+import { markdownSource, readMarkdown } from './markdown-input'
+import { COMPOSER_IMAGE_DRAG, POST_SIZE_LIMIT } from '../composer-constants'
 import { asAudioFile } from './audio-file'
 import type { PostComposer } from './use-post-composer'
 
@@ -67,10 +68,40 @@ export function useComposerFiles(composer: PostComposer, allowRepostImages = fal
     input.value = '' // тот же файл можно выбрать снова
   }
 
+  async function insertMarkdown(field: HTMLTextAreaElement, source: File | string) {
+    const before = field.value
+    const start = field.selectionStart
+    const end = field.selectionEnd
+    const text = await readMarkdown(source, POST_SIZE_LIMIT)
+    if (!text || !field.isConnected || submitting.value || articleMode.value) return
+    // Не затираем текст, набранный за время чтения файла.
+    if (field.value !== before) return
+    field.focus()
+    field.setSelectionRange(start, end)
+    // Нативная вставка сохраняет отмену через Ctrl+Z.
+    try {
+      if (document.execCommand?.('insertText', false, text)) return
+    } catch {
+      // В некоторых WebView доступен только setRangeText.
+    }
+    field.setRangeText(text, start, end, 'end')
+    field.dispatchEvent(new Event('input', { bubbles: true }))
+  }
+
+  function importMarkdown(event: Event, data: DataTransfer | null) {
+    if (!(event.target instanceof HTMLTextAreaElement) || submitting.value || articleMode.value)
+      return false
+    const source = markdownSource(data)
+    if (!source) return false
+    event.preventDefault()
+    void insertMarkdown(event.target, source)
+    return true
+  }
+
   function onPaste(event: Event): void {
-    const files = imageFiles(
-      (event as Event & { clipboardData?: DataTransfer | null }).clipboardData
-    )
+    const data = (event as ClipboardEvent).clipboardData
+    if (importMarkdown(event, data)) return
+    const files = imageFiles(data)
     if (!files.length || !canAddImages.value || submitting.value) return
     event.preventDefault()
     addImageFiles(files)
@@ -89,7 +120,7 @@ export function useComposerFiles(composer: PostComposer, allowRepostImages = fal
   function onDragOver(event: DragEvent): void {
     if (
       !articleMode.value &&
-      canAddImages.value &&
+      (canAddImages.value || event.target instanceof HTMLTextAreaElement) &&
       !submitting.value &&
       !isOwnImageDrag(event) &&
       event.dataTransfer?.types.includes('Files')
@@ -104,6 +135,7 @@ export function useComposerFiles(composer: PostComposer, allowRepostImages = fal
       event.preventDefault()
       return
     }
+    if (importMarkdown(event, event.dataTransfer)) return
     const files = imageFiles(event.dataTransfer)
     if (!files.length) return
     event.preventDefault()

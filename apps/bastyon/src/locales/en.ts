@@ -358,6 +358,7 @@ export default {
     actionSentTip: 'sent you a tip',
     actionPaidSubscription: 'paid for a subscription',
     noActiveEvents: 'No active events',
+    scheduledTitle: 'Scheduled posts',
     pendingTitle: 'Awaiting confirmation',
     awaitingConfirmation: 'Not on-chain yet',
     goToPost: 'Open post',
@@ -519,9 +520,10 @@ export default {
     ipfsViewerSearching: 'Looking for it on IPFS…',
     ipfsViewerSlow:
       'The node is looking for someone who serves this address. It can take up to a minute.',
-    ipfsViewerNotFound: 'Not found on IPFS',
+    ipfsViewerRetry: 'Retry',
+    ipfsViewerNotFound: 'Could not retrieve data from IPFS',
     ipfsViewerNotFoundDetail:
-      'Nobody serves this address right now, or the link has a mistake. Content that gets updated, such as websites, changes its address over time, so an old link may no longer work.',
+      'Check the link. If a computer is sharing the file, keep Bastyon open on it. Your network may be unable to reach the node even while it is running. Try again in a couple of minutes or switch networks.',
     ipfsUninstallConfirmTitle: 'Remove the IPFS module?',
     ipfsUninstallConfirmContent:
       'The Kubo binary and the local block cache will be deleted, and your files will no longer be served. IPFS links can still be opened without the module, by the IPFS node in the app window.',
@@ -569,7 +571,7 @@ export default {
       'The name was not found on the network: it has not been updated for a long time or has not been published yet.',
     ipfsNameInvalid: 'The record for this name failed the signature check.',
     ipfsNetNotFound:
-      'The file was not found on the network. Most likely the person who shared it is offline. Try again later.',
+      'The IPFS download timed out. Check that the computer is still sharing the file. Try again later or switch networks.',
     ipfsNetFailed:
       'The IPFS node could not reach the network. Check your internet connection and try again.',
     ipfsNetMismatch:
@@ -1578,6 +1580,8 @@ export default {
     resizeWindow: 'Drag to resize the window. Double-click for the original size',
     sendHint: 'Enter to send, Shift+Enter for a new line',
     attach: 'Attach',
+    media: 'Photos and videos',
+    noReduction: 'Could not reduce the video size',
     photo: 'Photo',
     file: 'File',
     sendPkoin: 'Send PKOIN',
@@ -1763,14 +1767,11 @@ export default {
       copy: 'Copy',
       copied: 'Copied',
       copyFailed: 'Could not copy',
-      caption: 'App details for support',
-      captionPart: 'App details for support ({part}/{total})',
       barLabel: 'Send app details',
       barHint: 'Version, system, errors — no keys',
       barAction: 'Send',
       consentTitle: 'Send app details?',
-      consentLead:
-        'This helps support find the cause of the problem. A message goes to this chat with:',
+      consentLead: 'Support will receive one JSON file with the following information.',
       consentItems: {
         app: 'the Bastyon version, where it runs (computer, phone, browser) and how many minutes it has been open',
         system:
@@ -1782,9 +1783,8 @@ export default {
         sync: 'how chat sync is going: when requests to the chat server went and how long they took, response sizes and state changes, with no content',
       },
       consentNever:
-        'Keys, the recovery phrase, password, messages, contacts and browsing history are not sent. The message is encrypted like everything in a private chat.',
+        'Keys, the recovery phrase, password, messages, contacts and browsing history are not sent. The file is encrypted like everything in a private chat.',
       consentPreview: 'Exactly what will be sent:',
-      consentPreviewParts: 'Exactly what will be sent (messages: {count}):',
       send: 'Send',
       collectFailed: 'Could not collect the details',
     },
@@ -2869,6 +2869,7 @@ export default {
     uploading: 'uploading {progress}%',
     downloadError: 'download error',
     download: 'Download',
+    loadTransaction: 'Load transaction details',
     pkoinSent: 'PKOIN transfer',
     pkoinReceived: 'PKOIN received',
     close: 'Close',
@@ -4447,6 +4448,7 @@ export default {
     audioRemove: 'Remove “{title}”',
     audioPartTitle: 'Title of recording {n}',
     audiosLegacyHint: 'The previous Bastyon plays only the first recording.',
+    markdownFailed: 'Could not read Markdown. Check the file contents.',
     audioOnly: 'Only audio goes into the list of recordings.',
     audioTitlePlaceholder: 'Title',
     waitingForAudio:

@@ -160,10 +160,23 @@ describe('IpfsNodeViewer', () => {
     expect(h.openExternal).toHaveBeenCalledWith('https://inbrowser.link/ipns/docs.ipfs.tech')
   })
 
-  it('в сети не нашлось — так и сказано', async () => {
-    h.openIpfs.mockRejectedValue(new TransportError('timeout', 'no providers'))
-    await open({ namespace: 'ipfs', root: ROOT, path: '' })
-    expect(text()).toContain('В сети IPFS не нашлось')
+  it('после тайм-аута повторяет тот же запрос без перехода в браузер', async () => {
+    h.openIpfs
+      .mockRejectedValueOnce(new TransportError('timeout', 'no providers'))
+      .mockResolvedValueOnce(file(PNG))
+    const target: IpfsTarget = { namespace: 'ipfs', root: ROOT, path: 'picture.png' }
+    await open(target)
+    expect(text()).toContain('Не удалось получить данные из IPFS')
+    expect(text()).not.toContain('никто не раздаёт')
+    const retry = button('Повторить')!
+    retry.click()
+    retry.click()
+    await flushPromises()
+    expect(h.openIpfs).toHaveBeenCalledTimes(2)
+    expect(h.openIpfs).toHaveBeenLastCalledWith(target, expect.anything())
+    expect(document.querySelector('img')?.src).toBe('blob:preview')
+    expect(button('Повторить')).toBeUndefined()
+    expect(h.openExternal).not.toHaveBeenCalled()
   })
 
   it('узел здесь не запускается — предлагаем браузер', async () => {

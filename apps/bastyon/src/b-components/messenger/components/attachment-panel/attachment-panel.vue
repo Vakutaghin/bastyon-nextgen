@@ -12,7 +12,7 @@
 
     <SC_Menu v-if="menuOpen" v-anchored="{ placement: 'topLeft', offset: 6 }">
       <SC_MenuItem type="button" @click="pickImage">
-        <span aria-hidden="true">🖼️</span> {{ t('messenger.photo') }}
+        <span aria-hidden="true">🖼️</span> {{ t(canVideo ? 'messenger.media' : 'messenger.photo') }}
       </SC_MenuItem>
       <SC_MenuItem type="button" @click="pickFile">
         <span aria-hidden="true">📄</span> {{ t('messenger.file') }}
@@ -31,7 +31,7 @@
     <SC_HiddenInput
       :ref="setImageInputRef"
       type="file"
-      accept="image/*"
+      :accept="canVideo ? 'image/*,video/*' : 'image/*'"
       multiple
       @change="onImageFiles"
     />
@@ -50,6 +50,7 @@ import { SC_AttachmentRoot, SC_AttachButton, SC_Menu, SC_MenuItem, SC_HiddenInpu
 
 const props = defineProps<{
   title?: string
+  canVideo?: boolean
   canSendPkoin?: boolean
   /** Файл через IPFS — без лимита чата (только десктоп). */
   canSendIpfs?: boolean

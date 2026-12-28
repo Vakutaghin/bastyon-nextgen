@@ -25,9 +25,9 @@ In the chat with support, the **“App details”** button is pinned above the c
 - recent app errors and long freezes: how long they lasted and which code caused them. Freezes are kept for a week and survive a restart;
 - how chat sync is going: when requests to the chat server went, how long they took, how big the answers were and how long the app spent on them. This helps find out why the chat list keeps "updating". No message content is included.
 
-Before sending, a window shows everything that will go, word for word — you decide whether to send it. Keys, the recovery phrase, password, messages, contacts and browsing history are not part of it, and addresses, IDs and file paths are removed from error texts. The message is encrypted like everything in a private chat.
+Before sending, a window shows everything that will go, word for word — you decide whether to send it. Keys, the recovery phrase, password, messages, contacts and browsing history are not part of it, and addresses, IDs and file paths are removed from error texts. The file is encrypted like other attachments in a private chat.
 
-In the chat the details look like a small scrollable box with a copy button. If they do not fit into one message, they go in several parts, in order.
+After you confirm, the chat receives a single `bastyon-report-….json` file. You can download it and open it in a text editor.
 
 ## What to write
 

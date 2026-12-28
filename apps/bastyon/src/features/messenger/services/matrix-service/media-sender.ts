@@ -264,6 +264,7 @@ export interface SendVideoData {
   thumbnailMimetype?: string
   thumbnailWidth?: number
   thumbnailHeight?: number
+  thumbnailSecrets?: SecretsBlock
   thumbnailSize?: number
   secrets?: SecretsBlock
   block?: number
@@ -310,6 +311,7 @@ export async function sendVideo(
       w: data.thumbnailWidth,
       h: data.thumbnailHeight,
       size: data.thumbnailSize,
+      ...(data.thumbnailSecrets ? { secrets: data.thumbnailSecrets } : {}),
     }
   }
 

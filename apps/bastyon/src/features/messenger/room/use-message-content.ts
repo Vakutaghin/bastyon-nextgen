@@ -1,4 +1,6 @@
 import { computed } from 'vue'
+import { shortenHash } from '@/features/explorer/format-explorer'
+import { parseTransactionLink } from '@/helpers/common/deep-link'
 import { useI18n } from 'vue-i18n'
 import { useMeshChatStore } from '@/mesh/store/mesh-chat-store'
 import { useAppPreferencesStore } from '@/stores/app-preferences-store'
@@ -14,18 +16,36 @@ export function useMessageContent(props: { message: Message }) {
   const { t } = useI18n()
   const store = useMessengerStore()
   const isMesh = computed(() => isMeshTransport(props.message.transport))
-  const messageSegments = computed(() => formatMessageSegments(props.message.text || ''))
+  const segments = computed(() => formatMessageSegments(props.message.text || ''))
   const prefs = useAppPreferencesStore()
   const previewItems = computed(() => {
     if (!prefs.linkPreviews || props.message.deleted || (props.message.type ?? 'text') !== 'text')
       return []
-    const urls = new Set(
-      messageSegments.value.flatMap((seg) => (seg.kind === 'link' ? [seg.url] : []))
-    )
+    const urls = new Set(segments.value.flatMap((seg) => (seg.kind === 'link' ? [seg.url] : [])))
     const allowExternal = !props.message.encrypted && !isMesh.value
     return [...urls]
-      .map((url) => ({ url, preview: messageLinkPreview(url, allowExternal) }))
+      .map((url) => {
+        const preview = messageLinkPreview(url, allowExternal)
+        if (preview?.kind === 'transaction' && ['sending', 'failed'].includes(props.message.status))
+          return { url, preview: { ...preview, automatic: false } }
+        return { url, preview }
+      })
       .filter((item, index) => index === 0 || item.preview)
+  })
+
+  const messageSegments = computed(() => {
+    // A standalone receipt already has a link in its card. Preserve the original
+    // href for copying, including when cards are disabled or links are mixed.
+    if (
+      previewItems.value[0]?.preview?.kind === 'transaction' &&
+      props.message.text.trim() === previewItems.value[0].url
+    )
+      return []
+    return segments.value.map((seg) => {
+      if (seg.kind !== 'link') return seg
+      const id = parseTransactionLink(seg.url)
+      return { ...seg, label: id ? t('explorerPage.txTitle') + ' ' + shortenHash(id) : seg.url }
+    })
   })
 
   /** Превью цитируемого сообщения (на которое отвечает текущее). Резолвится по

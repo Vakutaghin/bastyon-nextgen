@@ -66,7 +66,10 @@ export function useEmbeddedBarteron(root: HTMLElement, access: MarketAccess, loa
       })
       if (route.params.appId !== barteron.id) return
       const position = window.history.state?.position
-      if (previous !== undefined) positions.set(previous, root.scrollTop)
+      // Replacing an offer keeps its history position, but the next offer starts at the top.
+      const samePage = old?.split(/[?#]/)[0] === path.split(/[?#]/)[0]
+      if (previous === position && !samePage) positions.delete(position)
+      else if (previous !== undefined) positions.set(previous, root.scrollTop)
       previous = position
       await started
       if (!active) return
@@ -76,8 +79,7 @@ export function useEmbeddedBarteron(root: HTMLElement, access: MarketAccess, loa
       ready.value = true
       loaded()
       await nextTick()
-      if (!active || (old?.split(/[?#]/)[0] === path.split(/[?#]/)[0] && !positions.has(position)))
-        return
+      if (!active || (samePage && !positions.has(position))) return
       root.focus({ preventScroll: true })
       const top = positions.get(position) ?? 0
       root.scrollTop = top

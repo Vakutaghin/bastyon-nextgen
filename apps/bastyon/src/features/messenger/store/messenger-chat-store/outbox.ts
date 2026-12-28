@@ -23,6 +23,8 @@ export interface MediaPayload {
   kind: 'audio' | 'image' | 'video' | 'file'
   blob: Blob
   name?: string
+  /** Приватное вложение нельзя повторно отправлять в группу. */
+  directOnly?: boolean
   /** Длительность голосового или видео, с. */
   duration?: number
   /** Обложка видео. */

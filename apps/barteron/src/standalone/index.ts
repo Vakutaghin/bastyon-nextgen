@@ -99,6 +99,8 @@ export function createStandaloneSdk(
     manageBastyonImageSrc: (src) => resolveImageUrl(src) ?? null,
     videos: { opendialog: unavailable, remove: unavailable },
     inbox: {
+      sendMedia: async (id, file) => (await messenger()).send(id, file),
+      readMedia: async (id, eventId, signal) => (await messenger()).readMedia(id, eventId, signal),
       list: async () => (await messenger()).list(),
       history: async (id, older) => (await messenger()).history(id, older),
       accept: async (id) => (await messenger()).accept(id),

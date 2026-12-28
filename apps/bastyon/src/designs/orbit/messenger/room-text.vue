@@ -12,6 +12,7 @@ import { formatFileSize } from '@/helpers/common/format-file-size'
 import { useOpenIpfs } from '../media/use-open-ipfs'
 import OrbitButton from '../controls/orbit-button.vue'
 import LinkCard from '../media/link-card.vue'
+import TransactionPreview from './transaction-preview.vue'
 import LinkedPost from './linked-post.vue'
 const props = defineProps<{
   content: ReturnType<typeof useMessageContent>
@@ -71,7 +72,7 @@ function visit(url: string, e?: MouseEvent) {
 }
 </script>
 <template>
-  <span class="copy message-text message-inline" dir="auto"
+  <span v-if="messageSegments.length" class="copy message-text message-inline" dir="auto"
     ><template v-for="(seg, i) in messageSegments" :key="i"
       ><span v-if="seg.kind === 'text'">{{ seg.text }}</span
       ><a
@@ -81,7 +82,7 @@ function visit(url: string, e?: MouseEvent) {
         target="_blank"
         draggable="false"
         @click="visit(seg.url, $event)"
-        >{{ seg.url }}</a
+        >{{ seg.label }}</a
       ><button type="button" v-else @click="profile(seg.address)">
         @{{ store.userProfiles[seg.address]?.name || seg.name }}
       </button></template
@@ -89,8 +90,14 @@ function visit(url: string, e?: MouseEvent) {
   >
   <div v-if="items.length" class="previews">
     <template v-for="({ url, preview }, i) in items" :key="url">
+      <TransactionPreview
+        v-if="preview?.kind === 'transaction'"
+        :txid="preview.txid"
+        :automatic="preview.automatic"
+        :url="url"
+      />
       <LinkCard
-        v-if="preview?.kind === 'external' && !privateMessage"
+        v-else-if="preview?.kind === 'external' && !privateMessage"
         :url="url"
         :first="i === 0"
         fallback

@@ -100,13 +100,16 @@ const request = computed(() => {
     category: category.value,
     filters: filters.value,
     tree,
-    location: approximateBounds(boundsAround(area.center, area.radiusKm * 2)),
+    location: location.regions.length
+      ? location.feedLocation
+      : approximateBounds(boundsAround(area.center, area.radiusKm * 2)),
     order: prefs.order,
     pageSize: PAGE_SIZE,
     myListTags: account.data.value?.tags ?? [],
   })
 })
 const list = useCatalogList(request, filters, {
+  region: location.includes,
   failed: () => categories.error.value,
   retryPrepare: categories.retry,
 })
@@ -135,9 +138,10 @@ watch(list.offers, (offers) => {
 function card(offer: Offer) {
   const data = offerCardData(offer, context.value)
   const at = decodeGeohash(offer.geohash)
-  const distance = at
-    ? formatDistance(distanceKm(searched.value.center, at), locale.value, units.value)
-    : null
+  const distance =
+    at && !location.regions.length
+      ? formatDistance(distanceKm(searched.value.center, at), locale.value, units.value)
+      : null
   return { ...data, distance }
 }
 const cards = computed(() => list.offers.value.map((o) => ({ offer: o, data: card(o) })))
@@ -230,7 +234,9 @@ function back() {
               t('list.retry')
             }}</UiButton>
           </p>
-          <p v-else-if="!cards.length" class="mapview__empty">{{ t('map.empty') }}</p>
+          <p v-else-if="!cards.length && !list.hasMore.value" class="mapview__empty">
+            {{ t('map.empty') }}
+          </p>
           <article
             v-for="c in cards"
             :key="c.offer.hash ?? ''"
@@ -275,6 +281,7 @@ function back() {
           class="mapview__canvas"
           :offers="list.offers.value"
           :center="center"
+          :regions="location.regions"
           :radius-km="radius"
           :selected="selected"
           :rates="rates.data.value"
@@ -391,7 +398,7 @@ function back() {
           </button>
         </div>
 
-        <div v-if="tooBig" class="mapview__warn" role="status">
+        <div v-if="tooBig && !location.regions.length" class="mapview__warn" role="status">
           <UiIcon name="warning" :size="20" />
           <span>
             <strong>{{ t('map.zoomInTitle') }}</strong>
@@ -399,7 +406,7 @@ function back() {
           </span>
         </div>
         <div v-else class="mapview__hint mapview__desktop">
-          <UiIcon name="info" :size="18" />{{ t('map.saveHint') }}
+          <UiIcon name="info" :size="18" />{{ location.regionLabel || t('map.saveHint') }}
         </div>
 
         <div class="mapview__sheet mapview__mobile">
@@ -425,7 +432,10 @@ function back() {
                 t('list.retry')
               }}</UiButton>
             </p>
-            <p v-else-if="!cards.length" class="mapview__empty mapview__empty--wide">
+            <p
+              v-else-if="!cards.length && !list.hasMore.value"
+              class="mapview__empty mapview__empty--wide"
+            >
               {{ t('map.empty') }}
             </p>
             <RouterLink
@@ -442,6 +452,13 @@ function back() {
                 c.data.distance
               }}</span>
             </RouterLink>
+            <UiButton
+              v-if="list.hasMore.value"
+              variant="neutral"
+              :loading="list.loadingMore.value"
+              @click="list.more"
+              >{{ t('list.more') }}</UiButton
+            >
           </div>
         </div>
       </div>

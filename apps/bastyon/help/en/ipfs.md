@@ -25,7 +25,7 @@ A file is available while at least one computer serves it:
 - those of people who received the file and pressed **“Keep sharing”**;
 - a storage service, if you connected one — see [Storing on a service](ipfs-remote-pin.md).
 
-If none of them is online, the file cannot be found, and the app says: **“The file was not found on the network. Most likely the person who shared it is offline. Try again later.”**
+If a computer is sharing the file but your phone cannot reach it, keep Bastyon open on the computer and try again in a couple of minutes. A router or network provider can also prevent the connection. See [Opening IPFS links](open-ipfs-links.md).
 
 Whoever serves a file is visible on the network: with the link, anyone can find the IP addresses of the computers serving it.
 

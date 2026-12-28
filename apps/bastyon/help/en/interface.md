@@ -17,6 +17,7 @@ From left to right:
 To the right of the search are the icons. This is how they stand until you rearrange them yourself:
 
 - **“Services”** — mini apps inside Bastyon: music, video, games, PKOIN exchange, see [Services](mini-apps.md). In a narrow window only the icon is left of the button.
+- **The calendar** opens your [scheduled posts](post-settings.md). The badge counts posts scheduled for a future date or time.
 - **The hourglass** appears when you have actions the network has not confirmed yet — see [Confirming actions](transactions.md). It always sits next to the bell.
 - **Downloads** — an arrow pointing down next to the hourglass — appears once you have downloaded something to watch offline: what is downloading now and your download history — see [Download to watch offline](offline-video.md#where-downloads-are-and-how-to-get-a-file).
 - **The bell** — **“Notifications”**, see [Notifications](notifications.md).

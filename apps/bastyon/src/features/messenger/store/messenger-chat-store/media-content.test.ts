@@ -134,3 +134,16 @@ describe('mapMediaContent (K3)', () => {
     expect(m.info.duration).toBe(2)
   })
 })
+
+it('uses a resolved Matrix URL when a legacy URL is blocked and ignores untrusted poster URLs', () => {
+  const legacy = {
+    url: 'https://unknown.test/track',
+    info: { url: 'mxc://hs/image', posterUrl: 'https://unknown.test/track', httpUrl: {} },
+  }
+  const mapped = mapMediaContent(legacy, 'image', (url) =>
+    url.startsWith('mxc:') ? resolve(url) : ''
+  )
+  expect(mapped.url).toBe('https://hs/media/hs/image')
+  expect(mapped.info).not.toHaveProperty('posterUrl')
+  expect(mapped.info).not.toHaveProperty('httpUrl')
+})

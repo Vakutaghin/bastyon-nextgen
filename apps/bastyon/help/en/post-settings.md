@@ -32,7 +32,9 @@ A [trial account](glossary.md#trial-account) has no choice: **“Trial accounts 
 
 **“Schedule post”** — pick a day, then the hour and minute. You cannot pick a time in the past. A hint appears under the field: **“The post will be published at the chosen time”**. An empty field means **“Right away”**; the cross in the field cancels the scheduling.
 
-When you click **“Publish”**, the transaction goes to the network right away, but the network records it on the blockchain only at the chosen time. Until then nobody sees the post, and it appears in your profile feed when the time comes. You cannot change the time of a post that has already been sent.
+When you click **“Publish”**, the app sends the transaction to the network immediately. The network can include it in a block once the scheduled time arrives. You cannot change the time after sending the post.
+
+Select the calendar in the header to see **“Scheduled posts”**, with the next post first. Each entry shows the date and time and lets you preview the post. At the scheduled time, the post leaves the calendar and appears in the [hourglass](transactions.md) until the network confirms it.
 
 ## See also
 

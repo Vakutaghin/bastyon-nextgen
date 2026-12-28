@@ -159,7 +159,7 @@ describe('полоса ввода чата', () => {
       input.dispatchEvent(new Event('change'))
       await flushPromises()
     }
-    const photoInput = w.find('input[type="file"][accept="image/*"]').element
+    const photoInput = w.find('input[type="file"][accept*="image/*"]').element
     const fileInput = w.findAll('input[type="file"]').find((i) => !i.attributes('accept'))!.element
 
     await pick(photoInput)
@@ -187,7 +187,7 @@ describe('полоса ввода чата', () => {
     const photos = ['1.jpg', '2.jpg', '3.jpg'].map(
       (name) => new File(['x'], name, { type: 'image/jpeg' })
     )
-    const input = w.find('input[type="file"][accept="image/*"]').element
+    const input = w.find('input[type="file"][accept*="image/*"]').element
     Object.defineProperty(input, 'files', { value: photos, configurable: true })
     input.dispatchEvent(new Event('change'))
     await flushPromises()
@@ -214,7 +214,7 @@ describe('полоса ввода чата', () => {
     })
     vi.spyOn(console, 'error').mockImplementation(() => {})
     const photos = ['1.jpg', '2.jpg'].map((name) => new File(['x'], name, { type: 'image/jpeg' }))
-    const input = w.find('input[type="file"][accept="image/*"]').element
+    const input = w.find('input[type="file"][accept*="image/*"]').element
     Object.defineProperty(input, 'files', { value: photos, configurable: true })
     input.dispatchEvent(new Event('change'))
     await flushPromises()

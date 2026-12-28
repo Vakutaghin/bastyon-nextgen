@@ -18,6 +18,7 @@ const {
   loadingHeading,
   loadingDetail,
   failure,
+  retry,
   file,
   preview,
   noPreviewText,
@@ -75,6 +76,9 @@ const {
       }}</OrbitButton>
       <OrbitButton v-if="current" variant="soft" @click="openInBrowser">{{
         t(isSite ? 'header.ipfsViewerOpenSite' : 'header.ipfsViewerOpenBrowser')
+      }}</OrbitButton>
+      <OrbitButton v-if="phase === 'error' && failure.retryable" @click="retry">{{
+        t('header.ipfsViewerRetry')
       }}</OrbitButton>
       <OrbitButton v-if="saving" @click="cancelSave">{{ t('header.ipfsSaveCancel') }}</OrbitButton>
       <OrbitButton v-else-if="phase === 'file'" @click="save"

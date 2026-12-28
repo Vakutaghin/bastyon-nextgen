@@ -68,6 +68,8 @@ const MAX_AHEAD = 16
  */
 const RESCUE_AFTER_MS = 6_000
 const RESCUE_RETRY_MS = 10_000
+// Kubo объявляет свежий CID в фоне. Первый поиск может начаться до объявления.
+const ROOT_RETRY_MS = 20_000
 /** codec libp2p-key: так в CID записан ключ имени IPNS. */
 const LIBP2P_KEY = 0x72
 
@@ -280,6 +282,7 @@ type BlockStore = Pick<Helia['blockstore'], 'get'>
  * бессмысленно, а окно висело бы.
  */
 class SessionBlocks implements BlockSource {
+  private readonly route = routeSignal()
   private session: BlockStore
   private sessionBorn = Date.now()
   private readonly ahead = new Map<string, Promise<Uint8Array>>()
@@ -322,6 +325,7 @@ class SessionBlocks implements BlockSource {
 
   private async fetch(cid: CID): Promise<Uint8Array> {
     if (this.signal.aborted) throw abortError(this.signal)
+    requireIpfsRoute(this.route)
     const controllers: AbortController[] = []
     const attempt = (store: BlockStore): Promise<Uint8Array> => {
       const controller = new AbortController()
@@ -339,7 +343,9 @@ class SessionBlocks implements BlockSource {
       halt(reason)
     }
     const onAbort = (): void => stop(abortError(this.signal))
+    const onRouteChange = (): void => stop(abortError(this.route))
     this.signal.addEventListener('abort', onAbort, { once: true })
+    this.route.addEventListener('abort', onRouteChange, { once: true })
 
     let watchTimer: ReturnType<typeof setTimeout> | undefined
     const watch = (): void => {
@@ -353,6 +359,7 @@ class SessionBlocks implements BlockSource {
     watch()
 
     let rescueTimer: ReturnType<typeof setTimeout> | undefined
+    let rootRetry: ReturnType<typeof setTimeout> | undefined
     const viaSession = attempt(this.session)
     const rescue = new Promise<Uint8Array>((resolve) => {
       let started = false
@@ -361,8 +368,17 @@ class SessionBlocks implements BlockSource {
         started = true
         this.renewSession()
         attempt(this.helia.blockstore).then(resolve, () => {
-          rescueTimer = setTimeout(tryAgain, RESCUE_RETRY_MS)
+          if (!done) rescueTimer = setTimeout(tryAgain, RESCUE_RETRY_MS)
         })
+      }
+      // Оба запроса могут зависнуть без ошибки. Один раз ищем корень в
+      // свежей сессии, сохраняя прежние соединения и общий минутный лимит.
+      if (cid.equals(this.root)) {
+        rootRetry = setTimeout(() => {
+          if (done) return
+          this.renewSession()
+          attempt(this.session).then(resolve, () => {})
+        }, ROOT_RETRY_MS)
       }
       rescueTimer = setTimeout(tryAgain, RESCUE_AFTER_MS)
       // Сессия сдалась сама (не нашла источников) — не ждём.
@@ -380,7 +396,9 @@ class SessionBlocks implements BlockSource {
     } finally {
       done = true
       clearTimeout(watchTimer)
+      clearTimeout(rootRetry)
       clearTimeout(rescueTimer)
+      this.route.removeEventListener('abort', onRouteChange)
       controllers.forEach((c) => c.abort())
       this.signal.removeEventListener('abort', onAbort)
     }

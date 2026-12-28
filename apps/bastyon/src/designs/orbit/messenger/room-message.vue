@@ -5,6 +5,7 @@ import { useI18n } from 'vue-i18n'
 import { TriangleAlert, HardDrive, Ellipsis } from '@lucide/vue'
 import type { Message } from '@/features/messenger/types'
 import { chatUserName } from '@/features/messenger/helpers'
+import { parseSupportReport } from '@/features/messenger/lib/support-report'
 import { useMessageContent } from '@/features/messenger/room/use-message-content'
 import { isMeshTransport } from '@/features/messenger/types'
 import { canReplyTo } from '@/features/messenger/lib/message-selection'
@@ -52,16 +53,18 @@ const { meshBinding, viaMesh, canShareBack, shareBack, lxmfAddress, writeViaReti
     computed(() => props.actions.author(props.message))
   )
 const content = useMessageContent(props)
+const legacyReport = computed(() => parseSupportReport(props.message.text || ''))
 const { repliedPreview, undecryptable } = content
 const { selection } = props.actions
 defineEmits<{ quote: [message: Message] }>()
 </script>
 <template>
   <div v-if="day" class="day">{{ formatLongDate(message.timestamp) }}</div>
+  <!-- Reserve dragging for text until the user chooses Select from the message menu. -->
   <div
     :data-event="message.id"
     :data-message-id="message.deleted ? undefined : message.id"
-    :data-select-id="message.deleted ? undefined : message.id"
+    :data-select-id="selection.active && !message.deleted ? message.id : undefined"
     :data-reply-id="!message.deleted && canReplyTo(message) ? message.id : undefined"
     :data-selected="selection.has(message.id)"
     :data-highlight="highlighted || undefined"
@@ -98,6 +101,18 @@ defineEmits<{ quote: [message: Message] }>()
           :message="message"
           :mine="mine"
         />
+        <details v-else-if="legacyReport" class="message-report">
+          <summary>
+            {{ t('messenger.supportReport.title') }}
+            <span v-if="legacyReport.total > 1">{{
+              t('messenger.supportReport.part', {
+                part: legacyReport.part,
+                total: legacyReport.total,
+              })
+            }}</span>
+          </summary>
+          <pre tabindex="0">{{ legacyReport.body }}</pre>
+        </details>
         <RoomText
           v-else
           :content="content"

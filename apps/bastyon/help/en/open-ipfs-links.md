@@ -16,7 +16,7 @@ The desktop app also has an address bar for this: the IPFS icon in the header �
 
 In the browser, on a phone and in the desktop app without the IPFS module, the link is opened by an IPFS node inside the app itself. It fetches the content straight from those who serve it and checks every part against the link, so no one can swap the content. No public gateway is needed — ipfs.io and dweb.link stopped serving files to sites and apps in September 2026.
 
-The viewer window appears right away. While the node looks for someone who serves the content, the window says **“Looking for it on IPFS…”**. It usually takes seconds; rare content can take up to a minute. If nobody serves it, the window says **“Not found on IPFS”**. This also happens with old links to websites: when a site is updated, its IPFS address changes.
+The viewer opens immediately and shows **“Looking for it on IPFS…”**. If the first block has not arrived after 20 seconds, the app searches for a source again. After a minute without new data, it stops. Select **“Retry”** to open the same link again.
 
 What the window shows:
 
@@ -43,7 +43,7 @@ The first time, the desktop app asks how to open such links:
 - **“Install IPFS module (~80 MB)”** — links are opened by the module. It also reaches files on home computers that browsers cannot see, shows websites right in the viewer window, and is needed to share your own files. See [The IPFS module](ipfs-module.md).
 - **“Open without the module”** — links are opened by the IPFS node in the app, as in the browser. The app remembers the choice; you can install the module later with the IPFS icon in the header.
 
-With the module, the viewer window also appears right away and shows **“Looking for it on IPFS…”** or **“Not found on IPFS”** in the same way. Pictures, videos, audio, text and web pages are shown in the window, and so are PDFs except on Linux. For anything else the app offers to save the file: while it downloads, you see **“Looking for the file on the network…”** and how much has arrived, and **“Cancel”** stops the download.
+With the module, the viewer window also appears right away and shows **“Looking for it on IPFS…”** or **“Could not retrieve data from IPFS”** in the same way. Pictures, videos, audio, text and web pages are shown in the window, and so are PDFs except on Linux. For anything else the app offers to save the file: while it downloads, you see **“Looking for the file on the network…”** and how much has arrived, and **“Cancel”** stops the download.
 
 Over a picture, video, audio, PDF or text the window has a **“Download”** button at the top right: the app asks where to save the file. Download links on websites in the window work the same way, one file at a time.
 
@@ -79,14 +79,14 @@ With [Tor](tor.md) on, IPFS links do not open, so as not to reveal your address.
 
 ## If it does not open
 
-- **“Not found on IPFS”** — nobody serves this address right now, or the link has a mistake. Ask the person who shared the file to open Bastyon; for a website, find a fresh link.
+- **“Could not retrieve data from IPFS”**. Check the link and make sure the sender has Bastyon open and the file is still in My files. Other nodes may need time to discover a new file. Try again after a couple of minutes. On a phone, try switching from Wi-Fi to mobile data.
 - **“Could not open”** — the window says why below:
   - **“The IPFS node could not reach the network. Check your internet connection and try again.”**;
   - **“The name was not found on the network: it has not been updated for a long time or has not been published yet.”**;
   - **“The record for this name failed the signature check.”** — the name’s record is forged or damaged;
   - **“The IPFS node cannot start in this browser. Open the link in your browser through inbrowser.link or in the Bastyon app.”**
 - When downloading:
-  - **“The file was not found on the network. Most likely the person who shared it is offline. Try again later.”** — nobody is serving the file;
+  - **“The IPFS download timed out. Check that the computer is still sharing the file. Try again later or switch networks.”**
   - **“The file did not arrive in full. Try again later.”**;
   - **“The file did not match its CID: someone on the network sent different data. The file was not saved.”**
 - **“There is no such file at this link.”** or **“The link or the file behind it is damaged.”** — the link was copied incompletely or with a mistake.

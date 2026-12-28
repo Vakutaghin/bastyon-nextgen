@@ -97,6 +97,7 @@ describe('resolveDeepLink — перевод из чата прежнего кл
     expect(resolveDeepLink(`bastyon://i?stx=${upper}&node=1.pocketnet.app:8899`)).toBe(
       `/explorer/tx/${TXID}`
     )
+    expect(resolveDeepLink(`bastyon://transactionview?stx=${TXID}`)).toBe(`/explorer/tx/${TXID}`)
     expect(resolveDeepLink(`pocketnet://i?stx=${TXID}`)).toBe(`/explorer/tx/${TXID}`)
   })
 

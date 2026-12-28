@@ -1,7 +1,4 @@
-// Кнопка «Сведения о приложении» в чате с поддержкой: окно показывает ровно
-// то, что уйдёт, а «Отправить» шлёт это в чат — частями по порядку, если в
-// одно сообщение не влезло. Сбор сведений и отправка подменены, окно настоящее.
-
+// Сведения для поддержки: предпросмотр и отправка одного вложения.
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -9,22 +6,28 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { i18n, setI18nLocale } from '@/i18n'
 
 const mocks = vi.hoisted(() => ({
+  sendFile: vi.fn(),
   sendMessage: vi.fn(),
+  partner: vi.fn(),
   collect: vi.fn(),
 }))
 
 vi.mock('@/features/messenger/store', () => ({
-  useMessengerStore: () => ({ sendMessage: mocks.sendMessage }),
+  useMessengerStore: () => ({
+    activeChatId: '!support:host',
+    getDirectPartnerAddress: mocks.partner,
+    sendFile: mocks.sendFile,
+    sendMessage: mocks.sendMessage,
+  }),
+}))
+vi.mock('@/features/messenger/lib/support-account', () => ({
+  supportAddress: { value: 'PSupport' },
 }))
 vi.mock('@/features/messenger/lib/support-report-data', () => ({
   collectSupportReport: mocks.collect,
   reportJson: (data: unknown) => JSON.stringify(data, null, 2),
 }))
 
-import {
-  MAX_REPORT_MESSAGE_BYTES,
-  parseSupportReport,
-} from '@/features/messenger/lib/support-report'
 import SupportReportBar from './support-report-bar.vue'
 
 let wrapper: VueWrapper | null = null
@@ -50,7 +53,8 @@ beforeAll(() => setI18nLocale('ru'))
 beforeEach(() => {
   setActivePinia(createPinia())
   vi.clearAllMocks()
-  mocks.sendMessage.mockResolvedValue(undefined)
+  mocks.sendFile.mockResolvedValue(undefined)
+  mocks.partner.mockReturnValue('PSupport')
 })
 
 afterEach(() => {
@@ -67,43 +71,50 @@ describe('сведения о приложении для поддержки', (
     expect(body()).toContain('фраза восстановления')
     expect(body()).toContain('"version": "0.9.5"')
     expect(mocks.sendMessage).not.toHaveBeenCalled()
+    expect(mocks.sendFile).not.toHaveBeenCalled()
   })
 
-  it('«Отправить» шлёт в этот чат то, что было показано', async () => {
-    mocks.collect.mockResolvedValue({ app: { version: '0.9.5' } })
+  it.each([1, 900])(
+    'отправляет один файл с точным содержимым предпросмотра (%i ошибок)',
+    async (count) => {
+      const errors = Array.from({ length: count }, (_, i) => ({
+        message: `ошибка ${i} `.repeat(20),
+      }))
+      mocks.collect.mockResolvedValue({ errors })
+      await openConsent()
+      const preview = document.querySelector('pre')!.textContent
+      expect(preview).toBe(JSON.stringify({ errors }, null, 2))
+      expect(body()).toContain('один JSON-файл')
+      const send = button('Отправить')!
+      send.click()
+      send.click()
+      await flushPromises()
+      expect(mocks.sendFile).toHaveBeenCalledTimes(1)
+      expect(mocks.sendMessage).not.toHaveBeenCalled()
+      const [room, file, meta] = mocks.sendFile.mock.calls[0] as [string, File, unknown]
+      expect(room).toBe('!support:host')
+      expect(meta).toEqual({ directOnly: true })
+      expect(file.name).toMatch(/^bastyon-report-[0-9TZ-]+\.json$/)
+      expect(file.type).toBe('application/json')
+      expect(await file.text()).toBe(preview)
+    }
+  )
+
+  it('при смене собеседника после предпросмотра отправки нет', async () => {
+    mocks.collect.mockResolvedValue({ app: {} })
     await openConsent()
+    mocks.partner.mockReturnValue('POther')
     button('Отправить')!.click()
     await flushPromises()
-
-    expect(mocks.sendMessage).toHaveBeenCalledTimes(1)
-    const [chatId, text] = mocks.sendMessage.mock.calls[0] as [string, string]
-    expect(chatId).toBe('!support:host')
-    expect(text.split('\n')[0]).toBe('Сведения о приложении для поддержки')
-    expect(JSON.parse(parseSupportReport(text)!.body)).toEqual({ app: { version: '0.9.5' } })
-  })
-
-  it('не влезло в одно сообщение — уходит частями, по порядку', async () => {
-    const errors = Array.from({ length: 60 }, (_, i) => ({ message: `ошибка ${i} `.repeat(20) }))
-    mocks.collect.mockResolvedValue({ errors })
-    await openConsent()
-    expect(body()).toContain('Что именно уйдёт (сообщений: 3)')
-    button('Отправить')!.click()
-    await flushPromises()
-
-    const texts = mocks.sendMessage.mock.calls.map((c) => c[1] as string)
-    expect(texts).toHaveLength(3)
-    const parts = texts.map((t) => parseSupportReport(t)!)
-    expect(parts.map((p) => `${p.part}/${p.total}`)).toEqual(['1/3', '2/3', '3/3'])
-    expect(new Set(parts.map((p) => p.id)).size).toBe(1)
-    for (const t of texts)
-      expect(new TextEncoder().encode(t).length).toBeLessThanOrEqual(MAX_REPORT_MESSAGE_BYTES)
-    expect(JSON.parse(parts.map((p) => p.body).join('\n'))).toEqual({ errors })
+    expect(mocks.sendFile).not.toHaveBeenCalled()
+    expect(mocks.sendMessage).not.toHaveBeenCalled()
   })
 
   it('«Отмена» ничего не отправляет', async () => {
     mocks.collect.mockResolvedValue({ app: {} })
     await openConsent()
     button('Отмена')!.click()
+    expect(mocks.sendFile).not.toHaveBeenCalled()
     await flushPromises()
     expect(mocks.sendMessage).not.toHaveBeenCalled()
   })

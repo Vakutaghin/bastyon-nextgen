@@ -261,3 +261,40 @@ test('Подпись и ссылка на комментарий уходят в
       ],
     ])
 })
+
+test('Уведомление после отправки поста открывает выбранную группу из ленты', async ({ page }) => {
+  const { card, dialog } = await setup(page, true)
+  await login(page)
+  const id = '!travel:test'
+  await patchStore(page, 'messenger-ui', {
+    dialogsLoadedOnce: true,
+    dialogs: [
+      {
+        id,
+        partner: { id: '@travel:test', name: 'Клуб путешествий' },
+        group: { memberCount: 12, previewIds: [] },
+        unreadCount: 0,
+      },
+    ],
+  })
+  await page.evaluate(() => {
+    const app = document.querySelector('#app') as unknown as {
+      __vue_app__: {
+        config: { globalProperties: { $pinia: { _s: Map<string, Record<string, unknown>> } } }
+      }
+    }
+    const stores = app.__vue_app__.config.globalProperties.$pinia._s
+    stores.get('messenger')!.sendMessage = async () => {}
+    stores.get('messenger-chat')!.loadMessages = async () => {}
+  })
+  await card.getByRole('button', { name: 'Поделиться', exact: true }).click()
+  await dialog.getByRole('button', { name: 'Отправить в чат' }).click()
+  await dialog.getByRole('checkbox', { name: 'Клуб путешествий' }).check()
+  await dialog.getByRole('button', { name: 'Отправить', exact: true }).click()
+  const notice = page.getByRole('button', { name: /Отправлено: Клуб путешествий/ })
+  await expect(page.getByTestId('orbit-messenger')).toHaveCount(0)
+  await notice.getByText('Нажмите, чтобы открыть чат').click()
+  await expect(page.getByTestId('chat-room')).toBeVisible()
+  await expect(page.getByTestId('orbit-messenger')).toContainText('Клуб путешествий')
+  await expect(notice).toHaveCount(0)
+})

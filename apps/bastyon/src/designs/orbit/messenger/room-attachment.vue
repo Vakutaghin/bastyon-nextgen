@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useVisibleMedia, useVideoPoster } from '@/features/messenger/room/use-visible-media'
 import { usePreviewLink } from '../explorer/use-tx-preview'
 import { ref, computed, watch, onScopeDispose } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -21,6 +22,8 @@ const name = computed(() =>
     ? props.message.info.name
     : t('chat.' + props.message.type + 'Message')
 )
+const { visible, observe } = useVisibleMedia()
+const { posterSrc, observePoster, durationLabel } = useVideoPoster(props)
 const src = ref('')
 const busy = ref(false)
 const failed = ref(false)
@@ -37,13 +40,14 @@ async function load(download = false) {
         ? 'video/mp4'
         : 'application/octet-stream'
   busy.value = true
+  const retry = failed.value
   failed.value = false
   try {
     const url =
-      src.value ||
+      (!retry && src.value) ||
       (m.url?.startsWith('blob:')
         ? m.url
-        : await store.fetchAndDecryptMedia(m, m.info?.mimetype || fallback))
+        : await store.fetchAndDecryptMedia(m, m.info?.mimetype || fallback, retry))
     if (version !== seq) return
     if (!url) {
       failed.value = true
@@ -58,14 +62,15 @@ async function load(download = false) {
   }
 }
 watch(
-  () => props.message.url,
+  [() => props.message.id, () => props.message.url, visible],
   () => {
     version++
     busy.value = false
     failed.value = false
     src.value = ''
     zoom.value = false
-    if (props.message.type === 'image') void load()
+    if (props.message.type === 'image' && (visible.value || props.message.url?.startsWith('blob:')))
+      void load()
   },
   { immediate: true }
 )
@@ -97,6 +102,7 @@ onScopeDispose(() => {
     :message="message"
   />
   <template v-else>
+    <span v-if="message.type === 'image' && !src" :ref="observe" class="photo-anchor"></span>
     <button
       v-if="message.type === 'image' && src && !failed"
       class="photo"
@@ -109,17 +115,26 @@ onScopeDispose(() => {
     <video
       v-if="message.type === 'video' && src && !failed"
       :src="src"
+      :poster="posterSrc || undefined"
       controls
+      autoplay
       playsinline
       @error="failed = true"
     />
-    <OrbitButton
+    <button
       v-else-if="message.type === 'video' && !failed"
-      variant="soft"
-      :busy="busy"
+      :ref="observePoster"
+      type="button"
+      class="embed video-preview"
+      :disabled="busy"
       @click="load()"
-      ><Play :size="17" />{{ t('chat.play') }}</OrbitButton
     >
+      <img v-if="posterSrc" :src="posterSrc" alt="" />
+      <span
+        ><Play :size="17" />{{ busy ? t('explorerPage.loading') : t('chat.play') }}
+        {{ durationLabel }}</span
+      >
+    </button>
     <div
       v-if="message.type === 'file' || failed || (!src && message.type === 'image')"
       class="file"

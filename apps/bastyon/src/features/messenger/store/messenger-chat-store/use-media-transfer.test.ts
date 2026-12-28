@@ -74,3 +74,39 @@ describe('useMediaTransfer: голосовое зашифрованного ча
     expect(crypto.openWaveform).not.toHaveBeenCalled()
   })
 })
+
+const fetchMedia = vi.hoisted(() => vi.fn())
+vi.mock('@/helpers/api/request', () => ({ matrixFetch: fetchMedia }))
+
+describe('chat image downloads', () => {
+  const picture: Message = { ...voice({}), type: 'image', url: 'https://test/photo' }
+  const ok = () => new Response(new Blob(['bytes'], { type: 'image/jpeg' }))
+  it('shares the request, retries transient failures and replaces a broken cached image on demand', async () => {
+    const { api } = setup()
+    const create = vi
+      .spyOn(URL, 'createObjectURL')
+      .mockReturnValueOnce('blob:1')
+      .mockReturnValueOnce('blob:2')
+    const revoke = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {})
+    fetchMedia
+      .mockResolvedValueOnce(new Response(null, { status: 503 }))
+      .mockResolvedValueOnce(ok())
+      .mockResolvedValueOnce(ok())
+    const load = () => api.fetchAndDecryptMedia(picture)
+    expect(await Promise.all([load(), load()])).toEqual(['blob:1', 'blob:1'])
+    expect(await load()).toBe('blob:1')
+    expect(fetchMedia).toHaveBeenCalledTimes(2)
+    expect(await api.fetchAndDecryptMedia(picture, 'image/jpeg', true)).toBe('blob:2')
+    expect(revoke).toHaveBeenCalledWith('blob:1')
+    api.revokeDecryptedMedia()
+    expect(revoke).toHaveBeenCalledWith('blob:2')
+    create.mockRestore()
+    revoke.mockRestore()
+  })
+  it('does not automatically retry a missing image', async () => {
+    const { api } = setup()
+    fetchMedia.mockResolvedValueOnce(new Response(null, { status: 404 }))
+    expect(await api.fetchAndDecryptMedia(picture)).toBeNull()
+    expect(fetchMedia).toHaveBeenCalledTimes(1)
+  })
+})

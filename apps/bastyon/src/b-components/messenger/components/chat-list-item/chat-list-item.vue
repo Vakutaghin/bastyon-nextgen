@@ -109,12 +109,7 @@
     </SC_Info>
 
     <SC_Meta>
-      <SC_Time v-if="lastMessage">
-        {{ formatTime(lastMessage.timestamp) }}
-      </SC_Time>
-      <SC_Time v-else-if="dialog.invite && dialog.createdAt">
-        {{ formatTime(dialog.createdAt) }}
-      </SC_Time>
+      <SC_Time v-if="rowTime">{{ rowTime }}</SC_Time>
 
       <SC_MenuWrap>
         <SC_Badge
@@ -277,7 +272,7 @@ const {
   isActive,
   lastMessagePreview,
   invitePreview,
-  formatTime,
+  rowTime,
   isMine,
   lastMark,
   lastFailed,

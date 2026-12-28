@@ -81,11 +81,23 @@ export const SC_Backdrop = styled.div`
 
   &[data-placement='editor'] > section {
     width: min(100%, 42rem);
+    min-width: 0;
+    overflow-x: hidden;
+
+    > div {
+      min-width: 0;
+    }
+
+    > header,
+    > header h2 {
+      min-width: 0;
+    }
 
     @media (min-height: ${() => VIEWPORT_HEIGHTS.KEYBOARD_OPEN}) {
       grid-template-rows: auto minmax(0, 1fr);
 
       > div {
+        overflow-x: hidden;
         scroll-padding-bottom: 4rem;
       }
     }
@@ -200,6 +212,17 @@ export const SC_Toasts = styled.div`
     box-shadow: var(--orbit-floating-shadow);
     overflow-wrap: anywhere;
     pointer-events: auto;
+  }
+
+  > div > button:first-child {
+    flex: 1;
+    min-width: 0;
+    background: transparent;
+    border: 0;
+    color: inherit;
+    font: inherit;
+    text-align: start;
+    cursor: pointer;
   }
 
   > div[data-kind='error'] {

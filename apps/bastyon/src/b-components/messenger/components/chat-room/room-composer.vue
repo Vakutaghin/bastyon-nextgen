@@ -49,7 +49,9 @@
           !draft.voice.recording
         "
       >
+        <VideoReview ref="videoReview" />
         <AttachmentPanel
+          :can-video="draft.options.matrix"
           :can-send-pkoin="canSendPkoin && draft.options.pkoin"
           :can-send-ipfs="canSendIpfs && draft.options.matrix"
           :can-share-mesh="!isGroupChat && canShareMesh && draft.options.matrix"
@@ -174,6 +176,7 @@ import { useMessengerChatStore } from '@/features/messenger/store/messenger-chat
 import EmojiPicker from '../emoji-picker/emoji-picker.vue'
 import VoiceInputButton from '@/b-components/voice-input/voice-input-button.vue'
 import { useNarrowInput } from './use-narrow-input'
+import VideoReview from '@/ui/chat-video/review.vue'
 import AttachmentPanel from '../attachment-panel/attachment-panel.vue'
 import MentionPicker from './mention-picker.vue'
 import { useMentionPicker } from '@/features/messenger/room/use-mention-picker'
@@ -469,9 +472,14 @@ function sendViaIpfs() {
 const { available: canShareMesh, shareAddress: shareMeshAddress } = useMeshShare(() =>
   activeRoomId.value ? store.shareMeshBinding(activeRoomId.value) : Promise.resolve('failed')
 )
+const videoReview = ref<InstanceType<typeof VideoReview> | null>(null)
 async function handlePickFiles(files: File[], options?: { asFile: boolean }, picker = false) {
   const chatId = store.activeChatId
   if (!chatId || props.pending || (await draft.stage(files, options?.asFile, picker))) return
+  if (!options?.asFile && files.some((f) => f.type.startsWith('video/'))) {
+    files = (await videoReview.value?.review(files)) ?? []
+    if (!files.length || props.pending) return
+  }
   if (draft.options.matrix && store.activeChatId === chatId)
     await sendAttachments(chatId, files, canSendIpfs, options)
 }

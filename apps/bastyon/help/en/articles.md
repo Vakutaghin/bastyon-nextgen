@@ -28,6 +28,7 @@ The editor has no frames or extra toolbars; everything appears where you need it
 
 - **New block.** On an empty line an **“Add block”** button with a “+” appears; typing “/” at the start of a line opens the same menu. Pick with the mouse or with the arrow keys and Enter; Escape closes the menu.
 - **Formatting.** Select some text and a toolbar appears above it: **“Bold”**, **“Italic”**, **“Link”**, **“Heading”**, **“Subheading”**, **“Quote”**, **“Inline code”**. For a link, paste the address and press Enter; an empty address removes the link.
+- **Pasting Markdown.** Paste a `.md` or `.markdown` file or copied Markdown text into the article body. The editor recognises headings, lists, links, quotes and emphasis. External images are kept as descriptions and addresses to avoid downloading them automatically.
 - **Markdown as you type.** `## ` at the start of a line makes a heading, `### ` a subheading, `- ` a list, `1. ` a numbered list, `> ` a quote, three backticks a code block, `---` a divider. Text in backticks becomes code, in double asterisks bold, in single asterisks italic.
 - **Image.** Choose **“Image”** in the block menu, paste one from the clipboard or drag it right into the text. While it uploads, “Uploading the image…” shows at the bottom and publishing waits. Under the image there is an **“Image caption”** field; the **“Remove image”** cross deletes it.
 - **Undo.** Ctrl+Z undoes, Ctrl+Shift+Z redoes (⌘ on a Mac).

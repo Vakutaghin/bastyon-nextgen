@@ -36,13 +36,10 @@
         </ul>
         <SC_ConsentNote>{{ t('messenger.supportReport.consentNever') }}</SC_ConsentNote>
         <SC_ConsentPreviewLabel>
-          {{
-            messages.length > 1
-              ? t('messenger.supportReport.consentPreviewParts', { count: messages.length })
-              : t('messenger.supportReport.consentPreview')
-          }}
+          {{ t('messenger.supportReport.consentPreview') }}
+          {{ report?.file.name }}
         </SC_ConsentPreviewLabel>
-        <SupportReportBox v-if="json" :body="json" tall />
+        <SupportReportBox v-if="report" :body="report.json" tall />
         <Spin v-else />
       </SC_ConsentText>
     </SC_ModalBody>
@@ -50,7 +47,7 @@
     <template #footer>
       <SC_ModalActions>
         <Button :disabled="sending" @click="close">{{ t('messenger.cancel') }}</Button>
-        <Button type="primary" :loading="sending" :disabled="!messages.length" @click="send">
+        <Button type="primary" :loading="sending" :disabled="!report || sending" @click="send">
           {{ t('messenger.supportReport.send') }}
         </Button>
       </SC_ModalActions>
@@ -59,16 +56,12 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Spin from '@/components/spin'
 import Button from '@/components/button'
 import { FileTextOutlined } from '@/components/icons'
 import Modal, { SC_ModalActions, SC_ModalBody } from '@/components/modal'
-import { appToast } from '@/services/toast/app-toast'
-import { buildReportMessages } from '@/features/messenger/lib/support-report'
-import { collectSupportReport, reportJson } from '@/features/messenger/lib/support-report-data'
-import { useMessengerStore } from '@/features/messenger/store'
+import { CONSENT_ITEMS, useSupportReport } from '@/features/messenger/room/use-support-report'
 import SupportReportBox from './support-report-box.vue'
 import {
   SC_SupportBar,
@@ -82,61 +75,7 @@ import {
   SC_ConsentPreviewLabel,
 } from './styled'
 
-const CONSENT_ITEMS = ['app', 'system', 'settings', 'network', 'errors', 'sync'] as const
-
 const props = defineProps<{ chatId: string }>()
-
 const { t } = useI18n()
-const store = useMessengerStore()
-
-const open = ref(false)
-const sending = ref(false)
-/** Ровно то, что уйдёт: собрано при открытии окна и показано в нём. */
-const json = ref<string | null>(null)
-
-function caption(part: number, total: number): string {
-  return total > 1
-    ? t('messenger.supportReport.captionPart', { part, total })
-    : t('messenger.supportReport.caption')
-}
-
-const messages = computed<string[]>(() => {
-  if (!json.value) return []
-  try {
-    return buildReportMessages(json.value, caption)
-  } catch (error) {
-    console.error('[support-report] сведения не делятся на сообщения:', error)
-    return []
-  }
-})
-
-async function openConsent(): Promise<void> {
-  json.value = null
-  open.value = true
-  try {
-    json.value = reportJson(await collectSupportReport())
-  } catch (error) {
-    console.error('[support-report] не удалось собрать сведения:', error)
-    open.value = false
-    appToast.error({ message: t('messenger.supportReport.collectFailed') })
-  }
-}
-
-function close(): void {
-  if (sending.value) return
-  open.value = false
-}
-
-async function send(): Promise<void> {
-  if (!json.value || sending.value) return
-  sending.value = true
-  try {
-    // По очереди: части должны прийти в своём порядке. Не ушедшая часть
-    // остаётся в чате с кнопкой «Повторить», как любое сообщение.
-    for (const text of messages.value) await store.sendMessage(props.chatId, text)
-    open.value = false
-  } finally {
-    sending.value = false
-  }
-}
+const { open, sending, report, openConsent, close, send } = useSupportReport(() => props.chatId)
 </script>

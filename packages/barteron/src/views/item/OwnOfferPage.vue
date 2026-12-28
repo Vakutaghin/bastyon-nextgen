@@ -9,6 +9,8 @@ import ItemNotice from '../../components/item/ItemNotice.vue'
 import ItemOwnBox from '../../components/item/ItemOwnBox.vue'
 import ItemReviews from '../../components/item/ItemReviews.vue'
 import ItemSection from '../../components/item/ItemSection.vue'
+import CatalogNavigation from '../../components/catalog/CatalogNavigation.vue'
+import { useCatalogOrigin } from '../../composables/catalog-nav'
 import AppLayout from '../../components/layout/AppLayout.vue'
 import NetStatusBadge from '../../components/net/NetStatusBadge.vue'
 import OfferPhoto from '../../components/offer/OfferPhoto.vue'
@@ -37,6 +39,7 @@ const PromoteDialog = defineAsyncComponent(() => import('../../components/item/P
 /** My own offer (s3-itemown-desktop / s3-itemown-mobile, s3-item-states «Своё · …»). */
 const props = defineProps<{ offer: Offer }>()
 
+const origin = useCatalogOrigin()
 const { t } = useI18n()
 const router = useRouter()
 const session = useSessionStore()
@@ -190,9 +193,16 @@ function back() {
 
 <template>
   <AppLayout :scope="offer.tag">
+    <CatalogNavigation v-if="origin" :source="origin" />
     <template #mobile-top>
       <div class="ow-top">
-        <button type="button" class="ow-top__btn" :aria-label="t('ui.back')" @click="back">
+        <button
+          v-if="!origin"
+          type="button"
+          class="ow-top__btn"
+          :aria-label="t('ui.back')"
+          @click="back"
+        >
           <UiIcon name="back" :size="24" :stroke="2" />
         </button>
         <span class="ow-top__title">{{ t('item.own.title') }}</span>
@@ -500,6 +510,10 @@ function back() {
   padding: 16px;
   border-radius: var(--radius-xl);
   background: var(--surface);
+}
+
+.results + .ow .ow__aside {
+  top: calc(var(--catalog-nav-height) + 16px);
 }
 
 .ow__aside {

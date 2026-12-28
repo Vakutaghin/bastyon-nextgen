@@ -314,7 +314,7 @@ export async function collectSupportReport(now: Date = new Date()): Promise<Supp
   }
 }
 
-/** JSON для сообщения: по строке на поле, чтобы читалось в окошке. */
+/** Один и тот же читаемый JSON для предпросмотра и файла. */
 export function reportJson(data: SupportReportData): string {
   return JSON.stringify(data, null, 2)
 }

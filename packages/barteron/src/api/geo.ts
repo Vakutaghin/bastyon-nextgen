@@ -1,3 +1,4 @@
+import { fromPlace, type Region } from '../lib/regions'
 import { marketFetch } from '../runtime/context'
 /**
  * Place: the device location through Bastyon and addresses through
@@ -365,4 +366,25 @@ export function districtName(place: NominatimPlace): string | null {
 export function cityName(place: NominatimPlace): string | null {
   const a = place.address ?? {}
   return a.city || a.town || a.village || a.hamlet || a.state || null
+}
+
+// Only an explicit search requests administrative outlines, never address autocomplete.
+export async function searchRegions(query: string, options: SearchOptions = {}) {
+  const q = query.trim()
+  if (!q) return []
+  const params = new URLSearchParams({
+    format: 'jsonv2',
+    q,
+    limit: '8',
+    polygon_geojson: '1',
+    polygon_threshold: '0.002',
+    ...(options.locale && { 'accept-language': options.locale }),
+  })
+  const data = await getJson(
+    `${NOMINATIM}/search?${params}`,
+    options.fetcher ?? marketFetch(),
+    options.signal,
+    true
+  )
+  return Array.isArray(data) ? data.map(fromPlace).filter((p): p is Region => !!p) : []
 }

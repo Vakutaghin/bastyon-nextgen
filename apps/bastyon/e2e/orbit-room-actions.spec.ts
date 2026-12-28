@@ -258,3 +258,48 @@ test('Голосовое без реального микрофона. Отме�
   await button(page, 'Отправить голосовое сообщение').click()
   await expect(page.locator('body')).toHaveAttribute('data-audio-room', id)
 })
+
+test('Выделение текста от края пузыря не включает выбор сообщений', async ({ page }) => {
+  await seed(page)
+  await row(page).click()
+  const first = event(page, 54).locator('.copy')
+  const last = event(page, 55).locator('.copy')
+  await expect(last).toBeInViewport()
+  await page.evaluate(() => document.fonts.ready)
+  const drag = async (offset: number) => {
+    const a = (await first.boundingBox())!
+    const b = (await last.boundingBox())!
+    await page.mouse.move(a.x + offset, a.y + a.height / 2)
+    await page.mouse.down()
+    await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 12 })
+    await page.mouse.up()
+  }
+  const bar = page.getByTestId('selection-bar')
+  // Start on the inner padding just before the first character and cross a row boundary.
+  await drag(-4)
+  await expect(bar).toHaveCount(0)
+  await expect(input(page)).toBeVisible()
+  const text = await page.evaluate(() => window.getSelection()?.toString())
+  expect(text).toContain('Как тебе идея?')
+  expect(text).toContain('Да, давай')
+  await first.click()
+  await menu(page, 53)
+  await button(page, 'Выбрать').click()
+  await drag(5)
+  await expect(bar).toContainText('3 сообщения')
+  await page.keyboard.press('Escape')
+  await expect(input(page)).toBeVisible()
+
+  await button(page, 'Полноэкранный режим').click()
+  await expect(last).toBeInViewport()
+  const box = (await first.boundingBox())!
+  const y = box.y + box.height / 2
+  await page.mouse.move(box.x + 1, y)
+  await page.mouse.down()
+  await page.mouse.move(box.x + box.width / 2, y, { steps: 8 })
+  await page.mouse.up()
+  await expect(bar).toHaveCount(0)
+  const fragment = await page.evaluate(() => window.getSelection()?.toString())
+  expect(fragment).toContain('Как')
+  expect(fragment).not.toContain('идея')
+})

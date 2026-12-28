@@ -71,6 +71,9 @@
         <Button v-if="current" @click="openInBrowser">
           {{ isSite ? t('header.ipfsViewerOpenSite') : t('header.ipfsViewerOpenBrowser') }}
         </Button>
+        <Button v-if="phase === 'error' && failure.retryable" type="primary" @click="retry">{{
+          t('header.ipfsViewerRetry')
+        }}</Button>
         <Button v-if="saving" @click="cancelSave">{{ t('header.ipfsSaveCancel') }}</Button>
         <Button v-else-if="phase === 'file'" type="primary" @click="save">
           <DownloadOutlined />
@@ -126,6 +129,7 @@ const {
   loadingHeading,
   loadingDetail,
   failure,
+  retry,
   file,
   preview,
   noPreviewText,

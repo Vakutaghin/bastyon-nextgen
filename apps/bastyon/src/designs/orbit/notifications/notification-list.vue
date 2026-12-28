@@ -39,7 +39,7 @@ watch(filter, () => {
 })
 function showPending() {
   onOpenChange(false)
-  pending.visible.value = true
+  pending.panel.value = 'pending'
 }
 </script>
 <template>

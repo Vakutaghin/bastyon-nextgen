@@ -6,6 +6,7 @@ import {
   type Room,
   type MatrixEvent,
 } from 'matrix-js-sdk'
+import { mediaKind, readAttachment, sendAttachment } from './inbox-media'
 import { groupInfo, prepareGroup, requireGroup, trio, type Trio } from './group'
 import {
   sealGroup,
@@ -286,6 +287,7 @@ export function createInbox({ owner, password, keys, current, profiles }: Option
         id: key,
         mine: sender === me,
         text: text ?? null,
+        media: mediaKind(content),
         at: event.getTs(),
       })
     }
@@ -296,8 +298,26 @@ export function createInbox({ owner, password, keys, current, profiles }: Option
     return { messages, name, older: !!room.oldState.paginationToken, state: row.state, address }
   }
   const sending = new Map<string, Promise<{ event_id: string }>>()
-  async function send(id: string, text: string) {
-    if (!text.trim()) throw new Error('chat_empty_content')
+  async function readMedia(id: string, eventId: string, signal: AbortSignal) {
+    const c = await live()
+    const row = identify(c, id)
+    if (row.state === 'incoming') throw failure()
+    const event = row.room
+      .getLiveTimeline()
+      .getEvents()
+      .find((e) => e.getId() === eventId)
+    const sender = event?.getSender()
+    if (!event || !sender || event.isRedacted() || event.getType() !== 'm.room.message')
+      throw failure()
+    const users = row.group ? await groupUsers(row.group) : (await participants(row.address)).users
+    scope(c)()
+    const blob = await readAttachment(baseUrl, event.getContent(), sender, users, service, signal)
+    scope(c)()
+    if (event.isRedacted() || identify(c, id).peer !== row.peer) throw failure()
+    return blob
+  }
+  async function send(id: string, text: string | File) {
+    if (typeof text === 'string' && !text.trim()) throw new Error('chat_empty_content')
     const c = await live()
     const { peer, address, group } = identify(c, id)
     const deliver = async () => {
@@ -308,6 +328,7 @@ export function createInbox({ owner, password, keys, current, profiles }: Option
         }
         ready()
         const users = await groupUsers(group)
+        if (typeof text !== 'string') return sendAttachment(c, id, text, users, service, ready)
         const payload = await sealGroup(
           c.getRoom(id)!,
           service,
@@ -341,6 +362,11 @@ export function createInbox({ owner, password, keys, current, profiles }: Option
       }
       requireDirect(c, id, peer)
       const { users } = await participants(address)
+      if (typeof text !== 'string')
+        return sendAttachment(c, id, text, users, service, () => {
+          scope(c)()
+          requireDirect(c, id, peer)
+        })
       const payload = await encryptedText(service, text, users, 10)
       scope(c)()
       requireDirect(c, id, peer)
@@ -358,6 +384,7 @@ export function createInbox({ owner, password, keys, current, profiles }: Option
     openGroup,
     history,
     send,
+    readMedia,
     async list() {
       return dialogs(await live())
     },

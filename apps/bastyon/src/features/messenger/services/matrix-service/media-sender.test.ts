@@ -214,6 +214,7 @@ describe('media-sender', () => {
       width: 1920,
       height: 1080,
       thumbnailUrl: 'mxc://srv/thumb',
+      thumbnailSecrets: SECRETS,
       thumbnailWidth: 320,
       thumbnailHeight: 180,
       txnId: 'm7.7',
@@ -228,7 +229,7 @@ describe('media-sender', () => {
         w: 1920,
         h: 1080,
         thumbnail_url: 'mxc://srv/thumb',
-        thumbnail_info: { mimetype: 'image/jpeg', w: 320, h: 180 },
+        thumbnail_info: { mimetype: 'image/jpeg', w: 320, h: 180, secrets: SECRETS },
       },
     })
   })

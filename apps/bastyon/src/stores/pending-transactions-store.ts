@@ -213,6 +213,18 @@ export const usePendingTransactionsStore = defineStore('pending-transactions', (
     for (const item of expired) notifyTransactionSettled(item.txid, false)
   }
 
+  // Evaluate the time on every request, including the second check when the
+  // user confirms a design switch. A computed getter would cache the old time.
+  function awaitingBlock(now = Date.now()): PendingTransaction[] {
+    return items.value.filter(
+      ({ kind, notBefore }) =>
+        kind !== 'post' ||
+        typeof notBefore !== 'number' ||
+        !Number.isFinite(notBefore) ||
+        notBefore <= now
+    )
+  }
+
   /** Спросить ноду про самые старые ожидания: WS мог подтверждение пропустить. */
   async function checkWithNode(): Promise<void> {
     // Свёрнутое мобильное приложение ноду не спрашивает (таймер и каждый блок
@@ -226,12 +238,9 @@ export const usePendingTransactionsStore = defineStore('pending-transactions', (
     checking = true
     try {
       cleanupExpired()
-      const now = Date.now()
       // Отложенный пост до своего времени в блок не попадёт — ноду не дёргаем.
       const currentOwner = owner.value
-      const eligible = items.value
-        .filter((i) => !i.notBefore || i.notBefore <= now)
-        .sort((a, b) => a.createdAt - b.createdAt)
+      const eligible = awaitingBlock().sort((a, b) => a.createdAt - b.createdAt)
       if (cursor >= eligible.length) cursor = 0
       const batch = eligible.slice(cursor, cursor + CHECK_BATCH)
       cursor += batch.length
@@ -346,6 +355,7 @@ export const usePendingTransactionsStore = defineStore('pending-transactions', (
     add,
     confirm,
     cleanupExpired,
+    awaitingBlock,
     checkWithNode,
     commentScoreOf,
   }

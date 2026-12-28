@@ -75,22 +75,28 @@ export function mapMediaContent(
 ): MappedMedia {
   // Копия info: событие matrix мутировать нельзя (оно живёт в таймлайне).
   const info: Record<string, unknown> = content.info ? { ...content.info } : {}
+  delete info.posterUrl
   if (content.file && !info.file) info.file = content.file
 
   const parsed = type === 'file' ? parseFileBody(content.body) : null
   const rawUrl = (parsed?.url && extractUrl(parsed.url)) || pickUrl(content)
-  const url = typeof rawUrl === 'string' && rawUrl.length > 0 ? resolveMxc(rawUrl) : undefined
+  let url = typeof rawUrl === 'string' && rawUrl.length > 0 ? resolveMxc(rawUrl) : undefined
 
   // Абсолютные URL из контента отправителя проходят тот же резолвер: чужой
   // хост → поле убираем, иначе <img>/<video> отдали бы ему IP читателя (S34).
   for (const key of ['httpUrl', 'thumbnail_url'] as const) {
     const value = info[key]
-    if (typeof value !== 'string' || !value) continue
+    if (typeof value !== 'string' || !value) {
+      delete info[key]
+      continue
+    }
     const safe = resolveMxc(value)
     if (safe) info[key] = safe
     else delete info[key]
   }
 
+  if (!url && typeof info.url === 'string') url = resolveMxc(info.url)
+  if (!url && typeof info.httpUrl === 'string') url = info.httpUrl
   if (type === 'video') {
     // Постер: mxc → http (уже резолвлен выше), чтобы показать сразу, без расшифровки видео.
     const thumb = info.thumbnail_url

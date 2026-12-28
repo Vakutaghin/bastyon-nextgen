@@ -1,5 +1,6 @@
 import { defineMarketStore } from './market-store'
-import { computed, ref, shallowRef, watch } from 'vue'
+import { matchesRegions, readRegion, regionPrefixes, type Region } from '../lib/regions'
+import { computed, markRaw, ref, shallowRef, watch } from 'vue'
 import { requestGeolocation, reverseGeocode, type NominatimPlace } from '../api/geo'
 import { isBrighteon } from '../api/queries'
 import { i18n } from '../i18n'
@@ -23,6 +24,7 @@ import { useUserStored } from './stored'
 /** What the old app kept under `<address>_location`: the map view the feed is filtered by. */
 export interface StoredLocation {
   /** Map centre. */
+  regions?: Region[]
   geohash: string | null
   zoom: number | null
   /** Visible area; `null` — no place filter. */
@@ -34,6 +36,10 @@ const EMPTY: StoredLocation = { geohash: null, zoom: null, bounds: null }
 function valid(value: unknown): StoredLocation {
   if (!value || typeof value !== 'object') return EMPTY
   const v = value as Partial<StoredLocation>
+  if (Array.isArray(v.regions)) {
+    const regions = v.regions.map(readRegion).filter((r): r is Region => !!r)
+    if (regions.length) return { ...EMPTY, regions: markRaw(regions) }
+  }
   const b = v.bounds
   const number = (n: unknown, limit: number) =>
     typeof n === 'number' && Number.isFinite(n) && Math.abs(n) <= limit
@@ -76,8 +82,15 @@ export const useLocationStore = defineMarketStore('location', () => {
 
   /** `onlyBounds` keeps the map view but drops the filter. */
   function reset(onlyBounds = false) {
-    save(onlyBounds ? { ...stored.value, bounds: null } : EMPTY)
+    save(onlyBounds && !stored.value.regions ? { ...stored.value, bounds: null } : EMPTY)
   }
+
+  const regions = computed(() => stored.value.regions ?? [])
+  const regionLabel = computed(() => regions.value.map((r) => r.label.split(',')[0]).join(', '))
+  function setRegions(selected: Region[]) {
+    save(valid({ regions: selected }))
+  }
+  const includes = (offer: { geohash: string }) => matchesRegions(regions.value, offer.geohash)
 
   /** Centre and radius of the stored map view; also kept after «Все регионы». */
   const area = computed(() => areaFromStored(stored.value))
@@ -120,7 +133,11 @@ export const useLocationStore = defineMarketStore('location', () => {
 
   /** Geohash prefixes for `location` of feed requests; empty — everywhere. */
   const feedLocation = computed(() =>
-    stored.value.bounds ? approximateBounds(fromLeafletBounds(stored.value.bounds)) : []
+    regions.value.length
+      ? regionPrefixes(regions.value)
+      : stored.value.bounds
+        ? approximateBounds(fromLeafletBounds(stored.value.bounds))
+        : []
   )
 
   /** Asks Bastyon for the device location; `ask` shows the permission prompt if needed. */
@@ -155,7 +172,11 @@ export const useLocationStore = defineMarketStore('location', () => {
       return null
     }),
     feedLocation,
-    filtered: computed(() => !!stored.value.bounds),
+    regions,
+    regionLabel,
+    setRegions,
+    includes,
+    filtered: computed(() => !!regions.value.length || !!stored.value.bounds),
     set,
     reset,
     locate,

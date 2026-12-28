@@ -359,6 +359,7 @@ export default {
     actionSentTip: '님이 회원님에게 후원했습니다',
     actionPaidSubscription: '님이 구독료를 결제했습니다',
     noActiveEvents: '활성 이벤트가 없습니다',
+    scheduledTitle: '예약 게시물',
     pendingTitle: '확인 대기 중',
     awaitingConfirmation: '아직 블록체인에 기록되지 않음',
     goToPost: '게시물 열기',
@@ -520,9 +521,10 @@ export default {
     ipfsViewerSearching: 'IPFS 네트워크에서 찾는 중…',
     ipfsViewerSlow:
       '노드가 이 주소를 제공하는 피어를 찾고 있습니다. 최대 1분 정도 걸릴 수 있습니다.',
-    ipfsViewerNotFound: 'IPFS 네트워크에서 찾을 수 없음',
+    ipfsViewerRetry: '다시 시도',
+    ipfsViewerNotFound: 'IPFS에서 데이터를 가져올 수 없습니다',
     ipfsViewerNotFoundDetail:
-      '현재 이 주소를 제공하는 사람이 없거나 링크에 오류가 있습니다. 웹사이트처럼 업데이트되는 콘텐츠는 시간이 지나면 주소가 바뀌므로 오래된 링크는 더 이상 작동하지 않을 수 있습니다.',
+      '링크를 확인하세요. 컴퓨터에서 파일을 공유 중이라면 해당 컴퓨터에서 Bastyon을 열어 두세요. 노드가 실행 중이어도 현재 네트워크에서 연결할 수 없을 수 있습니다. 몇 분 후에 다시 시도하거나 네트워크를 변경하세요.',
     ipfsUninstallConfirmTitle: 'IPFS 모듈을 제거할까요?',
     ipfsUninstallConfirmContent:
       'Kubo 바이너리와 로컬 블록 캐시가 삭제되고 파일 공유가 중단됩니다. IPFS 링크는 모듈 없이도 앱 창의 IPFS 노드로 열 수 있습니다.',
@@ -570,7 +572,7 @@ export default {
       '네트워크에서 이름을 찾지 못했습니다. 오랫동안 업데이트되지 않았거나 아직 게시되지 않았습니다.',
     ipfsNameInvalid: '이 이름의 레코드가 서명 검증을 통과하지 못했습니다.',
     ipfsNetNotFound:
-      '네트워크에서 파일을 찾지 못했습니다. 공유한 사람이 지금 오프라인일 가능성이 큽니다. 나중에 다시 시도하세요.',
+      'IPFS 다운로드 시간이 초과되었습니다. 컴퓨터에서 파일을 계속 공유하고 있는지 확인하세요. 나중에 다시 시도하거나 네트워크를 변경하세요.',
     ipfsNetFailed:
       'IPFS 노드가 네트워크에 연결하지 못했습니다. 인터넷 연결을 확인하고 다시 시도하세요.',
     ipfsNetMismatch:
@@ -1567,6 +1569,8 @@ export default {
     resizeWindow: '드래그하여 창 크기를 조절하세요. 두 번 클릭하면 원래 크기로 돌아갑니다',
     sendHint: 'Enter로 보내기, Shift+Enter로 줄바꿈',
     attach: '첨부',
+    media: '사진 및 동영상',
+    noReduction: '동영상 크기를 줄일 수 없습니다',
     photo: '사진',
     file: '파일',
     sendPkoin: 'PKOIN 보내기',
@@ -1751,14 +1755,11 @@ export default {
       copy: '복사',
       copied: '복사됨',
       copyFailed: '복사하지 못했습니다',
-      caption: '지원팀에 보내는 앱 정보',
-      captionPart: '지원팀에 보내는 앱 정보 ({part}/{total})',
       barLabel: '앱 정보 보내기',
       barHint: '버전, 시스템, 오류 — 키 제외',
       barAction: '보내기',
       consentTitle: '앱 정보를 보낼까요?',
-      consentLead:
-        '지원팀이 문제의 원인을 더 쉽게 찾을 수 있습니다. 채팅으로 다음 내용이 담긴 메시지가 전송됩니다:',
+      consentLead: '다음 정보가 포함된 JSON 파일 하나가 지원팀에 전송됩니다.',
       consentItems: {
         app: 'Bastyon 버전, 실행 환경(컴퓨터, 휴대폰, 브라우저), 실행 시간(분)',
         system: '시스템과 버전, 휴대폰 모델, 화면, CPU 코어와 메모리, 언어와 시간대',
@@ -1768,9 +1769,8 @@ export default {
         sync: '채팅 동기화 진행 상황: 채팅 서버 요청 시각과 소요 시간, 응답 크기, 상태 변화(내용 제외)',
       },
       consentNever:
-        '키, 복구 문구, 비밀번호, 대화 내용, 연락처, 방문 기록은 보내지 않습니다. 메시지는 개인 채팅의 모든 내용처럼 암호화됩니다.',
+        '키, 복구 문구, 비밀번호, 대화 내용, 연락처, 방문 기록은 보내지 않습니다. 파일은 개인 채팅의 모든 내용처럼 암호화됩니다.',
       consentPreview: '실제로 보내는 내용:',
-      consentPreviewParts: '실제로 보내는 내용(메시지 {count}개):',
       send: '보내기',
       collectFailed: '정보를 수집하지 못했습니다',
     },
@@ -2838,6 +2838,7 @@ export default {
     uploading: '업로드 중 {progress}%',
     downloadError: '다운로드 오류',
     download: '다운로드',
+    loadTransaction: '거래 정보 불러오기',
     pkoinSent: 'PKOIN 송금',
     pkoinReceived: 'PKOIN 받음',
     close: '닫기',
@@ -4399,6 +4400,7 @@ export default {
     audioRemove: '‘{title}’ 제거',
     audioPartTitle: '녹음 {n} 제목',
     audiosLegacyHint: '이전 Bastyon에서는 첫 번째 녹음만 들을 수 있습니다.',
+    markdownFailed: 'Markdown을 읽을 수 없습니다. 파일 내용을 확인하세요.',
     audioOnly: '녹음 목록에는 오디오만 추가할 수 있습니다.',
     audioTitlePlaceholder: '제목',
     waitingForAudio: '녹음이 업로드되는 대로 게시됩니다. 창을 닫지 마세요.',

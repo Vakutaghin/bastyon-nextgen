@@ -45,7 +45,8 @@ const list = useCatalogList(
       pageSize: pageSize.value,
     },
   }),
-  null
+  null,
+  { region: location.includes }
 )
 
 const from = computed(() => (location.filtered ? (location.area?.center ?? null) : null))

@@ -32,6 +32,7 @@ const props = withDefaults(
     external?: boolean
     /** Accessible name; required for icon-only buttons. */
     label?: string
+    title?: string
     loading?: boolean
     disabled?: boolean
     block?: boolean
@@ -82,6 +83,7 @@ const attrs = computed(() => {
       },
     ]"
     :aria-label="label"
+    :title="title"
     :aria-busy="loading || undefined"
     @click="emit('click', $event)"
   >

@@ -214,6 +214,7 @@ export const SC_Editor = styled.div`
   }
 
   .link > div {
+    max-width: 100%;
     flex: 1;
     min-width: 0;
   }
@@ -226,18 +227,34 @@ export const SC_Editor = styled.div`
     gap: 6px;
   }
 
-  .tags label {
+  .tags .tag-warning {
+    color: var(--orbit-error);
+    font-size: var(--orbit-font-sm);
+    font-weight: 600;
+    cursor: text;
+    width: fit-content;
+    max-width: 100%;
+  }
+
+  .tags .row > label:has([aria-invalid='true']) {
+    border-radius: var(--ui-radius-md);
+    box-shadow: inset 0 0 0 1px var(--orbit-error);
+    padding-inline: 10px;
+    color: var(--orbit-error);
+  }
+
+  .tags .row > label {
     flex: 1 1 11rem;
     color: var(--ui-text-muted);
   }
 
-  .tags label input {
+  .tags .row > label input:not([hidden]) {
     flex: 1;
     border: 0;
     padding-inline: 2px;
   }
 
-  .tags label:focus-within {
+  .tags .row > label:focus-within {
     color: var(--ui-primary);
   }
 
