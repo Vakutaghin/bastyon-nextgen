@@ -1,0 +1,2 @@
+# Preserve the upstream bundled Tauri HTTP script.
+apps/bastyon/src-tauri/vendor/tauri-plugin-http/api-iife.js

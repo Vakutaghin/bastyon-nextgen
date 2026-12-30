@@ -1,7 +1,7 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
   "productName": "Bastyon NextGen",
-  "version": "0.50.0",
+  "version": "0.51.0",
   "identifier": "com.bastyon.app",
   "build": {
     "frontendDist": "../dist",
@@ -88,7 +88,7 @@
         "bundleMediaFramework": true
       },
       "deb": {
-        "depends": ["gstreamer1.0-libav"],
+        "depends": ["gstreamer1.0-libav", "libc6 (>= 2.34)", "libstdc++6 (>= 11)"],
         "recommends": ["libayatana-appindicator3-1"]
       }
     }

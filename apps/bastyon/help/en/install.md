@@ -14,12 +14,13 @@ All versions are on the [releases page](https://github.com/Vakutaghin/bastyon-ne
 |---|---|
 | macOS on Apple Silicon (M1 and newer) | `macOS-Bastyon-NextGen-…-Apple-Silicon.dmg` |
 | macOS 10.15 or newer on Intel | `macOS-Bastyon-NextGen-…-Intel.dmg` |
-| Windows 10 and 11 | `Windows-Bastyon-NextGen-…-x64-setup.exe` |
-| Linux, any distribution | `Linux-Bastyon-NextGen-…-x86_64.AppImage` |
-| Linux based on Debian or Ubuntu | `Linux-Bastyon-NextGen-…-x86_64.deb` |
+| Windows 10 and 11, x64 | `Windows-Bastyon-NextGen-…-x64-setup.exe` |
+| If WebView2 fails on Windows 10 or 11 | `Windows-Bastyon-NextGen-Compatible-x64-setup.exe` |
+| Linux x86_64 with glibc 2.35 or later | `Linux-Bastyon-NextGen-…-x86_64.AppImage` |
+| Ubuntu 22.04+, Debian 12+ and compatible distributions, x86_64 | `Linux-Bastyon-NextGen-…-x86_64.deb` |
 | Android 7 and newer | `Android-Bastyon-NextGen-….apk` |
 
-Files whose names start with `_`, and `latest.json`, are for the app itself (updates, the mesh module). You do not need to download them.
+Files whose names start with `_`, and the manifests `latest.json` and `latest-compatible.json`, are for the app itself (updates, the mesh module). You do not need to download them.
 
 You can see which processor your Mac has in Apple menu → "About This Mac": a line like "Apple M1" (M2, M3, M4) means Apple Silicon, "Intel Core" means Intel.
 
@@ -43,17 +44,23 @@ If a version from 0.9.0 to 0.9.4 quits right after launch on an Apple Silicon Ma
 
 ## Windows
 
+If the window stays blank, update Microsoft Edge WebView2 or install **Bastyon NextGen Compatible** for Windows x64. It has the same interface and features and includes its own browser engine. Choose the Compatible installer from the same release or click the download button on the startup error screen. Install it over the regular edition under the same Windows account. Keep the application data. Both editions share the same profile and replace each other. Compatible receives separate updates including the engine.
+
+For graphics driver issues try starting the app with `--disable-gpu`. If Windows cannot launch the application at all, open the releases page manually. The bundled engine still requires a supported Windows version and CPU.
+
 Run the -setup.exe file. SmartScreen may warn about an unknown publisher: click "More info" → "Run anyway". No administrator rights are needed: the app is installed for your user account, so it also updates without questions from Windows. Do not run the installer “as administrator”, and keep the suggested folder: Program Files cannot be written to without administrator rights, and every update would ask for them. If you pick such a folder, the installer offers your account’s folder instead.
 
 Earlier versions were installed from an .msi file, for the whole computer. The installer removes such a version itself and installs the new one for your user account; Windows asks once whether to allow it — answer "Yes". Accounts and settings are kept.
 
 If Windows says MSVCP140.dll was not found, install a version newer than 0.9.4. Before it, the app needed the Microsoft Visual C++ Redistributable package, which a clean Windows does not have.
 
-Windows 8.1 is not officially supported, but the app may work on it if all system updates and Microsoft Edge WebView2 are installed. The last WebView2 version for 8.1 came out in January 2023. Windows 7 is not supported.
+The standard app may fail on Windows 8.1. Microsoft no longer updates WebView2 for this system. The Compatible installer requires 64-bit Windows 10 or later. Neither edition runs on Windows 7.
 
 ## Linux
 
-The AppImage works on any distribution. Make the file executable and run it:
+The AppImage requires glibc 2.35 or later and libstdc++ with GLIBCXX_3.4.30. Run `getconf GNU_LIBC_VERSION` to check glibc. The .deb requires glibc 2.34 or later and WebKitGTK 4.1. On Ubuntu 20.04 and Debian 11, upgrade the distribution before using either package. Replacing glibc manually can break the entire system.
+
+Make the AppImage executable and run it.
 
 ```
 chmod +x Linux-Bastyon-NextGen-*-x86_64.AppImage

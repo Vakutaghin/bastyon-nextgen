@@ -16,9 +16,13 @@ const h = vi.hoisted(() => ({
   copyText: vi.fn(async () => true),
   toast: { success: vi.fn(), error: vi.fn() },
   confirm: vi.fn(),
+  check: vi.fn(),
+  success: vi.fn(),
+  error: vi.fn(),
   publish: vi.fn(async () => []),
 }))
 
+vi.mock('@/stores/ipfs/bridge', () => ({ tauriInvoke: h.check }))
 vi.mock('@/stores/ipfs-store', () => ({ useIpfsStore: () => h.store }))
 vi.mock('@/stores/ipns-names-store', () => ({
   useIpnsNamesStore: () => h.names,
@@ -27,7 +31,9 @@ vi.mock('@/stores/ipns-names-store', () => ({
 vi.mock('@/blockchain', () => ({ useAuthStore: () => h.auth }))
 vi.mock('@/helpers/common/clipboard', () => ({ copyText: h.copyText }))
 vi.mock('@/services/toast/app-toast', () => ({ appToast: h.toast }))
-vi.mock('@/services/dialogs', () => ({ dialogs: { confirm: h.confirm } }))
+vi.mock('@/services/dialogs', () => ({
+  dialogs: { confirm: h.confirm, success: h.success, error: h.error },
+}))
 vi.mock('@/i18n', () => ({ t: (key: string) => key }))
 vi.mock('@/composables/use-ipfs-share', () => ({
   useIpfsShare: () => ({ share: h.publish, sharing: { value: false } }),
@@ -119,6 +125,22 @@ afterEach(() => {
 })
 
 describe('useMyFiles', () => {
+  it('проверяет раздачу без имени и ключа, отличает отсутствие блока от отключенного Wi-Fi', async () => {
+    mountPage()
+    await flush()
+    h.check.mockResolvedValueOnce({ pinned: true, readable: true, lan: false, peers: 0 })
+    await files.checkShare(secret)
+    expect(h.check).toHaveBeenCalledWith('ipfs_check_share', { account: ALICE, cid: secret.cid })
+    expect(h.success).toHaveBeenCalledWith(
+      expect.objectContaining({ content: expect.stringContaining('myFiles.lanMissing') })
+    )
+    h.check.mockResolvedValueOnce({ pinned: true, readable: false, lan: true, peers: 3 })
+    await files.checkShare(secret)
+    expect(h.error).toHaveBeenCalledWith(
+      expect.objectContaining({ content: expect.stringContaining('myFiles.localMissing') })
+    )
+  })
+
   it('при открытии — список аккаунта; при смене аккаунта — список нового', async () => {
     mountPage()
     await flush()

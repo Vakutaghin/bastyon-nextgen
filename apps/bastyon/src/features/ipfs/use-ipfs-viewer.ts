@@ -1,13 +1,13 @@
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { appToast } from '@/services/toast/app-toast'
-import { formatFileSize } from '@/helpers/common/format-file-size'
+import { sourceText, transferText } from '@/helpers/ipfs/ipfs-progress'
+import type { NameInfo, SourceCounts } from '@/helpers/ipfs/ipfs-node'
 import { fileName, saveBlob, saveFromNetwork, webErrorText } from '@/composables/ipfs-browser-open'
 import { openExternal } from '@/helpers/common/open-external'
 import { formatDateTimeMedium } from '@/helpers/common/date-formatter'
 import { TransportError, isAbortError } from '@/helpers/ipfs/ipfs-errors'
 import type { IpfsTarget } from '@/helpers/ipfs/ipfs-link'
-import type { NameInfo } from '@/helpers/ipfs/ipfs-node'
 import { loadIpfsNode } from '@/helpers/ipfs/ipfs-node-loader'
 import { canPreview, TEXT_PREVIEW_BYTES, type PreviewKind } from '@/helpers/ipfs/ipfs-preview'
 import { MAX_FILE_BYTES, openSaveSink } from '@/helpers/ipfs/ipfs-save-sinks'
@@ -55,6 +55,8 @@ export function useIpfsViewer() {
   const history = ref<IpfsTarget[]>([])
   const phase = ref<Phase>('loading')
   const slow = ref(false)
+  const sources = ref<SourceCounts>({ providers: 0 })
+  let started = 0
   const progress = ref<{ done: number; total: number } | null>(null)
   const failure = ref({ heading: '', detail: '', retryable: false })
   const name = ref<NameInfo | null>(null)
@@ -91,13 +93,8 @@ export function useIpfsViewer() {
 
   const loadingDetail = computed(() => {
     const p = progress.value
-    if (p) {
-      return t('header.ipfsWebProgress', {
-        done: formatFileSize(p.done),
-        total: formatFileSize(p.total),
-      })
-    }
-    return slow.value ? t('header.ipfsViewerSlow') : ''
+    if (p) return transferText(p.done, p.total, started, sources.value)
+    return sourceText(sources.value) + (slow.value ? ' · ' + t('header.ipfsViewerSlow') : '')
   })
 
   const noPreviewText = computed(() => {
@@ -165,6 +162,8 @@ export function useIpfsViewer() {
     current.value = target
     phase.value = 'loading'
     slow.value = false
+    sources.value = { providers: 0 }
+    started = Date.now()
     const ctl = new AbortController()
     loading = ctl
     const slowTimer = setTimeout(() => {
@@ -173,7 +172,13 @@ export function useIpfsViewer() {
     try {
       const node = await loadIpfsNode()
       if (ctl.signal.aborted) return
-      const opened = await node.openIpfs(target, { signal: ctl.signal, maxBytes: MAX_FILE_BYTES })
+      const opened = await node.openIpfs(target, {
+        signal: ctl.signal,
+        maxBytes: MAX_FILE_BYTES,
+        onSources: (counts) => {
+          if (!ctl.signal.aborted) sources.value = counts
+        },
+      })
       if (ctl.signal.aborted) return
       name.value = opened.name
       if (opened.entity.kind === 'directory') {
@@ -330,6 +335,7 @@ export function useIpfsViewer() {
       await sink.abort()
       saveText.value = isAbortError(e) ? '' : webErrorText(e, sink.kind)
     } finally {
+      ctl.abort()
       saving.value = false
       savingCtl = null
     }

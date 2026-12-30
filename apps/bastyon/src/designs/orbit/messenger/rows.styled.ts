@@ -65,9 +65,13 @@ export const SC_Row = styled.div`
     flex: none;
   }
 
+  .main small [data-seen] {
+    margin-inline-end: 0.3em;
+  }
+
   .main .invite,
   .main .call,
-  .done {
+  .main small [data-seen='true'] {
     color: var(--ui-primary);
   }
 

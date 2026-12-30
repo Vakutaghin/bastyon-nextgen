@@ -1,0 +1,23 @@
+{
+  "build": {
+    "beforeBuildCommand": null
+  },
+  "bundle": {
+    "createUpdaterArtifacts": true,
+    "targets": ["nsis"],
+    "windows": {
+      "nsis": { "installerHooks": "windows/compatible.nsh" },
+      "webviewInstallMode": {
+        "type": "fixedRuntime",
+        "path": "BastyonWebView2"
+      }
+    }
+  },
+  "plugins": {
+    "updater": {
+      "endpoints": [
+        "https://github.com/Vakutaghin/bastyon-nextgen/releases/latest/download/latest-compatible.json"
+      ]
+    }
+  }
+}

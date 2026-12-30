@@ -6,15 +6,25 @@
  * top-level await, старый Android WebView — многого другого). Приложение
  * собрано под Safari 15 и Chromium 89 (OLDEST_ENGINES в vite.config.js).
  *
- * Если до старта приложения (флаг __bastyonBooted из src/polyfills.ts) пришла
+ * Если до старта приложения (событие bastyon-mounted из src/main.ts) пришла
  * ошибка из его кода, через пару секунд показывается, что обновить на этой
- * системе. Ошибки после старта — дело приложения. Таймаута без ошибки нет:
+ * системе. Ошибки после старта — дело приложения. В браузере таймаута без ошибки нет:
  * медленная сеть не повод говорить, что движок устарел.
  */
+/* eslint-disable no-var -- ES5 must parse even when the app bundle cannot. */
 ;(function () {
   'use strict'
 
   var shown = false
+  var startup = window.__bastyonStartup
+  var panel
+  window.addEventListener('bastyon-mounted', function () {
+    window.__bastyonBooted = true
+    if (panel && panel.parentNode) panel.parentNode.removeChild(panel)
+  })
+  window.addEventListener('bastyon-mount-failed', function () {
+    show('')
+  })
 
   function booted() {
     return window.__bastyonBooted === true
@@ -128,15 +138,16 @@
     try {
       saved = localStorage.getItem('bastyon_locale')
     } catch (e) {
+      void e
       // хранилище закрыто — по языку системы
     }
-    if (saved && TEXTS.hasOwnProperty(saved)) return saved
+    if (saved && Object.prototype.hasOwnProperty.call(TEXTS, saved)) return saved
     var code = String(navigator.language || '')
       .split('-')[0]
       .toLowerCase()
     if (/^(uk|be|kk)$/.test(code)) return 'ru'
     if (code === 'ko') return 'kr'
-    return TEXTS.hasOwnProperty(code) ? code : 'en'
+    return Object.prototype.hasOwnProperty.call(TEXTS, code) ? code : 'en'
   }
 
   function texts() {
@@ -150,30 +161,91 @@
     return { title: t.title, reason: t.reason, hint: hint, details: t.details }
   }
 
-  function show(detail) {
+  function button(parent, label, handler, primary) {
+    var el = document.createElement('button')
+    el.type = 'button'
+    el.textContent = label
+    el.onclick = handler
+    el.style.cssText =
+      'cursor:pointer;padding:12px 18px;margin:6px;border:0;border-radius:12px;' +
+      'font:inherit;font-weight:600;max-width:100%;white-space:normal;' +
+      (primary ? 'background:#2454d9;color:white' : 'background:#eaf0ff;color:#173988')
+    parent.appendChild(el)
+  }
+
+  function actions(parent, t) {
+    if (!startup.compatible && startup.download) {
+      var fallback = document.createElement('p')
+      fallback.style.cssText = 'overflow-wrap:anywhere;user-select:text'
+      function manual() {
+        fallback.textContent = startup.download
+      }
+      button(
+        parent,
+        t.download,
+        function () {
+          // The opener runs in the OS browser. Never navigate the wallet window.
+          try {
+            window.__TAURI_INTERNALS__
+              .invoke('plugin:opener|open_url', { url: startup.download })
+              .catch(manual)
+          } catch (e) {
+            void e
+            manual()
+          }
+        },
+        true
+      )
+      parent.appendChild(fallback)
+    }
+    button(
+      parent,
+      t.retry,
+      function () {
+        window.location.reload()
+      },
+      !startup.download
+    )
+  }
+
+  function show(detail, slow) {
     if (shown || booted() || !document.body) return
     shown = true
     var t = texts()
+    var recovery = startup && startup.messages[language()]
     var box = document.createElement('div')
+    panel = box
+    box.id = 'bastyon-startup-recovery'
     box.setAttribute('role', 'alert')
     box.style.cssText =
       'position:fixed;top:0;right:0;bottom:0;left:0;z-index:2147483647;display:flex;' +
-      'align-items:center;justify-content:center;padding:24px;background:#fff;color:#111;' +
+      'overflow:auto;box-sizing:border-box;padding:24px;background:#f3f6ff;color:#14233f;' +
       'font:16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;text-align:center'
     var inner = document.createElement('div')
-    inner.style.cssText = 'max-width:520px'
+    inner.style.cssText =
+      'margin:auto;max-width:520px;min-width:0;background:white;padding:32px;border-radius:20px;' +
+      'box-shadow:0 12px 48px rgba(25,45,90,.12);overflow-wrap:anywhere'
     var lines = [
-      ['h1', t.title, 'margin:0 0 12px;font-size:22px'],
-      ['p', t.reason, 'margin:0 0 12px'],
-      ['p', t.hint, 'margin:0 0 12px;font-weight:600'],
+      ['h1', slow ? 'Bastyon NextGen' : t.title, 'margin:0 0 12px;font-size:22px'],
+      ['p', recovery ? (slow ? recovery.slow : recovery.page) : t.reason, 'margin:0 0 12px'],
     ]
-    if (detail) lines.push(['p', t.details + detail, 'margin:0;color:#666;font-size:13px'])
+    if (!startup || !startup.compatible) {
+      lines.push(['p', t.hint, 'margin:0 0 12px;font-weight:600'])
+      if (recovery && startup.download) lines.push(['p', recovery.hint, 'margin:0 0 12px'])
+    }
+    if (detail)
+      lines.push([
+        'p',
+        t.details + detail.slice(0, 240),
+        'margin:12px 0;color:#556;font-size:13px;user-select:text',
+      ])
     for (var i = 0; i < lines.length; i++) {
       var el = document.createElement(lines[i][0])
       el.textContent = lines[i][1]
       el.style.cssText = lines[i][2]
       inner.appendChild(el)
     }
+    if (recovery) actions(inner, recovery)
     box.appendChild(inner)
     document.body.appendChild(box)
   }
@@ -190,9 +262,26 @@
     // Только ошибки страницы приложения: не расширений браузера и не чужих фреймов.
     // Не location.origin: у tauri://localhost (Tauri на macOS) он бывает "null".
     var file = event.filename || ''
-    if (file && file.indexOf(location.protocol + '//' + location.host) !== 0) return
+    if (file && file.indexOf(window.location.protocol + '//' + window.location.host) !== 0) return
     showSoon(String(event.message))
   })
+
+  if (startup) {
+    // All desktop code is local. A failed module load may not emit an ErrorEvent.
+    window.addEventListener(
+      'error',
+      function (event) {
+        if (!booted() && event.target && event.target.tagName === 'SCRIPT') showSoon('')
+      },
+      true
+    )
+    window.addEventListener('unhandledrejection', function () {
+      if (!booted()) showSoon('')
+    })
+    setTimeout(function () {
+      show('', true)
+    }, 45000)
+  }
 
   // Движок не знает модулей вовсе: бандл молча не загрузится, ошибки не будет.
   if (!('noModule' in document.createElement('script'))) {

@@ -229,8 +229,8 @@ export const SC_Room = styled.div`
     opacity: 0.9;
   }
 
-  [data-seen='true'] {
-    font-weight: 750;
+  .meta [data-seen] {
+    display: inline-flex;
   }
 
   .failed {

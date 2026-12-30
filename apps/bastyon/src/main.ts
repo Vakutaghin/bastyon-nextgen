@@ -189,8 +189,11 @@ function doMount() {
 
   try {
     app.mount('#app')
+    // A slow but successful mount dismisses any early startup notice.
+    window.dispatchEvent(new Event('bastyon-mounted'))
     initCapacitor().catch((e) => console.warn('[main] initCapacitor failed:', e))
   } catch (e) {
+    window.dispatchEvent(new Event('bastyon-mount-failed'))
     console.error('[main] Mount failed:', e)
   }
 }

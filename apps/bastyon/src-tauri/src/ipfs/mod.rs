@@ -1,6 +1,7 @@
 pub mod config;
 pub mod crypto;
 pub mod installer;
+pub mod lan;
 pub mod names;
 pub mod process;
 pub mod shares;
@@ -18,6 +19,7 @@ use tauri::{AppHandle, Manager, State};
 use tokio::sync::{watch, RwLock};
 
 pub struct IpfsManager {
+    lan: lan::Lan,
     pub state: SharedIpfsState,
     pub paths: IpfsPaths,
     /// Держится синхронно; kill в обработчике выхода не требует tokio-рантайма.
@@ -45,6 +47,7 @@ pub struct IpfsManager {
 impl IpfsManager {
     pub fn new(paths: IpfsPaths) -> Self {
         Self {
+            lan: lan::Lan::default(),
             state: Arc::new(RwLock::new(IpfsState::default())),
             paths,
             child: StdMutex::new(None),
@@ -127,6 +130,7 @@ pub async fn ipfs_ensure(
             st.message = None;
             st.lock_error = false;
         }
+        mgr.lan.start(&mgr, api, route);
         mgr.emit_state(&app).await;
         return Ok(mgr.state.read().await.snapshot());
     }
@@ -206,6 +210,8 @@ pub async fn ipfs_ensure(
             st.gateway_port = gw;
             st.status = IpfsStatus::Running;
             st.message = None;
+            drop(st);
+            mgr.lan.start(&mgr, api, route);
         }
         None => {
             // Гасим неподнявшийся демон, чтобы не завис.
@@ -1720,6 +1726,7 @@ async fn reap_dead_child(mgr: &IpfsManager) {
         }
     };
     if exited {
+        mgr.lan.stop();
         let mut st = mgr.state.write().await;
         if st.status == IpfsStatus::Running || st.status == IpfsStatus::Starting {
             st.status = IpfsStatus::Failed;
@@ -1746,6 +1753,7 @@ async fn port_open(port: u16) -> bool {
 /// усыновлённый (pid неизвестен) — shutdown по RPC и ждём, пока порт закроется.
 /// После возврата процесс не держит repo (насколько мы можем это гарантировать).
 async fn stop_daemon(mgr: &IpfsManager) {
+    mgr.lan.stop();
     let api_port = mgr.state.read().await.api_port;
     if api_port != 0 {
         let mut req = probe_client().post(format!("http://127.0.0.1:{api_port}/api/v0/shutdown"));
@@ -1779,6 +1787,7 @@ async fn stop_daemon(mgr: &IpfsManager) {
 /// tokio-рантайма): сырой HTTP POST на loopback. Гасит и усыновлённого демона,
 /// которого `child.kill()` не видит — иначе сирота жил бы через все сессии.
 pub fn shutdown_on_exit(mgr: &IpfsManager) {
+    mgr.lan.stop();
     use std::io::Write;
     let api_port = mgr
         .state

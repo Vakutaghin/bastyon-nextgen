@@ -9,6 +9,7 @@ import { appToast } from '@/services/toast/app-toast'
 import { copyText } from '@/helpers/common/clipboard'
 import { buildNameLink, buildNameValue, buildShareLink } from '@/helpers/ipfs/ipfs-viewer'
 import { useIpfsShare, type ShareKind } from '@/composables/use-ipfs-share'
+import { tauriInvoke } from '@/stores/ipfs/bridge'
 import { useIpfsStore, type IpfsShare, type RemotePinStatus } from '@/stores/ipfs-store'
 import { BlockedByTorError, useIpnsNamesStore, type OwnName } from '@/stores/ipns-names-store'
 
@@ -31,6 +32,8 @@ export interface MyFiles {
   /** Файла на сервисе нет или сервис его не сохранил — можно отправить (снова). */
   canSendToService: (file: IpfsShare) => boolean
   share: (kind: ShareKind) => Promise<void>
+  checkShare: (file: IpfsShare) => Promise<void>
+  checking: Ref<boolean>
   copyLink: (file: IpfsShare) => Promise<void>
   confirmUnshare: (file: IpfsShare) => void
   sendToService: (file: IpfsShare) => Promise<void>
@@ -146,6 +149,39 @@ export function useMyFiles(
   async function share(kind: ShareKind): Promise<void> {
     const shared = await publish(kind)
     if (shared.length) await refreshRemote()
+  }
+
+  const checking = ref(false)
+  async function checkShare(file: IpfsShare): Promise<void> {
+    if (ipfs.torActive) return ipfs.showTorBlocked()
+    const owner = account.value
+    if (!owner || checking.value || node.value !== 'running') return
+    const request = generation
+    checking.value = true
+    try {
+      const result = await tauriInvoke<{
+        pinned: boolean
+        readable: boolean
+        peers: number
+        lan: boolean
+      }>('ipfs_check_share', { account: owner, cid: file.cid })
+      if (request !== generation || owner !== account.value || ipfs.torActive) return
+      const ok = result.pinned && result.readable
+      const show = ok ? ui.success : ui.error
+      show({
+        title: t('myFiles.checkShare'),
+        content: [
+          t(ok ? 'myFiles.localReady' : 'myFiles.localMissing'),
+          t(result.lan ? 'myFiles.lanReady' : 'myFiles.lanMissing'),
+          t('myFiles.connections', { n: result.peers }),
+        ].join(' '),
+      })
+    } catch {
+      if (request === generation && owner === account.value)
+        ui.error({ title: t('myFiles.checkFailed') })
+    } finally {
+      checking.value = false
+    }
   }
 
   async function copyLink(file: IpfsShare): Promise<void> {
@@ -270,6 +306,8 @@ export function useMyFiles(
       ipfs.pinServiceConfigured && [undefined, 'failed'].includes(ipfs.remoteStatus[file.cid]),
     share,
     copyLink,
+    checking,
+    checkShare,
     confirmUnshare,
     sendToService,
     startNode: async () => {

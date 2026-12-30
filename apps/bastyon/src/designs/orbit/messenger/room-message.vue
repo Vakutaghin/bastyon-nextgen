@@ -2,6 +2,7 @@
 import { useMeshActions } from '@/features/messenger/room/use-mesh-actions'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
+import DeliveryIndicator from './delivery-indicator.vue'
 import { TriangleAlert, HardDrive, Ellipsis } from '@lucide/vue'
 import type { Message } from '@/features/messenger/types'
 import { chatUserName } from '@/features/messenger/helpers'
@@ -156,9 +157,7 @@ defineEmits<{ quote: [message: Message] }>()
         <span v-if="message.editedAt">{{ t('messenger.edited') }}</span>
         <span v-if="viaMesh">{{ viaMesh }}</span
         ><time>{{ formatClock(message.timestamp) }}</time>
-        <span v-if="mark" :title="mark.title" :aria-label="mark.title" :data-seen="mark.done">{{
-          mark.mark
-        }}</span>
+        <DeliveryIndicator v-if="mark" :status="mark" />
         <button
           v-if="!message.deleted && !selection.active"
           type="button"

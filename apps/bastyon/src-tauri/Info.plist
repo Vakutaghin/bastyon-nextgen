@@ -29,6 +29,10 @@
 -->
 <plist version="1.0">
   <dict>
+    <key>NSLocalNetworkUsageDescription</key>
+    <string>Bastyon lets nearby devices download shared IPFS files over Wi-Fi.</string>
+    <key>NSBonjourServices</key>
+    <array><string>_bst-ipfs._udp</string></array>
     <key>CFBundleLocalizations</key>
     <array>
       <string>ru</string>

@@ -7,12 +7,13 @@
 | --- | --- |
 | macOS на Apple Silicon (M1 и новее) | `macOS-Bastyon-NextGen-__VERSION__-Apple-Silicon.dmg` |
 | macOS 10.15 и новее на Intel | `macOS-Bastyon-NextGen-__VERSION__-Intel.dmg` |
-| Windows 10 и 11 | `Windows-Bastyon-NextGen-__VERSION__-x64-setup.exe` |
-| Linux, любой дистрибутив | `Linux-Bastyon-NextGen-__VERSION__-x86_64.AppImage` |
-| Linux на базе Debian или Ubuntu | `Linux-Bastyon-NextGen-__VERSION__-x86_64.deb` |
+| Windows 10 и 11, x64 | `Windows-Bastyon-NextGen-__VERSION__-x64-setup.exe` |
+| Если не запускается WebView2 в Windows 10 или 11 | `Windows-Bastyon-NextGen-Compatible-x64-setup.exe` |
+| Linux x86_64 с glibc 2.35 и новее | `Linux-Bastyon-NextGen-__VERSION__-x86_64.AppImage` |
+| Ubuntu 22.04+, Debian 12+ и совместимые, x86_64 | `Linux-Bastyon-NextGen-__VERSION__-x86_64.deb` |
 | Android 7 и новее | `Android-Bastyon-NextGen-__VERSION__.apk` |
 
-Файлы с `_` в начале имени и `latest.json` служебные: их скачивает само приложение (обновления, модуль mesh-сетей). Вручную их качать не нужно.
+Файлы с `_` в начале имени и оба манифеста `latest.json` и `latest-compatible.json` служебные: их скачивает само приложение (обновления, модуль mesh-сетей). Вручную их качать не нужно.
 
 Не знаете, какой процессор у вашего Mac: меню Apple → «Об этом Mac». Строка вида «Apple M1/M2/M3/M4» означает Apple Silicon, «Intel Core» — Intel.
 
@@ -86,12 +87,13 @@ sudo apt install ./Linux-Bastyon-NextGen-__VERSION__-x86_64.deb
 | --- | --- |
 | macOS on Apple Silicon (M1 and newer) | `macOS-Bastyon-NextGen-__VERSION__-Apple-Silicon.dmg` |
 | macOS 10.15 or newer on Intel | `macOS-Bastyon-NextGen-__VERSION__-Intel.dmg` |
-| Windows 10 and 11 | `Windows-Bastyon-NextGen-__VERSION__-x64-setup.exe` |
-| Linux, any distribution | `Linux-Bastyon-NextGen-__VERSION__-x86_64.AppImage` |
-| Linux based on Debian or Ubuntu | `Linux-Bastyon-NextGen-__VERSION__-x86_64.deb` |
+| Windows 10 and 11, x64 | `Windows-Bastyon-NextGen-__VERSION__-x64-setup.exe` |
+| If WebView2 fails on Windows 10 or 11 | `Windows-Bastyon-NextGen-Compatible-x64-setup.exe` |
+| Linux x86_64 with glibc 2.35 or later | `Linux-Bastyon-NextGen-__VERSION__-x86_64.AppImage` |
+| Ubuntu 22.04+, Debian 12+ and compatible distributions, x86_64 | `Linux-Bastyon-NextGen-__VERSION__-x86_64.deb` |
 | Android 7 and newer | `Android-Bastyon-NextGen-__VERSION__.apk` |
 
-Files whose names start with `_`, and `latest.json`, are for the app itself (updates, the mesh module). You do not need to download them.
+Files whose names start with `_`, and the manifests `latest.json` and `latest-compatible.json`, are for the app itself (updates, the mesh module). You do not need to download them.
 
 Not sure which processor your Mac has: Apple menu → "About This Mac". A line like "Apple M1/M2/M3/M4" means Apple Silicon, "Intel Core" means Intel.
 

@@ -4,6 +4,7 @@ import android.content.res.Configuration;
 import android.graphics.Rect;
 import android.os.Build;
 import android.os.Bundle;
+import android.view.ActionMode;
 import android.view.View;
 import android.view.Window;
 import android.view.WindowInsets;
@@ -28,6 +29,7 @@ import com.bastyon.app.plugins.offline.OfflineVideoPlugin;
 import com.bastyon.app.plugins.offline.OfflineWebViewClient;
 import com.bastyon.app.plugins.radio.MeshRadioPlugin;
 import com.bastyon.app.plugins.radio.MeshRnsPlugin;
+import com.bastyon.app.plugins.IpfsLanPlugin;
 import com.bastyon.app.plugins.save.DeviceSavePlugin;
 import com.bastyon.app.plugins.tor.TorNetwork;
 import com.bastyon.app.plugins.tor.TorPlugin;
@@ -36,6 +38,8 @@ import com.getcapacitor.BridgeActivity;
 import com.getcapacitor.WebViewListener;
 
 public class MainActivity extends BridgeActivity {
+    private FullscreenChromeClient fullscreen;
+
     @Override
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(BackgroundMediaPlugin.class);
@@ -50,6 +54,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(VoiceInputPlugin.class);
         registerPlugin(OfflineVideoPlugin.class);
         registerPlugin(DeviceSavePlugin.class);
+        registerPlugin(IpfsLanPlugin.class);
         // Политика нужна и без библиотеки Tor, чтобы сохранить выбор и дать его выключить.
         TorNetwork.init(this);
         registerPlugin(TorPlugin.class);
@@ -63,6 +68,8 @@ public class MainActivity extends BridgeActivity {
             // Скачанные ролики (/_offline_/<id>/<файл>) — свой ответ с честным
             // Range, остальное — как у Capacitor (plugins/offline/OfflineWebViewClient).
             getBridge().setWebViewClient(new OfflineWebViewClient(getBridge()));
+            fullscreen = new FullscreenChromeClient(getBridge());
+            getBridge().getWebView().setWebChromeClient(fullscreen);
             getBridge().addWebViewListener(new WebViewListener() {
                 @Override
                 public void onPageLoaded(WebView view) {
@@ -144,6 +151,20 @@ public class MainActivity extends BridgeActivity {
         }
     }
 
+    private final PostSelectionMenu postSelection = new PostSelectionMenu();
+
+    @Override
+    public void onActionModeStarted(ActionMode mode) {
+        super.onActionModeStarted(mode);
+        if (getBridge() != null) postSelection.started(mode, getBridge().getWebView());
+    }
+
+    @Override
+    public void onActionModeFinished(ActionMode mode) {
+        postSelection.finished(mode);
+        super.onActionModeFinished(mode);
+    }
+
     private int keyboardBottom;
 
     private void fitKeyboard(View root, View content) {
@@ -168,7 +189,11 @@ public class MainActivity extends BridgeActivity {
         super.onConfigurationChanged(newConfig);
         WebView wv = getBridge() != null ? getBridge().getWebView() : null;
         if (wv == null) return;
+        ViewCompat.requestApplyInsets(getWindow().getDecorView());
+        if (fullscreen != null) fullscreen.refresh();
         wv.postDelayed(() -> {
+            if (isDestroyed() || !wv.isAttachedToWindow()) return;
+            if (fullscreen != null) fullscreen.refresh();
             // POCO F1, Android 8.1, MIUI (25.11.2026): боком страница разложена
             // на всю ширину, а нарисована только в ширину «стоя» — справа фон
             // окна. На эмуляторе с теми же Android, WebView и экраном не
@@ -197,7 +222,14 @@ public class MainActivity extends BridgeActivity {
             wv.getWidth(), wv.getHeight(), visible.width(), visible.height(),
             decor.getWidth(), decor.getHeight()
         );
+        if (fullscreen != null) size += fullscreen.bounds();
         wv.evaluateJavascript("if (document.documentElement) document.documentElement.dataset.nativeView='" + size + "'", null);
+    }
+
+    @Override
+    public void onDestroy() {
+        if (fullscreen != null) fullscreen.exit();
+        super.onDestroy();
     }
 
     @Override

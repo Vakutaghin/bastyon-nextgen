@@ -1,3 +1,4 @@
 "NSMicrophoneUsageDescription" = "Bastyon usa il microfono per le chiamate audio, la dettatura e i messaggi vocali. La voce viene riconosciuta su questo computer.";
 "NSCameraUsageDescription" = "Bastyon usa la fotocamera per scansionare un codice QR all’accesso.";
 "NSBluetoothAlwaysUsageDescription" = "Bastyon si collega via Bluetooth alla tua radio LoRa per chattare nelle reti mesh.";
+"NSLocalNetworkUsageDescription" = "Bastyon consente ai dispositivi vicini di scaricare file IPFS condivisi tramite Wi-Fi.";

@@ -1,7 +1,11 @@
 <!-- SC_*-обёртки — это styled.div/span, поэтому v-html на них безопасен. -->
 <!-- eslint-disable vue/no-v-text-v-html-on-component -->
 <template>
-  <SC_PostContent ref="contentRoot" @click="handleContentClick">
+  <SC_PostContent
+    ref="contentRoot"
+    :data-post-selection="showFull || !isCollapsed || !shouldCollapse ? '' : undefined"
+    @click="handleContentClick"
+  >
     <BlockContent
       v-if="isBlockContent && (showFull || !isCollapsed || !shouldCollapse)"
       :content="post.content"

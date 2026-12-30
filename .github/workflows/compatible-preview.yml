@@ -1,0 +1,119 @@
+name: Compatible preview
+
+# Unsigned test artifacts only. Never publish an alpha Chromium shell to Latest.
+on: workflow_dispatch
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+          - os: macos-15
+            target: aarch64-apple-darwin
+          - os: macos-15
+            target: x86_64-apple-darwin
+          - os: ubuntu-24.04
+            target: x86_64-unknown-linux-gnu
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libgtk-4-dev libclang-dev libasound2-dev libdbus-1-dev \
+            libxdo-dev libssl-dev libnss3-dev librsvg2-dev patchelf libfuse2t64
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm tauri:build:frontend
+
+      - name: Package WebView2
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          ./apps/bastyon/scripts/prepare-webview2.ps1
+          pnpm --filter bst exec tauri build --config src-tauri/tauri.compatible.conf.json --config '{"bundle":{"createUpdaterArtifacts":false}}'
+          if ($LASTEXITCODE -ne 0) { throw 'Failed to build Compatible' }
+          New-Item -ItemType Directory preview
+          Copy-Item apps/bastyon/src-tauri/target/release/bundle/nsis/*-setup.exe preview/Windows-Bastyon-NextGen-Compatible-x64-setup.exe
+
+      - name: Package Chromium in an isolated workspace
+        if: runner.os != 'Windows'
+        shell: bash
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          set -euo pipefail
+          mkdir preview
+          pnpm --filter bst exec node scripts/stage-compatible-cef.mjs "$RUNNER_TEMP/compatible"
+          cd "$RUNNER_TEMP/compatible"
+          pnpm --package=@tauri-apps/cli@3.0.0-alpha.7 dlx tauri build --target "$TARGET"
+          cd "src-tauri/target/$TARGET/release/bundle"
+          out="$GITHUB_WORKSPACE/preview/Bastyon-NextGen-Compatible-$TARGET"
+          if [[ "$RUNNER_OS" == macOS ]]; then
+            test -d macos/*.app/Contents/Frameworks/Chromium\ Embedded\ Framework.framework
+            cp dmg/*.dmg "$out.dmg"
+          else
+            cp deb/*.deb "$out.deb"
+            cp appimage/*.AppImage "$out.AppImage"
+            "$out.AppImage" --appimage-extract >/dev/null
+            test -n "$(find squashfs-root -name libcef.so -print -quit)"
+            dpkg-deb -x "$out.deb" deb-root
+            python3 "$GITHUB_WORKSPACE/apps/bastyon/scripts/check-linux-abi.py" deb-root squashfs-root
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Compatible-${{ matrix.target }}
+          path: preview/*
+          retention-days: 7
+          if-no-files-found: error
+
+  flatpak:
+    # Keep the Tauri 2 binary and get WebKitGTK + glibc from GNOME, not the host.
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install Linux build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev \
+            patchelf libdbus-1-dev libasound2-dev libclang-dev flatpak dbus-x11
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter bst exec tauri build --bundles deb
+      - name: Package and check Flatpak
+        working-directory: apps/bastyon
+        run: |
+          set -euo pipefail
+          out=Bastyon-NextGen-Compatible-x86_64.flatpak
+          scripts/package-compatible-flatpak.sh src-tauri/target/release/bundle/deb/*.deb "$out"
+          flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+          flatpak install --user --noninteractive --no-related "./$out"
+          dbus-run-session -- flatpak run --user --command=sh com.bastyon.app//preview -ec '
+            ldd /app/bin/bastyon-nextgen > /tmp/dependencies 2>&1
+            cat /tmp/dependencies
+            ! grep -q "not found" /tmp/dependencies
+          '
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Compatible-Flatpak-x86_64
+          path: apps/bastyon/*.flatpak
+          retention-days: 7
+          if-no-files-found: error

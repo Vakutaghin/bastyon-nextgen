@@ -5,6 +5,15 @@ use std::time::Duration;
 use tauri::{ipc::Channel, AppHandle, State};
 use tauri_plugin_updater::UpdaterExt;
 
+// Both editions use the same signing key. A mismatched manifest must not
+// silently switch a user back to the other web engine.
+fn same_edition(url: &tauri::Url, compatible: bool) -> bool {
+    let Some(file) = url.path_segments().and_then(|mut segments| segments.next_back()) else {
+        return false;
+    };
+    file.contains("-Bastyon-NextGen-Compatible-") == compatible
+}
+
 fn checked_proxy(
     expected_generation: u64,
     generation: u64,
@@ -58,6 +67,9 @@ pub async fn install_signed_update(
             let Some(mut update) = updater.check().await.map_err(|_| "update_check")? else {
                 return Ok(None);
             };
+            if !same_edition(&update.download_url, crate::startup::is_compatible(app.config())) {
+                return Err("update_config".into());
+            }
             route.register(|| ())?;
             // 2.12.0 переносит прокси из check в Update::download.
             if update.proxy != expected || (socks_port.is_some() && update.no_proxy) {
@@ -93,6 +105,19 @@ pub async fn install_signed_update(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn signed_updates_do_not_switch_editions() {
+        for (file, compatible) in [
+            ("Windows-Bastyon-NextGen-Compatible-x64-setup.exe", true),
+            ("Windows-Bastyon-NextGen-1.2.3-x64-setup.exe", false),
+            ("_update-macOS-Bastyon-NextGen-1.2.3-Intel.app.tar.gz", false),
+        ] {
+            let url = format!("https://example.test/{file}").parse().unwrap();
+            assert!(same_edition(&url, compatible));
+            assert!(!same_edition(&url, !compatible));
+        }
+    }
     // Никакого внешнего DNS, установки и обращения к релизам.
     #[cfg(debug_assertions)]
     #[tokio::test]

@@ -25,9 +25,17 @@ A file is available while at least one computer serves it:
 - those of people who received the file and pressed **“Keep sharing”**;
 - a storage service, if you connected one — see [Storing on a service](ipfs-remote-pin.md).
 
-If a computer is sharing the file but your phone cannot reach it, keep Bastyon open on the computer and try again in a couple of minutes. A router or network provider can also prevent the connection. See [Opening IPFS links](open-ipfs-links.md).
-
 Whoever serves a file is visible on the network: with the link, anyone can find the IP addresses of the computers serving it.
+
+## From a computer to a phone over Wi-Fi
+
+Update Bastyon on both devices. Keep the desktop app and IPFS module running. Connect your phone to the same local network, open the link in Bastyon and allow local network access if prompted. Tor must be off on both devices.
+
+Android and iPhone look for Bastyon computers on the Wi-Fi subnet while searching IPFS. The phone takes blocks from the first responding source and verifies them against their CIDs. The discovery announcement includes no file list, names or keys. Private files travel encrypted. The phone uses the key from the link, so share that link only with the intended recipient.
+
+The download shows nearby devices and IPFS sources separately. A nearby device might not have the file. Once data arrives you can see the transferred size and the average speed since the search started.
+
+On the computer, open **My files** and select **Check sharing** for the file. In Orbit, use the file menu. The check covers the local pin, file blocks, local discovery and the number of connected IPFS peers. It cannot confirm access from a particular phone. If no devices appear nearby, check local network permissions, guest Wi-Fi client isolation, and firewall rules for Bastyon and IPFS. See [Opening IPFS links](open-ipfs-links.md).
 
 ## IPFS and Tor
 

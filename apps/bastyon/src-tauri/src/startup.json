@@ -1,0 +1,101 @@
+{
+  "ru": {
+    "failed": "Не удалось открыть окно приложения.",
+    "missing": "Windows не удалось запустить Microsoft Edge WebView2.",
+    "offer": "Скачать Bastyon NextGen Compatible со встроенным WebView2 через системный браузер?",
+    "releases": "Открыть страницу загрузки в системном браузере?",
+    "retry": "Повторить запуск",
+    "download": "Скачать Bastyon NextGen Compatible",
+    "hint": "В этой версии WebView2 уже включен в установщик. Файл больше, возможности те же.",
+    "page": "Не удалось загрузить интерфейс.",
+    "slow": "Запуск занимает больше времени, чем обычно. Можно подождать или повторить попытку."
+  },
+  "en": {
+    "failed": "The application window could not open.",
+    "missing": "Windows could not start Microsoft Edge WebView2.",
+    "offer": "Download Bastyon NextGen Compatible with built-in WebView2 in your default browser?",
+    "releases": "Open the downloads page in your browser?",
+    "retry": "Try again",
+    "download": "Download Bastyon NextGen Compatible",
+    "hint": "The installer includes WebView2. It is larger and has the same features.",
+    "page": "The interface failed to load.",
+    "slow": "Startup is taking longer than usual. You can wait or try again."
+  },
+  "de": {
+    "failed": "Das Anwendungsfenster konnte nicht geöffnet werden.",
+    "missing": "Windows konnte Microsoft Edge WebView2 nicht starten.",
+    "offer": "Bastyon NextGen Compatible mit integriertem WebView2 im Browser herunterladen?",
+    "releases": "Downloadseite im Browser öffnen?",
+    "retry": "Erneut versuchen",
+    "download": "Bastyon NextGen Compatible herunterladen",
+    "hint": "Der Installer enthält WebView2. Er ist größer und bietet dieselben Funktionen.",
+    "page": "Die Oberfläche konnte nicht geladen werden.",
+    "slow": "Der Start dauert länger als üblich. Warten Sie oder versuchen Sie es erneut."
+  },
+  "it": {
+    "failed": "Impossibile aprire la finestra dell’app.",
+    "missing": "Windows non ha potuto avviare Microsoft Edge WebView2.",
+    "offer": "Scaricare Bastyon NextGen Compatible con WebView2 integrato nel browser predefinito?",
+    "releases": "Aprire la pagina dei download nel browser?",
+    "retry": "Riprova",
+    "download": "Scarica Bastyon NextGen Compatible",
+    "hint": "Il programma di installazione include WebView2. È più grande e offre le stesse funzioni.",
+    "page": "Impossibile caricare l’interfaccia.",
+    "slow": "L’avvio richiede più tempo del solito. Attendi o riprova."
+  },
+  "fr": {
+    "failed": "Impossible d’ouvrir la fenêtre de l’application.",
+    "missing": "Windows ne peut pas démarrer Microsoft Edge WebView2.",
+    "offer": "Télécharger Bastyon NextGen Compatible avec WebView2 intégré dans votre navigateur ?",
+    "releases": "Ouvrir la page de téléchargement dans votre navigateur ?",
+    "retry": "Réessayer",
+    "download": "Télécharger Bastyon NextGen Compatible",
+    "hint": "Le programme d’installation inclut WebView2. Il est plus volumineux et offre les mêmes fonctions.",
+    "page": "Impossible de charger l’interface.",
+    "slow": "Le démarrage est plus long que prévu. Patientez ou réessayez."
+  },
+  "es": {
+    "failed": "No se pudo abrir la ventana de la aplicación.",
+    "missing": "Windows no pudo iniciar Microsoft Edge WebView2.",
+    "offer": "¿Descargar Bastyon NextGen Compatible con WebView2 integrado en tu navegador?",
+    "releases": "¿Abrir la página de descargas en tu navegador?",
+    "retry": "Reintentar",
+    "download": "Descargar Bastyon NextGen Compatible",
+    "hint": "El instalador incluye WebView2. Es más grande y ofrece las mismas funciones.",
+    "page": "No se pudo cargar la interfaz.",
+    "slow": "El inicio tarda más de lo habitual. Puedes esperar o volver a intentarlo."
+  },
+  "kr": {
+    "failed": "앱 창을 열 수 없습니다.",
+    "missing": "Windows에서 Microsoft Edge WebView2를 시작할 수 없습니다.",
+    "offer": "기본 브라우저에서 WebView2가 내장된 Bastyon NextGen Compatible을 다운로드하시겠습니까?",
+    "releases": "브라우저에서 다운로드 페이지를 여시겠습니까?",
+    "retry": "다시 시도",
+    "download": "Bastyon NextGen Compatible 다운로드",
+    "hint": "설치 파일에 WebView2가 포함되어 있습니다. 파일 크기는 더 크며 기능은 동일합니다.",
+    "page": "화면을 불러올 수 없습니다.",
+    "slow": "시작 시간이 평소보다 오래 걸립니다. 기다리거나 다시 시도하세요."
+  },
+  "zh": {
+    "failed": "无法打开应用窗口。",
+    "missing": "Windows 无法启动 Microsoft Edge WebView2。",
+    "offer": "是否在默认浏览器中下载内置 WebView2 的 Bastyon NextGen Compatible？",
+    "releases": "是否在浏览器中打开下载页面？",
+    "retry": "重试",
+    "download": "下载 Bastyon NextGen Compatible",
+    "hint": "安装包内置 WebView2，文件较大，功能相同。",
+    "page": "无法加载界面。",
+    "slow": "启动时间比平时长。请等待或重试。"
+  },
+  "sr": {
+    "failed": "Није могуће отворити прозор апликације.",
+    "missing": "Windows не може да покрене Microsoft Edge WebView2.",
+    "offer": "Преузети Bastyon NextGen Compatible са уграђеним WebView2 у подразумеваном прегледачу?",
+    "releases": "Отворити страницу за преузимање у прегледачу?",
+    "retry": "Покушај поново",
+    "download": "Преузми Bastyon NextGen Compatible",
+    "hint": "Инсталациони пакет садржи WebView2. Већи је и има исте могућности.",
+    "page": "Није могуће учитати интерфејс.",
+    "slow": "Покретање траје дуже него обично. Сачекајте или покушајте поново."
+  }
+}

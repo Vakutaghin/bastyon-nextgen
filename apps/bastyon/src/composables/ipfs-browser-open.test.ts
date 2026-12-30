@@ -162,6 +162,12 @@ describe('скачивание приватного файла', () => {
     const confirm = await nextConfirm()
     const running = confirm.onOk()
     await vi.waitFor(() => expect(h.openIpfs).toHaveBeenCalled())
+    expect(h.update).toHaveBeenCalledWith(
+      expect.objectContaining({ title: 'header.ipfsViewerSearching' })
+    )
+    expect(h.update).not.toHaveBeenCalledWith(
+      expect.objectContaining({ title: 'header.ipfsWebDownloadingTitle' })
+    )
     confirm.onCancel?.()
     await running
     expect(sink.abort).toHaveBeenCalled()

@@ -5,8 +5,36 @@ import { raceWithAbort } from '@/helpers/api/request-tor'
 import { matrixFetch } from '@/helpers/api/request'
 import { MATRIX_LOGIN_TIMEOUT, MATRIX_TOR_LOGIN_TIMEOUT } from '../../lib/matrix-timeouts'
 
-// plugin-http отклоняет Promise строкой с URL. SDK читает только error.message.
-// Оставляем известный этап без текста, адреса или предположений о DNS и TLS.
+// Согласовано с vendor/tauri-plugin-http/src/matrix_error.rs. Только короткий
+// код и числовой код ОС. Не копируем в отчет строки IPC даже частично.
+const sendCauses = new Set([
+  'dns',
+  'tcp',
+  'connect',
+  'certificate',
+  'tls',
+  'refused',
+  'reset',
+  'aborted',
+  'unreachable',
+  'denied',
+  'broken_pipe',
+  'timeout',
+  'dns_timeout',
+  'tcp_timeout',
+  'connect_timeout',
+  'unknown',
+])
+
+function nativeSendFailure(error: string) {
+  const match = /^matrix-send:([a-z_]+)(?::([0-9]{1,5}))?$/.exec(error)
+  if (!match || !sendCauses.has(match[1]!)) return
+  const cause = match[1]!
+  const os = match[2] && Number(match[2]) <= 65535 ? ' os=' + Number(match[2]) : ''
+  return { detail: ' phase=send cause=' + cause + os, timeout: cause.endsWith('timeout') }
+}
+
+// Старые версии plugin-http возвращают только этап и URL.
 function nativePhase(error: string) {
   if (error.startsWith('error sending request')) return ' phase=send'
   if (error.startsWith('url not allowed on the configured scope:')) return ' phase=scope'
@@ -93,7 +121,9 @@ export function createLoginTransport(
         throw new DOMException('Timeout', 'AbortError')
       }
       if (typeof error === 'string') {
-        phase = nativePhase(error)
+        const failure = route === 'direct' ? nativeSendFailure(error) : undefined
+        phase = failure?.detail ?? nativePhase(error)
+        if (failure?.timeout) throw new DOMException('Timeout', 'AbortError')
         throw new DOMException('Failed to fetch', 'NetworkError')
       }
       throw error

@@ -39,6 +39,15 @@ describe('вход в Matrix через Tauri', () => {
     ['error sending request for url (https://chat.invalid/?secret)', 'network phase=send'],
     ['url not allowed on the configured scope: https://chat.invalid', 'network phase=scope'],
     ['error following redirect for url (https://chat.invalid/)', 'network phase=redirect'],
+    ['matrix-send:dns', 'network phase=send cause=dns'],
+    ['matrix-send:tls', 'network phase=send cause=tls'],
+    ['matrix-send:certificate', 'network phase=send cause=certificate'],
+    ['matrix-send:refused:10061', 'network phase=send cause=refused os=10061'],
+    ['matrix-send:reset:104', 'network phase=send cause=reset os=104'],
+    ['matrix-send:unreachable', 'network phase=send cause=unreachable'],
+    ['matrix-send:unknown', 'network phase=send cause=unknown'],
+    ['matrix-send:dns:10060 https://chat.invalid/?token=secret', 'network'],
+    ['matrix-send:private_marker', 'network'],
     ['unknown secret', 'network'],
   ])(
     'обрабатывает строку IPC без передачи ее содержимого в диагностику, случай %#',
@@ -53,6 +62,35 @@ describe('вход в Matrix через Tauri', () => {
       })
     }
   )
+
+  it('отличает системный таймаут TCP от таймера входа', async () => {
+    desktop.mockImplementationOnce(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20_001))
+      throw 'matrix-send:tcp_timeout:10060'
+    })
+    const pending = login()
+    await vi.advanceTimersByTimeAsync(20_001)
+    await expect(pending).resolves.toBe(false)
+    expect(desktop).toHaveBeenCalledTimes(1)
+    expect(failed).toHaveBeenCalledWith({
+      stage: 'login',
+      kind: 'timeout',
+      detail: 'timeout phase=send cause=tcp_timeout os=10060 route=direct request=20001ms',
+    })
+  })
+
+  it.each(['availability', 'register'])('привязывает причину к этапу %s', async (stage) => {
+    desktop.mockResolvedValueOnce(Response.json({ errcode: 'M_FORBIDDEN' }, { status: 403 }))
+    if (stage === 'register') desktop.mockResolvedValueOnce(Response.json({ available: true }))
+    desktop.mockRejectedValueOnce('matrix-send:dns')
+    await expect(login()).resolves.toBe(false)
+    expect(desktop).toHaveBeenCalledTimes(stage === 'register' ? 3 : 2)
+    expect(failed).toHaveBeenCalledWith({
+      stage,
+      kind: 'network',
+      detail: 'network phase=send cause=dns route=direct request=0ms',
+    })
+  })
 
   it('при обрыве тела ответа не начинает регистрацию', async () => {
     desktop.mockResolvedValueOnce(

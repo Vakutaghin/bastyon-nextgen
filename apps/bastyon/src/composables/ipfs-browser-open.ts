@@ -24,6 +24,8 @@ import {
   VerifyError,
   isAbortError,
 } from '@/helpers/ipfs/ipfs-errors'
+import { sourceText, transferText } from '@/helpers/ipfs/ipfs-progress'
+import type { SourceCounts } from '@/helpers/ipfs/ipfs-node'
 import { loadIpfsNode } from '@/helpers/ipfs/ipfs-node-loader'
 import { openSaveSink, type SaveSink, type SinkKind } from '@/helpers/ipfs/ipfs-save-sinks'
 import { useIpfsNodeViewerStore } from '@/stores/ipfs-node-viewer-store'
@@ -112,11 +114,15 @@ function download(target: IpfsTarget, req: DownloadRequest, ui: DownloadDialogs)
           done()
           return
         }
-        modal.update({ title: t('header.ipfsWebDownloadingTitle') })
+        modal.update({
+          title: t('header.ipfsViewerSearching'),
+          content: sourceText({ providers: 0 }),
+        })
         try {
           await saveFromNetwork(target, sink, {
             signal: controller.signal,
             secret: req.secret,
+            onDownload: () => modal.update({ title: t('header.ipfsWebDownloadingTitle') }),
             show: (content) => modal.update({ content }),
           })
           if (!sink.announces) appToast.success({ message: t('header.ipfsSaveDoneTitle') })
@@ -128,6 +134,7 @@ function download(target: IpfsTarget, req: DownloadRequest, ui: DownloadDialogs)
               content: webErrorText(e, sink.kind, true),
             })
         } finally {
+          controller.abort()
           done()
         }
       },
@@ -135,17 +142,22 @@ function download(target: IpfsTarget, req: DownloadRequest, ui: DownloadDialogs)
   })
 }
 
-function progressReporter(show: (content: string) => void) {
+function progressReporter(
+  show: (content: string) => void,
+  started: number,
+  counts: () => SourceCounts
+) {
   let last = 0
   return (done: number, total: number): void => {
     const now = Date.now()
     if (now - last < PROGRESS_INTERVAL_MS && done < total) return
     last = now
-    show(t('header.ipfsWebProgress', { done: formatFileSize(done), total: formatFileSize(total) }))
+    show(transferText(done, total, started, counts()))
   }
 }
 
 export interface SaveOptions {
+  onDownload?: () => void
   signal: AbortSignal
   /** Ключ приватной ссылки: файл расшифровывается по дороге. */
   secret?: IpfsSecret
@@ -159,17 +171,30 @@ export async function saveFromNetwork(
   sink: SaveSink,
   opts: SaveOptions
 ): Promise<void> {
+  const started = Date.now()
+  let counts: SourceCounts = { providers: 0 }
+  let searching = true
+  const showSearch = () =>
+    opts.show((opts.onDownload ? '' : t('header.ipfsViewerSearching') + ' · ') + sourceText(counts))
+  showSearch()
   const node = await loadIpfsNode()
   if (opts.signal.aborted) throw new DOMException('Aborted', 'AbortError')
   const { entity } = await node.openIpfs(target, {
     signal: opts.signal,
+    onSources: (next) => {
+      counts = next
+      if (searching && !opts.signal.aborted) showSearch()
+    },
     // Шифр v2 добавляет 16 байт на мегабайт — запас в 1/64 000 с лихвой.
     maxBytes: opts.secret
       ? sink.maxBytes + Math.ceil(sink.maxBytes / 65_536) + 1024
       : sink.maxBytes,
   })
   if (entity.kind === 'directory') throw new VerifyError('directory')
-  const progress = progressReporter(opts.show)
+  searching = false
+  opts.onDownload?.()
+  const progress = progressReporter(opts.show, started, () => counts)
+  progress(0, entity.size)
   const counted = (async function* () {
     let received = 0
     for await (const chunk of entity.chunks) {

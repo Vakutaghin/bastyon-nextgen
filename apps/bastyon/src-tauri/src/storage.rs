@@ -106,6 +106,18 @@ fn read_limits(file: &Path) -> Limits {
 
 /// Папки дискового кэша движка. Tauri отдаёт WebKitGTK и WebView2 каталог
 /// `LocalData/<identifier>`; WKWebView на macOS кладёт кэш в `Caches/<bundle id>`.
+#[cfg(bastyon_cef)]
+fn web_cache_dirs(app: &AppHandle) -> Vec<PathBuf> {
+    app.path()
+        .app_local_data_dir()
+        .map(|dir| {
+            let profile = dir.join("cef").join("Default");
+            vec![profile.join("Cache"), profile.join("Code Cache")]
+        })
+        .unwrap_or_default()
+}
+
+#[cfg(not(bastyon_cef))]
 fn web_cache_dirs(app: &AppHandle) -> Vec<PathBuf> {
     #[cfg(target_os = "macos")]
     {
@@ -327,8 +339,22 @@ async fn enforce(app: &AppHandle) {
     }
 }
 
+#[cfg(bastyon_cef)]
+fn clear_web_cache(app: &AppHandle) -> Result<(), String> {
+    use tauri_runtime_cef::{cef::{ImplBrowser, ImplBrowserHost, ImplRequestContext}, WebviewCefExt};
+    app.get_webview_window("main")
+        .ok_or_else(|| "no main window".to_string())?
+        .with_cef_webview(|view| {
+            if let Some(context) = view.browser().host().and_then(|host| host.request_context()) {
+                context.clear_http_cache(None);
+            }
+        })
+        .map_err(|e| e.to_string())
+}
+
 /// Дисковый кэш и кэш в памяти — через движок главного окна (у остальных окон
 /// хранилище то же). Вызов асинхронный: движок удаляет файлы сам.
+#[cfg(not(bastyon_cef))]
 fn clear_web_cache(app: &AppHandle) -> Result<(), String> {
     let window = app
         .get_webview_window("main")
@@ -342,7 +368,7 @@ fn clear_web_cache(app: &AppHandle) -> Result<(), String> {
         .map_err(|e| e.to_string())
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(all(target_os = "linux", not(bastyon_cef)))]
 fn clear_platform(webview: tauri::webview::PlatformWebview) -> Result<(), String> {
     use webkit2gtk::{
         WebContextExt, WebViewExt, WebsiteDataManagerExtManual, WebsiteDataTypes,
@@ -365,7 +391,7 @@ fn clear_platform(webview: tauri::webview::PlatformWebview) -> Result<(), String
     Ok(())
 }
 
-#[cfg(target_os = "macos")]
+#[cfg(all(target_os = "macos", not(bastyon_cef)))]
 fn clear_platform(webview: tauri::webview::PlatformWebview) -> Result<(), String> {
     use objc2_foundation::{NSDate, NSSet};
     use objc2_web_kit::{WKWebView, WKWebsiteDataTypeDiskCache, WKWebsiteDataTypeMemoryCache};

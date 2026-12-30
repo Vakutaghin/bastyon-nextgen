@@ -1,7 +1,7 @@
 {
   "name": "bst",
   "private": true,
-  "version": "0.50.0",
+  "version": "0.51.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -61,8 +61,11 @@
     "@helia/ipns": "10.2.2",
     "@ipld/car": "^5.4.7",
     "@ipld/dag-pb": "^4.2.0",
+    "@libp2p/utils": "7.4.5",
     "@lucide/vue": "^1.48.0",
     "@meshtastic/protobufs": "2.8.0",
+    "@multiformats/multiaddr": "13.0.3",
+    "@multiformats/multiaddr-matcher": "3.0.2",
     "@nextgen/messenger": "workspace:*",
     "@nextgen/barteron": "workspace:*",
     "@nextgen/pocketnet": "workspace:*",

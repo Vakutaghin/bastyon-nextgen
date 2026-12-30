@@ -2,6 +2,7 @@
 import { computed, ref, shallowRef } from 'vue'
 import { appToast } from '@/services/toast/app-toast'
 import { useI18n } from 'vue-i18n'
+import DeliveryIndicator from './delivery-indicator.vue'
 import {
   AtSign,
   BellOff,
@@ -178,13 +179,7 @@ async function apply() {
             }}
           </small>
           <small v-if="lastMessage">
-            <span
-              v-if="lastMark"
-              :title="lastMark.title"
-              :aria-label="lastMark.title"
-              :class="{ done: lastMark.done }"
-              >{{ lastMark.mark }}
-            </span>
+            <DeliveryIndicator v-if="lastMark" :status="lastMark" />
             <span v-else-if="lastFailed" class="failed" :aria-label="lastFailed">! </span>
             <span v-if="isMine(lastMessage) && (isGroup || !lastMark)">{{
               t('chat.youPrefix')

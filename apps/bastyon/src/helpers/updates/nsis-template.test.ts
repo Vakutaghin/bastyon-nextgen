@@ -101,6 +101,8 @@ describe('шаблон установщика Windows', () => {
       'bastyonDirNoWrite',
       'bastyonDirAdminOnly',
       'bastyonOldCopy',
+      'bastyonCompatible',
+      'bastyonUnsupportedWindows',
     ]
     for (const name of strings) {
       for (const language of bundle.windows.nsis.languages as string[]) {
@@ -116,5 +118,51 @@ describe('шаблон установщика Windows', () => {
       installMode: 'currentUser',
       template: 'windows/installer.nsi',
     })
+  })
+})
+
+describe('Windows Compatible', () => {
+  const read = (file: string) => readFileSync(resolve(ROOT, file), 'utf8')
+  const compatible = JSON.parse(read('src-tauri/tauri.compatible.conf.json'))
+  const workflow = read('../../.github/workflows/release.yml')
+  const name = 'Windows-Bastyon-NextGen-Compatible-x64-setup.exe'
+
+  it('оставляет профиль и путь установки прежними, встраивает отдельный WebView2', () => {
+    expect(compatible.identifier).toBeUndefined()
+    expect(compatible.productName).toBeUndefined()
+    expect(compatible.bundle.windows.webviewInstallMode).toEqual({
+      type: 'fixedRuntime',
+      path: 'BastyonWebView2',
+    })
+    const hook = read('src-tauri/' + compatible.bundle.windows.nsis.installerHooks)
+    expect(hook).toContain('$INSTDIR\\BastyonWebView2')
+    expect(hook).toContain('*S-1-15-2-2:(OI)(CI)(RX)')
+    expect(hook).not.toMatch(/\(F\)|\(W\)/)
+    expect(compatible.bundle.createUpdaterArtifacts).toBe(true)
+  })
+
+  it('проверяет ОС до переноса или удаления прежней установки', () => {
+    const init = template.split('Function .onInit')[1].split('!insertmacro SetContext')[0]
+    const hook = read('src-tauri/' + compatible.bundle.windows.nsis.installerHooks)
+    expect(hook).toContain('!define BASTYON_FIXED_WEBVIEW2')
+    expect(bundle.windows.nsis.installerHooks).toBeUndefined()
+    expect(init).toContain('${IfNot} ${RunningX64}')
+    expect(init).toMatch(
+      /!ifdef BASTYON_FIXED_WEBVIEW2\s+\$\{OrIfNot\} \$\{AtLeastWin10\}\s+!else\s+\$\{OrIfNot\} \$\{AtLeastWin8\}/
+    )
+    expect(init).toMatch(/bastyonUnsupportedWindows.*\/SD IDOK\s+SetErrorLevel 1633\s+Abort/)
+  })
+
+  it('инсталлятор и ранний диалог ведут на тот же файл, что загружает CI', () => {
+    expect(workflow).toContain(name)
+    expect(workflow).toContain('latest-compatible.json')
+    expect(compatible.plugins.updater.endpoints).toEqual([
+      'https://github.com/Vakutaghin/bastyon-nextgen/releases/latest/download/latest-compatible.json',
+    ])
+    for (const source of [template, read('src-tauri/src/startup.rs')]) {
+      expect(source).toContain(
+        'https://github.com/Vakutaghin/bastyon-nextgen/releases/latest/download/' + name
+      )
+    }
   })
 })

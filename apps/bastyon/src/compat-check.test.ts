@@ -70,3 +70,78 @@ describe('экран «Приложение не запустилось»', () =
     expect(showFor('ru-RU', null)).toBe('')
   })
 })
+
+const messages = JSON.parse(readFileSync(join(process.cwd(), 'src-tauri/src/startup.json'), 'utf8'))
+const download =
+  'https://github.com/Vakutaghin/bastyon-nextgen/releases/latest/download/Windows-Bastyon-NextGen-Compatible-x64-setup.exe'
+
+describe('восстановление в настольном приложении', () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+    vi.stubGlobal('__bastyonStartup', { messages, compatible: false, download })
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('дает скачать Compatible во внешнем браузере на любом языке', () => {
+    const invoke = vi.fn().mockResolvedValue(undefined)
+    vi.stubGlobal('__TAURI_INTERNALS__', { invoke })
+    for (const locale of SUPPORTED_LOCALES) {
+      document.body.innerHTML = ''
+      const text = showFor('en', locale)
+      expect(text).toContain(messages[locale].download)
+      document.querySelector('button')?.click()
+      expect(invoke).toHaveBeenCalledWith('plugin:opener|open_url', { url: download })
+    }
+    expect(invoke).toHaveBeenCalledTimes(SUPPORTED_LOCALES.length)
+  })
+
+  it('если IPC не работает, оставляет копируемую ссылку', () => {
+    vi.stubGlobal('__TAURI_INTERNALS__', undefined)
+    showFor('ru', null)
+    document.querySelector('button')?.click()
+    expect(document.body.textContent).toContain(download)
+  })
+
+  it('не предлагает Compatible из нее самой или при отсутствии сборки', () => {
+    for (const compatible of [true, false]) {
+      document.body.innerHTML = ''
+      vi.stubGlobal('__bastyonStartup', {
+        messages,
+        compatible,
+        download: compatible ? download : null,
+      })
+      const text = showFor('ru', null)
+      expect(text).not.toContain('Compatible')
+      expect(text).toContain('Повторить запуск')
+      if (compatible) expect(text).not.toContain('WebView2')
+    }
+  })
+
+  it('ждет медленное окно, не выдает задержку за ошибку движка и убирает подсказку', () => {
+    const host = Object.assign(new EventTarget(), {
+      __bastyonStartup: { messages, compatible: false, download },
+    })
+    vi.stubGlobal('localStorage', { getItem: () => 'ru' })
+    vi.spyOn(document, 'createElement').mockImplementationOnce(
+      () => ({ noModule: false }) as HTMLScriptElement
+    )
+    new Function('window', CODE)(host)
+    vi.advanceTimersByTime(44999)
+    expect(document.getElementById('bastyon-startup-recovery')).toBeNull()
+    vi.advanceTimersByTime(1)
+    expect(document.body.textContent).toContain(messages.ru.slow)
+    expect(document.body.textContent).not.toContain('Приложение не запустилось')
+    host.dispatchEvent(new Event('bastyon-mounted'))
+    expect(document.getElementById('bastyon-startup-recovery')).toBeNull()
+  })
+
+  it('убирает предупреждение после успешного монтирования Vue', () => {
+    showFor('ru', null)
+    expect(document.querySelector('[role="alert"]')).not.toBeNull()
+    window.dispatchEvent(new Event('bastyon-mounted'))
+    vi.advanceTimersByTime(50000)
+    expect(document.querySelector('[role="alert"]')).toBeNull()
+  })
+})

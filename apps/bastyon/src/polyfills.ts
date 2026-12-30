@@ -32,11 +32,6 @@ const g = globalThis as unknown as Record<string, unknown>
 const w: Record<string, unknown> | undefined =
   typeof window !== 'undefined' ? (window as unknown as Record<string, unknown>) : undefined
 
-// Код приложения начал выполняться. public/compat-check.js показывает экран
-// «приложение не запустилось», только если до этой строки дело не дошло:
-// движок не разобрал бандл или упал на нём.
-g.__bastyonBooted = true
-
 if (!g.Buffer) g.Buffer = BufferImpl
 if (w && !w.Buffer) w.Buffer = BufferImpl
 

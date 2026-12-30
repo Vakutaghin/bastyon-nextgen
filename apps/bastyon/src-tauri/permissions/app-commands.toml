@@ -59,6 +59,7 @@ permissions = [
   "allow-ipfs-unshare",
   "allow-ipfs-forget-account",
   "allow-ipfs-share-status",
+  "allow-ipfs-check-share",
   "allow-ipfs-sink-open",
   "allow-ipfs-sink-write",
   "allow-ipfs-sink-close",

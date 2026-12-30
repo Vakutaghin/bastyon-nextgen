@@ -8,7 +8,11 @@ use std::sync::Mutex;
 
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::{AppHandle, Manager, Wry};
+use tauri::{AppHandle, Manager};
+#[cfg(not(bastyon_cef))]
+use tauri::Wry as DesktopRuntime;
+#[cfg(bastyon_cef)]
+use tauri::DynRuntime as DesktopRuntime;
 
 pub(crate) const TRAY_ID: &str = "main";
 const OPEN_ID: &str = "tray-open";
@@ -18,8 +22,8 @@ const LABELS_FILE: &str = "tray-labels.json";
 /// Пункты меню значка. Подписи ставит фронт на языке приложения
 /// (`tray_set_labels`), до этого — с прошлого запуска, в первый раз русские.
 struct TrayMenu {
-  open: MenuItem<Wry>,
-  quit: MenuItem<Wry>,
+  open: MenuItem<DesktopRuntime>,
+  quit: MenuItem<DesktopRuntime>,
 }
 
 #[derive(Default)]
@@ -83,10 +87,12 @@ fn build(app: &AppHandle) -> tauri::Result<()> {
   if cfg!(target_os = "macos") {
     // Строка меню: одноцветный шаблон (цвет macOS берёт по теме строки), меню —
     // по нажатию, как у значков системы.
-    builder = builder
-      .icon(tauri::include_image!("icons/tray-macos.png"))
-      .icon_as_template(true)
-      .show_menu_on_left_click(true);
+    let icon = tauri::include_image!("icons/tray-macos.png");
+    #[cfg(bastyon_cef)]
+    let templated = builder.icon_templated(icon);
+    #[cfg(not(bastyon_cef))]
+    let templated = builder.icon(icon).icon_as_template(true);
+    builder = templated.show_menu_on_left_click(true);
   } else {
     // Левый клик возвращает окно, меню — по правому (на Linux клик не
     // приходит, там только меню).
@@ -139,7 +145,7 @@ pub fn is_shown(app: &AppHandle) -> bool {
 /// На Linux значок рисует appindicator, а tray-icon подгружает его при первом
 /// значке и паникует, если библиотеки нет (минимальные сборки, окружения без
 /// StatusNotifier). Проверяем заранее и без неё просто живём без трея.
-#[cfg(target_os = "linux")]
+#[cfg(all(target_os = "linux", not(bastyon_cef)))]
 fn indicator_available() -> bool {
   ["libayatana-appindicator3.so.1", "libappindicator3.so.1"]
     .iter()
@@ -147,7 +153,7 @@ fn indicator_available() -> bool {
     .any(|name| unsafe { libloading::Library::new(name) }.is_ok())
 }
 
-#[cfg(not(target_os = "linux"))]
+#[cfg(any(not(target_os = "linux"), bastyon_cef))]
 fn indicator_available() -> bool {
   true
 }

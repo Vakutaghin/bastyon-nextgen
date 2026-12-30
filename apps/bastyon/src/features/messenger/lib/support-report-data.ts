@@ -86,6 +86,7 @@ export interface SupportReportData {
     chatServer?: string
     chatSync: string
     chatSyncError?: string
+    chatSyncErrorDetail?: string
   }
   storage?: { usedMb: number; quotaMb: number; persisted?: boolean }
   errors: RecentError[]
@@ -305,6 +306,9 @@ export async function collectSupportReport(now: Date = new Date()): Promise<Supp
       ...nodeFacts,
       chatServer: chatServer(),
       chatSync: chat.syncState,
+      chatSyncErrorDetail: chat.syncErrorDetail
+        ? scrubForReport(chat.syncErrorDetail).slice(0, 200)
+        : undefined,
       chatSyncError: chat.syncError ? scrubForReport(chat.syncError).slice(0, 200) : undefined,
     },
     storage: storageUse,

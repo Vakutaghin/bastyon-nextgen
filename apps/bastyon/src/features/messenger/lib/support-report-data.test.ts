@@ -42,6 +42,14 @@ beforeEach(() => {
 afterEach(() => clearRecentErrors())
 
 describe('collectSupportReport', () => {
+  it('прикладывает к отчету код причины сбоя входа из баннера', async () => {
+    const detail =
+      'login timeout phase=send cause=tcp_timeout os=10060 route=direct request=20001ms | Bastyon 0.50.0 windows | 2026-01-01T12:00:00.000Z'
+    useMessengerUiStore().syncErrorDetail = detail
+    const report = await collectSupportReport()
+    expect(report.network.chatSyncErrorDetail).toBe(detail)
+  })
+
   it('оставляет статус Tor без URL, мостов, файлов и сырых ошибок', async () => {
     const tor = useTorStore()
     tor.available = tor.enabled = true

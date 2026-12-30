@@ -10,6 +10,8 @@ What gets installed on your computer for IPFS, how much space it takes, how it u
 
 The IPFS module is Kubo, the main program of the IPFS network. It serves your files, also reaches files on home computers that a browser cannot get to, and shows websites right in the viewer window. It exists only in the desktop app. IPFS links can be opened without it too — see [Opening an IPFS link](open-ipfs-links.md).
 
+The local IPFS module (Kubo 0.43.0) requires macOS 12 or later on both Intel and Apple Silicon. On earlier versions of macOS, open IPFS links through a gateway.
+
 The module does not install itself. The app downloads it — about 80 MB — when you share your first file, choose **“Install IPFS module (~80 MB)”** when opening an IPFS link, or press **“Install & start (~80 MB)”** in the IPFS menu. The app takes the program from its own mirror on GitHub or, if it is not there, from the IPFS release on GitHub or the IPFS site, and checks it against the checksum built into the app: it will not install a tampered copy.
 
 The module runs while Bastyon is open and stops together with the app. Unless you pressed **“Stop”**, it starts on its own the next time the app starts, including after an update. It does not start while [Tor](tor.md) is on.

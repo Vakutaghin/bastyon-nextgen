@@ -46,6 +46,7 @@ ManifestDPIAwareness PerMonitorV2
 !include MUI2.nsh
 !include FileFunc.nsh
 !include x64.nsh
+!include WinVer.nsh
 !include WordFunc.nsh
 !include "utils.nsh"
 !include "FileAssociation.nsh"
@@ -601,6 +602,15 @@ LangString bastyonDirAdminOnly ${LANG_ITALIAN} "Solo gli amministratori possono 
 LangString bastyonDirAdminOnly ${LANG_KOREAN} "“$INSTDIR” 폴더에는 관리자만 쓸 수 있으므로 ${PRODUCTNAME}을(를) 업데이트할 때마다 관리자 권한을 요청하게 됩니다.$\r$\n$\r$\n대신 내 계정 폴더 “$LOCALAPPDATA\${PRODUCTNAME}”에 설치할까요? 권한이 필요 없습니다.$\r$\n$\r$\n아니요: 선택한 폴더를 유지합니다."
 LangString bastyonDirAdminOnly ${LANG_SIMPCHINESE} "只有管理员可以写入文件夹“$INSTDIR”，因此 ${PRODUCTNAME} 每次更新都会请求管理员权限。$\r$\n$\r$\n改为安装到您帐户的文件夹“$LOCALAPPDATA\${PRODUCTNAME}”吗？该文件夹不需要权限。$\r$\n$\r$\n否：保留所选文件夹。"
 
+LangString bastyonCompatible ${LANG_ENGLISH} "Could not install WebView2. Download Bastyon NextGen Compatible with built-in WebView2?"
+LangString bastyonCompatible ${LANG_RUSSIAN} "Не удалось установить WebView2. Скачать Bastyon NextGen Compatible со встроенным WebView2?"
+LangString bastyonCompatible ${LANG_GERMAN} "WebView2 konnte nicht installiert werden. Bastyon NextGen Compatible mit integriertem WebView2 herunterladen?"
+LangString bastyonCompatible ${LANG_SPANISH} "No se pudo instalar WebView2. ¿Descargar Bastyon NextGen Compatible con WebView2 integrado?"
+LangString bastyonCompatible ${LANG_FRENCH} "Impossible d'installer WebView2. Télécharger Bastyon NextGen Compatible avec WebView2 intégré ?"
+LangString bastyonCompatible ${LANG_ITALIAN} "Installazione di WebView2 non riuscita. Scaricare Bastyon NextGen Compatible con WebView2 integrato?"
+LangString bastyonCompatible ${LANG_KOREAN} "WebView2 설치 실패. WebView2가 내장된 Bastyon NextGen Compatible을 다운로드하시겠습니까?"
+LangString bastyonCompatible ${LANG_SIMPCHINESE} "无法安装 WebView2。是否下载内置 WebView2 的 Bastyon NextGen Compatible？"
+
 LangString bastyonOldCopy ${LANG_ENGLISH} "An old copy of ${PRODUCTNAME} is left in “$BastyonOldDir”. Delete it? Windows will ask for administrator rights."
 LangString bastyonOldCopy ${LANG_RUSSIAN} "В прежней папке «$BastyonOldDir» осталась старая копия ${PRODUCTNAME}. Удалить её? Windows спросит права администратора."
 LangString bastyonOldCopy ${LANG_GERMAN} "Im bisherigen Ordner „$BastyonOldDir“ ist eine alte Kopie von ${PRODUCTNAME} geblieben. Löschen? Windows fragt nach Administratorrechten."
@@ -609,6 +619,15 @@ LangString bastyonOldCopy ${LANG_FRENCH} "Une ancienne copie de ${PRODUCTNAME} r
 LangString bastyonOldCopy ${LANG_ITALIAN} "Nella cartella precedente «$BastyonOldDir» è rimasta una vecchia copia di ${PRODUCTNAME}. Eliminarla? Windows chiederà i diritti di amministratore."
 LangString bastyonOldCopy ${LANG_KOREAN} "이전 폴더 “$BastyonOldDir”에 ${PRODUCTNAME}의 이전 사본이 남아 있습니다. 삭제할까요? Windows가 관리자 권한을 요청합니다."
 LangString bastyonOldCopy ${LANG_SIMPCHINESE} "原文件夹“$BastyonOldDir”中留有 ${PRODUCTNAME} 的旧副本。要删除吗？Windows 会请求管理员权限。"
+
+LangString bastyonUnsupportedWindows ${LANG_ENGLISH} "This build cannot run on this system. Use 64-bit Windows 10 or 11. Your current installation has not been changed."
+LangString bastyonUnsupportedWindows ${LANG_RUSSIAN} "Эта сборка не запустится на вашей системе. Используйте 64-разрядную Windows 10 или 11. Прежняя установка сохранена."
+LangString bastyonUnsupportedWindows ${LANG_GERMAN} "Diese Version kann auf diesem System nicht ausgeführt werden. Verwenden Sie Windows 10 oder 11 (64 Bit). Die bisherige Installation bleibt unverändert."
+LangString bastyonUnsupportedWindows ${LANG_SPANISH} "Esta versión no funciona en este sistema. Use Windows 10 u 11 de 64 bits. Se ha conservado la instalación anterior."
+LangString bastyonUnsupportedWindows ${LANG_FRENCH} "Cette version ne fonctionne pas sur ce système. Utilisez Windows 10 ou 11 en 64 bits. L’installation actuelle reste inchangée."
+LangString bastyonUnsupportedWindows ${LANG_ITALIAN} "Questa versione non funziona su questo sistema. Usa Windows 10 o 11 a 64 bit. L’installazione attuale non è stata modificata."
+LangString bastyonUnsupportedWindows ${LANG_KOREAN} "이 시스템에서는 이 버전을 실행할 수 없습니다. 64비트 Windows 10 또는 11을 사용하세요. 기존 설치는 변경되지 않았습니다."
+LangString bastyonUnsupportedWindows ${LANG_SIMPCHINESE} "此版本无法在当前系统上运行。请使用 64 位 Windows 10 或 11。现有安装未更改。"
 
 Function .onInit
   ${GetOptions} $CMDLINE "/P" $PassiveMode
@@ -629,6 +648,20 @@ Function .onInit
   !if "${DISPLAYLANGUAGESELECTOR}" == "true"
     !insertmacro MUI_LANGDLL_DISPLAY
   !endif
+
+  ; Check before any migration, elevation or removal of the existing app.
+  ; The standard binary imports WaitOnAddress (Windows 8+). The bundled
+  ; WebView2 requires Windows 10 even if a legacy system runtime works.
+  ${IfNot} ${RunningX64}
+  !ifdef BASTYON_FIXED_WEBVIEW2
+  ${OrIfNot} ${AtLeastWin10}
+  !else
+  ${OrIfNot} ${AtLeastWin8}
+  !endif
+    MessageBox MB_ICONSTOP|MB_OK "$(bastyonUnsupportedWindows)" /SD IDOK
+    SetErrorLevel 1633
+    Abort
+  ${EndIf}
 
   !insertmacro SetContext
 
@@ -709,7 +742,7 @@ Section WebView2
           DetailPrint "$(webview2DownloadSuccess)"
         ${Else}
           DetailPrint "$(webview2DownloadError)"
-          Abort "$(webview2AbortError)"
+          Goto bastyon_webview_failed
         ${EndIf}
         StrCpy $6 "$TEMP\MicrosoftEdgeWebview2Setup.exe"
         Goto install_webview2
@@ -741,7 +774,7 @@ Section WebView2
           DetailPrint "$(webview2InstallSuccess)"
         ${Else}
           DetailPrint "$(webview2InstallError)"
-          Abort "$(webview2AbortError)"
+          Goto bastyon_webview_failed
         ${EndIf}
       webview2_done:
     ${EndIf}
@@ -774,6 +807,15 @@ Section WebView2
       ${EndIf}
     !endif
   ${EndIf}
+  Goto bastyon_webview_done
+  bastyon_webview_failed:
+    ${If} ${AtLeastWin10}
+      MessageBox MB_ICONEXCLAMATION|MB_YESNO "$(bastyonCompatible)" /SD IDNO IDNO bastyon_webview_abort
+      ExecShell "open" "https://github.com/Vakutaghin/bastyon-nextgen/releases/latest/download/Windows-Bastyon-NextGen-Compatible-x64-setup.exe"
+    ${EndIf}
+  bastyon_webview_abort:
+    Abort "$(webview2AbortError)"
+  bastyon_webview_done:
 SectionEnd
 
 Section Install

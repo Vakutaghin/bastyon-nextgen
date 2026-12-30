@@ -43,12 +43,18 @@ export function useFiles() {
         ? [{ id: 'name', label: t('myFiles.permanent.make'), disabled: model.naming.value }]
         : []),
       ...(model.canSendToService(file) ? [{ id: 'pin', label: t('myFiles.sendToService') }] : []),
+      {
+        id: 'check',
+        label: t('myFiles.checkShare'),
+        disabled: ipfs.torActive || model.node.value !== 'running' || model.checking.value,
+      },
       { id: 'remove', label: t('myFiles.unshare') },
     ]
   }
   function act(file: IpfsShare, action: string) {
     if (action === 'name') void model.openPermanent(file)
     if (action === 'pin') void model.sendToService(file)
+    if (action === 'check') void model.checkShare(file)
     if (action === 'remove') model.confirmUnshare(file)
   }
   function send(item: IpfsShare | OwnName) {

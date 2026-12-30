@@ -1,3 +1,4 @@
 "NSMicrophoneUsageDescription" = "Bastyon은 음성 통화, 음성 입력 및 음성 메시지에 마이크를 사용합니다. 음성은 이 컴퓨터에서 인식됩니다.";
 "NSCameraUsageDescription" = "Bastyon은 로그인할 때 QR 코드를 스캔하기 위해 카메라를 사용합니다.";
 "NSBluetoothAlwaysUsageDescription" = "Bastyon은 메시 네트워크에서 대화하기 위해 블루투스로 LoRa 무전기에 연결합니다.";
+"NSLocalNetworkUsageDescription" = "Bastyon은 주변 기기에서 Wi-Fi를 통해 공유 IPFS 파일을 다운로드할 수 있도록 합니다.";

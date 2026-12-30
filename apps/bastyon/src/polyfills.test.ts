@@ -40,8 +40,8 @@ describe('polyfills', () => {
     expect(modernCrypto.randomUUID).toBe(own)
   })
 
-  it('отмечает, что код приложения начал выполняться', async () => {
+  it('полифиллы ещё не означают, что Vue смонтирован', async () => {
     await loadPolyfills()
-    expect((globalThis as Record<string, unknown>).__bastyonBooted).toBe(true)
+    expect((globalThis as Record<string, unknown>).__bastyonBooted).not.toBe(true)
   })
 })

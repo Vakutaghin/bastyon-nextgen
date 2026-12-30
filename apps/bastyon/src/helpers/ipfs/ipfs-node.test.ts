@@ -14,17 +14,21 @@ const h = vi.hoisted(() => ({
   sessionGet: null as unknown as Get,
   plainGet: null as unknown as Get,
   sessions: 0,
+  discover: vi.fn(),
+  localGet: vi.fn(),
   dnslink: vi.fn(),
   ipns: vi.fn(),
 }))
 
+vi.mock('./ipfs-lan', () => ({ discoverLan: h.discover, lanGater: () => ({}) }))
 vi.mock('helia', () => ({
   createHelia: async () => ({
     start: async () => {},
     stop: async () => {},
     keychain: {},
     blockstore: {
-      createSession: () => {
+      createSession: (_root: CID, opts: { providers?: unknown[] }) => {
+        if (opts.providers) return { get: h.localGet }
         h.sessions++
         return { get: (cid: CID, opts: { signal: AbortSignal }) => h.sessionGet(cid, opts) }
       },
@@ -83,6 +87,8 @@ beforeEach(() => {
   h.sessionGet = serve
   h.plainGet = serve
   h.sessions = 0
+  h.discover.mockReset().mockResolvedValue([])
+  h.localGet.mockReset().mockImplementation(serve)
   h.dnslink.mockReset()
   h.ipns.mockReset()
 })
@@ -93,6 +99,53 @@ afterEach(async () => {
 })
 
 describe('openIpfs', () => {
+  it('локальный узел отдает каталог и файл, пока сеть молчит', async () => {
+    h.discover.mockResolvedValue(['peer'])
+    const signals: AbortSignal[] = []
+    h.sessionGet = (cid, opts) => {
+      signals.push(opts.signal)
+      return silent(cid, opts)
+    }
+    const result = await text({ namespace: 'ipfs', root: SITE_V1, path: 'index.html' })
+    expect(result.text).toBe('<h1>hi</h1>\n')
+    expect(h.localGet).toHaveBeenCalledTimes(2)
+    expect(signals.length).toBe(2)
+    expect(signals.every((s) => s.aborted)).toBe(true)
+  })
+
+  it('обычная сеть не ждет обнаружения, поздний ответ не запускает загрузку', async () => {
+    let finish!: (peers: string[]) => void
+    h.discover.mockReturnValue(
+      new Promise((resolve) => {
+        finish = resolve
+      })
+    )
+    const result = await text({ namespace: 'ipfs', root: SMALL_V0, path: '' })
+    expect(result.kind).toBe('file')
+    finish(['peer'])
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(h.localGet).not.toHaveBeenCalled()
+  })
+
+  it('подмена блока в локальной сети не мешает получить правильный блок из IPFS', async () => {
+    h.discover.mockResolvedValue(['peer'])
+    h.localGet.mockImplementation(async function* () {
+      yield new Uint8Array([1, 2, 3])
+    })
+    h.sessionGet = async function* (cid, opts) {
+      await new Promise((resolve) => setTimeout(resolve, 10))
+      yield* serve(cid, opts)
+    }
+    const got = await text({ namespace: 'ipfs', root: SITE_V1, path: 'index.html' })
+    expect(got.text).toBe('<h1>hi</h1>\n')
+    expect(h.localGet).toHaveBeenCalled()
+  })
+
+  it('если обнаружение запрещено, остается загрузка IPFS', async () => {
+    h.discover.mockRejectedValue(new Error('denied'))
+    expect((await text({ namespace: 'ipfs', root: SMALL_V0, path: '' })).kind).toBe('file')
+  })
+
   it('CID и путь — файл из проверенных блоков', async () => {
     expect(await text({ namespace: 'ipfs', root: SITE_V1, path: 'index.html' })).toEqual({
       kind: 'file',

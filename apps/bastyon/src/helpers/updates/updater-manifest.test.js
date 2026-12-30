@@ -79,3 +79,18 @@ describe('composeManifest', () => {
     expect(() => compose([...ALL.slice(1), foreign])).toThrow('url outside v0.9.4')
   })
 })
+
+describe('отдельный канал Compatible', () => {
+  const file = 'Windows-Bastyon-NextGen-Compatible-x64-setup.exe'
+  const entry = { 'windows-x86_64': { signature: 'sig', url: url(file) } }
+  const build = (fragments) =>
+    composeManifest({ tag: TAG, repo: REPO, compatible: true, fragments })
+
+  it('строится независимо от основного и не допускает подмены сборки', () => {
+    expect(build([entry]).platforms).toEqual(entry)
+    expect(() => build([ALL[3]])).toThrow('expected')
+    expect(() => compose([...ALL.slice(0, 3), entry])).toThrow('expected')
+    expect(() => build([])).toThrow('no update')
+    expect(() => build([entry, ALL[0]])).toThrow('unknown platform')
+  })
+})

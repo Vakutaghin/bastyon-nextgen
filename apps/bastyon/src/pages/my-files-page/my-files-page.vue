@@ -109,6 +109,13 @@
               >
                 {{ t('myFiles.sendToService') }}
               </Button>
+              <Button
+                size="small"
+                :disabled="node !== 'running' || files.checking.value"
+                @click="files.checkShare(file)"
+              >
+                {{ t('myFiles.checkShare') }}
+              </Button>
               <Button size="small" @click="files.copyLink(file)">
                 {{ t('myFiles.copyLink') }}
               </Button>

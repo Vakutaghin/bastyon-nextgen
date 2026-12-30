@@ -381,3 +381,23 @@ test('F1 и подсказка в приглашении сохраняют со
   await expect(page.getByTestId('invite-accept')).toBeEnabled()
   await expect(win(page)).toHaveAttribute('role', 'dialog')
 })
+
+test('Галочки своих сообщений компактны в списке и в переписке', async ({ page }) => {
+  await start(page, 390)
+  const room = direct('pilot', 'Пилот', 'Спасибо за фотографии!', 2)
+  const read = { ...room.lastMessage, senderId: 'me', status: 'read' }
+  const sent = { ...read, id: '$sent', status: 'sent', timestamp: now, text: 'До встречи!' }
+  await patchStore(page, 'messenger-ui', { dialogs: [{ ...room, lastMessage: read }] })
+  await patchStore(page, 'messenger-chat', { messages: { [room.id]: [read, sent] } })
+  const row = rows(page).first()
+  const checks = row.getByRole('img', { name: 'Прочитано' })
+  await expect(checks.locator('svg')).toBeVisible()
+  expect(
+    await checks.evaluate(
+      (el) => el.getBoundingClientRect().width / parseFloat(getComputedStyle(el).fontSize)
+    )
+  ).toBeLessThan(1.3)
+  await row.getByRole('button').first().click()
+  await expect(page.locator('[data-event="$pilot"] [data-seen="true"] svg')).toBeVisible()
+  await expect(page.locator('[data-event="$sent"] [data-seen="false"] svg')).toBeVisible()
+})

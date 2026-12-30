@@ -6,10 +6,13 @@ mod fetch;
 mod ffmpeg;
 mod ipfs;
 mod main_window;
+#[cfg(all(test, not(bastyon_cef)))]
+mod matrix_http_tests;
 mod mesh;
 mod node_link;
 mod offline;
 mod saved_labels;
+mod startup;
 mod storage;
 mod system_info;
 mod tor;
@@ -863,7 +866,15 @@ async fn transcode_video(
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-  tauri::Builder::default()
+  let mut context = tauri::generate_context!();
+  // Tauri otherwise creates this window before setup and panics on failure.
+  let config = &mut context.config_mut().app.windows[0];
+  config.create = false;
+  let compatible = startup::is_compatible(context.config());
+  let builder = tauri::Builder::default();
+  #[cfg(bastyon_cef)]
+  let builder = builder.runtime(startup::chromium(context.config()));
+  let application = builder
     // Ссылки `bastyon://…` из системы (V40/deep links). На Windows и Linux ОС
     // запускает ВТОРОЙ экземпляр приложения с URL в argv, поэтому
     // single-instance с фичей `deep-link` обязателен: он передаёт ссылку уже
@@ -978,6 +989,7 @@ pub fn run() {
       node_link::node_ws_send,
       node_link::node_ws_close,
       ipfs::ipfs_status,
+      ipfs::lan::ipfs_check_share,
       ipfs::ipfs_ensure,
       ipfs::ipfs_cancel_install,
       ipfs::ipfs_stop,
@@ -1067,7 +1079,11 @@ pub fn run() {
     .register_asynchronous_uri_scheme_protocol(offline::protocol::SCHEME, offline::handle_protocol)
     // Картинки при включённом Tor: окно само мимо Tor не ходит (tor::media).
     .register_asynchronous_uri_scheme_protocol(tor::media::SCHEME, tor::media::handle_protocol)
-    .setup(|app| {
+    .setup(move |app| {
+      if let Err(error) = startup::open_window(app, compatible) {
+        startup::failed(compatible, &error);
+        std::process::exit(1);
+      }
       #[cfg(debug_assertions)]
       {
         app.handle().plugin(
@@ -1091,6 +1107,7 @@ pub fn run() {
           let _ = window.maximize();
 
           // Открываем dev tools автоматически в режиме разработки
+          #[cfg(not(bastyon_cef))]
           window.open_devtools();
 
           // Устанавливаем масштаб 120% для dev tools и всего окна
@@ -1135,6 +1152,8 @@ pub fn run() {
       std::thread::spawn(move || {
         std::thread::sleep(std::time::Duration::from_secs(2));
         if let Some(w) = app_handle.get_webview_window("main") {
+          #[cfg(bastyon_cef)]
+          startup::resume_initial_load(&w);
           let _ = w.eval("console.log('[Tauri] URL:', location.href, '| HTML length:', document.documentElement.outerHTML.length); window.__TAURI_APP_READY__ = true;");
         } else if let Some(w) = app_handle.webview_windows().values().next() {
           let _ = w.eval("console.log('[Tauri] URL:', location.href, '| HTML length:', document.documentElement.outerHTML.length); window.__TAURI_APP_READY__ = true;");
@@ -1210,26 +1229,29 @@ pub fn run() {
     })
     // Крестик прячет главное окно, а не завершает приложение.
     .on_window_event(main_window::on_window_event)
-    .build(tauri::generate_context!())
-    .expect("error while building tauri application")
-    .run(|app_handle, event| {
-      // Значок в Dock: окно спрятано крестиком — вернуть его.
-      #[cfg(target_os = "macos")]
-      if let RunEvent::Reopen {
-        has_visible_windows: false,
-        ..
-      } = event
-      {
-        main_window::show(app_handle);
-      }
-      // Выход через Cmd+Q или «Завершить» в Dock на macOS приходит одним
-      // `Exit`, без `ExitRequested`, и узел Kubo после такого выхода оставался
-      // работать сиротой. Гасим дочерние процессы на любом из двух,
-      // один раз.
-      if matches!(event, RunEvent::ExitRequested { .. } | RunEvent::Exit) {
-        shutdown_children_once(app_handle);
-      }
+    .build(context)
+    .unwrap_or_else(|error| {
+      startup::failed(compatible, &error);
+      std::process::exit(1);
     });
+  application.run(|app_handle, event| {
+    // Значок в Dock: окно спрятано крестиком — вернуть его.
+    #[cfg(target_os = "macos")]
+    if let RunEvent::Reopen {
+      has_visible_windows: false,
+      ..
+    } = event
+    {
+      main_window::show(app_handle);
+    }
+    // Выход через Cmd+Q или «Завершить» в Dock на macOS приходит одним
+    // `Exit`, без `ExitRequested`, и узел Kubo после такого выхода оставался
+    // работать сиротой. Гасим дочерние процессы на любом из двух,
+    // один раз.
+    if matches!(event, RunEvent::ExitRequested { .. } | RunEvent::Exit) {
+      shutdown_children_once(app_handle);
+    }
+  });
 }
 
 /// Перед установщиком обновления на Windows. Плагин updater запускает его и

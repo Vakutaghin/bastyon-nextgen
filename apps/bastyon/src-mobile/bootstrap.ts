@@ -8,6 +8,9 @@
 import { watch } from 'vue'
 import { useTheme } from '@/composables/use-theme'
 import { Capacitor } from '@capacitor/core'
+import { t } from '@/i18n'
+import { appToast } from '@/services/toast/app-toast'
+import { postSelectionAction } from './post-selection'
 
 export async function initCapacitor(): Promise<void> {
   if (!Capacitor.isNativePlatform()) {
@@ -16,6 +19,16 @@ export async function initCapacitor(): Promise<void> {
   }
 
   const platform = Capacitor.getPlatform()
+  if (platform === 'android') {
+    Object.assign(window, {
+      bastyonSelectToEnd(apply: boolean) {
+        const label = postSelectionAction(apply, t('postCard.selectToEnd'))
+        // Changing a selection from JS can dismiss Android's floating toolbar.
+        if (apply && label) appToast.info({ message: t('postCard.selectionHint'), duration: 3 })
+        return label
+      },
+    })
+  }
   document.documentElement.setAttribute('data-platform', platform)
   document.documentElement.setAttribute('data-native', 'true')
 

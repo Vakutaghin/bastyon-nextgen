@@ -25,7 +25,7 @@ watch(article, () => {
 const Blocks = () => article.value.nodes
 </script>
 <template>
-  <SC_Article dir="auto"><Blocks /></SC_Article>
+  <SC_Article dir="auto" data-post-selection><Blocks /></SC_Article>
   <Gallery
     v-if="!imageBlocked && index !== undefined"
     :images="article.images"

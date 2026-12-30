@@ -10,6 +10,7 @@
 // Модуль тяжёлый (~400 КБ gzip): грузить только динамическим import(). Под Tor
 // его не грузят вовсе: узлы сети видят настоящий IP.
 import { routeSignal } from '@/helpers/tor/route-lifetime'
+import { discoverLan, lanGater } from './ipfs-lan'
 import { requireIpfsRoute } from './ipfs-route'
 import { createHelia, type Helia } from 'helia'
 import {
@@ -47,6 +48,7 @@ import {
   parseCid,
   pathSegments,
   statEntry,
+  verifyBlock,
   type BlockSource,
   type Entity,
 } from './ipfs-verify'
@@ -220,7 +222,7 @@ async function startNode(): Promise<Node> {
       // Запасные шлюзы Helia по умолчанию — trustless-gateway.link и 4everland:
       // первый не отвечает, второй уводит на поддомен. Блоки — только от узлов.
       http: { delegatedRouters: [...DELEGATED_ROUTERS], recursiveGateways: [] },
-      libp2p: { addresses: { listen: [] } },
+      libp2p: { addresses: { listen: [] }, connectionGater: lanGater() },
     })
     // createHelia узел не запускает, а без запуска нет и libp2p.
     requireIpfsRoute(route)
@@ -287,13 +289,49 @@ class SessionBlocks implements BlockSource {
   private sessionBorn = Date.now()
   private readonly ahead = new Map<string, Promise<Uint8Array>>()
   private lastProgress = Date.now()
+  private readonly local: Promise<BlockStore[]>
+  private readonly providers = new Set<string>()
+  private nearby = lanGater() ? 0 : undefined
+
+  private readonly onProgress = (event: { type: string; detail?: unknown }) => {
+    if (!this.report || this.signal.aborted || this.route.aborted) return
+    const info = event.detail as { provider?: { id?: unknown }; url?: string } | undefined
+    const id =
+      event.type === 'bitswap:found-provider'
+        ? info?.provider?.id
+        : event.type === 'trustless-gateway:found-provider'
+          ? info?.url
+          : null
+    if (!id || this.providers.has(String(id))) return
+    this.providers.add(String(id))
+    this.report({ nearby: this.nearby, providers: this.providers.size })
+  }
 
   constructor(
     private readonly helia: Helia,
     private readonly root: CID,
-    private readonly signal: AbortSignal
+    private readonly signal: AbortSignal,
+    private readonly report?: OpenOptions['onSources']
   ) {
-    this.session = helia.blockstore.createSession(root, { signal })
+    this.session = helia.blockstore.createSession(root, { signal, onProgress: this.onProgress })
+    // Never wait for multicast before starting the normal IPFS lookup.
+    this.local = discoverLan(signal, this.route)
+      .then((addresses) => {
+        requireIpfsRoute(signal)
+        requireIpfsRoute(this.route)
+        if (this.nearby !== undefined) this.nearby = addresses.length
+        this.report?.({ nearby: this.nearby, providers: this.providers.size })
+        return addresses.map((peer) =>
+          helia.blockstore.createSession(root, {
+            signal,
+            onProgress: this.onProgress,
+            providers: [peer],
+            minProviders: 1,
+            maxProviders: 1,
+          })
+        )
+      })
+      .catch(() => [])
   }
 
   get(cid: CID): Promise<Uint8Array> {
@@ -319,7 +357,10 @@ class SessionBlocks implements BlockSource {
   /** Новая сессия — не чаще, чем раз в RESCUE_AFTER_MS: выкинутые источники снова в деле. */
   private renewSession(): void {
     if (Date.now() - this.sessionBorn < RESCUE_AFTER_MS) return
-    this.session = this.helia.blockstore.createSession(this.root, { signal: this.signal })
+    this.session = this.helia.blockstore.createSession(this.root, {
+      signal: this.signal,
+      onProgress: this.onProgress,
+    })
     this.sessionBorn = Date.now()
   }
 
@@ -330,7 +371,7 @@ class SessionBlocks implements BlockSource {
     const attempt = (store: BlockStore): Promise<Uint8Array> => {
       const controller = new AbortController()
       controllers.push(controller)
-      return concat(store.get(cid, { signal: controller.signal }))
+      return concat(store.get(cid, { signal: controller.signal, onProgress: this.onProgress }))
     }
     // Отмена и долгая тишина обрывают все попытки сразу.
     let halt!: (e: unknown) => void
@@ -361,6 +402,17 @@ class SessionBlocks implements BlockSource {
     let rescueTimer: ReturnType<typeof setTimeout> | undefined
     let rootRetry: ReturnType<typeof setTimeout> | undefined
     const viaSession = attempt(this.session)
+    const viaLan = this.local.then((stores) => {
+      if (done || !stores.length) throw notFound()
+      // A bad block from a local peer must not cancel a valid network request.
+      return Promise.any(
+        stores.map(async (store) => {
+          const bytes = await attempt(store)
+          await verifyBlock(cid, bytes)
+          return bytes
+        })
+      )
+    })
     const rescue = new Promise<Uint8Array>((resolve) => {
       let started = false
       const tryAgain = (): void => {
@@ -389,7 +441,7 @@ class SessionBlocks implements BlockSource {
       })
     })
     try {
-      const bytes = await Promise.race([Promise.any([viaSession, rescue]), halted])
+      const bytes = await Promise.race([Promise.any([viaSession, viaLan, rescue]), halted])
       this.lastProgress = Date.now()
       touch()
       return bytes
@@ -532,7 +584,13 @@ export interface Opened {
   source: BlockSource
 }
 
+export interface SourceCounts {
+  nearby?: number
+  providers: number
+}
+
 export interface OpenOptions {
+  onSources?: (counts: SourceCounts) => void
   /** Отмена: обрывает поиск и скачивание. Когда файл больше не нужен — тоже отменять. */
   signal: AbortSignal
   /** Потолок размера файла. */
@@ -550,7 +608,7 @@ export async function openIpfs(target: IpfsTarget, opts: OpenOptions): Promise<O
   requireIpfsRoute(route)
   const resolved = await resolveTarget(n, target, opts.signal)
   requireIpfsRoute(route)
-  const source = new SessionBlocks(n.helia, resolved.root, opts.signal)
+  const source = new SessionBlocks(n.helia, resolved.root, opts.signal, opts.onSources)
   const entity = await openEntity(source, resolved.root, resolved.segments, opts.maxBytes)
   return { entity, name: resolved.name, source }
 }

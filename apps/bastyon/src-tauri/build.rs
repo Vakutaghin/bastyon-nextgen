@@ -58,6 +58,7 @@ const COMMANDS: &[&str] = &[
   "ipfs_unshare",
   "ipfs_forget_account",
   "ipfs_share_status",
+  "ipfs_check_share",
   "ipfs_sink_open",
   "ipfs_sink_write",
   "ipfs_sink_close",
@@ -157,6 +158,7 @@ fn embed_manifest_by_linker() -> bool {
 }
 
 fn main() {
+  println!("cargo:rustc-check-cfg=cfg(bastyon_cef)");
   let mut attributes =
     tauri_build::Attributes::new().app_manifest(tauri_build::AppManifest::new().commands(COMMANDS));
   if embed_manifest_by_linker() {

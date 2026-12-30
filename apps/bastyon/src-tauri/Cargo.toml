@@ -6,11 +6,11 @@
 # подменяют версии с crates.io через [patch.crates-io] ниже.
 [workspace]
 members = ["crates/bastyon-rns", "crates/bastyon-rns-jni", "crates/bastyon-mesh", "crates/bastyon-asr-jni", "crates/bastyon-tor", "crates/bastyon-tor-jni"]
-exclude = ["vendor/rns-net", "vendor/rns-crypto"]
+exclude = ["vendor/rns-net", "vendor/rns-crypto", "vendor/tauri-plugin-http"]
 
 [package]
 name = "app"
-version = "0.50.0"
+version = "0.51.0"
 description = "A Tauri App"
 authors = ["you"]
 license = ""
@@ -38,6 +38,9 @@ asr-file-source = []
 tauri-build = { version = "2.6.3", features = [] }
 
 [dependencies]
+mdns-sd = { version = "=0.17.1", default-features = false }
+rfd = { version = "0.16", default-features = false }
+sys-locale = "0.3"
 tempfile = "3"
 serde_json = "1.0"
 serde = { version = "1.0", features = ["derive"] }
@@ -52,7 +55,8 @@ tauri-plugin-log = "2"
 tauri-plugin-global-shortcut = "2"
 tauri-plugin-dialog = "2"
 tauri-plugin-fs = "2"
-tauri-plugin-http = "2"
+# Сохраняет причину сбоя входа в Matrix до сериализации ошибки. См. VENDORED.md.
+tauri-plugin-http = { path = "vendor/tauri-plugin-http", version = "=2.5.6" }
 tokio = { version = "1", features = ["full"] }
 
 # --- Tor stack ---

@@ -302,6 +302,9 @@ defineExpose({ replay: () => videoPlayerRef.value?.seekTo?.(0) })
       <ArticleBody v-if="full && rich" :content="post.content" :embed="embed" />
       <p
         v-else-if="fragments.length"
+        :data-post-selection="
+          full || (post.type !== 'article' && (!canExpand || expanded)) ? '' : undefined
+        "
         dir="auto"
         :class="{ teaser: !full && post.type === 'article' }"
         @click="openTeaser"

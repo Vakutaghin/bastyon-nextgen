@@ -397,6 +397,8 @@ jobs:
           dir="$(mktemp -d)"
           (cd "$dir" && "$OLDPWD/$img" --appimage-extract >/dev/null)
           root="$dir/squashfs-root"
+          python3 scripts/check-linux-abi.py --glibc 2.35 --glibcxx 3.4.30 "$root"
+          python3 scripts/check-linux-abi.py --glibc 2.34 --glibcxx 3.4.29 mesh-module/bastyon-mesh
           found="$(find "$root" -name 'libwayland-*.so*' -printf '%f ')"
           missing=""
           for p in playback app typefindfunctions isomp4 matroska videoparsersbad libav opus pulseaudio opengl; do
@@ -418,6 +420,10 @@ jobs:
           # нет: WebKitGTK требует только base и good. Пакет тянет его сам.
           deb="$(find src-tauri/target/release/bundle/deb -maxdepth 1 -name '*.deb' | head -n 1)"
           [ -n "$deb" ] || { echo "::error::Не найден собранный .deb" >&2; exit 1; }
+          deb_root="$(mktemp -d)"
+          dpkg-deb -x "$deb" "$deb_root"
+          python3 scripts/check-linux-abi.py --glibc 2.34 --glibcxx 3.4.29 "$deb_root/usr/bin"
+          rm -rf "$deb_root"
           if ! dpkg-deb -f "$deb" Depends | grep -q 'gstreamer1.0-libav'; then
             echo "::error::.deb не требует gstreamer1.0-libav — на обычной Ubuntu видео не заиграет" >&2
             exit 1
@@ -549,6 +555,52 @@ jobs:
         with:
           name: updater-${{ matrix.variant }}
           path: apps/bastyon/updater-${{ matrix.variant }}.json
+          if-no-files-found: error
+
+      # Reuse the exact frontend and pinned mesh binary from the regular Windows build.
+      # Keep its installer and signature out of the second build's output directory.
+      - name: Prepare WebView2 Fixed Runtime
+        if: matrix.platform == 'windows-latest'
+        shell: pwsh
+        run: |
+          Move-Item src-tauri/target/release/bundle/nsis "$env:RUNNER_TEMP/ordinary-nsis"
+          ./scripts/prepare-webview2.ps1
+
+      - name: Build Bastyon NextGen Compatible for Windows
+        if: matrix.platform == 'windows-latest'
+        shell: pwsh
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: pnpm tauri build --config src-tauri/tauri.compatible.conf.json
+
+      - name: Verify and upload Windows Compatible
+        if: matrix.platform == 'windows-latest'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $files = @(Get-ChildItem src-tauri/target/release/bundle/nsis/*-setup.exe)
+          if ($files.Count -ne 1) { throw 'Expected a single Compatible installer' }
+          $setup = $files[0]
+          $signature = (Get-Content -Raw "$($setup.FullName).sig").Trim()
+          if (!$signature -or $setup.Length -lt 200MB) { throw 'Missing signature or runtime' }
+          $contents = 7z l $setup.FullName
+          if ($LASTEXITCODE -ne 0 -or !($contents -match 'BastyonWebView2[\\/]msedgewebview2.exe')) {
+            throw 'Installer does not contain WebView2'
+          }
+          $asset = 'Windows-Bastyon-NextGen-Compatible-x64-setup.exe'
+          Copy-Item $setup.FullName $asset
+          $url = "https://github.com/$env:GITHUB_REPOSITORY/releases/download/$env:TAG/$asset"
+          @{ 'windows-x86_64' = @{ signature = $signature; url = $url } } |
+            ConvertTo-Json | Set-Content -Encoding utf8NoBOM compatible-x64.json
+          gh release upload "$env:TAG" $asset --clobber
+
+      - uses: actions/upload-artifact@v4
+        if: matrix.platform == 'windows-latest'
+        with:
+          name: compatible-x64
+          path: apps/bastyon/compatible-x64.json
           if-no-files-found: error
 
   android:
@@ -867,13 +919,18 @@ jobs:
           path: updater-records
           merge-multiple: true
 
-      - name: Upload latest.json and publish the release
+      - uses: actions/download-artifact@v4
+        with:
+          name: compatible-x64
+          path: compatible-records
+
+      - name: Upload manifests and publish the release
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
           node apps/bastyon/scripts/updater-manifest.mjs "$TAG" updater-records > latest.json
-          cat latest.json
-          gh release upload "$TAG" latest.json --clobber
+          node apps/bastyon/scripts/updater-manifest.mjs "$TAG" compatible-records compatible > latest-compatible.json
+          gh release upload "$TAG" latest.json latest-compatible.json --clobber
           gh release edit "$TAG" --draft=false --latest

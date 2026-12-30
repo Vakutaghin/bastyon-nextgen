@@ -19,6 +19,12 @@ What a post in the feed consists of and what you can do with it: read it in full
 
 **A repost** shows the original post inside, marked with whose it is. If the original post was deleted, it says **“Post deleted”** instead.
 
+## Select text to the end on Android
+
+Open the article or expand the full post. Touch and hold the first word you want to select, then choose **"Select to end"**. You may need to open the three-dot menu. The selection stops before the tags and comments.
+
+Tap the selected text to reopen the menu. You can copy the selection or use the text-to-speech option on your phone if available.
+
 ## Images
 
 Click an image to open the gallery full screen. Page through with the arrows — on screen or on the keyboard; the mouse wheel zooms the image. The **“Download image”** button at the top left saves it to your device: on a computer the app asks where to save the file, on a phone the file goes straight to Downloads, into the Download/Bastyon folder (on Android 7–9 the app asks where to save it). Close the gallery with the Esc key or the cross.
