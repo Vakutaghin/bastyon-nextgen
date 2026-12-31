@@ -38,6 +38,17 @@ describe('nodeCall', () => {
     expect(h.request.mock.calls[1]![0]).toMatchObject({ path: '/post/', pin: 'ab'.repeat(32) })
   })
 
+  it('missing result and wrong chain cannot establish a pin, explicit null is valid', async () => {
+    h.request
+      .mockResolvedValueOnce(reply({}))
+      .mockResolvedValueOnce(reply({ result: { chain: 'test' } }))
+      .mockResolvedValueOnce(reply({ result: null }))
+    await expect(nodeCall('1.2.3.4', 'getcomments', [])).rejects.toBeInstanceOf(NodeTransportError)
+    await expect(nodeCall('1.2.3.4', 'getnodeinfo', [])).rejects.toBeInstanceOf(NodeTransportError)
+    expect(pinOf('1.2.3.4:38881')).toBeNull()
+    await expect(nodeCall('1.2.3.4', 'getcomments', [])).resolves.toBeNull()
+  })
+
   it('ошибка ноды — её объект с httpStatus, как от прокси', async () => {
     h.request.mockResolvedValue(
       reply({ result: null, error: { code: -26, message: 'min relay fee not met' } }, 500)

@@ -18,13 +18,13 @@ Besides the nodes, the app talks to the [Matrix](glossary.md#matrix) chat server
 
 In the desktop and Android apps, **“Settings”** → **“System”** → **“Network connection”** lets you choose how the app goes online. The same switch is in the menu of the [Tor](tor.md) icon in the header, as a separate block above Tor:
 
-- **“Auto”** (the default) — through a proxy, and if none answers, for example because they are blocked, directly to nodes. While the app works directly, it checks the proxies every minute, when the network changes and when you come back to the app, and switches back as soon as a proxy answers. A failure while the app is in the background or has just been reopened does not count: the phone may have had no network then;
+- **“Auto”** (the default) — through a proxy, and if none answers, for example because they are blocked, directly to nodes. While the app works directly, it checks the proxies every minute, when the network changes and when you come back to the app, and switches back after a valid main-chain RPC response. A failure while the app is in the background or has just been reopened does not count: the phone may have had no network then;
 - **“Proxy”** — only through proxies;
 - **“Direct to nodes”** — always to nodes.
 
 Under the switch you can see how requests go right now and how many nodes are connected.
 
-Directly, the app connects to nodes on their secure ports: 38881 for requests and 8887 for live updates. The connection is encrypted: your provider sees that you connected to a node but not what you read. Every node has its own certificate. The app remembers it on first contact, and if a different certificate later shows up at the same address, it stops using that node. The wallet balance and coins are cross-checked with two or three nodes.
+Directly, the app connects to nodes on their secure ports: 38881 for requests and 8887 for live updates. The connection is encrypted: your provider sees that you connected to a node but not what you read. Every node has its own certificate. The app remembers it on first contact, and if a different certificate later shows up at the same address, it stops using that node. Feed reading can start with a single main-chain node. Settings indicates when there is no cross-check. Wallet reads through nodes require two matching replies. In case of disagreement or a single reply, the app does not use disputed coins. An earlier account balance loaded in this tab is shown with its timestamp if available.
 
 Keep in mind:
 
@@ -32,12 +32,14 @@ Keep in mind:
 - the node sees your IP address, while through a proxy only the proxy saw it;
 - signing up a new account, post translation and link previews exist only on the proxy and do not work without it. Images and videos still upload: the app remembers the video servers;
 - the browser has no direct connection, only the apps do;
-- with [Tor](tor.md) on, the choice does not apply: everything goes through Tor to the proxies.
+- with [Tor](tor.md) on, Auto can use nodes via Tor for public reads and notifications when proxies fail. Checking wallet coins and broadcasting transactions still require a proxy via Tor. The app never switches to a direct node connection outside Tor.
 
 <details>
 <summary>How the app picks nodes</summary>
 
-The app ships with a list of nodes that have a secure port. It learns new nodes from the proxy while the proxy is reachable, and from the nodes themselves. Nodes are asked several at a time, and the choice ends when three agree. The app does not trust the block height of a single node: a node fits if it is no more than two blocks behind a height confirmed by at least two nodes and has the same block hash. Requests go to the fastest node, the rest are spares. Nodes are picked again every 10 minutes or when the working ones stop answering.
+The app ships with a list of nodes that have a secure port. It learns new nodes from the proxy while the proxy is reachable, and from the nodes themselves. The app probes several nodes at a time and continues comparing their heights and block hashes in the background. It allows a lag of two blocks and excludes ties between conflicting hashes at the same height. It checks nodes again after 10 minutes, on network changes or after losing the working nodes.
+
+Ordinary reads have a total budget of 15 seconds without Tor or 45 seconds once Tor is ready. Some methods specify their own limits. If no route works, the app can show a saved feed with its timestamp. You can retry manually.
 
 </details>
 

@@ -188,8 +188,6 @@ export async function sendTransactionWithMessage(
       options: { auth: true, noFailover: true, timeout: BROADCAST_TIMEOUT_MS },
     })
 
-    debugLog('[sendTransaction] Raw response:', JSON.stringify(response).substring(0, 500))
-
     const txid = txidFromResponse(response)
     if (txid) return announce(txid)
 
@@ -215,18 +213,15 @@ export async function sendTransactionWithMessage(
         debugLog('[sendTransaction] timeout, but tx is visible on the node:', localTxid)
         return announce(localTxid)
       }
-      console.error('[sendTransaction] Broadcast timed out, tx not visible:', localTxid, error)
       throw new BroadcastStatusUnknownError(localTxid, error)
     }
 
     // Отказ консенсуса или mempool — с причиной на языке интерфейса и кодом ноды.
     const reject = toNodeRejectError(error)
     if (reject) {
-      console.error('[sendTransaction] Node rejected the transaction:', reject.code, error)
       throw reject
     }
 
-    console.error('[sendTransaction] Error details:', error)
     if (error instanceof Error) {
       throw new Error(`Failed to send transaction: ${error.message}`, { cause: error })
     }

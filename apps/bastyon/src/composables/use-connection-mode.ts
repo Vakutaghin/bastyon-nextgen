@@ -15,6 +15,10 @@ export function useConnectionMode() {
   const torOn = computed(() => tor.wantsTor)
 
   const status = computed(() => {
+    if (state.route === 'direct' && state.nodes === 1 && (!torOn.value || tor.isReady))
+      return t(torOn.value ? 'settings.network.statusTorSingle' : 'settings.network.statusSingle')
+    if (torOn.value && tor.isReady && state.route === 'direct' && state.nodes)
+      return t('settings.network.statusTorNodes', { n: state.nodes })
     if (torOn.value) return t('settings.network.statusTor')
     if (state.route === null) return t('settings.network.statusChecking')
     if (state.route === 'proxy') return t('settings.network.statusProxy')

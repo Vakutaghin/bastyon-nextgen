@@ -10,6 +10,8 @@
  * — по скорости ответа; запросы идут к первой, остальные — запасные.
  */
 
+import { torRoutingMode } from '@/helpers/tor/tor-gate'
+import { onTorRouteChange } from '@/helpers/tor/route-lifetime'
 import servers from '@nextgen/pocketnet/servers'
 import { connectionState } from './connection-state'
 import { nodeCall } from './node-call'
@@ -125,19 +127,22 @@ export function agreeingNodes(probes: readonly NodeProbe[]): NodeProbe[] {
   const near = (h: number) => probes.filter((p) => Math.abs(p.height - h) <= MAX_LAG)
   const top = heights.find((h) => near(h).length >= 2) ?? heights[0]!
   let good = near(top).filter((p) => p.height <= top)
-  // На одной высоте хэш блока один: меньшинство с другим хэшем — не та цепочка.
-  const atTop = good.filter((p) => p.height === top)
-  const votes = new Map<string, number>()
-  for (const p of atTop) votes.set(p.hash, (votes.get(p.hash) ?? 0) + 1)
-  if (votes.size > 1) {
-    const best = [...votes.entries()].sort((a, b) => b[1] - a[1])[0]![0]
-    good = good.filter((p) => p.height !== top || p.hash === best)
+  // Compare hashes only at equal heights, including lagging nodes.
+  for (const height of new Set(good.map((p) => p.height))) {
+    const votes = new Map<string, number>()
+    for (const p of good) if (p.height === height) votes.set(p.hash, (votes.get(p.hash) ?? 0) + 1)
+    if (votes.size < 2) continue
+    const ranked = [...votes.entries()].sort((a, b) => b[1] - a[1])
+    const best = ranked[0]![1] === ranked[1]![1] ? null : ranked[0]![0]
+    good = good.filter((p) => p.height !== height || p.hash === best)
   }
   return good.sort((a, b) => a.ms - b.ms)
 }
 
 let working: { hosts: string[]; at: number } | null = null
-let selecting: Promise<string[]> | null = null
+let selecting: { full: Promise<string[]>; first: Promise<string[]>; stop: AbortController } | null =
+  null
+const recentlyDead = new Set<string>()
 const failedAt = new Map<string, number>()
 /** Ноды, сменившие сертификат: до перезапуска не спрашиваем. */
 const rejected = new Set<string>()
@@ -164,13 +169,14 @@ function candidates(now: number): string[] {
   return fresh.length || now - silentAt < RETRY_ALL_MS ? fresh : known
 }
 
-async function probe(host: string, signal: AbortSignal): Promise<NodeProbe | null> {
+async function probe(host: string, signal: AbortSignal, tor: boolean): Promise<NodeProbe | null> {
   const startedAt = Date.now()
   try {
     const info = (await nodeCall(host, 'getnodeinfo', [], {
-      timeoutMs: PROBE_TIMEOUT_MS,
+      timeoutMs: tor ? 12_000 : PROBE_TIMEOUT_MS,
       signal,
     })) as { chain?: unknown; lastblock?: { height?: unknown; hash?: unknown } } | null
+    if (signal.aborted) return null
     const height = Number(info?.lastblock?.height)
     const hash = info?.lastblock?.hash
     if (info?.chain !== 'main' || !Number.isFinite(height) || typeof hash !== 'string') {
@@ -186,29 +192,43 @@ async function probe(host: string, signal: AbortSignal): Promise<NodeProbe | nul
   }
 }
 
-async function select(): Promise<string[]> {
-  const list = candidates(Date.now())
+async function select(stop: AbortController, first: (hosts: string[]) => void): Promise<string[]> {
+  const mode = await torRoutingMode()
+  if (stop.signal.aborted || (mode !== 'direct' && mode !== 'tor'))
+    throw new DOMException('Route changed', 'AbortError')
+  const tor = mode === 'tor'
+  const list = candidates(Date.now()).slice(0, tor ? 9 : 64)
+  const limit = tor ? 3 : CONCURRENCY
   const probes: NodeProbe[] = []
-  const stop = new AbortController()
   connectionState.selecting = true
   try {
     await new Promise<void>((resolve) => {
       let next = 0
       let active = 0
       let grace: ReturnType<typeof setTimeout> | null = null
+      const deadline = setTimeout(() => finish(), tor ? 20000 : 8500)
       const finish = () => {
+        clearTimeout(deadline)
+        stop.signal.removeEventListener('abort', finish)
         if (grace) clearTimeout(grace)
         stop.abort()
         resolve()
       }
       const launch = () => {
-        while (!stop.signal.aborted && active < CONCURRENCY && next < list.length) {
+        while (!stop.signal.aborted && active < limit && next < list.length) {
           const host = list[next++]!
           active++
-          void probe(host, stop.signal).then((p) => {
+          void probe(host, stop.signal, tor).then((p) => {
             active--
             if (stop.signal.aborted) return
-            if (p) probes.push(p)
+            if (p) {
+              probes.push(p)
+              if (probes.length === 1) {
+                connectionState.node = p.host
+                connectionState.nodes = 1
+                first([p.host])
+              }
+            }
             if (!grace && agreeingNodes(probes).length >= ENOUGH) {
               grace = setTimeout(finish, GRACE_MS)
             }
@@ -219,17 +239,20 @@ async function select(): Promise<string[]> {
         }
         if (!stop.signal.aborted && next >= list.length && active === 0) finish()
       }
+      stop.signal.addEventListener('abort', finish, { once: true })
       launch()
     })
   } finally {
-    connectionState.selecting = false
+    if (selecting?.stop === stop) connectionState.selecting = false
   }
-
-  const hosts = agreeingNodes(probes)
+  if (selecting?.stop !== stop) throw new DOMException('Route changed', 'AbortError')
+  const hosts = agreeingNodes(probes.filter((p) => !recentlyDead.has(p.host)))
     .slice(0, WORKING)
     .map((p) => p.host)
   connectionState.selectFailed = !hosts.length
   if (!hosts.length) {
+    working = null
+    publish()
     // Спрашивать было некого — это не новое молчание, отсчёт не сдвигаем.
     if (list.length) silentAt = Date.now()
     throw new NoDirectNodesError()
@@ -237,7 +260,7 @@ async function select(): Promise<string[]> {
   working = { hosts, at: Date.now() }
   writeStored({ good: hosts })
   publish()
-  void learnFromPeers(hosts[0]!)
+  if (!tor) void learnFromPeers(hosts[0]!)
   return hosts
 }
 
@@ -263,18 +286,31 @@ async function learnFromPeers(host: string, now = Date.now()): Promise<void> {
 }
 
 /** Рабочие ноды, лучшая первой; при необходимости выбирает заново. */
-export function directNodes(): Promise<string[]> {
+export function directNodes(quick = false): Promise<string[]> {
   if (working && working.hosts.length && Date.now() - working.at < WORKING_TTL_MS) {
     return Promise.resolve([...working.hosts])
   }
-  selecting ??= select().finally(() => {
-    selecting = null
-  })
-  return selecting
+  if (!selecting) {
+    recentlyDead.clear()
+    const stop = new AbortController()
+    let publishFirst!: (hosts: string[]) => void
+    const first = new Promise<string[]>((resolve) => {
+      publishFirst = resolve
+    })
+    const full = select(stop, publishFirst).finally(() => {
+      if (selecting?.stop === stop) selecting = null
+    })
+    selecting = { stop, full, first }
+  }
+  const { first, full } = selecting
+  return quick
+    ? Promise.race([first, full]).then((hosts) => (recentlyDead.has(hosts[0]!) ? full : hosts))
+    : full
 }
 
 /** Нода не ответила: убрать из рабочих, а кончились — выбрать заново. */
 export function markNodeDead(host: string): void {
+  if (selecting) recentlyDead.add(host)
   failedAt.set(host, Date.now())
   if (!working) return
   working = { ...working, hosts: working.hosts.filter((h) => h !== host) }
@@ -288,11 +324,27 @@ export function markNodeRejected(host: string): void {
   markNodeDead(host)
 }
 
-/** Сброс для тестов. */
-export function resetDirectNodesForTests(): void {
-  working = null
+export function pendingNodes() {
+  return selecting?.full
+}
+
+/** Новая сеть: обнуляем доступность, но сохраняем отказы по сертификату. */
+export function refreshDirectNodes(): void {
+  const pending = selecting
   selecting = null
+  pending?.stop.abort()
+  working = null
+  connectionState.selecting = false
+  connectionState.selectFailed = false
+  silentAt = 0
   failedAt.clear()
+  publish()
+}
+
+onTorRouteChange(refreshDirectNodes)
+
+export function resetDirectNodesForTests(): void {
+  refreshDirectNodes()
   rejected.clear()
   silentAt = 0
   publish()

@@ -38,6 +38,7 @@ describe('TorModuleSection', () => {
     mocks.installed = true
     mocks.invoke.mockImplementation(async (cmd: string) => {
       if (cmd === 'tor_installed') return mocks.installed
+      if (cmd === 'tor_import_bundle') return (mocks.installed = true)
       if (cmd === 'tor_uninstall') mocks.installed = false
       return undefined
     })
@@ -55,6 +56,16 @@ describe('TorModuleSection', () => {
     expect(text()).toContain('Не скачан')
     expect(text()).toContain('Скачается сам при первом включении Tor.')
     expect(button('Удалить')).toBeUndefined()
+  })
+
+  it('imports a local archive and refreshes the installed state', async () => {
+    mocks.installed = false
+    await mountSection()
+    button('Установить Tor из файла')!.click()
+    await vi.dynamicImportSettled()
+    await flushPromises()
+    expect(mocks.invoke).toHaveBeenCalledWith('tor_import_bundle')
+    expect(useTorStore().installed).toBe(true)
   })
 
   it('включён — «Удалить» недоступна, пока его не выключат', async () => {

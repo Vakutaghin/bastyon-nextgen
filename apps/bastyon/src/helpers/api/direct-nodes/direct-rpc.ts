@@ -16,11 +16,12 @@
  * у трёх нод, и берётся ответ, на котором сошлись две.
  */
 
+import { checkRoute } from '@/helpers/tor/route-lifetime'
 import { getRpcPath, isLogicError, isTimeout500, nodePath } from '@nextgen/pocketnet/network'
 import type { T_RpcRequestParams } from '../types/request'
 import { NodePinMismatchError } from './native-link'
 import { nodeCall, NodeTransportError } from './node-call'
-import { directNodes, markNodeDead, markNodeRejected } from './node-pool'
+import { directNodes, pendingNodes, markNodeDead, markNodeRejected } from './node-pool'
 
 const DEFAULT_TIMEOUT_MS = 30_000
 /**
@@ -73,25 +74,10 @@ function retryable(host: string, error: unknown): boolean {
 
 function allFailed(lastError: unknown): Error {
   const message = lastError instanceof Error ? lastError.message : String(lastError ?? 'unknown')
-  return new Error(`All direct nodes failed. Last error: ${message}`, { cause: lastError })
-}
-
-async function withFailover(
-  method: string,
-  params: unknown,
-  timeoutMs: number,
-  signal?: AbortSignal
-): Promise<unknown> {
-  let lastError: unknown = null
-  for (const host of await directNodes()) {
-    try {
-      return await nodeCall(host, method, params, { timeoutMs, signal })
-    } catch (error) {
-      if (!retryable(host, error)) throw error
-      lastError = error
-    }
-  }
-  throw allFailed(lastError)
+  return Object.assign(
+    new Error(`All direct nodes failed. Last error: ${message}`, { cause: lastError }),
+    { nodesUnavailable: true }
+  )
 }
 
 /**
@@ -104,8 +90,9 @@ async function hedged(
   timeoutMs: number,
   signal?: AbortSignal
 ): Promise<unknown> {
-  const hosts = await directNodes()
+  const hosts = [...(await directNodes(true))]
   return new Promise((resolve, reject) => {
+    let pending = hosts.length === 1 ? pendingNodes() : undefined
     const controllers: AbortController[] = []
     let next = 0
     let active = 0
@@ -128,7 +115,7 @@ async function hedged(
       timer = null
       if (done) return
       if (next >= hosts.length) {
-        if (active === 0) finish(() => reject(allFailed(lastError)))
+        if (!pending && active === 0) finish(() => reject(allFailed(lastError)))
         return
       }
       const host = hosts[next++]!
@@ -149,6 +136,19 @@ async function hedged(
       )
       if (next < hosts.length) timer = setTimeout(launch, HEDGE_MS)
     }
+    void pending?.then(
+      (others) => {
+        if (done) return
+        pending = undefined
+        hosts.push(...others.filter((host) => !hosts.includes(host)))
+        if (!active) launch()
+        else if (next < hosts.length) timer = setTimeout(launch, HEDGE_MS)
+      },
+      () => {
+        pending = undefined
+        if (!active) launch()
+      }
+    )
     launch()
   })
 }
@@ -156,11 +156,14 @@ async function hedged(
 /** Одна попытка у лучшей ноды: транзакцию второй раз не отправляем. */
 async function once(method: string, params: unknown, timeoutMs: number, signal?: AbortSignal) {
   const [host] = await directNodes()
+  if (signal) checkRoute(signal)
   if (!host) throw allFailed(null)
   try {
     return await nodeCall(host, method, params, { timeoutMs, signal })
   } catch (error) {
     retryable(host, error)
+    if (error instanceof NodeTransportError && nodePath(method) === '/post/')
+      throw Object.assign(error, { delivery: 'unknown' })
     throw error
   }
 }
@@ -192,46 +195,69 @@ export function canonical(value: unknown): string {
  * не самую медленную: на тяжёлом адресе ноды отвечают от 1 до 7 с). Не
  * совпали — спрашиваем остальных по одной.
  */
+export class NodeConsensusError extends Error {
+  override readonly name = 'NodeConsensusError'
+  constructor(readonly reason: 'single' | 'conflict') {
+    super('node_consensus_' + reason)
+  }
+}
+
 async function quorum(method: string, params: unknown, timeoutMs: number, signal?: AbortSignal) {
-  const hosts = await directNodes()
-  if (hosts.length < 2) return withFailover(method, params, timeoutMs)
-
-  const answers: Array<{ key: string; value: unknown }> = []
-  let lastError: unknown = null
-  const majority = () => answers.find((a) => answers.filter((b) => b.key === a.key).length >= 2)
-  const ask = async (host: string): Promise<void> => {
-    try {
-      const value = await nodeCall(host, method, params, { timeoutMs, signal })
-      answers.push({ key: canonical(value), value })
-    } catch (error) {
-      if (!retryable(host, error)) throw error
-      lastError = error
+  const hosts = [...new Set(await directNodes())]
+  if (signal) checkRoute(signal)
+  if (hosts.length < 2) throw new NodeConsensusError('single')
+  const controller = new AbortController()
+  const cancel = () => controller.abort()
+  signal?.addEventListener('abort', cancel, { once: true })
+  const answers = new Map<string, unknown>()
+  let lastError: unknown
+  try {
+    for (let i = 0; i < hosts.length && answers.size < 3; ) {
+      // Replace failed voters only. Never let a later 2:2 split be decided by latency.
+      const next = hosts.slice(i, i + 3 - answers.size)
+      i += next.length
+      const result = await new Promise<{ value: unknown } | null>((resolve, reject) => {
+        let pending = next.length
+        for (const host of next) {
+          nodeCall(host, method, params, { timeoutMs, signal: controller.signal })
+            .then((value) => {
+              if (controller.signal.aborted) return
+              if (
+                method === 'txunspent'
+                  ? !Array.isArray(value)
+                  : !value || typeof value !== 'object' || Array.isArray(value)
+              ) {
+                throw new NodeTransportError(host, 'invalid wallet response')
+              }
+              // A mempool output (0 confirmations) is not equivalent to
+              // a confirmed output even when ordinary block heights differ.
+              const key = canonical(
+                method === 'txunspent' && Array.isArray(value)
+                  ? value.map((coin) => [coin, Number(coin?.confirmations) === 0])
+                  : value
+              )
+              if (answers.has(key)) resolve({ value: answers.get(key) })
+              else answers.set(key, value)
+            })
+            .catch((error) => {
+              if (controller.signal.aborted) return
+              if (!retryable(host, error)) reject(error)
+              lastError = error
+            })
+            .finally(() => {
+              if (--pending === 0) resolve(null)
+            })
+        }
+      })
+      if (signal) checkRoute(signal)
+      if (result) return result.value
     }
+    if (answers.size) throw new NodeConsensusError(answers.size > 1 ? 'conflict' : 'single')
+    throw allFailed(lastError)
+  } finally {
+    signal?.removeEventListener('abort', cancel)
+    cancel()
   }
-
-  const first = hosts.slice(0, 3)
-  await new Promise<void>((resolve, reject) => {
-    let left = first.length
-    for (const host of first) {
-      ask(host).then(() => {
-        left -= 1
-        if (majority() || left === 0) resolve()
-      }, reject)
-    }
-  })
-  for (const host of hosts.slice(3)) {
-    if (majority()) break
-    await ask(host)
-  }
-  const agreed = majority()
-  if (agreed) return agreed.value
-  if (answers[0]) {
-    // Не сошлись — чаще всего это свежая транзакция, которую одни ноды уже
-    // видят, а другие ещё нет. Берём ответ самой быстрой.
-    console.warn(`[direct] ${method}: nodes disagree`)
-    return answers[0].value
-  }
-  throw allFailed(lastError)
 }
 
 async function withUsers(
@@ -278,18 +304,22 @@ export async function directRpc(
   const timeoutMs = options.timeout ?? DEFAULT_TIMEOUT_MS
 
   let data: unknown
-  if (typeof options.node === 'string' && options.node) {
+  if (signal) checkRoute(signal)
+  if (QUORUM_METHODS.has(method)) {
+    data = await quorum(method, parameters, timeoutMs, signal)
+  } else if (typeof options.node === 'string' && options.node) {
     // Ноду назвали сами (обход сети в обозревателе) — только она.
     const host = options.node.replace(/:\d+$/, '')
     data = await nodeCall(host, method, parameters, { timeoutMs, signal })
-  } else if (options.noFailover === true) {
+  } else if (
+    options.noFailover === true ||
+    nodePath(method) === '/post/' ||
+    method === 'sendcomment' ||
+    method === 'signrawtransactionwithkey'
+  ) {
     data = await once(method, parameters, timeoutMs, signal)
-  } else if (QUORUM_METHODS.has(method)) {
-    data = await quorum(method, parameters, timeoutMs, signal)
-  } else if (nodePath(method) === '/public/') {
-    data = await hedged(method, parameters, timeoutMs, signal)
   } else {
-    data = await withFailover(method, parameters, timeoutMs, signal)
+    data = await hedged(method, parameters, timeoutMs, signal)
   }
 
   if (

@@ -15,12 +15,12 @@
  * вернулось (система могла отрезать ему сеть, телефон её ещё поднимает), и
  * когда молчат и ноды — значит, сети нет вовсе.
  *
- * С включённым Tor режим не действует: запросы идут через Tor к прокси, а
- * мимо Tor приложение ничего не отправляет. В браузере прямого подключения
+ * С Tor запасной путь к нодам доступен в Авто только через Tor. В браузере прямого подключения
  * нет вовсе — только в приложениях.
  */
 
 import servers from '@nextgen/pocketnet/servers'
+import { onTorRouteChange } from '@/helpers/tor/route-lifetime'
 import { torRoutingMode } from '@/helpers/tor/tor-gate'
 import {
   isAppInBackground,
@@ -31,7 +31,12 @@ import {
 import { anyProxyAlive } from '../node-selector'
 import { isOfflineNow } from '@nextgen/pocketnet/network'
 import type { ServerEndpoint } from '../rpc-retry'
-import { connectionState, type ConnectionMode, type ConnectionRoute } from './connection-state'
+import {
+  invalidateReads,
+  connectionState,
+  type ConnectionMode,
+  type ConnectionRoute,
+} from './connection-state'
 import { isNodeLinkAvailable } from './native-link'
 import { directNodes } from './node-pool'
 
@@ -59,6 +64,7 @@ let autoRoute: ConnectionRoute | null = null
 let deciding: Promise<ConnectionRoute> | null = null
 let recheckTimer: ReturnType<typeof setInterval> | null = null
 let rechecking = false
+let epoch = 0
 const listeners = new Set<(route: ConnectionRoute) => void>()
 
 /** Подписка на смену маршрута (сокет уведомлений переподключается). */
@@ -89,25 +95,32 @@ export function directAvailable(): boolean {
 
 export async function connectionRoute(): Promise<ConnectionRoute> {
   if (!isNodeLinkAvailable()) return setRoute('proxy')
-  if ((await torRoutingMode()) !== 'direct') return setRoute('proxy')
+  const version = epoch
+  const transport = await torRoutingMode()
+  if (version !== epoch) throw new DOMException('Route changed', 'AbortError')
+  if (transport !== 'direct' && (transport !== 'tor' || connectionState.mode !== 'auto'))
+    return setRoute('proxy')
   const mode = connectionState.mode
   if (mode !== 'auto') return setRoute(mode)
   if (autoRoute) return setRoute(autoRoute)
-  deciding ??= decide().finally(() => {
-    deciding = null
-  })
+  if (!deciding) {
+    const request = decide(epoch).finally(() => {
+      if (deciding === request) deciding = null
+    })
+    deciding = request
+  }
   return deciding
 }
 
 /** Отвечает ли напрямую хоть одна нода (выбор рабочих нод кэшируется). */
 async function nodesAnswer(): Promise<boolean> {
-  return directNodes().then(
+  return directNodes(true).then(
     (hosts) => hosts.length > 0,
     () => false
   )
 }
 
-async function decide(): Promise<ConnectionRoute> {
+async function decide(version: number): Promise<ConnectionRoute> {
   // Устройство без сети: ни прокси, ни 47 нод не пингуем и ничего не решаем —
   // решит первый запрос после возврата сети (autoRoute остаётся пустым).
   if (isOfflineNow()) return setRoute('proxy')
@@ -115,8 +128,10 @@ async function decide(): Promise<ConnectionRoute> {
   // появится, сбой запроса решит заново (reportProxiesUnreachable).
   const alive = await anyProxyAlive(PROXIES).catch(() => undefined)
   // An interrupted probe says nothing about proxy availability.
+  if (version !== epoch) throw new DOMException('Route changed', 'AbortError')
   if (alive === undefined) return setRoute('proxy')
   const direct = !alive && (await nodesAnswer())
+  if (version !== epoch) throw new DOMException('Route changed', 'AbortError')
   // Пока проверяли, режим могли сменить.
   if (connectionState.mode !== 'auto') return setRoute(connectionState.mode)
   autoRoute = direct ? 'direct' : 'proxy'
@@ -124,12 +139,12 @@ async function decide(): Promise<ConnectionRoute> {
   return setRoute(autoRoute)
 }
 
-/** Может ли запрос уйти к нодам, если прокси не отвечают: «Авто», без Tor, в приложении. */
+/** Может ли запрос уйти к нодам, если прокси не отвечают: «Авто», в приложении, с сохранением выбора Tor. */
 export async function mayFallBackToDirect(): Promise<boolean> {
   return (
     connectionState.mode === 'auto' &&
     isNodeLinkAvailable() &&
-    (await torRoutingMode()) === 'direct'
+    ['tor', 'direct'].includes(await torRoutingMode())
   )
 }
 
@@ -147,12 +162,12 @@ function failureDoesNotCount(): boolean {
  * режиме «Авто» дальше идём напрямую, если ноды отвечают; false — нельзя.
  */
 export async function reportProxiesUnreachable(): Promise<boolean> {
-  if (!(await mayFallBackToDirect())) return false
+  const version = epoch
+  if (!(await mayFallBackToDirect()) || version !== epoch) return false
   if (autoRoute === 'direct') return true
   if (failureDoesNotCount() || !(await nodesAnswer())) return false
   // Пока спрашивали ноды, режим могли сменить, а другой запрос — уже уйти к ним.
-  if (connectionState.mode !== 'auto' || failureDoesNotCount()) return false
-  if (connectionState.route === 'direct') return true
+  if (version !== epoch || connectionState.mode !== 'auto' || failureDoesNotCount()) return false
   autoRoute = 'direct'
   setRoute('direct')
   startRecheck()
@@ -166,9 +181,8 @@ export function setConnectionMode(mode: ConnectionMode): void {
     // не запомнится до перезапуска
   }
   connectionState.mode = mode
-  autoRoute = null
-  stopRecheck()
-  void connectionRoute()
+  resetRoute()
+  void connectionRoute().catch(() => {})
 }
 
 const onOnline = () => void recheck()
@@ -211,8 +225,9 @@ export async function recheck(): Promise<void> {
   }
   if (rechecking) return
   rechecking = true
+  const version = epoch
   try {
-    if (!(await anyProxyAlive(PROXIES).catch(() => undefined))) return
+    if (!(await anyProxyAlive(PROXIES, true).catch(() => undefined)) || version !== epoch) return
     if (connectionState.mode !== 'auto' || autoRoute !== 'direct') return
     autoRoute = 'proxy'
     stopRecheck()
@@ -222,7 +237,16 @@ export async function recheck(): Promise<void> {
   }
 }
 
-/** Сброс для тестов. */
+export function resetRoute() {
+  epoch++
+  invalidateReads()
+  deciding = null
+  autoRoute = null
+  stopRecheck()
+}
+
+onTorRouteChange(resetRoute)
+
 export function resetConnectionRouteForTests(): void {
   stopRecheck()
   autoRoute = null

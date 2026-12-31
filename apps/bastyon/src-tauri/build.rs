@@ -19,6 +19,7 @@ const COMMANDS: &[&str] = &[
   "tor_confirm_route",
   "tor_status",
   "tor_installed",
+  "tor_import_bundle",
   "tor_uninstall",
   "tor_start",
   "tor_stop",

@@ -969,7 +969,7 @@ mod tests {
         if std::env::var("BASTYON_TOR_KEEP_CACHE").is_err() {
             let _ = std::fs::remove_file(root.join(CACHE_FILE));
         }
-        println!("cache at start: {:?}", load_cache(&root));
+        println!("cache at start: {}", load_cache(&root).is_some());
         println!(
             "timezone {:?} -> {:?}",
             iana_time_zone::get_timezone(),
@@ -990,15 +990,18 @@ mod tests {
         }
 
         let mgr = crate::testing::manager(crate::state::TorPaths::from_root(root.clone()));
+        // Like start_if_current: the monitor ignores a child from another generation.
+        mgr.confirm_route(true);
+        let gen = mgr.start_gen.fetch_add(1, Ordering::SeqCst) + 1;
         {
             let mut st = mgr.state.write().await;
+            st.generation = gen;
             st.bridge_kind = kind;
             if let Some((socks, control)) = crate::pick_free_port_pair() {
                 st.socks_port = socks;
                 st.control_port = control;
             }
         }
-        let gen = mgr.start_gen.fetch_add(1, Ordering::SeqCst) + 1;
         let mut task = {
             let mgr = mgr.clone();
             tokio::spawn(async move { supervise(&mgr, gen).await })

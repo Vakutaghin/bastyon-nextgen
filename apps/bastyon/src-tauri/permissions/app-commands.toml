@@ -20,6 +20,7 @@ permissions = [
   "allow-tor-confirm-route",
   "allow-tor-status",
   "allow-tor-installed",
+  "allow-tor-import-bundle",
   "allow-tor-uninstall",
   "allow-tor-start",
   "allow-tor-stop",

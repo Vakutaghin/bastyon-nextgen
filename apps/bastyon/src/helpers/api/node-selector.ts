@@ -19,7 +19,7 @@
  */
 
 import { appFetch } from './fetch-strategies'
-import { checkRoute, routeSignal } from '@/helpers/tor/route-lifetime'
+import { checkRoute, routeSignal, onTorRouteChange } from '@/helpers/tor/route-lifetime'
 import { torRoute, isTorNotReadyError } from '@/helpers/tor/tor-gate'
 import type { ServerEndpoint } from './rpc-retry'
 import { isOfflineNow } from '@nextgen/pocketnet/network'
@@ -94,7 +94,25 @@ function setCurrent(proxy: ServerEndpoint): void {
  * Health-пинг одной ноды: POST /ping с принудительным таймаутом через
  * AbortController. /ping у прокси лёгкий (≈0.4s) и отвечает 200 пока прокси жив.
  */
-async function probe(server: ServerEndpoint, timeoutMs = PROBE_TIMEOUT_MS): Promise<boolean> {
+const active = new Map<string, Promise<boolean>>()
+let generation = 0
+
+function probe(server: ServerEndpoint, timeoutMs = PROBE_TIMEOUT_MS, verifyRpc = false) {
+  const key = [server.host, server.port, timeoutMs, verifyRpc].join('|')
+  const pending = active.get(key)
+  if (pending) return pending
+  const request = sendProbe(server, timeoutMs, verifyRpc).finally(() => {
+    if (active.get(key) === request) active.delete(key)
+  })
+  active.set(key, request)
+  return request
+}
+
+async function sendProbe(
+  server: ServerEndpoint,
+  timeoutMs: number,
+  verifyRpc: boolean
+): Promise<boolean> {
   // Под Tor таймаут считается с готовности Tor: раньше 4 с истекали, пока он
   // подключался, и на каждом запуске все прокси выходили мёртвыми.
   const route = routeSignal()
@@ -106,14 +124,41 @@ async function probe(server: ServerEndpoint, timeoutMs = PROBE_TIMEOUT_MS): Prom
     mode === 'tor' ? Math.max(TOR_PROBE_TIMEOUT_MS, timeoutMs) : timeoutMs
   )
   try {
+    if (verifyRpc) {
+      const res = await appFetch(
+        'https://' + server.host + ':' + server.port + '/rpc/getnodeinfo',
+        {
+          method: 'POST',
+          redirect: 'manual',
+          credentials: 'omit',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ method: 'getnodeinfo', parameters: [] }),
+          signal: controller.signal,
+        }
+      )
+      if (!res.ok || res.redirected) return false
+      const body = await res.json()
+      if (body?.result !== 'success' || body.error) return false
+      const info = body.data
+      checkRoute(route)
+      return (
+        info?.chain === 'main' &&
+        Number.isSafeInteger(info.lastblock?.height) &&
+        info.lastblock.height > 0 &&
+        typeof info.lastblock.hash === 'string' &&
+        !!info.lastblock.hash
+      )
+    }
     const res = await appFetch(`https://${server.host}:${server.port}/ping`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json;charset=utf-8' },
       body: '{}',
+      redirect: 'manual',
+      credentials: 'omit',
       signal: controller.signal,
     })
     checkRoute(route)
-    return res.ok
+    return res.ok && !res.redirected
   } catch (e) {
     checkRoute(route)
     if (isTorNotReadyError(e)) throw e
@@ -135,6 +180,7 @@ async function probe(server: ServerEndpoint, timeoutMs = PROBE_TIMEOUT_MS): Prom
  * выбираем.
  */
 async function probeAll(proxies: ServerEndpoint[]): Promise<ServerEndpoint[]> {
+  const epoch = generation
   const results: (boolean | undefined)[] = proxies.map(() => undefined)
   await new Promise<void>((resolve, reject) => {
     let done = false
@@ -159,6 +205,7 @@ async function probeAll(proxies: ServerEndpoint[]): Promise<ServerEndpoint[]> {
   const pending = proxies.filter((_, i) => results[i] === undefined)
   const dead = proxies.filter((_, i) => results[i] === false)
 
+  if (epoch !== generation) throw new DOMException('Network changed', 'AbortError')
   if (live[0]) setCurrent(live[0])
 
   return live.length ? [...live, ...pending, ...dead] : proxies
@@ -187,9 +234,10 @@ export async function orderedProxies(proxies: ServerEndpoint[]): Promise<ServerE
   if (isOfflineNow()) return proxies
 
   if (!selectionInFlight) {
-    selectionInFlight = probeAll(proxies).finally(() => {
-      selectionInFlight = null
+    const request = probeAll(proxies).finally(() => {
+      if (selectionInFlight === request) selectionInFlight = null
     })
+    selectionInFlight = request
   }
   return selectionInFlight
 }
@@ -199,19 +247,25 @@ export async function orderedProxies(proxies: ServerEndpoint[]): Promise<ServerE
  * ответил никто (через PROBE_TIMEOUT_MS). Так режим «Авто» решает, идти ли к
  * нодам напрямую.
  */
-export function anyProxyAlive(proxies: ServerEndpoint[]): Promise<boolean> {
+export function anyProxyAlive(proxies: ServerEndpoint[], verifyRpc = false): Promise<boolean> {
   if (isOfflineNow()) return Promise.resolve(false)
+  const epoch = generation
   return new Promise((resolve, reject) => {
+    let found = false
     let left = proxies.length
     if (!left) {
       resolve(false)
       return
     }
     for (const proxy of proxies) {
-      void probe(proxy).then((ok) => {
+      void probe(proxy, PROBE_TIMEOUT_MS, verifyRpc).then((ok) => {
         left -= 1
-        if (ok) resolve(true)
-        else if (left === 0) resolve(false)
+        if (epoch !== generation) return reject(new DOMException('Network changed', 'AbortError'))
+        if (ok && !found) {
+          found = true
+          setCurrent(proxy)
+          resolve(true)
+        } else if (left === 0) resolve(false)
       }, reject)
     }
   })
@@ -243,9 +297,16 @@ export function markProxyDead(server: ServerEndpoint): void {
   }
 }
 
-/** Сброс состояния выбора (для тестов). */
-export function resetProxySelection(): void {
+export function forgetProxyHealth() {
+  active.clear()
   current = null
   selectionInFlight = null
+  generation++
+}
+onTorRouteChange(forgetProxyHealth)
+
+/** Сброс состояния выбора (для тестов). */
+export function resetProxySelection(): void {
+  forgetProxyHealth()
   writeStored(null)
 }

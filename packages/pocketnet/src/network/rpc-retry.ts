@@ -145,6 +145,8 @@ export async function retryWithBackoff<P, R>(
       // A caller ending a visit says nothing about proxy health.
       if (opts.signal?.aborted) throw new DOMException('Cancelled', 'AbortError')
       if (policy.isLocalError?.(error)) throw error
+      const status = (error as { httpStatus?: number } | null)?.httpStatus
+      if (status === 401 || status === 403 || status === 429) throw error
       // Для RPC: «логическая» ошибка ноды (валидация, дубль и т.п.) — другие
       // серверы дадут тот же ответ, не перебираем. Исключение — HTTP-500 с
       // timeout в теле: сетевой сбой под видом кода ошибки, продолжаем перебор.

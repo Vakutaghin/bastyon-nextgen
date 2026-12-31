@@ -21,6 +21,7 @@ export function extractErrorMessage(err: unknown): string {
   if (isOfflineError(err)) return t('common.offline')
   // Сеть есть, а прокси не отвечают и на пинг: связь проверяется сама.
   if (isUnreachableError(err)) return t('common.noConnection')
+  if ((err as Error).name === 'TorNotReadyError') return t('common.torNotReady')
   if (isNetworkUnreachable(err)) return t('common.networkUnavailable')
   if (err instanceof Error) return err.message
   if (typeof err === 'object') {
@@ -42,11 +43,19 @@ export function extractErrorMessage(err: unknown): string {
  * ошибка ноды с кодом): сеть есть, а до Bastyon не достучаться.
  */
 export function isNetworkUnreachable(err: unknown): boolean {
+  if (
+    (err as { nodesUnavailable?: boolean } | null)?.nodesUnavailable ||
+    ['ReadDeadlineError', 'NoDirectNodesError'].includes((err as Error)?.name)
+  )
+    return true
   if (!(err instanceof Error) || !/^All (RPC|HTTP) servers failed/.test(err.message)) return false
   const all = (err as { allErrors?: unknown }).allErrors
   return (
     Array.isArray(all) &&
     all.length > 0 &&
-    all.every((e) => !(e as { httpStatus?: unknown } | null)?.httpStatus)
+    all.every((e) => {
+      const status = (e as { httpStatus?: number } | null)?.httpStatus
+      return !status || [502, 503, 504].includes(status)
+    })
   )
 }

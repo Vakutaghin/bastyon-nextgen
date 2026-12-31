@@ -14,6 +14,8 @@
 
 import servers from '@nextgen/pocketnet/servers'
 import {
+  PUBLIC_METHODS,
+  POST_METHODS,
   requestRpc as sendRpc,
   requestGuard,
   rpcData,
@@ -31,7 +33,10 @@ import {
   connectionRoute,
   mayFallBackToDirect,
   reportProxiesUnreachable,
+  recheck,
 } from './direct-nodes/connection-route'
+import { bounded, ReadDeadlineError } from './read-budget'
+import { directNodes } from './direct-nodes/node-pool'
 import { directRpc } from './direct-nodes/direct-rpc'
 import { signRpcParamsIfNeeded, signHttpDataIfNeeded } from './request-signing'
 import { hasRpcTrafficListeners, reportRpcTraffic, respondingNode } from './rpc-traffic'
@@ -81,15 +86,23 @@ async function tryRpcRequest(
 }
 
 function requestRpc(params: T_RpcRequestParams, host: string, port: number, signal?: AbortSignal) {
-  return sendRpc(appFetch, params, { host, port }, signal, (error) => {
-    if (
-      !isTorNotReadyError(error) &&
-      params.options?.noFailover &&
-      !signal?.aborted &&
-      !isOfflineNow()
-    )
-      markProxyDead({ host, port })
-  })
+  return sendRpc(
+    appFetch,
+    params,
+    { host, port },
+    signal,
+    (error) => {
+      if (
+        !isTorNotReadyError(error) &&
+        params.options?.noFailover &&
+        !signal?.aborted &&
+        !isOfflineNow()
+      )
+        markProxyDead({ host, port })
+    },
+    30000,
+    PUBLIC_METHODS.has(params.method)
+  )
 }
 
 /**
@@ -208,8 +221,12 @@ export async function fetchHttp(params: HttpRequestParams): Promise<unknown> {
 export function warmUpProxies(): void {
   // Без сети пинговать некого: первый запрос после её возврата найдёт ноду сам.
   if (isOfflineNow()) return
-  void orderedProxies(servers.servers.production.proxy as ServerEndpoint[]).catch(() => {})
-  void connectionRoute().catch(() => {})
+  void connectionRoute()
+    .then((route) => {
+      if (route === 'proxy')
+        return orderedProxies(servers.servers.production.proxy as ServerEndpoint[])
+    })
+    .catch(() => {})
 }
 
 /** Все прокси упали по сети (а не ответили ошибкой ноды). */
@@ -218,7 +235,10 @@ function proxiesUnreachable(error: unknown): boolean {
   return (
     Array.isArray(all) &&
     all.length > 0 &&
-    all.every((e) => !(e as { httpStatus?: unknown } | null)?.httpStatus)
+    all.every((e) => {
+      const code = (e as { httpStatus?: number } | null)?.httpStatus
+      return !code || [502, 503, 504].includes(code)
+    })
   )
 }
 
@@ -248,49 +268,121 @@ async function routedRpc(
   if (signal?.aborted) throw new DOMException('Cancelled', 'AbortError')
   assertOnline(params.method, config?.host)
   // Wait once, before proxy selection, liveness checks and the wire timer.
-  await torRoute('RPC', signal)
+  const transport = await torRoute('RPC', signal)
   checkRoute(signal)
   if (config?.host && config?.port) {
     return tryRpcRequest(params, config.host, config.port, signal)
   }
 
-  const route = await connectionRoute()
+  const single =
+    params.options?.noFailover === true ||
+    POST_METHODS.has(params.method) ||
+    params.method === 'sendcomment' ||
+    params.method === 'signrawtransactionwithkey'
+  const read = !single && PUBLIC_METHODS.has(params.method)
+  const tor = transport === 'tor'
+  const run = (s: AbortSignal) => requestOnRoute(params, s, tor, read, single)
+  if (!read) return run(signal)
+  return bounded(signal, params.options?.timeout ?? (tor ? 45000 : 15000), run)
+}
+
+async function requestOnRoute(
+  params: T_RpcRequestParams,
+  signal: AbortSignal,
+  tor: boolean,
+  read: boolean,
+  single: boolean
+) {
+  // The Tor node transport is enabled for public reading only. A feed
+  // failover must not move a subsequent wallet operation or broadcast.
+  const torProxyOnly =
+    tor && (!read || params.method === 'txunspent' || params.method === 'getaddressinfo')
+  const route = torProxyOnly ? 'proxy' : await connectionRoute()
   checkRoute(signal)
-  if (route === 'direct') return directRpc(params, signal)
-
   const proxies = servers.servers.production.proxy as ServerEndpoint[]
-  // «Авто»: прокси перестали отвечать — запрос уходит к нодам, если те отвечают.
-  const fallback = await mayFallBackToDirect()
-
-  // Связи нет, и свежий пинг никого не нашёл — не перебираем (reachability).
-  if (!(await proxiesReachable(proxies))) return viaNodesOrUnreachable(params, fallback, signal)
-
-  // Неидемпотентные вызовы (бродкаст транзакции, V1): один сервер и никакого
-  // перебора — таймаут первой ноды не должен отправлять тот же hex второй.
-  if (params.options?.noFailover === true) {
+  const fallback = read && !torProxyOnly && !params.options?.node && (await mayFallBackToDirect())
+  checkRoute(signal)
+  const reverse = route === 'direct'
+  if (reverse) {
+    if (!fallback) return directRpc(params, signal)
+    try {
+      return await bounded(
+        signal,
+        tor ? 18000 : 6500,
+        (s) => directRpc(params, s),
+        () => anyProxyAlive(proxies, true)
+      )
+    } catch (error) {
+      checkRoute(signal)
+      const failed = error as { nodesUnavailable?: boolean; name?: string } | null
+      if (
+        !failed?.nodesUnavailable &&
+        failed?.name !== 'NoDirectNodesError' &&
+        !(error instanceof ReadDeadlineError)
+      )
+        throw error
+      if (!(await mayFallBackToDirect())) throw error
+    }
+  }
+  if (!reverse && !(await proxiesReachable(proxies))) {
+    return viaNodesOrUnreachable(params, fallback, signal)
+  }
+  if (single) {
     const [server] = await orderedProxies(proxies)
     checkRoute(signal)
     if (!server) throw new Error('No RPC servers available')
-    return tryRpcRequest(params, server.host, server.port, signal)
+    try {
+      return await tryRpcRequest(params, server.host, server.port, signal)
+    } catch (error) {
+      const e = error as { delivery?: string; httpStatus?: number; code?: unknown } | null
+      if (
+        POST_METHODS.has(params.method) &&
+        !e?.delivery &&
+        !isTorNotReadyError(error) &&
+        ((e?.httpStatus == null && e?.code == null) || [502, 503, 504].includes(e?.httpStatus ?? 0))
+      )
+        throw Object.assign(
+          new Error(error instanceof Error ? error.message : 'Broadcast response lost', {
+            cause: error,
+          }),
+          { delivery: 'unknown' }
+        )
+      throw error
+    }
   }
-
-  // Перебор сам кончается, когда на пинг не ответил ни один прокси: дальше —
-  // к нодам («Авто») или «связи нет», без таймаута каждого прокси.
-  try {
-    return await retryWithBackoff(params, {
+  const tryProxies = (s: AbortSignal) =>
+    retryWithBackoff(params, {
       servers: proxies,
       request: tryRpcRequest,
-      signal,
+      signal: s,
       isLogicErrorThrowable: true,
       protocolName: 'RPC',
       maxNodeTimeouts: params.options?.nodeTimeouts,
     })
+  try {
+    const response =
+      fallback && !reverse
+        ? await bounded(signal, tor ? 14000 : 4000, tryProxies, async () => {
+            if (!(await mayFallBackToDirect())) return false
+            checkRoute(signal)
+            return (await directNodes(true)).length > 0
+          })
+        : await tryProxies(signal)
+    checkRoute(signal)
+    if (reverse) {
+      // A successful application read may come from a different chain.
+      // Only a valid main-chain probe can change the shared route.
+      void recheck()
+    }
+    return response
   } catch (error) {
-    if (signal?.aborted) throw error
-    if (fallback && proxiesUnreachable(error) && (await reportProxiesUnreachable())) {
-      noteReachable()
-      checkRoute(signal)
-      return directRpc(params, signal)
+    checkRoute(signal)
+    if (!reverse && fallback && (error instanceof ReadDeadlineError || proxiesUnreachable(error))) {
+      if (await reportProxiesUnreachable()) {
+        checkRoute(signal)
+        noteReachable()
+        return directRpc(params, signal)
+      }
     }
     if (noProxyAnswered(error)) {
       noteUnreachable()
@@ -300,18 +392,15 @@ async function routedRpc(
   }
 }
 
-/**
- * Прокси молчат: в «Авто» — к нодам, если те отвечают (связь, значит, есть),
- * иначе — «связи нет».
- */
 async function viaNodesOrUnreachable(
   params: T_RpcRequestParams,
   fallback: boolean,
   signal: AbortSignal
 ): Promise<unknown> {
+  checkRoute(signal)
   if (fallback && (await reportProxiesUnreachable())) {
-    noteReachable()
     checkRoute(signal)
+    noteReachable()
     return directRpc(params, signal)
   }
   throw new UnreachableError(params.method)

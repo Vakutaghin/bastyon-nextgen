@@ -20,9 +20,14 @@ import { orderedProxies } from '@/helpers/api/node-selector'
 import type { ServerEndpoint } from '@/helpers/api/rpc-retry'
 import { debugLog } from '@/helpers/common/debug-log'
 import { isMobileAppInBackground, onAppForeground } from '@/helpers/common/app-foreground'
-import { connectionRoute, onRouteChange } from '@/helpers/api/direct-nodes/connection-route'
+import {
+  connectionRoute,
+  onRouteChange,
+  mayFallBackToDirect,
+} from '@/helpers/api/direct-nodes/connection-route'
 import { NODE_WSS_PORT } from '@/helpers/api/direct-nodes/node-call'
-import { directNodes, markNodeDead } from '@/helpers/api/direct-nodes/node-pool'
+import { connectionState } from '@/helpers/api/direct-nodes/connection-state'
+import { directNodes } from '@/helpers/api/direct-nodes/node-pool'
 import { NodeWebSocket } from '@/helpers/api/direct-nodes/node-websocket'
 import { isOfflineNow } from '@nextgen/pocketnet/network'
 import { onNetworkBack } from '@/helpers/api/reachability'
@@ -84,6 +89,42 @@ class PocketnetWsService {
    * `{result: 'Registered'}`; дальше нода шлёт то же, что пересылал прокси.
    */
   private directNode: string | null = null
+  private readonly confirmations = new Map<string, ReturnType<typeof setTimeout>>()
+  private socketHost = ''
+  private confirmationTimeout = CONNECT_TIMEOUT_MS
+
+  private awaitConfirmation(address: string) {
+    const socket = this.socket
+    if (!socket || this.confirmations.has(address)) return
+    connectionState.wss = 'subscribing'
+    this.confirmations.set(
+      address,
+      setTimeout(() => {
+        if (this.socket !== socket || this.closing) return
+        this.unavailableWs.set(this.socketHost, Date.now() + 60000)
+        this.clearConfirmations()
+        this.isConnected = false
+        connectionState.wss = 'closed'
+        socket.close()
+        this.scheduleReconnect()
+      }, this.confirmationTimeout)
+    )
+  }
+
+  private clearConfirmations() {
+    for (const timer of this.confirmations.values()) clearTimeout(timer)
+    this.confirmations.clear()
+  }
+
+  private readonly unavailableWs = new Map<string, number>()
+
+  private pickSocketHost(hosts: string[]) {
+    const now = Date.now()
+    for (const [host, until] of this.unavailableWs)
+      if (until <= now) this.unavailableWs.delete(host)
+    return hosts.find((host) => !this.unavailableWs.has(host)) ?? hosts[0]
+  }
+
   private directAddress: string | null = null
 
   // Public state
@@ -137,26 +178,45 @@ class PocketnetWsService {
 
     const route = await connectionRoute().catch(() => 'proxy' as const)
     if (superseded()) return
-    if (route === 'direct') {
+    // HTTPS can work while every proxy WSS handshake is blocked. Use the
+    // node transport for this socket only, without changing the RPC route.
+    const proxyList = servers.servers.production.proxy
+    const failed = proxyList.filter((p) => (this.unavailableWs.get(p.host) ?? 0) > Date.now())
+    const reserve = route === 'proxy' && failed.length >= 2 && (await mayFallBackToDirect())
+    if (superseded()) return
+    if (route === 'direct' || reserve) {
       let host: string | undefined
       try {
-        host = (await directNodes())[0]
+        const hosts = await directNodes(reserve || this.unavailableWs.size === 0)
+        host = this.pickSocketHost(hosts)
+        if (reserve && host && this.unavailableWs.has(host)) host = undefined
       } catch {
         host = undefined
       }
       if (superseded()) return
-      if (!host) {
+      if (!host && !reserve) {
         this.scheduleReconnect()
         return
       }
-      this.directNode = host
-      debugLog('[WS] Connecting to node', host)
-      this.attach(new NodeWebSocket(host, NODE_WSS_PORT) as unknown as WebSocket)
-      return
+      if (host) {
+        const transport = await torRoutingMode()
+        if (superseded()) return
+        if (transport !== 'direct' && transport !== 'tor') {
+          this.scheduleReconnect()
+          return
+        }
+        this.directNode = host
+        debugLog('[WS] Connecting to node', host)
+        this.attach(
+          new NodeWebSocket(host, NODE_WSS_PORT, transport === 'tor') as unknown as WebSocket,
+          host,
+          transport === 'tor'
+        )
+        return
+      }
     }
     this.directNode = null
 
-    const proxyList = servers.servers.production.proxy
     if (!proxyList?.length) {
       console.error('[WS] No proxy servers configured')
       return
@@ -168,7 +228,9 @@ class PocketnetWsService {
     type WsProxy = (typeof proxyList)[number]
     let first: ServerEndpoint | undefined
     try {
-      first = (await orderedProxies(proxyList))[0]
+      const sorted = await orderedProxies(proxyList)
+      const choice = this.pickSocketHost(sorted.map((server) => server.host))
+      first = sorted.find((server) => server.host === choice)
     } catch {
       first = undefined
     }
@@ -200,7 +262,7 @@ class PocketnetWsService {
       // close() во время ожидания конструктора: сокет больше не нужен — иначе
       // он открылся бы после закрытия сервиса и жил бы без хозяина.
       if (superseded()) return
-      this.attach(new Ctor(url))
+      this.attach(new Ctor(url), proxy.host)
     } catch (e) {
       console.error('[WS] Failed to create WebSocket:', e)
       this.scheduleReconnect()
@@ -208,16 +270,22 @@ class PocketnetWsService {
   }
 
   /** Обработчики сокета — общие для прокси и ноды. */
-  private attach(socket: WebSocket) {
+  private attach(socket: WebSocket, host: string, viaTor = false) {
+    this.clearConfirmations()
+    this.socketHost = host
+    connectionState.wss = 'connecting'
     this.socket = socket
     let opened = false
 
     // Таймаут на установление соединения: зависший SYN иначе держал бы сокет вечно.
-    const timeoutMs = socket instanceof TorWebSocket ? TOR_CONNECT_TIMEOUT_MS : CONNECT_TIMEOUT_MS
+    const timeoutMs =
+      viaTor || socket instanceof TorWebSocket ? TOR_CONNECT_TIMEOUT_MS : CONNECT_TIMEOUT_MS
     this.clearConnectTimer()
+    this.confirmationTimeout = timeoutMs
     this.connectTimer = setTimeout(() => {
       this.connectTimer = null
       if (this.socket && this.socket.readyState !== WebSocket.OPEN) {
+        this.unavailableWs.set(host, Date.now() + 60000)
         console.error('[WS] Connect timeout, forcing reconnect')
         try {
           this.socket.close()
@@ -229,10 +297,13 @@ class PocketnetWsService {
     }, timeoutMs)
 
     this.socket.onopen = () => {
+      if (this.socket !== socket) return
+      this.unavailableWs.delete(host)
       opened = true
       debugLog('[WS] Connected!')
       this.clearConnectTimer()
       this.isConnected = true
+      connectionState.wss = 'open'
       this.reconnectAttempt = 0
       this.reconnectDeferred = false
       this.connected.clear()
@@ -243,6 +314,7 @@ class PocketnetWsService {
     }
 
     this.socket.onmessage = (event) => {
+      if (this.socket !== socket) return
       let data: WsMessage
       try {
         data = JSON.parse(typeof event.data === 'string' ? event.data : '{}')
@@ -255,9 +327,13 @@ class PocketnetWsService {
     }
 
     this.socket.onclose = (event) => {
+      if (this.socket !== socket) return
+      const missingAck = this.confirmations.size > 0
+      this.clearConfirmations()
+      connectionState.wss = 'closed'
       debugLog('[WS] Closed, code:', event.code, 'reason:', event.reason)
       // Нода не открыла сокет — следующая попытка возьмёт другую.
-      if (!opened && this.directNode && !this.closing) markNodeDead(this.directNode)
+      if ((!opened || missingAck) && !this.closing) this.unavailableWs.set(host, Date.now() + 60000)
       this.clearConnectTimer()
       this.isConnected = false
       this.emit('close', {})
@@ -268,6 +344,7 @@ class PocketnetWsService {
     }
 
     this.socket.onerror = (event) => {
+      if (this.socket !== socket) return
       console.error('[WS] Error:', event)
       // Без этого сокет остаётся в зомби-состоянии (onclose не всегда срабатывает).
       // Закрываем явно — onclose штатно зашедулит reconnect; scheduleReconnect идемпотентен.
@@ -350,6 +427,7 @@ class PocketnetWsService {
 
       if (this.directNode) {
         this.directAddress = address
+        this.awaitConfirmation(address)
         debugLog('[WS] Subscribing to address at node:', address)
         this.send(JSON.stringify({ addr: address, nonce: '0', signature: '0', pubkey: '0' }))
         return
@@ -383,6 +461,7 @@ class PocketnetWsService {
       }
 
       debugLog('[WS] Subscribing to address:', address)
+      this.awaitConfirmation(address)
       this.send(JSON.stringify(message))
     } finally {
       if (generation === this.generation) this.subscribingAddresses.delete(address)
@@ -415,7 +494,11 @@ class PocketnetWsService {
     switch (msgType) {
       case 'registered':
         if (data.addr) {
-          this.connected.set(data.addr as string, true)
+          const addr = data.addr as string
+          clearTimeout(this.confirmations.get(addr))
+          this.confirmations.delete(addr)
+          if (!this.confirmations.size) connectionState.wss = 'registered'
+          this.connected.set(addr, true)
           debugLog('[WS] Subscribed to', data.addr, '✓')
         }
         this.emit('registered', data)
@@ -510,6 +593,9 @@ class PocketnetWsService {
   }
 
   close() {
+    this.clearConfirmations()
+    connectionState.wss = 'closed'
+    this.unavailableWs.clear()
     this.closing = true
     this.generation++
     this.connecting = null

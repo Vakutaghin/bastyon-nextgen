@@ -3,6 +3,8 @@
  */
 
 import { rpcEndpoints, isOfflineError, isOfflineNow } from '@nextgen/pocketnet/network'
+import { finalReadFailure } from '@/helpers/api/read-budget'
+import { readSignal } from '@/helpers/api/direct-nodes/connection-state'
 import { rpcCall } from '@/helpers/api/request'
 import type { UTXO } from '@/composables/use-wallet-queries'
 import { onInputsLocked } from '@nextgen/pocketnet/wallet/inputs'
@@ -55,6 +57,7 @@ export const FEE_UNSPENTS_FRESH_MS = 10 * 60_000
 const FEE_UNSPENTS_RETRY_MS = 1_000
 
 interface FeeList {
+  network: AbortSignal
   at: number
   promise: Promise<UTXO[]>
 }
@@ -65,14 +68,20 @@ async function loadWithRetry(address: string): Promise<UTXO[]> {
   try {
     return await getUnspents(address, 1, 9999999)
   } catch (error) {
-    if (isOfflineError(error) || isOfflineNow()) throw error
+    if (
+      finalReadFailure(error) ||
+      (error as Error)?.name === 'AbortError' ||
+      isOfflineError(error) ||
+      isOfflineNow()
+    )
+      throw error
     await new Promise((resolve) => setTimeout(resolve, FEE_UNSPENTS_RETRY_MS))
     return getUnspents(address, 1, 9999999)
   }
 }
 
 function startLoad(address: string): Promise<UTXO[]> {
-  const entry: FeeList = { at: Date.now(), promise: loadWithRetry(address) }
+  const entry: FeeList = { network: readSignal(), at: Date.now(), promise: loadWithRetry(address) }
   feeLists.set(address, entry)
   entry.promise.catch(() => {
     if (feeLists.get(address) === entry) feeLists.delete(address)
@@ -82,7 +91,9 @@ function startLoad(address: string): Promise<UTXO[]> {
 
 function freshList(address: string): FeeList | null {
   const entry = feeLists.get(address)
-  return entry && Date.now() - entry.at < FEE_UNSPENTS_FRESH_MS ? entry : null
+  return entry && !entry.network.aborted && Date.now() - entry.at < FEE_UNSPENTS_FRESH_MS
+    ? entry
+    : null
 }
 
 /** Запросить монеты адреса заранее — в фоне, ошибки молчат. */
@@ -104,7 +115,8 @@ export async function feeUnspents(
   if (entry) {
     try {
       return await entry.promise
-    } catch {
+    } catch (error) {
+      if (finalReadFailure(error) || (error as Error)?.name === 'AbortError') throw error
       // Заранее не вышло — спрашиваем сейчас.
     }
   }

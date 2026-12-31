@@ -50,6 +50,7 @@ const h = vi.hoisted(() => ({
 }))
 vi.mock('@/helpers/api/direct-nodes/connection-route', () => ({
   connectionRoute: h.route,
+  mayFallBackToDirect: async () => true,
   onRouteChange: (fn: (r: string) => void) => {
     h.routeListeners.push(fn)
     return () => {}
@@ -61,7 +62,7 @@ vi.mock('@/helpers/api/direct-nodes/node-pool', () => ({
 }))
 vi.mock('@/helpers/api/direct-nodes/node-websocket', () => ({ NodeWebSocket: FakeNodeSocket }))
 vi.mock('@/helpers/tor/tor-websocket', () => ({
-  pickWebSocketCtor: vi.fn(),
+  pickWebSocketCtor: async () => FakeNodeSocket,
   TorWebSocket: class {},
 }))
 vi.mock('@/helpers/api/node-selector', () => ({ orderedProxies: vi.fn(async (l: unknown) => l) }))
@@ -111,12 +112,37 @@ describe('ws-service: ноды напрямую', () => {
     expect(block).toHaveBeenCalledWith(expect.objectContaining({ height: 10 }))
   })
 
-  it('нода не открыла сокет — отмечена мёртвой, переподключение', async () => {
+  it('rotates when the socket opens but the subscription is not confirmed', async () => {
+    vi.useFakeTimers()
+    await wsService.connect()
+    const ws = FakeNodeSocket.instances[0]!
+    ws.open()
+    await vi.advanceTimersByTimeAsync(12500)
+    expect(ws.sent).toHaveLength(1)
+    expect(ws.readyState).toBe(3)
+    expect(FakeNodeSocket.instances[1]?.host).toBe('2.2.2.2')
+    expect(h.dead).not.toHaveBeenCalled()
+  })
+
+  it('switches only the socket to nodes when two proxy sockets fail', async () => {
+    vi.useFakeTimers()
+    h.route.mockResolvedValue('proxy')
+    await wsService.connect()
+    FakeNodeSocket.instances[0]!.serverClose()
+    await vi.advanceTimersByTimeAsync(2200)
+    FakeNodeSocket.instances[1]!.serverClose()
+    await vi.advanceTimersByTimeAsync(3300)
+    expect(FakeNodeSocket.instances[2]?.host).toBe('1.1.1.1')
+    expect(h.dead).not.toHaveBeenCalled()
+  })
+
+  it('сбой WSS не исключает ноду из RPC, переподключение к следующей', async () => {
     vi.useFakeTimers()
     await wsService.connect()
     FakeNodeSocket.instances[0]!.serverClose()
-    expect(h.dead).toHaveBeenCalledWith('1.1.1.1')
+    expect(h.dead).not.toHaveBeenCalled()
     await vi.advanceTimersByTimeAsync(2500)
+    expect(FakeNodeSocket.instances[1]?.host).toBe('2.2.2.2')
     expect(FakeNodeSocket.instances).toHaveLength(2)
   })
 

@@ -5,6 +5,7 @@ import { useNotificationSettingsStore, useNotificationsStore } from '@/stores'
 import { isOfflineNow } from '@nextgen/pocketnet/network'
 import { onNetworkBack } from '@/helpers/api/reachability'
 import { isMobileAppInBackground, onAppForeground } from '@/helpers/common/app-foreground'
+import { wsService } from '@/blockchain/ws/ws-service'
 import { useAuthStore } from '@/blockchain'
 import { showToastsForNewNotifications } from '@/features/notifications/notification-toasts'
 import type { NotificationItem } from '@/stores/notifications-store'
@@ -72,6 +73,15 @@ export function startNotifications(
     { immediate: true }
   )
   // Сеть вернулась или прокси снова отвечают («сеть есть, интернета нет»).
+  const offSubscription = wsService.on('registered', (event) => {
+    if (
+      authStore.isUserAuthenticated &&
+      event.addr === authStore.getUserAddress &&
+      !isOfflineNow()
+    ) {
+      void notificationsStore.init({ forceRefresh: true })
+    }
+  })
   const offNetwork = onNetworkBack(() => {
     if (authStore.isUserAuthenticated) void notificationsStore.init({ forceRefresh: true })
   })
@@ -88,6 +98,7 @@ export function startNotifications(
     clearEvents()
     stop()
     offNetwork()
+    offSubscription()
     offForeground()
     if (notificationsPollTimerId != null) clearInterval(notificationsPollTimerId)
     notificationsStore.setOnNewNotifications(null)

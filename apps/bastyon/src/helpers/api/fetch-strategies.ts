@@ -21,6 +21,7 @@ import {
   torFetch,
   type TorFetchOptions,
 } from './request-tor'
+import { connectionState, readSignal } from './direct-nodes/connection-state'
 import { isNativeMatrixRequest, nativeFetch } from './request-native'
 
 export { getTauriFetch } from './request-tor'
@@ -83,7 +84,12 @@ async function routedRequest(
     const tauriF = await getTauriFetch()
     checkRoute(signal)
     try {
-      const response = await (tauriF ?? globalThis.fetch)(input, options)
+      // plugin-http uses its own redirect limit independently of Request.redirect.
+      const request =
+        tauriF && (options.redirect === 'error' || options.redirect === 'manual')
+          ? { ...options, maxRedirections: 0 }
+          : options
+      const response = await (tauriF ?? globalThis.fetch)(input, request)
       checkRoute(signal)
       return response
     } catch (error) {
@@ -101,8 +107,32 @@ export async function matrixFetch(
   init?: RequestInit,
   torOpts?: RoutedOptions
 ): Promise<Response> {
-  if (isNativeMatrixRequest(input, init)) {
-    return routedRequest(input, init, torOpts, true)
+  // Save only an HTTP status for diagnostics. Never retain an MXC, URL or token.
+  const path = inputToUrl(input).split(/[?#]/, 1)[0] ?? ''
+  const key = path.endsWith('/login')
+    ? 'matrixLogin'
+    : /\/_matrix\/(?:media\/|client\/v1\/media\/)/.test(path)
+      ? 'matrixMedia'
+      : undefined
+  const clientApi = path.includes('/_matrix/client/') && key !== 'matrixMedia'
+  const method = init?.method ?? (input instanceof Request ? input.method : 'GET')
+  const protectedRequest = clientApi || (key === 'matrixMedia' && !/^(GET|HEAD)$/i.test(method))
+  if (protectedRequest) init = { ...init, redirect: 'error' }
+  const network = readSignal()
+  try {
+    const response = isNativeMatrixRequest(input, init)
+      ? await routedRequest(input, init, torOpts, true)
+      : await appFetch(input, init, torOpts)
+    if (
+      protectedRequest &&
+      (response.redirected || (response.status >= 300 && response.status < 400))
+    ) {
+      throw new TypeError('Matrix redirect blocked')
+    }
+    if (key && !network.aborted) connectionState[key] = response.status
+    return response
+  } catch (error) {
+    if (key && !network.aborted && !init?.signal?.aborted) connectionState[key] = 'network'
+    throw error
   }
-  return appFetch(input, init, torOpts)
 }

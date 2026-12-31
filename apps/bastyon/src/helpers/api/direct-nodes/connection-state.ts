@@ -12,6 +12,9 @@ export type ConnectionMode = 'auto' | 'proxy' | 'direct'
 export type ConnectionRoute = 'proxy' | 'direct'
 
 export const connectionState = reactive({
+  matrixLogin: null as null | number | 'network',
+  matrixMedia: null as null | number | 'network',
+  wss: 'closed' as 'closed' | 'connecting' | 'open' | 'subscribing' | 'registered',
   mode: 'auto' as ConnectionMode,
   /** null — ещё не выбран (первый запрос не уходил). */
   route: null as ConnectionRoute | null,
@@ -24,3 +27,14 @@ export const connectionState = reactive({
   /** Последний выбор не нашёл ни одной ноды. */
   selectFailed: false,
 })
+
+// Отмена ожидающих чтений при смене сети или режима, отдельно от жизни Tor.
+let reads = new AbortController()
+export const readSignal = () => reads.signal
+export function invalidateReads() {
+  connectionState.matrixLogin = null
+  connectionState.matrixMedia = null
+  const previous = reads
+  reads = new AbortController()
+  previous.abort()
+}

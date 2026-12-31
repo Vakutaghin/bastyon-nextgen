@@ -114,6 +114,7 @@ export async function waitForTorRouting(
 
   return new Promise<TorRoutingMode>((resolve, reject) => {
     const timeoutMs = opts.timeoutMs ?? TOR_WAIT_TIMEOUT_MS
+    const deadline = Date.now() + 300_000
     let stopWatch: () => void = () => {}
     let timer: ReturnType<typeof setTimeout> | null = null
 
@@ -132,14 +133,24 @@ export async function waitForTorRouting(
       return
     }
     opts.signal?.addEventListener('abort', onAbort)
-    timer = setTimeout(() => {
-      cleanup()
-      reject(new TorNotReadyError('timeout'))
-    }, timeoutMs)
+    const arm = (ms: number) => {
+      if (timer) clearTimeout(timer)
+      timer = setTimeout(() => {
+        cleanup()
+        reject(new TorNotReadyError('timeout'))
+      }, ms)
+    }
+    arm(timeoutMs)
     stopWatch = watch(
-      () => store.routingMode,
-      (mode) => {
-        if (mode === 'wait') return
+      [() => store.routingMode, () => store.bootstrapPct],
+      ([mode, progress], [, previous]) => {
+        if (mode === 'wait') {
+          // An explicit caller deadline never moves. A progressing bootstrap may
+          // outlive the initial window, but never hold a default waiter indefinitely.
+          if (opts.timeoutMs === undefined && progress > previous && Date.now() < deadline)
+            arm(Math.min(timeoutMs, deadline - Date.now()))
+          return
+        }
         cleanup()
         resolve(mode)
       },

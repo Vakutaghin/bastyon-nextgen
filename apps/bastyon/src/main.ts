@@ -61,6 +61,11 @@ import { useAppLockStore } from '@/stores/app-lock-store'
 import { configureUnlockUi, ensureVaultUnlocked } from '@/blockchain/storage/vault/vault-unlock'
 import { onAppForeground } from '@/helpers/common/app-foreground'
 import { onNetworkBack } from '@/helpers/api/reachability'
+import { connectionState } from '@/helpers/api/direct-nodes/connection-state'
+import { forgetProxyHealth } from '@/helpers/api/node-selector'
+import { refreshDirectNodes } from '@/helpers/api/direct-nodes/node-pool'
+import { resetRoute } from '@/helpers/api/direct-nodes/connection-route'
+import { forgetProbes } from '@/helpers/api/reachability'
 import { warmUpProxies } from '@/helpers/api/request'
 import { useMessengerStore } from '@/features/messenger/store'
 import { bootMiniApps } from '@/mini-apps/core/use-mini-app-bridge'
@@ -106,8 +111,29 @@ watch(
 )
 onAppForeground(refreshTor)
 onNetworkBack(refreshTor)
-const connection = (navigator as Navigator & { connection?: EventTarget }).connection
-connection?.addEventListener?.('change', refreshTor)
+const connection = (navigator as Navigator & { connection?: EventTarget & { type?: string } })
+  .connection
+let lastNetworkType = connection?.type
+function clearNetworkHealth() {
+  forgetProbes()
+  forgetProxyHealth()
+  refreshDirectNodes()
+}
+watch(() => connectionState.mode, clearNetworkHealth, { flush: 'sync' })
+function networkChanged() {
+  resetRoute()
+  clearNetworkHealth()
+  refreshTor()
+  warmUpProxies()
+}
+connection?.addEventListener?.('change', () => {
+  // Chromium emits this on throughput and RTT changes too. Never interrupt
+  // an active read just because the same mobile link became slower.
+  if (!connection.type || connection.type === lastNetworkType) return
+  lastNetworkType = connection.type
+  networkChanged()
+})
+window.addEventListener('online', networkChanged)
 if (!orbitOnly) {
   const { installDesignSwitch } = await import('@/design-manager/switch')
   installDesignSwitch(app, router)

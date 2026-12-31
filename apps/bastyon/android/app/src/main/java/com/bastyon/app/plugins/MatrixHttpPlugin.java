@@ -294,6 +294,10 @@ public class MatrixHttpPlugin extends Plugin {
                 Proxy proxy = checkedProxy(TorNetwork.proxy(epoch), call.getBoolean("requireTor", false));
                 OkHttpClient client = http.newBuilder()
                     .proxy(proxy)
+                    // JSON API only. Never replay login, registration or a sync
+                    // request against a redirect target.
+                    .followRedirects(false)
+                    .followSslRedirects(false)
                     .retryOnConnectionFailure(method.equals("GET") || method.equals("HEAD"))
                     .connectTimeout(call.getInt("connectTimeout", 30_000), TimeUnit.MILLISECONDS)
                     .readTimeout(call.getInt("readTimeout", 120_000), TimeUnit.MILLISECONDS)

@@ -1,4 +1,5 @@
-import { ref, onBeforeUnmount, watch, type Ref } from 'vue'
+import { ref, onBeforeUnmount, onMounted, watch, type Ref } from 'vue'
+import { torRoutingMode } from '@/helpers/tor/tor-gate'
 import type { AdaptedPost } from '@/types/adapted-post'
 import type { useFiltersStore } from '@/stores/filters-store'
 import type { useFeedFilters } from './use-feed-filters'
@@ -11,6 +12,7 @@ import { FEED_SNAPSHOT_POSTS, feedSnapshotAPI } from '@/db/apis/feed-snapshot-ap
 /** Ленту не загрузить из-за связи (а не из-за ответа ноды): пора показать сохранённую. */
 export function isConnectionFailure(err: unknown): boolean {
   return (
+    (err as Error)?.name === 'TorNotReadyError' ||
     isOfflineNow() ||
     isOfflineError(err) ||
     isUnreachableError(err) ||
@@ -106,17 +108,20 @@ export function useFeedSnapshot({
   }
 
   /** Первая страница не загрузилась из-за связи — показать сохранённую ленту. */
-  async function restoreSnapshot(err: unknown): Promise<void> {
+  let disposed = false
+  async function restoreSnapshot(err: unknown, duringBootstrap = false): Promise<void> {
     if (currentTxidForQuery.value !== '' || allPosts.value.length > 0) return
-    if (!isConnectionFailure(err)) return
+    if (disposed || (!duringBootstrap && !isConnectionFailure(err))) return
     const generation = feedGeneration.value
     // Пока читаем, лента «грузится»: иначе на миг мелькнула бы ошибка.
     restoring.value += 1
     try {
-      const snapshot = await feedSnapshotAPI.load(snapshotKey())
+      const key = snapshotKey()
+      const snapshot = await feedSnapshotAPI.load(key)
+      if (disposed || key !== snapshotKey()) return
       // Пока читали, лента могла смениться или загрузиться.
       if (!snapshot || generation !== feedGeneration.value) return
-      if (allPosts.value.length > 0 || !error.value) return
+      if (allPosts.value.length > 0 || (!duringBootstrap && !error.value)) return
       allPosts.value = snapshot.posts
       savedAt.value = snapshot.savedAt
       onRestored()
@@ -130,6 +135,14 @@ export function useFeedSnapshot({
     if (err) void restoreSnapshot(err)
   })
 
-  onBeforeUnmount(flushSnapshot)
+  onMounted(async () => {
+    // A cold Tor start can take minutes. Let the live query replace the local
+    // page when ready, without waiting for a bootstrap timeout.
+    if ((await torRoutingMode()) === 'wait') await restoreSnapshot(null, true)
+  })
+  onBeforeUnmount(() => {
+    disposed = true
+    flushSnapshot()
+  })
   return { savedAt, restoring, scheduleSnapshot }
 }

@@ -15,6 +15,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.InetSocketAddress;
+import java.net.Proxy;
 import java.net.Socket;
 import java.net.SocketTimeoutException;
 import java.net.URI;
@@ -56,7 +57,7 @@ import javax.net.ssl.X509TrustManager;
  *       wsMessage { id, data } и wsClose { id, code, reason }.
  *   wsSend({ id, data }), wsClose({ id })
  *
- * При включённом Tor — отказ с кодом tor_enabled.
+ * Tor требует явного выбора локального туннеля и совпадения поколения маршрута.
  */
 @CapacitorPlugin(name = "NodeLink")
 public class NodeLinkPlugin extends Plugin {
@@ -74,7 +75,28 @@ public class NodeLinkPlugin extends Plugin {
     private static final HostnameVerifier ANY_HOSTNAME = (hostname, session) -> true;
 
     private final ExecutorService executor = Executors.newCachedThreadPool();
-    private final Map<String, HttpsURLConnection> requests = new ConcurrentHashMap<>();
+    // Register before dispatch so cancellation also covers the executor queue
+    // and the gap between stale keep-alive attempts.
+    static final class Exchange {
+        private boolean cancelled;
+        private HttpsURLConnection connection;
+
+        synchronized void check() throws IOException {
+            if (cancelled) throw new IOException("node_request_cancelled");
+        }
+
+        synchronized void bind(HttpsURLConnection next) throws IOException {
+            check();
+            connection = next;
+        }
+
+        synchronized HttpsURLConnection cancel() {
+            cancelled = true;
+            return connection;
+        }
+    }
+
+    private final Map<String, Exchange> requests = new ConcurrentHashMap<>();
     private final Map<String, NodeSocket> sockets = new ConcurrentHashMap<>();
     /** Фабрика на ноду и отпечаток: соединения к той же ноде переиспользуются. */
     private final Map<String, SSLSocketFactory> factories = new ConcurrentHashMap<>();
@@ -82,7 +104,10 @@ public class NodeLinkPlugin extends Plugin {
     /** Включили Tor: открытые напрямую соединения закрываются, как у компьютера. */
     private final Runnable closeOnTor = () -> {
         factories.clear();
-        for (HttpsURLConnection conn : requests.values()) executor.execute(conn::disconnect);
+        for (Exchange exchange : requests.values()) {
+            HttpsURLConnection conn = exchange.cancel();
+            if (conn != null) executor.execute(conn::disconnect);
+        }
         for (NodeSocket socket : sockets.values()) executor.execute(socket::shutdown);
     };
 
@@ -101,7 +126,10 @@ public class NodeLinkPlugin extends Plugin {
     }
 
     private void closeAll() {
-        for (HttpsURLConnection conn : requests.values()) conn.disconnect();
+        for (Exchange exchange : requests.values()) {
+            HttpsURLConnection conn = exchange.cancel();
+            if (conn != null) conn.disconnect();
+        }
         for (NodeSocket socket : sockets.values()) socket.shutdown();
     }
 
@@ -185,20 +213,36 @@ public class NodeLinkPlugin extends Plugin {
 
     // --- RPC ------------------------------------------------------------------
 
-    /**
-     * С Tor мимо него ничего не идёт — как у компьютера (refuse_direct):
-     * запросы с адресом и подписью ноде напрямую не уходят.
-     */
-    private static boolean refusedUnderTor(PluginCall call) {
-        if (!TorNetwork.directRefused()) return false;
-        call.reject("tor_enabled: direct connections are off while Tor is on", "tor_enabled");
-        return true;
+    static boolean isLocalTunnel(Proxy tunnel) {
+        if (tunnel.type() != Proxy.Type.HTTP || !(tunnel.address() instanceof InetSocketAddress)) return false;
+        InetSocketAddress address = (InetSocketAddress) tunnel.address();
+        return address.getPort() > 0 && !address.isUnresolved() && address.getAddress().isLoopbackAddress();
+    }
+
+    private static Proxy route(PluginCall call, long epoch) {
+        try {
+            Boolean viaTor = call.getBoolean("requireTor");
+            if (viaTor == null) throw new IOException("missing route");
+            if (!viaTor && !TorNetwork.directRefused()) {
+                TorNetwork.check(epoch);
+                return Proxy.NO_PROXY;
+            }
+            if (viaTor) {
+                Proxy tunnel = TorNetwork.proxy(epoch);
+                if (isLocalTunnel(tunnel)) return tunnel;
+            }
+        } catch (IOException ignored) {
+            // Never substitute a direct connection for a missing tunnel.
+        }
+        call.reject("node route unavailable", "tor_route_changed");
+        return null;
     }
 
     @PluginMethod
     public void request(PluginCall call) {
         long epoch = TorNetwork.epoch();
-        if (refusedUnderTor(call)) return;
+        Proxy proxy = route(call, epoch);
+        if (proxy == null) return;
         String id = call.getString("id", "");
         String url = call.getString("url", "");
         String body = call.getString("body", "");
@@ -212,7 +256,7 @@ public class NodeLinkPlugin extends Plugin {
             return;
         }
         String path = parsed.getPath();
-        if (!"https".equals(parsed.getProtocol()) || parsed.getPort() <= 0
+        if (!"https".equals(parsed.getProtocol()) || parsed.getPort() != 38881 || parsed.getUserInfo() != null || parsed.getRef() != null
                 || !("/public/".equals(path) || "/post/".equals(path)) || parsed.getQuery() != null) {
             call.reject("only node API urls", "MalformedURLException");
             return;
@@ -221,12 +265,17 @@ public class NodeLinkPlugin extends Plugin {
         // лежало («Software caused connection abort», «unexpected end of stream»).
         // Транзакцию (/post/) — нет: второй раз её не отправляем.
         int attempts = "/public/".equals(path) ? 2 : 1;
+        Exchange exchange = new Exchange();
+        if (id.isEmpty() || requests.putIfAbsent(id, exchange) != null) {
+            call.reject("bad node request id");
+            return;
+        }
         executor.execute(() -> {
             for (int attempt = 1; ; attempt++) {
                 HttpsURLConnection conn = null;
                 try {
-                    conn = (HttpsURLConnection) parsed.openConnection();
-                    requests.put(id, conn);
+                    conn = (HttpsURLConnection) parsed.openConnection(proxy);
+                    exchange.bind(conn);
                     TorNetwork.check(epoch);
                     conn.setSSLSocketFactory(factory(parsed.getHost(), parsed.getPort(), pin));
                     conn.setHostnameVerifier(ANY_HOSTNAME);
@@ -240,7 +289,10 @@ public class NodeLinkPlugin extends Plugin {
                     conn.setDoOutput(true);
                     conn.setFixedLengthStreamingMode(bytes.length);
                     TorNetwork.check(epoch);
+                    exchange.check();
                     try (OutputStream os = conn.getOutputStream()) {
+                        TorNetwork.check(epoch);
+                        exchange.check();
                         os.write(bytes);
                     }
                     int status = conn.getResponseCode();
@@ -256,16 +308,18 @@ public class NodeLinkPlugin extends Plugin {
                     ret.put("status", status);
                     ret.put("body", text);
                     ret.put("fingerprint", fp);
-                    requests.remove(id);
+                    TorNetwork.check(epoch);
+                    exchange.check();
+                    requests.remove(id, exchange);
                     call.resolve(ret);
                     return;
                 } catch (Throwable t) {
                     if (conn != null) conn.disconnect();
                     // Отменённый (cancel убрал его из карты) не повторяем.
                     boolean stale = t instanceof IOException && !(t instanceof SocketTimeoutException)
-                            && !isPinMismatch(t) && requests.containsKey(id);
+                            && !isPinMismatch(t) && requests.get(id) == exchange;
                     if (stale && epoch == TorNetwork.epoch() && attempt < attempts) continue;
-                    requests.remove(id);
+                    requests.remove(id, exchange);
                     reject(call, t);
                     return;
                 }
@@ -275,7 +329,8 @@ public class NodeLinkPlugin extends Plugin {
 
     @PluginMethod
     public void cancel(PluginCall call) {
-        HttpsURLConnection conn = requests.remove(call.getString("id", ""));
+        Exchange exchange = requests.remove(call.getString("id", ""));
+        HttpsURLConnection conn = exchange == null ? null : exchange.cancel();
         if (conn != null) executor.execute(conn::disconnect);
         call.resolve();
     }
@@ -285,7 +340,8 @@ public class NodeLinkPlugin extends Plugin {
     @PluginMethod
     public void wsConnect(PluginCall call) {
         long epoch = TorNetwork.epoch();
-        if (refusedUnderTor(call)) return;
+        Proxy proxy = route(call, epoch);
+        if (proxy == null) return;
         String id = call.getString("id", "");
         String url = call.getString("url", "");
         String pin = call.getString("pin");
@@ -296,7 +352,8 @@ public class NodeLinkPlugin extends Plugin {
             call.reject("bad url", "MalformedURLException");
             return;
         }
-        if (!"wss".equals(uri.getScheme()) || uri.getPort() <= 0 || !"/ws".equals(uri.getPath())
+        if (!"wss".equals(uri.getScheme()) || uri.getPort() != 8887 || uri.getUserInfo() != null || uri.getQuery() != null
+                || uri.getFragment() != null || uri.getHost() == null || !"/ws".equals(uri.getPath())
                 || id.isEmpty() || sockets.containsKey(id)) {
             call.reject("only node ws urls", "MalformedURLException");
             return;
@@ -309,7 +366,7 @@ public class NodeLinkPlugin extends Plugin {
             }
             try {
                 TorNetwork.check(epoch);
-                String fp = socket.open(uri, factory(uri.getHost(), uri.getPort(), pin));
+                String fp = socket.open(uri, proxy, factory(uri.getHost(), uri.getPort(), pin));
                 TorNetwork.check(epoch);
                 socket.opened = true;
                 JSObject ret = new JSObject();
@@ -383,9 +440,25 @@ public class NodeLinkPlugin extends Plugin {
             this.id = id;
         }
 
-        String open(URI uri, SSLSocketFactory factory) throws Exception {
+        String open(URI uri, Proxy proxy, SSLSocketFactory factory) throws Exception {
             TorNetwork.check(epoch);
-            raw.connect(new InetSocketAddress(uri.getHost(), uri.getPort()), CONNECT_TIMEOUT_MS);
+            if (proxy == Proxy.NO_PROXY) {
+                raw.connect(new InetSocketAddress(uri.getHost(), uri.getPort()), CONNECT_TIMEOUT_MS);
+            } else {
+                // Tor HTTPTunnelPort. The destination name never goes to Android DNS.
+                raw.connect(proxy.address(), CONNECT_TIMEOUT_MS);
+                raw.setSoTimeout(25000);
+                String target = uri.getHost() + ":" + uri.getPort();
+                in = raw.getInputStream();
+                out = raw.getOutputStream();
+                out.write(("CONNECT " + target + " HTTP/1.1\r\nHost: " + target + "\r\n\r\n")
+                        .getBytes(StandardCharsets.US_ASCII));
+                out.flush();
+                String response = readHead();
+                if (!response.startsWith("HTTP/1.1 200 ") && !response.startsWith("HTTP/1.0 200 "))
+                    throw new IOException("Tor CONNECT failed");
+                TorNetwork.check(epoch);
+            }
             socket = (SSLSocket) factory.createSocket(raw, uri.getHost(), uri.getPort(), true);
             socket.setSoTimeout(CONNECT_TIMEOUT_MS);
             socket.startHandshake();

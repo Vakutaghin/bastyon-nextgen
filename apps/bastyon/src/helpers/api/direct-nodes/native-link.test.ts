@@ -75,6 +75,8 @@ describe('nodeLinkRequest — десктоп (Rust)', () => {
     expect(await nodeLinkRequest(REQ)).toEqual(OK)
     expect(env.invoke).toHaveBeenCalledWith('node_fetch', {
       req: {
+        id: expect.any(String),
+        require_tor: false,
         url: 'https://1.2.3.4:38881/public/',
         body: REQ.body,
         pin: REQ.pin,
@@ -83,10 +85,19 @@ describe('nodeLinkRequest — десктоп (Rust)', () => {
     })
   })
 
+  it('requires the tunnel in Rust and never retries directly', async () => {
+    env.invoke.mockResolvedValueOnce(undefined).mockRejectedValueOnce('tor_not_ready')
+    await expect(nodeLinkRequest({ ...REQ, requireTor: true })).rejects.toBe('tor_not_ready')
+    expect(env.invoke).toHaveBeenCalledTimes(2)
+    expect(env.invoke).toHaveBeenCalledWith('node_fetch', {
+      req: expect.objectContaining({ require_tor: true }),
+    })
+  })
+
   it('первая встреча с нодой — без отпечатка', async () => {
     env.invoke.mockResolvedValue(OK)
     await nodeLinkRequest({ ...REQ, pin: null, path: '/post/' })
-    expect(env.invoke.mock.calls[0]![1]).toMatchObject({
+    expect(env.invoke.mock.calls[1]![1]).toMatchObject({
       req: { url: 'https://1.2.3.4:38881/post/', pin: null },
     })
   })
@@ -132,6 +143,13 @@ describe('nodeLinkRequest — Android (NodeLink)', () => {
       timeoutMs: 8000,
     })
     expect(options.id).toMatch(/^n[0-9a-z]+-\d+$/)
+  })
+
+  it('requires the tunnel on Android and never retries directly', async () => {
+    env.request.mockRejectedValue(new Error('tor_route_changed'))
+    await expect(nodeLinkRequest({ ...REQ, requireTor: true })).rejects.toThrow('tor_route_changed')
+    expect(env.request).toHaveBeenCalledOnce()
+    expect(env.request).toHaveBeenCalledWith(expect.objectContaining({ requireTor: true }))
   })
 
   it('у каждого запроса свой id — отмена одного не задевает другой', async () => {

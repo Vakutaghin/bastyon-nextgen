@@ -14,7 +14,9 @@ import { Capacitor } from '@capacitor/core'
 import { CURRENT_APP_VERSION } from '@/helpers/changelog/changelog-loader'
 import { currentProxy } from '@/helpers/api/node-selector'
 import { unreachableForS } from '@/helpers/api/reachability'
-import { getByPRC } from '@/helpers/api/request'
+import { connectionState } from '@/helpers/api/direct-nodes/connection-state'
+import { getProductionMatrixBaseUrl } from '../services/matrix-service/matrix-base-url'
+import { getByPRC, matrixFetch } from '@/helpers/api/request'
 import { rpcEndpoints } from '@nextgen/pocketnet/network'
 import { isTauriEnv } from '@/helpers/api/request-tor'
 import { recentErrors, scrubForReport, type RecentError } from '@/helpers/diagnostics/recent-errors'
@@ -73,6 +75,15 @@ export interface SupportReportData {
   }
   network: {
     online: boolean
+    services?: {
+      rpc: string
+      route: string
+      nodes: number
+      wss: string
+      matrixVersions: string
+      matrixLogin: string | number | null
+      matrixMedia: string | number | null
+    }
     connection?: string
     /** Сеть есть, а прокси не отвечают и на пинг — столько секунд. */
     unreachableForS?: number
@@ -208,18 +219,46 @@ async function storage(): Promise<SupportReportData['storage']> {
 const NODE_INFO_TIMEOUT_MS = 5_000
 
 /** Состояние ноды; не ответила за 5 секунд — без него, сведения важнее. */
+// Public readiness check only when collecting a report. It cannot gate login.
+async function matrixVersions(): Promise<string> {
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), NODE_INFO_TIMEOUT_MS)
+  try {
+    const response = await matrixFetch(getProductionMatrixBaseUrl() + '/_matrix/client/versions', {
+      method: 'GET',
+      credentials: 'omit',
+      redirect: 'error',
+      signal: controller.signal,
+    })
+    if (!response.ok) return 'http-' + response.status
+    const versions = (await response.json())?.versions
+    return Array.isArray(versions) && versions.some((v) => typeof v === 'string' && v.length)
+      ? 'ok'
+      : 'invalid'
+  } catch {
+    return controller.signal.aborted ? 'timeout' : 'unavailable'
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
 async function nodeState(now: Date): Promise<Partial<SupportReportData['network']>> {
-  const request = getByPRC({
-    method: rpcEndpoints.getNodeInfo,
-    parameters: [],
-    options: { auth: false },
-  }) as Promise<GetNodeInfoResponse>
+  const controller = new AbortController()
+  const request = getByPRC(
+    {
+      method: rpcEndpoints.getNodeInfo,
+      parameters: [],
+      options: { auth: false },
+    },
+    { signal: controller.signal }
+  ) as Promise<GetNodeInfoResponse>
   let timer: ReturnType<typeof setTimeout> | undefined
   const timeout = new Promise<null>((resolve) => {
     timer = setTimeout(() => resolve(null), NODE_INFO_TIMEOUT_MS)
   })
   const response = await Promise.race([request.catch(() => null), timeout])
   clearTimeout(timer)
+  controller.abort()
   if (!response || response.result !== 'success') return {}
   const block = response.data?.lastblock
   // Время блока одни ноды отдают числом, другие — строкой.
@@ -255,10 +294,11 @@ export async function collectSupportReport(now: Date = new Date()): Promise<Supp
     () => (navigator as Navigator & { deviceMemory?: number }).deviceMemory,
     undefined
   )
-  const [system, nodeFacts, storageUse] = await Promise.all([
+  const [system, nodeFacts, storageUse, versions] = await Promise.all([
     systemInfo(appPlatform === 'desktop'),
     nodeState(now),
     storage(),
+    matrixVersions(),
   ])
 
   return {
@@ -302,7 +342,16 @@ export async function collectSupportReport(now: Date = new Date()): Promise<Supp
       connection: connection?.effectiveType,
       unreachableForS: unreachableForS(now.getTime()),
       // После запроса к ноде: если прокси ещё не была выбрана, её выбрал он.
-      node: proxyHost(),
+      node: connectionState.route === 'direct' ? undefined : proxyHost(),
+      services: {
+        rpc: nodeFacts.blockHeight != null ? 'ok' : 'unavailable',
+        route: connectionState.route === 'direct' ? 'nodes' : (connectionState.route ?? 'unknown'),
+        nodes: connectionState.nodes,
+        wss: connectionState.wss,
+        matrixVersions: versions,
+        matrixLogin: connectionState.matrixLogin,
+        matrixMedia: connectionState.matrixMedia,
+      },
       ...nodeFacts,
       chatServer: chatServer(),
       chatSync: chat.syncState,

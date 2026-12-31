@@ -49,6 +49,21 @@ describe('NodeWebSocket (Tauri)', () => {
     resetPinsForTests()
   })
 
+  it('requests an isolated Tor socket without a direct retry on failure', async () => {
+    tauri.invoke.mockRejectedValue(new Error('tor_not_ready'))
+    const ws = new NodeWebSocket('1.2.3.4', 8887, true)
+    await waitUntil(() => ws.readyState === NodeWebSocket.CLOSED)
+    expect(tauri.invoke).toHaveBeenCalledOnce()
+    expect(tauri.invoke).toHaveBeenCalledWith(
+      'node_ws_connect',
+      expect.objectContaining({
+        id: expect.stringMatching(/^nt-/),
+        requireTor: true,
+      })
+    )
+    expect(pinOf('1.2.3.4:8887')).toBeNull()
+  })
+
   it('открывается, запоминает сертификат WSS и принимает сообщения', async () => {
     tauri.invoke.mockResolvedValue({ fingerprint: 'cd'.repeat(32) })
     const ws = new NodeWebSocket('1.2.3.4', 8887)

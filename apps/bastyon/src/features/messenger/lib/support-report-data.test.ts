@@ -5,14 +5,19 @@
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const mocks = vi.hoisted(() => ({ desktop: false, invoke: vi.fn(), rpc: vi.fn() }))
+const mocks = vi.hoisted(() => ({
+  desktop: false,
+  versions: vi.fn(),
+  invoke: vi.fn(),
+  rpc: vi.fn(),
+}))
 
 vi.mock('@/helpers/api/request-tor', () => ({ isTauriEnv: () => mocks.desktop }))
 vi.mock('@tauri-apps/api/core', () => ({ invoke: mocks.invoke }))
 vi.mock('@/helpers/api/node-selector', () => ({
   currentProxy: () => ({ host: '1.pocketnet.app', port: 8899 }),
 }))
-vi.mock('@/helpers/api/request', () => ({ getByPRC: mocks.rpc }))
+vi.mock('@/helpers/api/request', () => ({ getByPRC: mocks.rpc, matrixFetch: mocks.versions }))
 vi.mock('../services/matrix-service', () => ({
   matrixService: { getBaseUrl: () => 'https://matrix.pocketnet.app' },
 }))
@@ -31,6 +36,9 @@ const ADDRESS = 'PXXwfNRT7hD6UYeQQMBXSoLsJH4xDdGc4D'
 beforeEach(() => {
   setActivePinia(createPinia())
   clearRecentErrors()
+  mocks.versions.mockImplementation(
+    async () => new Response(JSON.stringify({ versions: ['v1.1'] }))
+  )
   mocks.desktop = false
   mocks.invoke.mockReset()
   mocks.rpc.mockReset()
@@ -48,6 +56,11 @@ describe('collectSupportReport', () => {
     useMessengerUiStore().syncErrorDetail = detail
     const report = await collectSupportReport()
     expect(report.network.chatSyncErrorDetail).toBe(detail)
+    expect(report.network.services).toMatchObject({ rpc: 'unavailable', matrixVersions: 'ok' })
+    expect(mocks.versions).toHaveBeenCalledWith(
+      'https://matrix.pocketnet.app/_matrix/client/versions',
+      expect.objectContaining({ credentials: 'omit', redirect: 'error' })
+    )
   })
 
   it('оставляет статус Tor без URL, мостов, файлов и сырых ошибок', async () => {

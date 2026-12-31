@@ -88,6 +88,17 @@ impl TorManager {
         Ok(())
     }
 
+    /// Bind a native node call to its prepared route and cancellation token.
+    pub async fn run_prepared<T>(
+        &self, id: &str, work: impl Future<Output = Result<T, String>>,
+    ) -> Result<T, String> {
+        let (job, data) = self.take(id)?;
+        if !matches!(data, Data::Prepared) {
+            return Err("tor_bad_operation".into());
+        }
+        job.run(work).await
+    }
+
     pub fn cancel(&self, id: &str) {
         self.jobs.lock().unwrap().remove(id);
     }

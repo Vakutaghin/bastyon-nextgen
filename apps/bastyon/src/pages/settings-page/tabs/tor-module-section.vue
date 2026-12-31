@@ -16,6 +16,9 @@
 
     <SC_ModuleActions v-if="!tor.installed">
       {{ t('settings.modules.tor.downloadsOnEnable') }}
+      <Button :disabled="importing || tor.status === 'installing'" @click="onImport">
+        {{ t('settings.modules.tor.importBundle') }}
+      </Button>
     </SC_ModuleActions>
     <SC_ModuleActions v-else>
       <Button size="small" danger :disabled="tor.enabled" @click="onRemove">
@@ -42,7 +45,7 @@ import {
 } from './compression-module-section.styled'
 import HelpLink from '@/b-components/help/help-link.vue'
 import { useTorModuleSection } from '@/features/settings/use-tor-module-section'
-const { t, tor, error, statusLabel, onRemove } = useTorModuleSection((options) =>
-  Modal.confirm(options)
+const { t, tor, error, statusLabel, onRemove, importing, onImport } = useTorModuleSection(
+  (options) => Modal.confirm(options)
 )
 </script>

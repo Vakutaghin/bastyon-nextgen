@@ -191,7 +191,7 @@ describe('request', () => {
     })
 
     it('getByPRCWithAuth подписывает параметры перед отправкой', async () => {
-      mocks.appFetch.mockResolvedValue(response({ result: 'success' }))
+      mocks.appFetch.mockResolvedValue(response({ result: 'success', data: {} }))
       await getByPRCWithAuth({ method: 'getuserstate', parameters: ['PMe'] }, NODE)
       expect(JSON.parse(mocks.appFetch.mock.calls[0]![1].body)).toMatchObject({ signature: 'sig' })
     })
@@ -376,9 +376,11 @@ describe('сеть есть, а прокси не отвечают', () => {
     vi.useFakeTimers()
     await vi.advanceTimersByTimeAsync(11_000)
     mocks.pingProxy.mockResolvedValue(true)
-    mocks.appFetch.mockReset().mockResolvedValue(response({ result: 'success' }))
+    const data = { chain: 'main', lastblock: { height: 100, hash: 'b'.repeat(64) } }
+    mocks.appFetch.mockReset().mockResolvedValue(response({ result: 'success', data }))
     await expect(getByPRC({ method: 'getnodeinfo', parameters: [] })).resolves.toEqual({
       result: 'success',
+      data,
     })
     expect(isUnreachable()).toBe(false)
   })

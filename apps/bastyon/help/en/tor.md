@@ -8,9 +8,11 @@ How to hide your IP address from nodes and chat servers: turn on Tor in the app,
 
 ## Turning it on
 
-Tor is in the desktop app and on Android; the browser and iPhone do not have it. Click the Tor icon in the header and flip the switch. The block above it, **“Network connection”**, is about working without Tor: [proxy or direct to nodes](network.md#proxy-or-direct-to-nodes); while Tor is on, that choice has no effect. The first time, the app explains what goes through Tor — press **“Enable”**.
+Tor is in the desktop app and on Android; the browser and iPhone do not have it. Click the Tor icon in the header and flip the switch. The block above it, **“Network connection”**, is about working without Tor: [proxy or direct to nodes](network.md#proxy-or-direct-to-nodes); while Tor is on, the switch is locked. Auto can use nodes via Tor for public reading and notifications. The first time, the app explains what goes through Tor — press **“Enable”**.
 
 On a computer, the initial Tor package downloads directly. The app takes it from its own mirror on GitHub or, if it is not there, from the Tor Project site, and checks it against the checksum built into the app. When a new app version ships a newer Tor, the previous one keeps working: the new one downloads through it in the background and takes over the next time you turn Tor on. On Android, Tor is already built into the app. Then Tor connects to its network — the menu shows how far along it is and through which bridges, and once done, **“Connected to the Tor network”**.
+
+If the initial download is unavailable, transfer the original Tor Expert Bundle (.tar.gz) to the computer. In Tor module settings, choose "Install Tor from file". The file dialog shows the exact archive name for your system. The app checks SHA-256 against its built-in value before unpacking. A different version or platform will be rejected.
 
 Bastyon first checks the saved route. Node and chat requests wait for Tor. If it fails, these requests do not switch to a direct connection. Package installation and bridge requests are described separately below. Bastyon remembers your choice on restart.
 
@@ -35,7 +37,7 @@ Press **“Apply”** — Tor restarts with the new bridges. While it restarts, 
 
 If the connection makes no progress for a long time, the menu warns that the method seems blocked — choose another one. If none of the methods worked in **“Automatic”** mode, press **“Retry”** or add your own bridges.
 
-If Tor stops or the local connection to it fails, Bastyon will try to restore it up to twice in five minutes. If the connection stalls, press "Retry". Node requests and chat login wait up to two minutes for Tor. Once connected, the app retries affected active reads and resumes a pending login, respecting any delay requested by the chat server.
+If Tor stops or the local connection to it fails, Bastyon will try to restore it up to twice in five minutes. If the connection stalls, press "Retry". Requests normally wait up to two minutes for Tor. As bootstrap progresses, the default wait can extend to five minutes from the start of the request. You can read a saved feed during startup when available. Once connected, the app retries affected active reads and resumes a pending login, respecting any delay requested by the chat server.
 
 If no bridge is accepted, your previous setup stays in effect. If only some bridges are accepted, the app shows how many it accepted and how many lines it skipped. Your original text stays in the field for editing. The accepted bridges load on the next launch.
 

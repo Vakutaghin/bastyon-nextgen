@@ -45,6 +45,7 @@ vi.mock('@/helpers/api/request', () => ({
 }))
 vi.mock('@/services/toast/app-toast', () => ({ appToast: { error: mocks.toastError } }))
 
+import { connectionState } from '@/helpers/api/direct-nodes/connection-state'
 import { useWalletBalances } from './use-wallet-balances'
 
 const MAIN = 'PMain'
@@ -63,6 +64,24 @@ function answerTxUnspent(byAddress: Record<string, number>, failing: string[] = 
 }
 
 describe('useWalletBalances', () => {
+  it('never substitutes the profile balance for a conflicting wallet', async () => {
+    connectionState.route = 'direct'
+    try {
+      answerTxUnspent({ [MAIN]: SAT })
+      const wallet = useWalletBalances()
+      await wallet.loadBalances()
+      expect(wallet.accountBalance.value).toBe(SAT)
+      mocks.getByPRC.mockRejectedValue({ name: 'NodeConsensusError', reason: 'conflict' })
+      await wallet.loadBalances()
+      expect(wallet.accountBalance.value).toBeNull()
+      expect(wallet.error.value).toBe('wallet.nodeConflict wallet.lastBalance')
+      mocks.auth.getUserAddress = 'other'
+      await wallet.loadBalances()
+      expect(wallet.error.value).toBe('wallet.nodeConflict')
+    } finally {
+      connectionState.route = null
+    }
+  })
   beforeEach(() => {
     mocks.auth = reactive({
       getUserAddress: MAIN,

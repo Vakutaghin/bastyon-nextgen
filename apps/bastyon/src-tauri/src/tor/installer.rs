@@ -126,6 +126,45 @@ fn archive_urls(version: &str, archive_name: &str) -> Vec<String> {
     ]
 }
 
+/// Only a user-selected local archive. Verify our private copy, never remove the original.
+#[tauri::command]
+pub async fn tor_import_bundle(
+    app: AppHandle,
+    mgr: tauri::State<'_, crate::tor::TorManager>,
+) -> Result<bool, String> {
+    use tauri_plugin_dialog::DialogExt;
+    use crate::tor::state::TorStatus;
+    let platform = detect_platform().map_err(|_| "tor_platform")?;
+    let dialog = app.dialog().file().set_title(&platform.archive_name).add_filter("Tor", &["gz"]);
+    let picked = tauri::async_runtime::spawn_blocking(move || dialog.blocking_pick_file())
+        .await.map_err(|_| "tor_picker")?;
+    let Some(file) = picked else { return Ok(false) };
+    let source = file.into_path().map_err(|_| "tor_file")?;
+    let _guard = mgr.install_lock.try_lock().map_err(|_| "tor_busy")?;
+    if !matches!(mgr.status().await.status, TorStatus::Off | TorStatus::Failed) {
+        return Err("tor_busy".into());
+    }
+    let paths = mgr.paths.clone();
+    let cancel = mgr.new_install_token();
+    tauri::async_runtime::spawn_blocking(move || {
+        fs::create_dir_all(&paths.root)?;
+        fs::create_dir_all(&paths.data_dir)?;
+        bundle::recover(&paths)?;
+        let input = fs::File::open(source)?;
+        let meta = input.metadata()?;
+        const MAX_BUNDLE: u64 = 256 * 1024 * 1024;
+        if !meta.is_file() || meta.len() > MAX_BUNDLE {
+            return Err(InstallError::Cancelled);
+        }
+        let mut out = tempfile::NamedTempFile::new_in(&paths.root)?;
+        std::io::copy(&mut std::io::Read::take(input, MAX_BUNDLE + 1), &mut out)?;
+        let part = out.into_temp_path();
+        check_sha256(&part, &platform.sha256)?;
+        bundle::activate(&paths, &platform, &part, &cancel, bundle::probe)
+    }).await.map_err(|_| "tor_install")?.map_err(|_| "tor_archive")?;
+    Ok(true)
+}
+
 /// Бандл распакован и той же версии, что закреплена.
 pub fn is_installed(paths: &TorPaths) -> bool {
     let marker = paths.binary.with_file_name(VERSION_MARKER);

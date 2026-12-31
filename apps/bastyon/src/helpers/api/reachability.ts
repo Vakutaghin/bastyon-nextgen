@@ -79,7 +79,10 @@ interface Ping {
 
 /** Последний пинг каждого прокси: его берут и проверка запроса, и круг. */
 const pings = new Map<string, Ping>()
-onTorRouteChange(() => pings.clear())
+export function forgetProbes() {
+  pings.clear()
+}
+onTorRouteChange(forgetProbes)
 let unreachableSince: number | null = null
 let reprobeTimer: ReturnType<typeof setTimeout> | null = null
 let reprobeStep = 0

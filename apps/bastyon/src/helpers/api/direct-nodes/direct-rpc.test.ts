@@ -16,6 +16,7 @@ vi.mock('./node-call', async (importOriginal) => ({
   nodeCall: h.call,
 }))
 vi.mock('./node-pool', () => ({
+  pendingNodes: () => undefined,
   directNodes: h.nodes,
   markNodeDead: h.dead,
   markNodeRejected: h.rejected,
@@ -201,14 +202,32 @@ describe('directRpc', () => {
       expect(res).toEqual({ result: 'success', data: utxo(3) })
     })
 
-    it('не сошлись все — ответ самой быстрой', async () => {
-      vi.spyOn(console, 'warn').mockImplementation(() => {})
+    it('does not treat unconfirmed and confirmed coins as equal', async () => {
+      h.nodes.mockResolvedValue(['a', 'b'])
+      h.call.mockResolvedValueOnce(utxo(0)).mockResolvedValueOnce(utxo(1))
+      await expect(
+        directRpc({ method: 'txunspent', parameters: [['P'], 0] })
+      ).rejects.toMatchObject({ reason: 'conflict' })
+    })
+
+    it('не сошлись все — спорные монеты не выдаются', async () => {
       h.call
         .mockReturnValueOnce(later(1, utxo(1)))
         .mockReturnValueOnce(later(5, [{ txid: 'x' }]))
         .mockReturnValueOnce(later(9, [{ txid: 'y' }]))
-      const res = await directRpc({ method: 'txunspent', parameters: [['P'], 1] })
-      expect(res).toEqual({ result: 'success', data: utxo(1) })
+      await expect(
+        directRpc({ method: 'txunspent', parameters: [['P'], 1] })
+      ).rejects.toMatchObject({ name: 'NodeConsensusError', reason: 'conflict' })
+    })
+    it('одной ноды недостаточно и после отмены к ней не обращаемся', async () => {
+      h.nodes.mockResolvedValue(['a'])
+      const params = { method: 'txunspent', parameters: [['P'], 1] }
+      await expect(directRpc(params)).rejects.toMatchObject({ reason: 'single' })
+      const abort = new AbortController()
+      const pending = directRpc(params, abort.signal)
+      abort.abort()
+      await expect(pending).rejects.toMatchObject({ name: 'AbortError' })
+      expect(h.call).not.toHaveBeenCalled()
     })
   })
 

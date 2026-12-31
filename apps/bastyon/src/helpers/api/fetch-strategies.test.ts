@@ -56,6 +56,20 @@ describe('appFetch × Tor', () => {
     expect(mocks.torFetch).not.toHaveBeenCalled()
   })
 
+  it('blocks Matrix login redirects before sending credentials to another server', async () => {
+    mocks.tauriFetch.mockResolvedValueOnce(
+      new Response('', { status: 307, headers: { Location: 'https://other.invalid' } })
+    )
+    await expect(
+      matrixFetch('https://service.test/_matrix/client/v3/login', { method: 'POST' })
+    ).rejects.toThrow('redirect blocked')
+    expect(mocks.tauriFetch).toHaveBeenCalledOnce()
+    expect(mocks.tauriFetch.mock.calls[0]?.[1]).toMatchObject({
+      maxRedirections: 0,
+      redirect: 'error',
+    })
+  })
+
   it('отменяет /sync при смене режима и дает новый маршрут следующему чтению', async () => {
     const url = 'https://service.test/_matrix/client/v3/sync'
     rejectOnAbort('Request canceled')

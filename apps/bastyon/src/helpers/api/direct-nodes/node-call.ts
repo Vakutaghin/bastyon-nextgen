@@ -4,6 +4,8 @@
  * (`{result, error, id}`) разбирается в результат или ошибку.
  */
 
+import { torRoutingMode } from '@/helpers/tor/tor-gate'
+import { routeSignal, checkRoute } from '@/helpers/tor/route-lifetime'
 import servers from '@nextgen/pocketnet/servers'
 import { NodePinMismatchError, nodeLinkRequest } from './native-link'
 import { pinOf, rememberPin } from './node-pins'
@@ -59,6 +61,11 @@ export async function nodeCall(
 ): Promise<unknown> {
   if (options.signal?.aborted) throw new DOMException('Aborted', 'AbortError')
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS
+  const route = routeSignal()
+  const mode = await torRoutingMode()
+  checkRoute(route)
+  if (mode !== 'direct' && mode !== 'tor') throw new DOMException('Route unavailable', 'AbortError')
+  if (options.signal?.aborted) throw new DOMException('Aborted', 'AbortError')
   const endpoint = `${host}:${NODE_PORT}`
   // Вне try: ошибка здесь — наша, а не ноды, и в сбой связи её не превращаем.
   const body = JSON.stringify({ method, params: coerceParams(method, params) })
@@ -71,6 +78,7 @@ export async function nodeCall(
   try {
     reply = await nodeLinkRequest({
       host,
+      requireTor: mode === 'tor',
       port: NODE_PORT,
       path: nodePath(method),
       body,
@@ -88,8 +96,12 @@ export async function nodeCall(
     options.signal?.removeEventListener('abort', onAbort)
   }
 
-  rememberPin(endpoint, reply.fingerprint)
+  checkRoute(route)
+  if (options.signal?.aborted) throw new DOMException('Cancelled', 'AbortError')
 
+  if ([401, 403, 429].includes(reply.status)) {
+    throw Object.assign(new Error('Node request denied'), { httpStatus: reply.status })
+  }
   let parsed: NodeReply
   try {
     parsed = JSON.parse(reply.body) as NodeReply
@@ -109,5 +121,32 @@ export async function nodeCall(
     const busy = String(parsed?.error ?? '').includes('Work queue depth exceeded')
     throw new NodeTransportError(host, `HTTP ${reply.status}`, { busy })
   }
-  return parsed?.result ?? null
+  if (
+    reply.status < 200 ||
+    reply.status >= 300 ||
+    !parsed ||
+    typeof parsed !== 'object' ||
+    !('result' in parsed) ||
+    parsed.error != null
+  ) {
+    throw new NodeTransportError(host, 'invalid RPC response')
+  }
+  if (method === 'getnodeinfo') {
+    const info = parsed.result as {
+      chain?: unknown
+      lastblock?: { height?: unknown; hash?: unknown }
+    }
+    if (
+      info?.chain !== 'main' ||
+      !Number.isSafeInteger(info?.lastblock?.height) ||
+      typeof info?.lastblock?.hash !== 'string' ||
+      !info.lastblock.hash
+    ) {
+      throw new NodeTransportError(host, 'invalid chain')
+    }
+  }
+  const pinned = pinOf(endpoint)
+  if (pinned && pinned !== reply.fingerprint.toLowerCase()) throw new NodePinMismatchError(host)
+  rememberPin(endpoint, reply.fingerprint)
+  return parsed.result
 }

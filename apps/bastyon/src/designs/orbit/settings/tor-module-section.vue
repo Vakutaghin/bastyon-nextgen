@@ -5,7 +5,8 @@ import { useQuestion } from './use-question'
 import ModuleInfo from './module-info.vue'
 import HelpLink from '../help/topic-link.vue'
 import { useTorModuleSection } from '@/features/settings/use-tor-module-section'
-const { t, tor, error, statusLabel, onRemove } = useTorModuleSection(useQuestion())
+const { t, tor, error, statusLabel, onRemove, importing, onImport } =
+  useTorModuleSection(useQuestion())
 </script>
 
 <template>
@@ -23,6 +24,9 @@ const { t, tor, error, statusLabel, onRemove } = useTorModuleSection(useQuestion
 
     <div class="options" v-if="!tor.installed">
       {{ t('settings.modules.tor.downloadsOnEnable') }}
+      <OrbitButton :disabled="importing || tor.status === 'installing'" @click="onImport">
+        {{ t('settings.modules.tor.importBundle') }}
+      </OrbitButton>
     </div>
     <div class="options" v-else>
       <OrbitButton variant="danger" :disabled="tor.enabled" @click="onRemove">

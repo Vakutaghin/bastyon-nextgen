@@ -10,7 +10,7 @@ exclude = ["vendor/rns-net", "vendor/rns-crypto", "vendor/tauri-plugin-http"]
 
 [package]
 name = "app"
-version = "0.51.0"
+version = "0.52.0"
 description = "A Tauri App"
 authors = ["you"]
 license = ""

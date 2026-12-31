@@ -971,6 +971,7 @@ pub fn run() {
       tor::tor_confirm_route,
       tor::tor_status,
       tor::tor_installed,
+      tor::installer::tor_import_bundle,
       tor::tor_uninstall,
       tor::tor_start,
       tor::tor_stop,

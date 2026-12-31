@@ -4,6 +4,7 @@
  */
 
 import { isTorNotReadyError } from '@/helpers/tor/tor-gate'
+import { finalReadFailure } from '@/helpers/api/read-budget'
 import { QueryClient } from '@tanstack/vue-query'
 import { isOfflineError } from '@nextgen/pocketnet/network'
 import { isUnreachableError, onNetworkBack } from '@/helpers/api/reachability'
@@ -12,7 +13,6 @@ const MINUTE_MS = 60 * 1000
 const QUERY_STALE_TIME_MS = 5 * MINUTE_MS
 const QUERY_GC_TIME_MS = 10 * MINUTE_MS
 const QUERY_RETRY_COUNT = 2
-const MUTATION_RETRY_COUNT = 1
 
 /**
  * Повтор упавшего запроса. Без сети не повторяем: OfflineError придёт снова
@@ -24,6 +24,7 @@ export function shouldRetryQuery(failureCount: number, error: unknown): boolean 
   return (
     !isTorNotReadyError(error) &&
     !isOfflineError(error) &&
+    !finalReadFailure(error) &&
     !isUnreachableError(error) &&
     failureCount < QUERY_RETRY_COUNT
   )
@@ -51,8 +52,9 @@ export const queryClient = new QueryClient({
       refetchOnReconnect: true,
     },
     mutations: {
-      retry: (count, error) =>
-        !isTorNotReadyError(error) && error?.name !== 'AbortError' && count < MUTATION_RETRY_COUNT,
+      // An interrupted write may have succeeded. Only explicitly idempotent
+      // mutations can opt in to retries.
+      retry: false,
     },
   },
 })

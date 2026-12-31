@@ -8,6 +8,7 @@
  */
 
 import { Capacitor, registerPlugin, type PluginListenerHandle } from '@capacitor/core'
+import { generateOperationId } from '@/helpers/tor/tor-operation'
 import { isTauriEnv, raceWithAbort } from '../request-tor'
 
 export interface NodeLinkRequest {
@@ -18,6 +19,7 @@ export interface NodeLinkRequest {
   /** SHA-256 сертификата ноды, hex; null — первая встреча. */
   pin: string | null
   timeoutMs: number
+  requireTor?: boolean
   signal?: AbortSignal
 }
 
@@ -42,10 +44,16 @@ interface NodeLinkPlugin {
     url: string
     body: string
     pin: string | null
+    requireTor: boolean
     timeoutMs: number
   }): Promise<NodeLinkResponse>
   cancel(options: { id: string }): Promise<void>
-  wsConnect(options: { id: string; url: string; pin: string | null }): Promise<{
+  wsConnect(options: {
+    requireTor: boolean
+    id: string
+    url: string
+    pin: string | null
+  }): Promise<{
     fingerprint: string
   }>
   wsSend(options: { id: string; data: string }): Promise<void>
@@ -84,14 +92,25 @@ export async function nodeLinkRequest(req: NodeLinkRequest): Promise<NodeLinkRes
   if (isTauriEnv()) {
     const { invoke } = await import('@tauri-apps/api/core')
     if (req.signal?.aborted) throw new DOMException('Aborted', 'AbortError')
+    const id = generateOperationId()
     try {
+      await raceWithAbort(invoke('tor_prepare', { id }), req.signal)
+      if (req.signal?.aborted) throw new DOMException('Aborted', 'AbortError')
       return await raceWithAbort(
         invoke<NodeLinkResponse>('node_fetch', {
-          req: { url, body: req.body, pin: req.pin, timeout_ms: req.timeoutMs },
+          req: {
+            id,
+            require_tor: !!req.requireTor,
+            url,
+            body: req.body,
+            pin: req.pin,
+            timeout_ms: req.timeoutMs,
+          },
         }),
         req.signal
       )
     } catch (e) {
+      if (req.signal?.aborted) void invoke('tor_cancel', { id }).catch(() => {})
       if (String(e).startsWith(PIN_MISMATCH)) throw new NodePinMismatchError(req.host)
       throw e
     }
@@ -100,13 +119,13 @@ export async function nodeLinkRequest(req: NodeLinkRequest): Promise<NodeLinkRes
   if (isAndroidLink()) {
     const id = `n${Date.now().toString(36)}-${++counter}`
     const pending = NodeLink.request({
+      requireTor: !!req.requireTor,
       id,
       url,
       body: req.body,
       pin: req.pin,
       timeoutMs: req.timeoutMs,
     })
-    if (req.signal?.aborted) throw new DOMException('Aborted', 'AbortError')
     try {
       return await raceWithAbort(pending, req.signal)
     } catch (e) {

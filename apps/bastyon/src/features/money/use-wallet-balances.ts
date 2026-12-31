@@ -6,6 +6,7 @@
 // bump'ается при добавлении кошелька и успешном rename, иначе доп-список/ярлыки
 // не пересчитываются. Rename живёт здесь же (делит walletListVersion + currentAddress).
 // Аудит крупных файлов 2026-08.
+import { connectionState } from '@/helpers/api/direct-nodes/connection-state'
 import { userErrorText } from '@/helpers/common/user-error'
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -35,6 +36,7 @@ const MAX_ADDITIONAL_WALLETS = 20
 
 export function useWalletBalances() {
   const { t } = useI18n()
+  let confirmed: { amount: number; at: Date; address: string } | undefined
   const authStore = useAuthStore()
 
   const loading = ref(true)
@@ -80,6 +82,7 @@ export function useWalletBalances() {
     const cur = currentAddress.value
     const row = accountsWithBalances.value.find((a) => a.address === cur)
     if (row) return row.balance
+    if (connectionState.route === 'direct') return null
     const profile = currentProfile.value
     if (profile?.address && profile.address !== cur) return null
     return validBalance(profile?.balance)
@@ -157,7 +160,8 @@ export function useWalletBalances() {
         options: { auth: false },
       })
       return parseTxUnspentResponse(res)
-    } catch {
+    } catch (error) {
+      if ((error as Error)?.name === 'NodeConsensusError') throw error
       return null
     }
   }
@@ -184,28 +188,32 @@ export function useWalletBalances() {
       // и не требует обхода UTXO.
       if (mainAddr) {
         let mainBal: number | null = null
-        try {
-          const request = {
-            method: rpcEndpoints.getUserProfile,
-            parameters: [[mainAddr]] as [string[]],
+        if (connectionState.route !== 'direct')
+          try {
+            const request = {
+              method: rpcEndpoints.getUserProfile,
+              parameters: [[mainAddr]] as [string[]],
+            }
+            const response = authStore.isUserAuthenticated
+              ? await getByPRCWithAuth(request)
+              : await getByPRC({ ...request, options: { auth: false } })
+            const data = (response as GetUserProfileResponse)?.data
+            if (Array.isArray(data) && (response as GetUserProfileResponse)?.result !== 'error') {
+              const owner =
+                data.find((p) => p?.address === mainAddr) ??
+                (data.length === 1 && !data[0]?.address ? data[0] : undefined)
+              mainBal = validBalance(owner?.balance)
+            }
+          } catch {
+            // игнорируем — подставим через txunspent ниже.
           }
-          const response = authStore.isUserAuthenticated
-            ? await getByPRCWithAuth(request)
-            : await getByPRC({ ...request, options: { auth: false } })
-          const data = (response as GetUserProfileResponse)?.data
-          if (Array.isArray(data) && (response as GetUserProfileResponse)?.result !== 'error') {
-            const owner =
-              data.find((p) => p?.address === mainAddr) ??
-              (data.length === 1 && !data[0]?.address ? data[0] : undefined)
-            mainBal = validBalance(owner?.balance)
-          }
-        } catch {
-          // игнорируем — подставим через txunspent ниже.
-        }
         if (active !== generation) return
-        if (mainBal === null) {
+        // A proxy request may itself have switched to a single node.
+        if (mainBal === null || connectionState.route === 'direct') {
           mainBal = await fetchBalanceTxUnspent(mainAddr)
         }
+        if (active !== generation) return
+        if (mainBal !== null) confirmed = { amount: mainBal, at: new Date(), address: mainAddr }
         result.push({ address: mainAddr, balance: mainBal })
       }
 
@@ -235,7 +243,20 @@ export function useWalletBalances() {
       if (result.every((r) => r.balance == null)) error.value = t('wallet.errorLoadBalances')
     } catch (e) {
       if (active !== generation) return
-      error.value = userErrorText(e, t('wallet.errorLoadBalances'))
+      if ((e as Error)?.name === 'NodeConsensusError') {
+        const conflict = (e as { reason: string }).reason === 'conflict'
+        error.value = t(conflict ? 'wallet.nodeConflict' : 'wallet.nodeSingle')
+        if (confirmed && confirmed.address === mainAddr) {
+          error.value +=
+            ' ' +
+            t('wallet.lastBalance', {
+              amount: formatBalance(confirmed.amount),
+              time: confirmed.at.toLocaleString(),
+            })
+        }
+        legacyBalances.value = []
+        incompleteLegacy.value = true
+      } else error.value = userErrorText(e, t('wallet.errorLoadBalances'))
       accountsWithBalances.value = addresses.map((addr) => ({
         address: addr,
         balance: null,
@@ -317,6 +338,7 @@ export function useWalletBalances() {
     currentAddress,
     () => {
       generation++
+      confirmed = undefined
       closeRename()
       accountsWithBalances.value = []
       legacyBalances.value = []

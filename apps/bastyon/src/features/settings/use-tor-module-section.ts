@@ -18,6 +18,24 @@ export function useTorModuleSection(ask: (options: DialogOptions) => void) {
     return tor.isReady ? t('settings.modules.tor.connected') : t('settings.modules.tor.installed')
   })
 
+  const importing = ref(false)
+  async function onImport() {
+    if (importing.value) return
+    error.value = ''
+    importing.value = true
+    try {
+      const { invoke } = await import('@tauri-apps/api/core')
+      if (await invoke<boolean>('tor_import_bundle')) {
+        await tor.refreshInstalled()
+        await storage.refresh()
+      }
+    } catch {
+      error.value = t('settings.modules.tor.importFailed')
+    } finally {
+      importing.value = false
+    }
+  }
+
   function onRemove(): void {
     ask({
       title: t('settings.modules.tor.removeConfirmTitle'),
@@ -32,5 +50,5 @@ export function useTorModuleSection(ask: (options: DialogOptions) => void) {
       },
     })
   }
-  return { t, tor, error, statusLabel, onRemove }
+  return { t, tor, error, statusLabel, onRemove, importing, onImport }
 }

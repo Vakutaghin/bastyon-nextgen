@@ -113,12 +113,16 @@ async function decodeRpc(
 ): Promise<unknown> {
   // Для некоторых методов (например, user.get) 500 может означать "не найдено"
   // Пытаемся прочитать тело ответа, даже если статус не OK
+  const retryAfter = response.status === 429 ? response.headers?.get?.('retry-after') : null
   let responseData: unknown
   try {
     responseData = await response.json()
   } catch {
     if (!response.ok) {
-      throw new Error(`RPC request failed: ${response.status} ${response.statusText}`)
+      throw Object.assign(
+        new Error(`RPC request failed: ${response.status} ${response.statusText}`),
+        { httpStatus: response.status, ...(retryAfter ? { retryAfter } : {}) }
+      )
     }
     throw new Error('RPC request failed: Invalid JSON response')
   }
@@ -147,8 +151,11 @@ async function decodeRpc(
 
     // P2-3: прокидываем httpStatus на объект ошибки — без него isTimeout500
     // никогда не срабатывал, и failover по HTTP-500-timeout был мёртв.
+    if ([401, 403, 429].includes(response.status) && (!thrown || typeof thrown !== 'object')) {
+      thrown = new Error(String(thrown))
+    }
     if (thrown && typeof thrown === 'object') {
-      ;(thrown as { httpStatus?: number }).httpStatus = response.status
+      Object.assign(thrown, { httpStatus: response.status, ...(retryAfter ? { retryAfter } : {}) })
     }
     throw thrown
   }

@@ -40,6 +40,10 @@ describe('agreeingNodes', () => {
     expect(good.map((n) => n.host).sort()).toEqual(['a', 'b'])
   })
 
+  it('does not break a fork tie by response time', () => {
+    expect(agreeingNodes([p('a', 100, 'x', 1), p('b', 100, 'y', 100)])).toEqual([])
+  })
+
   it('отстающие больше чем на два блока — не годятся; одна нода годится сама', () => {
     expect(agreeingNodes([p('a', 100), p('b', 100), p('c', 90)]).map((n) => n.host)).toEqual([
       'a',

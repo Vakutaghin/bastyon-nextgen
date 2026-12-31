@@ -47,12 +47,17 @@ export class NodeWebSocket {
   onerror: Handler<{ message: string }> = null
 
   private state: 0 | 1 | 2 | 3 = CONNECTING
-  private readonly id = generateWsId()
+  private readonly id: string
   private readonly endpoint: string
   private unlisten: UnlistenFn[] = []
   private nativeOpen = false
 
-  constructor(host: string, port: number) {
+  constructor(
+    host: string,
+    port: number,
+    readonly requireTor = false
+  ) {
+    this.id = (requireTor ? 'nt-' : '') + generateWsId()
     this.url = `wss://${host}:${port}/ws`
     this.endpoint = `${host}:${port}`
     this.connect().catch((e: unknown) => this.fail(e))
@@ -99,22 +104,30 @@ export class NodeWebSocket {
       )
       if (this.state !== CONNECTING) return this.cleanup()
       fingerprint = (
-        await invoke<{ fingerprint: string }>('node_ws_connect', { id, url: this.url, pin })
+        await invoke<{ fingerprint: string }>('node_ws_connect', {
+          id,
+          url: this.url,
+          pin,
+          requireTor: this.requireTor,
+        })
       ).fingerprint
     } else if (Capacitor.isNativePlatform()) {
       await listenAndroid()
+      if (this.state !== CONNECTING) return this.cleanup()
       androidSockets.set(id, this)
-      fingerprint = (await NodeLink.wsConnect({ id, url: this.url, pin })).fingerprint
+      fingerprint = (
+        await NodeLink.wsConnect({ id, url: this.url, pin, requireTor: this.requireTor })
+      ).fingerprint
     } else {
       throw new Error('direct node connection is not available here')
     }
     this.nativeOpen = true
-    rememberPin(this.endpoint, fingerprint)
     if (this.state !== CONNECTING) {
       // close() успел раньше открытия — нативный сокет уже есть.
       await this.closeNative()
       return
     }
+    rememberPin(this.endpoint, fingerprint)
     this.state = OPEN
     this.onopen?.(new Event('open'))
   }

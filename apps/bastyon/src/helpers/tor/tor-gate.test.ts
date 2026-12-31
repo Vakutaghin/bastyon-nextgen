@@ -96,6 +96,17 @@ describe('waitForTorRouting', () => {
     await assertion
   })
 
+  it('keeps waiting while bootstrap progresses past two minutes', async () => {
+    vi.useFakeTimers()
+    const store = torStore()
+    const pending = waitForTorRouting()
+    await vi.advanceTimersByTimeAsync(110000)
+    store.bootstrapPct = 80
+    await vi.advanceTimersByTimeAsync(63000)
+    store.status = 'ready'
+    await expect(pending).resolves.toBe('tor')
+  })
+
   it('не в wait — возвращает текущий режим без ожидания', async () => {
     torStore('ready')
     await expect(waitForTorRouting()).resolves.toBe('tor')
