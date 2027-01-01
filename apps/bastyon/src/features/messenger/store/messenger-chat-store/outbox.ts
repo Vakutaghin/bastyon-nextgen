@@ -25,6 +25,7 @@ export interface MediaPayload {
   name?: string
   /** Приватное вложение нельзя повторно отправлять в группу. */
   directOnly?: boolean
+  requireEncryption?: boolean
   /** Длительность голосового или видео, с. */
   duration?: number
   /** Обложка видео. */
@@ -88,6 +89,8 @@ export function createOutbox(messages: MessagesByChat): Outbox {
   let account = ''
   let key: CryptoKey | null = null
   let generation = 0
+  let attaching: Promise<void> | null = null
+  const forgotten = new Set<string>()
   /** Последний keep каждого сообщения: forget или новый keep отменяют прежнюю запись. */
   const keeping = new Map<string, number>()
   let keepSeq = 0
@@ -95,7 +98,13 @@ export function createOutbox(messages: MessagesByChat): Outbox {
   async function restore(record: ChatOutboxRecord, run: number): Promise<void> {
     if (!key) return
     const stored = await openJson<StoredMessage>(key, { iv: record.iv, data: record.data })
-    if (!stored || run !== generation) return
+    if (
+      !stored ||
+      run !== generation ||
+      forgotten.has(record.id) ||
+      messages[record.chatId]?.some((m) => m.id === record.id)
+    )
+      return
     const message: Message = { ...stored.message, status: 'failed' }
     if (message.info) delete message.info.uploadProgress
     if (stored.payload) {
@@ -103,12 +112,16 @@ export function createOutbox(messages: MessagesByChat): Outbox {
       const bytes = await openBytes(key, record.blob)
       if (!bytes || run !== generation) return
       const posterBytes = record.poster ? await openBytes(key, record.poster) : null
+      if (run !== generation || forgotten.has(record.id)) return
       const { mimetype, posterType, ...meta } = stored.payload
       const payload: MediaPayload = {
         ...meta,
         blob: new Blob([bytes as BlobPart], { type: mimetype }),
         poster: posterBytes ? new Blob([posterBytes as BlobPart], { type: posterType }) : null,
       }
+      // Old outbox records did not distinguish public and private uploads.
+      // Without an explicit plaintext decision require a new send in public rooms.
+      payload.requireEncryption ??= message.encrypted ?? true
       payloads.set(message.id, payload)
       message.url = mediaUrl(payload)
       if (payload.poster)
@@ -122,20 +135,33 @@ export function createOutbox(messages: MessagesByChat): Outbox {
 
   return {
     async attach(nextAccount, privateKey) {
+      if (account === nextAccount && (key || attaching)) return attaching ?? Promise.resolve()
       const run = ++generation
-      account = nextAccount
-      key = null
-      const nextKey = await deriveArchiveKey(privateKey, 'outbox-v1')
-      const records = await chatOutboxAPI.all(nextAccount)
-      if (run !== generation) return
-      key = nextKey
-      for (const record of records.sort((a, b) => a.ts - b.ts)) {
-        await restore(record, run).catch(() => {})
-      }
+      forgotten.clear()
+      attaching = (async () => {
+        account = nextAccount
+        key = null
+        const nextKey = await deriveArchiveKey(privateKey, 'outbox-v1')
+        const records = await chatOutboxAPI.all(nextAccount)
+        if (run !== generation) return
+        key = nextKey
+        for (const record of records.sort((a, b) => a.ts - b.ts)) {
+          await restore(record, run).catch(() => {})
+        }
+      })().finally(() => {
+        if (run === generation) {
+          attaching = null
+          forgotten.clear()
+        }
+      })
+      return attaching
     },
 
     detach() {
       generation++
+      attaching = null
+      keeping.clear()
+      forgotten.clear()
       account = ''
       key = null
       payloads.clear()
@@ -150,11 +176,16 @@ export function createOutbox(messages: MessagesByChat): Outbox {
     },
 
     async keep(message) {
-      if (!key || !account) return
+      const run = generation
       const token = ++keepSeq
       keeping.set(message.id, token)
+      if (attaching) await attaching.catch(() => {})
+      if (!key || !account || run !== generation || keeping.get(message.id) !== token) return
       const payload = payloads.get(message.id)
-      if (payload && payload.blob.size > OUTBOX_BLOB_LIMIT) return
+      if (payload && payload.blob.size > OUTBOX_BLOB_LIMIT) {
+        keeping.delete(message.id)
+        return
+      }
       // Ссылки `blob:` и статус после перезапуска ничего не значат.
       const rest: StoredMessage['message'] = { ...message }
       delete (rest as Partial<Message>).url
@@ -171,7 +202,6 @@ export function createOutbox(messages: MessagesByChat): Outbox {
           ...(poster ? { posterType: poster.type } : {}),
         }
       }
-      const run = generation
       const sealedKey = key
       const record: ChatOutboxRecord = {
         account,
@@ -196,6 +226,7 @@ export function createOutbox(messages: MessagesByChat): Outbox {
     },
 
     async forget(id) {
+      if (attaching) forgotten.add(id)
       payloads.delete(id)
       keeping.delete(id)
       if (account) await chatOutboxAPI.remove(account, id)

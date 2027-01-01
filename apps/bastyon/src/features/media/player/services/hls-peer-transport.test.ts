@@ -99,3 +99,46 @@ describe('peer sharing policy for an active HLS player', () => {
     expect(mocks.created).not.toHaveBeenCalled()
   })
 })
+
+it('VP-13: временная 503 для таблицы хешей не выключает P2P на весь просмотр', async () => {
+  vi.useFakeTimers()
+  try {
+    mocks.fetch.mockResolvedValueOnce(new Response('busy', { status: 503 }))
+    mount()
+    await vi.advanceTimersByTimeAsync(60000)
+    expect(mocks.fetch).toHaveBeenCalledTimes(2)
+    await vi.waitFor(() => expect(mocks.created).toHaveBeenCalledOnce())
+  } finally {
+    vi.useRealTimers()
+  }
+})
+it.each(['tor', 'close', 'pause'])('VP-13: отмена запроса хешей при %s', async (action) => {
+  vi.useFakeTimers()
+  try {
+    mocks.fetch.mockResolvedValueOnce(new Response('busy', { status: 503 }))
+    const suspend = mount()
+    await vi.advanceTimersByTimeAsync(500)
+    if (action === 'tor') useTorStore().enabled = true
+    else if (action === 'close') events.emit(Hls.Events.DESTROYING)
+    else suspend!(true)
+    await vi.advanceTimersByTimeAsync(60000)
+    expect(mocks.fetch).toHaveBeenCalledOnce()
+    expect(mocks.created).not.toHaveBeenCalled()
+  } finally {
+    vi.useRealTimers()
+  }
+})
+it.each([
+  [404, 1],
+  [503, 3],
+])('VP-13: ограничение повторов для HTTP %i', async (status, attempts) => {
+  vi.useFakeTimers()
+  try {
+    mocks.fetch.mockImplementation(async () => new Response('error', { status }))
+    mount()
+    await vi.advanceTimersByTimeAsync(60000)
+    expect(mocks.fetch).toHaveBeenCalledTimes(attempts)
+  } finally {
+    vi.useRealTimers()
+  }
+})

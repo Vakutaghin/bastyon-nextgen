@@ -1,3 +1,4 @@
+import { RoomPrivacyChanged } from './encryption-rule'
 // Отправка текстовых сообщений (личных и групповых по протоколу общего ключа),
 // реакций и PKOIN-донатов. Медиа-вложения — в use-media-sending.
 
@@ -22,6 +23,10 @@ import { pushOptimistic } from './media-sending-helpers'
 import type { ChatContext } from './types'
 import type { ChatCrypto } from './use-chat-crypto'
 import { localEchoId } from './use-local-echo'
+import { noteFailure, dispatching } from './txn-state'
+import { chatSession } from './session'
+import { roomEncrypts } from './encryption-rule'
+import { isTetatetchat } from '../../helpers'
 import { createOutbox, releaseMediaUrls, type Outbox } from './outbox'
 import { txnIdOf, txnState } from './txn-state'
 import {
@@ -110,6 +115,7 @@ export function useMessageSending(
    * своим id и при повторном открытии чата добавлялась к настоящему событию.
    */
   const sendMessage = async (chatId: string, text: string) => {
+    const session = chatSession(ctx)
     const txnId = matrixService.makeTxnId()
     const localId = localEchoId(chatId, txnId)
     const optimistic: Message = {
@@ -121,6 +127,7 @@ export function useMessageSending(
       type: 'text',
       rawContent: null,
       encrypted: true,
+      delivery: { txnId, uncertain: false },
       timestamp: Date.now(),
       read: true,
       status: 'sending',
@@ -129,17 +136,22 @@ export function useMessageSending(
 
     try {
       const res = await inOrder(chatId, () => sendTextContent(chatId, text, undefined, txnId))
+      if (!session.current()) return
       markSent(chatId, localId, res?.event_id)
     } catch (e) {
+      if (!session.current()) return
       console.error('[ChatStore] Ошибка отправки сообщения:', e)
       const failed = messages[chatId]?.find((m) => m.id === localId)
       if (failed) {
+        noteFailure(failed, e)
         failed.status = 'failed'
         // Переживёт перезапуск: текст в поле ввода уже стёрт.
         void outbox.keep(failed)
       }
       // У собеседника нет опубликованных ключей — объясняем, иначе повтор
       // будет так же бесполезен (S39).
+      if (e instanceof RoomPrivacyChanged)
+        appToast.error({ message: t('appMsg.messenger.roomPrivacyChanged') })
       if (e instanceof RecipientKeysMissingError) {
         appToast.error({ message: t('appMsg.messenger.recipientNoKeys') })
       } else if (e instanceof RecipientProfilesUnavailableError) {
@@ -160,6 +172,7 @@ export function useMessageSending(
     // Запрос мог дойти до сервера, а оборваться только ответ. Повтор — с прежним
     // txnId (txn-state): сервер узнаёт транзакцию и возвращает то же событие.
     // Новая транзакция дала бы всем участникам дубль, навсегда.
+    const session = chatSession(ctx)
     const prevTxn = txnIdOf(chatId, messageId)
     const state = prevTxn ? txnState(chatId, prevTxn) : ({ kind: 'unknown' } as const)
     if (state.kind === 'delivered') {
@@ -181,22 +194,48 @@ export function useMessageSending(
         departedDirectPeer(matrixService.getRoom(chatId), matrixService.getClient()?.getUserId?.())
       )
         throw new Error('Direct recipient left')
+      const room = matrixService.getRoom(chatId)
+      if (
+        state.kind === 'unsent' &&
+        (failed.directOnly || failed.encrypted) &&
+        (!room ||
+          (failed.directOnly && !isTetatetchat(room)) ||
+          !roomEncrypts(room, chatCrypto.getOrderedMemberIds(room, Date.now())))
+      )
+        throw new RoomPrivacyChanged()
+      if (state.kind === 'unsent') {
+        if (
+          room &&
+          failed.audience &&
+          failed.audience !==
+            JSON.stringify([...chatCrypto.getOrderedMemberIds(room, Date.now())].sort())
+        )
+          throw new RoomPrivacyChanged()
+        dispatching(failed, txnId)
+      }
       const res =
         state.kind === 'unsent'
           ? await state.resend()
-          : await sendTextContent(chatId, failed.text, undefined, txnId)
+          : await sendTextContent(chatId, failed.text, undefined, txnId, {
+              requireEncryption: failed.encrypted ?? true,
+            })
+      if (!session.current()) return
       markSent(chatId, localId, res?.event_id)
       void outbox.forget(localId)
     } catch (e) {
+      if (!session.current()) return
+      if (e instanceof RoomPrivacyChanged)
+        appToast.error({ message: t('appMsg.messenger.roomPrivacyChanged') })
       console.error('[ChatStore] Повтор отправки не удался:', e)
       const again = messages[chatId]?.find((m) => m.id === localId)
       if (again && again.status === 'sending') {
+        noteFailure(again, e)
         again.status = 'failed'
         void outbox.keep(again)
       }
     } finally {
       // Id без txnId (старая запись) сменился: на устройстве оно лежало под прежним.
-      if (localId !== messageId) void outbox.forget(messageId)
+      if (session.current() && localId !== messageId) void outbox.forget(messageId)
     }
   }
 
@@ -243,6 +282,7 @@ export function useMessageSending(
    * lib/archive-redact — у кого есть копия, сотрётся и у них.
    */
   const deleteMessage = async (chatId: string, eventId: string) => {
+    const session = chatSession(ctx)
     const localOnly = !!messages[chatId]?.find((m) => m.id === eventId)?.localOnly
     try {
       await matrixService.redactEvent(chatId, eventId, 'deleted')
@@ -254,11 +294,11 @@ export function useMessageSending(
       // Сервер не знает этого события и не принял удаление — копии на устройстве это не мешает.
       console.warn('[ChatStore] Удаление сохранённого сообщения не дошло до сервера:', e)
     }
+    session.check()
     if (localOnly) {
       // Удаление стёртого сервер собеседнику не отдаёт — для его копии своё событие.
-      await matrixService.sendArchiveRedact(chatId, [eventId]).catch((e: unknown) => {
-        console.warn('[ChatStore] Удаление не ушло в копии собеседников:', e)
-      })
+      await matrixService.sendArchiveRedact(chatId, [eventId])
+      session.check()
     }
     markDeleted(messages[chatId], eventId, { by: ctx.currentUser.value.id, at: Date.now() })
     await ctx.archive.remove(chatId, [eventId])

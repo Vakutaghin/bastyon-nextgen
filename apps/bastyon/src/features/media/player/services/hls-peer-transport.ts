@@ -6,14 +6,42 @@ import Hls, {
 } from 'hls.js'
 import { getActivePinia } from 'pinia'
 import { computed, ref, watch } from 'vue'
-import { appFetch } from '@/helpers/api/request'
+import { readPeerTube } from '@/helpers/api/peertube-request'
 import { routeUnknownWithoutStore } from '@/helpers/tor/tor-gate'
 import { readConnection } from './network-quality'
 import { useAppPreferencesStore } from '@/stores/app-preferences-store'
 import { useTorStore } from '@/stores/tor-store'
 import type { PeerVideoSource } from '@/helpers/api/peertube-url'
-import type { PeerExchange } from './peer-exchange'
+import type { HashTable, PeerExchange } from './peer-exchange'
 import type { VideoTraffic } from './video-traffic'
+
+async function loadHashes(url: string, signal: AbortSignal): Promise<HashTable | undefined> {
+  for (const delay of [0, 2000, 8000]) {
+    if (signal.aborted) return
+    if (delay) {
+      await new Promise<void>((resolve) => {
+        const finish = () => {
+          clearTimeout(timer)
+          signal.removeEventListener('abort', finish)
+          resolve()
+        }
+        const timer = setTimeout(finish, delay)
+        signal.addEventListener('abort', finish, { once: true })
+      })
+    }
+    if (signal.aborted) return
+    try {
+      return await readPeerTube<HashTable | undefined>(url, { signal }, async (response) => {
+        if (response.ok) return response.json()
+        if (response.status >= 500 || response.status === 408 || response.status === 429)
+          throw new Error('Temporary hash table failure')
+        return undefined
+      })
+    } catch {
+      // Сбой сети или чтения. HTTP-плеер работает независимо от этих попыток.
+    }
+  }
+}
 
 export function attachPeerTransport(
   hls: Hls,
@@ -73,13 +101,7 @@ export function attachPeerTransport(
         exchange = undefined
       })
       // HTTP playback is independent of the optional module and the hash table.
-      void Promise.all([
-        import('./peer-exchange'),
-        appFetch(source.hashesUrl, { signal: controller.signal }).then(async (response) => {
-          if (!response.ok) throw new Error('Hash table unavailable')
-          return response.json()
-        }),
-      ])
+      void Promise.all([import('./peer-exchange'), loadHashes(source.hashesUrl, controller.signal)])
         .then(([{ PeerExchange }, hashes]) => {
           if (!controller.signal.aborted && hashes && typeof hashes === 'object') {
             exchange = new PeerExchange(source, hashes, traffic, consumeOnly)

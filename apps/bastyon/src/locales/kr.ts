@@ -5105,6 +5105,8 @@ export default {
     messenger: {
       recipientNoKeys:
         '이 사용자는 아직 암호화 키를 게시하지 않아 메시지를 암호화할 수 없습니다. 상대방에게 앱을 열어 달라고 요청한 후 다시 시도하세요.',
+      roomPrivacyChanged:
+        '채팅 참여자 또는 설정이 변경되었습니다. 받는 사람을 확인하고 새 메시지를 보내세요.',
       recipientKeysUnavailable:
         '이 사용자의 암호화 키를 가져오지 못했습니다. 노드가 응답하지 않았습니다. 연결을 확인한 후 다시 시도하세요.',
       loginFailed: '메신저 로그인 실패',

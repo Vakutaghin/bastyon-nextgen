@@ -11,6 +11,7 @@
 
 import { nextTick, type Ref } from 'vue'
 import Hls from 'hls.js'
+import { VIDEO_LOAD_WATCHDOG_MS } from '@/services/media/video-player-consts'
 import { t } from '@/i18n'
 import { videoPlayerManager } from '@/services/media/video-player-manager'
 import { tryAutoplay } from '../composables/utils'
@@ -84,6 +85,58 @@ function finalizeVideoInit(video: HTMLVideoElement, ctx: VideoInitContext): void
   }
 }
 
+// Метаданные не гарантируют первый кадр. Учитываем и остановку после исчерпания буфера.
+function watchProgressivePlayback(
+  video: HTMLVideoElement,
+  ctx: VideoInitContext,
+  errorKey: string
+) {
+  let last = video.currentTime
+  let timer: ReturnType<typeof setTimeout> | undefined
+  function clear() {
+    clearTimeout(timer)
+    timer = undefined
+  }
+  function arm() {
+    clear()
+    if (
+      !ctx.isCurrent() ||
+      video.paused ||
+      video.ended ||
+      (document.hidden && document.pictureInPictureElement !== video)
+    )
+      return
+    last = video.currentTime
+    timer = setTimeout(() => {
+      if (!ctx.isCurrent()) return
+      if (
+        video.paused ||
+        video.ended ||
+        video.currentTime !== last ||
+        (document.hidden && document.pictureInPictureElement !== video)
+      )
+        return arm()
+      video.pause()
+      ctx.error.value = t(errorKey)
+      ctx.isLoading.value = false
+    }, VIDEO_LOAD_WATCHDOG_MS)
+  }
+  const options = { signal: ctx.signal }
+  for (const event of ['play', 'seeking', 'seeked', 'playing'])
+    video.addEventListener(event, arm, options)
+  video.addEventListener(
+    'waiting',
+    () => {
+      if (timer === undefined) arm()
+    },
+    options
+  )
+  for (const event of ['pause', 'ended', 'error']) video.addEventListener(event, clear, options)
+  document.addEventListener('visibilitychange', arm, options)
+  ctx.signal.addEventListener('abort', clear, { once: true })
+  arm()
+}
+
 /**
  * Прямой mp4 на том же `<video>` — деградация, когда HLS фатально не воспроизвёлся.
  * Источник (`videoUrl`) — прогрессивный файл с той же ноды; см. getProgressiveVideoUrl.
@@ -105,6 +158,7 @@ export function initProgressiveVideo(
     'loadedmetadata',
     () => {
       if (!ctx.isCurrent()) return
+      watchProgressivePlayback(video, ctx, errorKey)
       if (resumeAt > 0 && resumeAt < video.duration) video.currentTime = resumeAt
       finalizeVideoInit(video, ctx)
     },
@@ -158,8 +212,8 @@ export function initHlsJsVideo(
     ...HLS_LOAD_POLICY,
   })
 
-  if (transport)
-    transport.setSuspend(attachPeerTransport(hls, transport.source, transport.traffic, video))
+  const suspendPeers =
+    transport && attachPeerTransport(hls, transport.source, transport.traffic, video)
   hls.loadSource(playlistUrl)
   hls.attachMedia(video)
 
@@ -171,7 +225,11 @@ export function initHlsJsVideo(
 
   hls.on(Hls.Events.FRAG_BUFFERED, () => rememberBandwidth(hls.bandwidthEstimate))
 
-  attachHlsErrorRecovery(hls, ctx.error, ctx.isLoading, onExhausted)
+  const suspendRecovery = attachHlsErrorRecovery(hls, ctx.error, ctx.isLoading, onExhausted)
+  transport?.setSuspend((paused) => {
+    suspendRecovery(paused)
+    suspendPeers?.(paused)
+  })
 
   return hls
 }

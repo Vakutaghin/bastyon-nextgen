@@ -12,6 +12,7 @@
 import { defineStore } from 'pinia'
 
 import { settingsAPI } from '@/db/apis/settings-api'
+import { clearDialogSnapshots } from './message-storage'
 import { clearAllDecrypted } from '@/db/apis/decrypted-messages-api'
 
 export const APP_PREFERENCES_KEY = 'appPreferences'
@@ -136,7 +137,10 @@ export const useAppPreferencesStore = defineStore('appPreferences', {
       this.loaded = true
       // Выключили, а расшифровки остались (записались до загрузки настроек
       // или стирание не прошло) — стираем.
-      if (!this.storeDecryptedMessages) await clearAllDecrypted()
+      if (!this.storeDecryptedMessages) {
+        clearDialogSnapshots()
+        await clearAllDecrypted()
+      }
     },
 
     /** Изменить одну настройку и сразу сохранить. */
@@ -151,6 +155,7 @@ export const useAppPreferencesStore = defineStore('appPreferences', {
     },
 
     async persist(): Promise<void> {
+      if (!this.storeDecryptedMessages) clearDialogSnapshots()
       const {
         animations,
         embeddedVideo,

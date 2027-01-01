@@ -12,6 +12,7 @@
 
 import { MESSENGER_DIALOGS_PREFIX } from '@/blockchain/constants/storage'
 
+import { persistEnabled } from '@/stores/message-storage'
 import type { Dialog, Message } from '../../types'
 
 const VERSION = 1
@@ -51,7 +52,7 @@ function trimDialog(d: Dialog): Dialog {
     partner: { id, name, avatar, verified, mark },
     unreadCount: d.unreadCount,
     unreadMentionId: d.unreadMentionId,
-    lastMessage: d.lastMessage ? trimMessage(d.lastMessage) : undefined,
+    lastMessage: persistEnabled() && d.lastMessage ? trimMessage(d.lastMessage) : undefined,
     createdAt: d.createdAt,
     invite: d.invite,
     peerLeft: d.peerLeft,
@@ -85,7 +86,9 @@ export function loadDialogsSnapshot(address: string): Dialog[] {
     if (!raw) return []
     const parsed = JSON.parse(raw) as { v?: unknown; dialogs?: unknown }
     if (parsed?.v !== VERSION || !Array.isArray(parsed.dialogs)) return []
-    return parsed.dialogs.filter(isDialog)
+    return parsed.dialogs
+      .filter(isDialog)
+      .map((d) => (persistEnabled() ? d : { ...d, lastMessage: undefined }))
   } catch {
     return []
   }

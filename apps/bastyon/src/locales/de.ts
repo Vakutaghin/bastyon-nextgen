@@ -5268,6 +5268,8 @@ export default {
     messenger: {
       recipientNoKeys:
         'Dieser Benutzer hat noch keine Verschlüsselungsschlüssel veröffentlicht, daher kann die Nachricht für ihn nicht verschlüsselt werden. Bitte ihn, die App zu öffnen, und versuche es erneut.',
+      roomPrivacyChanged:
+        'Die Mitglieder oder Einstellungen haben sich geändert. Prüfe die Empfänger und sende eine neue Nachricht.',
       recipientKeysUnavailable:
         'Die Verschlüsselungsschlüssel dieses Benutzers konnten nicht abgerufen werden: Der Knoten hat nicht geantwortet. Prüfe die Verbindung und versuche es erneut.',
       loginFailed: 'Anmeldung beim Messenger fehlgeschlagen',

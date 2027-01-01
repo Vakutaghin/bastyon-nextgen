@@ -96,15 +96,15 @@ async function adminToken(): Promise<string> {
   return body.access_token
 }
 
-/** Сервер стирает переписку комнаты раньше `ts` — как по сроку хранения. */
-async function purgeBefore(roomId: string, ts: number): Promise<void> {
+/** Сервер стирает переписку комнаты до указанного события — как по сроку хранения. */
+async function purgeBefore(roomId: string, eventId: string): Promise<void> {
   const token = await adminToken()
   const res = await fetch(
     `${DIRECT}/_synapse/admin/v1/purge_history/${encodeURIComponent(roomId)}`,
     {
       method: 'POST',
       headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
-      body: JSON.stringify({ delete_local_events: true, purge_up_to_ts: ts }),
+      body: JSON.stringify({ delete_local_events: true, purge_up_to_event_id: eventId }),
     }
   )
   const { purge_id: purgeId } = (await res.json()) as { purge_id?: string }
@@ -182,10 +182,10 @@ test('копия у обоих, удаление чужого, стёртое с
   // Сервер стирает всё до «Четыре» — как через три месяца.
   await send(a, 'Четыре')
   await expect(b.getByText('Четыре')).toBeVisible({ timeout: 60_000 })
-  const fourTs = Date.now()
+  const four = await idOf(b, roomId, 'Четыре')
   await send(b, 'Пять')
   await expect(a.getByText('Пять')).toBeVisible({ timeout: 60_000 })
-  await purgeBefore(roomId, fourTs)
+  await purgeBefore(roomId, four)
 
   // Алиса запускается заново без кэша синка: с сервера приходит только оставшееся.
   await a.evaluate(async () => {

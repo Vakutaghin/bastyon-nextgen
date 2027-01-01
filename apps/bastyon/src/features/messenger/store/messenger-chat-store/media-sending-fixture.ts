@@ -100,7 +100,9 @@ function setup(memberIds: string[] = ['@me:host', '@peer:host']) {
     waitForPcrypto: vi.fn(),
     pcryptoService: ref({ encryptKey: vi.fn(async () => ({ audio: true })) }),
     getOrderedMemberIds: vi.fn(() => memberIds),
-    collectPcryptoUsers: vi.fn(async () => []),
+    collectPcryptoUsers: vi.fn(async () =>
+      memberIds.map((id) => ({ id, keys: Array(12).fill('key') }))
+    ),
     getCurrentBlockHeight: vi.fn(async () => 100),
     pickRoomBlock: vi.fn(async () => 42),
   }
@@ -111,6 +113,7 @@ function setup(memberIds: string[] = ['@me:host', '@peer:host']) {
 
 beforeEach(() => {
   vi.clearAllMocks()
+  matrix.getClient.mockReturnValue({})
   matrix.getRoom.mockReturnValue(room)
   room.getJoinRule.mockReturnValue('invite')
   chat.direct = true

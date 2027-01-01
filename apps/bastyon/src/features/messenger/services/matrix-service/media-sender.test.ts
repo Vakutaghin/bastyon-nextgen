@@ -31,7 +31,10 @@ import {
 import type { MatrixClient } from './types'
 
 function fakeClient(upload: unknown = 'mxc://srv/media1') {
+  matrixFetch.mockReset().mockImplementation(async () => new Response(JSON.stringify(upload)))
   return {
+    getHomeserverUrl: () => 'https://matrix.example',
+    getAccessToken: () => 'abc',
     uploadContent: vi.fn(async (_file: Blob, opts: { progressHandler?: (i: object) => void }) => {
       opts.progressHandler?.({ loaded: 50, total: 100 })
       return upload
@@ -56,15 +59,17 @@ describe('media-sender', () => {
   })
 
   describe('uploadContent', () => {
-    it('обрывает активный XHR и не дублирует отправку при смене маршрута', async () => {
+    it('обрывает активный запрос и не дублирует отправку при смене маршрута', async () => {
       routing.mode = 'direct'
       const result = uploadContent(asClient(client), new Blob(['x']), {
-        onProgress: changeTorRoute,
+        onProgress: (bytes) => {
+          if (bytes) changeTorRoute()
+        },
       })
       await expect(result).rejects.toMatchObject({ name: 'AbortError' })
-      const options = client.uploadContent.mock.lastCall![1] as { abortController: AbortController }
-      expect(options.abortController.signal.aborted).toBe(true)
-      expect(client.uploadContent).toHaveBeenCalledOnce()
+      expect(matrixFetch.mock.lastCall![1].signal.aborted).toBe(true)
+      expect(matrixFetch).toHaveBeenCalledOnce()
+      expect(client.uploadContent).not.toHaveBeenCalled()
       expect(client.sendEvent).not.toHaveBeenCalled()
     })
 
@@ -76,8 +81,11 @@ describe('media-sender', () => {
       await expect(uploadContent(asClient(client), blob, { onProgress })).resolves.toBe(
         'mxc://srv/media1'
       )
-      expect(onProgress).toHaveBeenCalledWith(50, 100)
-      expect(client.uploadContent.mock.lastCall![1]).toMatchObject({ type: 'image/png' })
+      expect(onProgress).toHaveBeenCalledWith(1, 1)
+      expect(matrixFetch.mock.lastCall![1]).toMatchObject({
+        redirect: 'error',
+        headers: { 'Content-Type': 'image/png' },
+      })
 
       const objectClient = fakeClient({ content_uri: 'mxc://srv/media2' })
       await expect(uploadContent(asClient(objectClient), blob)).resolves.toBe('mxc://srv/media2')
@@ -90,7 +98,7 @@ describe('media-sender', () => {
       )
       const onProgress = vi.fn()
       const torClient = {
-        ...fakeClient(),
+        ...client,
         getHomeserverUrl: () => 'https://matrix.example/',
         getAccessToken: () => 'tok',
       }
@@ -115,7 +123,7 @@ describe('media-sender', () => {
         headers: { Authorization: 'Bearer tok', 'Content-Type': 'image/jpeg' },
         body: blob,
       })
-      expect(torOpts).toEqual({ timeoutMs: torUploadTimeoutMs(5) })
+      expect(torOpts).toMatchObject({ timeoutMs: torUploadTimeoutMs(5) })
       expect(onProgress).toHaveBeenCalledWith(5, 5)
     })
 
@@ -142,10 +150,8 @@ describe('media-sender', () => {
       txnId: 'm5.5',
     })
 
-    expect(client.uploadContent.mock.lastCall![1]).toMatchObject({
-      name: 'voice-message',
-      type: 'audio/ogg',
-    })
+    expect(matrixFetch.mock.lastCall![0]).toContain('filename=voice-message')
+    expect(matrixFetch.mock.lastCall![1].headers['Content-Type']).toBe('audio/ogg')
     // txnId — в SDK: повтор с ним сервер узнаёт и не создаёт второе событие.
     expect(client.sendEvent).toHaveBeenCalledWith(
       '!room',

@@ -11,7 +11,7 @@ const { matrix, encryptKey, isTetatetchat, toastError } = vi.hoisted(() => ({
     getRoom: vi.fn(() => ({ roomId: '!dm:host', loadMembersIfNeeded: async () => {} })),
     joinIfInvited: vi.fn(async () => {}),
     makeTxnId: vi.fn(() => 'm1.1'),
-    getClient: () => ({ getUserId: () => '@me:host' }),
+    getClient: () => ({ getUserId: (): string => '@me:host' }),
     sendEncryptedDirectMessage: vi.fn(async () => ({ event_id: '$real' })),
     sendEncryptedTextMessage: vi.fn(async () => ({ event_id: '$group' })),
     sendMessage: vi.fn(async () => ({ event_id: '$plain' })),
@@ -66,7 +66,10 @@ function setup() {
     waitForPcrypto: vi.fn(),
     pcryptoService: { value: { encryptKey } },
     getOrderedMemberIds: vi.fn(() => ['@me:host', '@peer:host']),
-    collectPcryptoUsers: vi.fn(async () => [{ id: '@me:host' }, { id: '@peer:host' }]),
+    collectPcryptoUsers: vi.fn(
+      async (): Promise<{ id: string; keys?: string[] }[]> =>
+        ['@me:host', '@peer:host'].map((id) => ({ id, keys: Array(12).fill('key') }))
+    ),
     pickRoomBlock: vi.fn(async () => 10),
     decryptionCache,
   }

@@ -72,6 +72,10 @@ export interface Message {
   replyTo?: { id: string }
   /** Пришло зашифрованным (E2E): OG-превью ссылок для таких не запрашиваем (S33). */
   encrypted?: boolean
+  directOnly?: boolean
+  // Local failed echo only. Persisted inside the sealed outbox, never sent to Matrix.
+  audience?: string
+  delivery?: { txnId: string; device?: string; uncertain: boolean }
   /** Не задано — Matrix. */
   transport?: ChatTransport
   /** Meshtastic: у сообщения есть id пакета — на него можно ответить и отреагировать по радио. */

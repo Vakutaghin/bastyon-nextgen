@@ -53,7 +53,8 @@ export function isKeptInPip(video: HTMLVideoElement | null): boolean {
 export function keepPlayingInPip(
   video: HTMLVideoElement,
   release: () => void,
-  local = false
+  local = false,
+  suspendLoad?: () => void
 ): boolean {
   if (!isInPip(video) || kept.has(video)) return false
   kept.add(video)
@@ -63,6 +64,7 @@ export function keepPlayingInPip(
   const unregister = videoPlayerManager.register(id, {
     id,
     pause: () => video.pause(),
+    suspendLoad,
     isPlaying: () => !video.paused,
     element: () => null,
     isStarted: () => true,

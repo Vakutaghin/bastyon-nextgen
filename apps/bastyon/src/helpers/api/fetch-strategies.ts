@@ -116,7 +116,9 @@ export async function matrixFetch(
       : undefined
   const clientApi = path.includes('/_matrix/client/') && key !== 'matrixMedia'
   const method = init?.method ?? (input instanceof Request ? input.method : 'GET')
-  const protectedRequest = clientApi || (key === 'matrixMedia' && !/^(GET|HEAD)$/i.test(method))
+  const protectedRequest =
+    clientApi ||
+    (key === 'matrixMedia' && (!/^(GET|HEAD)$/i.test(method) || init?.redirect === 'error'))
   if (protectedRequest) init = { ...init, redirect: 'error' }
   const network = readSignal()
   try {

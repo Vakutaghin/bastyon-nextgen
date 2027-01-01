@@ -190,7 +190,12 @@ describe('useMediaSending', () => {
   it('sendAudio: DM → дефолтный блок, ключ заворачивается через pcrypto.encryptKey', async () => {
     const { api, chatCrypto } = setup()
     await api.sendAudio('!c:host', new Blob(['a']), { duration: 3 })
-    expect(chatCrypto.pcryptoService.value.encryptKey).toHaveBeenCalledWith('S', [], 10, 2)
+    expect(chatCrypto.pcryptoService.value.encryptKey).toHaveBeenCalledWith(
+      'S',
+      expect.arrayContaining([expect.objectContaining({ keys: expect.any(Array) })]),
+      10,
+      2
+    )
     expect(matrix.sendAudio).toHaveBeenCalledWith(
       '!c:host',
       expect.objectContaining({ duration: 3, block: 10, secrets: { audio: true } }),
@@ -371,7 +376,7 @@ describe('useMediaSending', () => {
     const id = messages['!c:host']![0]!.id
     const unsent = { status: 'not_sent' }
     const resendEvent = vi.fn(async () => ({ event_id: '$img' }))
-    matrix.getClient.mockReturnValueOnce({ resendEvent, cancelPendingEvent: vi.fn() } as never)
+    matrix.getClient.mockReturnValue({ resendEvent, cancelPendingEvent: vi.fn() } as never)
     matrix.getRoom.mockReturnValueOnce({
       ...room,
       getEventForTxnId: (txn: string) => (txn === 'm1.1' ? unsent : undefined),
@@ -490,6 +495,11 @@ describe('useMediaSending', () => {
       expect.any(Function)
     )
     // Голосовое группы — блок от текущей высоты.
-    expect(chatCrypto.pcryptoService.value.encryptKey).toHaveBeenCalledWith('S', [], 100, 2)
+    expect(chatCrypto.pcryptoService.value.encryptKey).toHaveBeenCalledWith(
+      'S',
+      expect.arrayContaining([expect.objectContaining({ keys: expect.any(Array) })]),
+      100,
+      2
+    )
   })
 })

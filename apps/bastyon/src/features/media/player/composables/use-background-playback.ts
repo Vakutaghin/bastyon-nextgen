@@ -25,6 +25,7 @@ interface Options {
    * переключает их сам.
    */
   queueTail?: () => BackgroundMediaQueueItem[]
+  sourceUrl?: () => string
   onNativeStart?: () => void
   /**
    * Вернулись, а ExoPlayer ушёл вперёд по очереди на `advanced` роликов:
@@ -105,6 +106,40 @@ export function useBackgroundPlayback(opts: Options) {
 
   /** Звук сейчас у нативного плеера: состояние и позиция — его. */
   let nativeActive = false
+  let disposed = false
+  let handoff: HTMLVideoElement | undefined
+  let pendingResume = false
+  let generation = 0
+
+  const cancelHandoff = () => {
+    generation++
+    pendingResume = false
+    handoff = undefined
+    if (nativeActive && backgroundMediaController.owns(playerId.value)) {
+      void BackgroundMedia.stopNative().catch(() => {})
+    }
+    nativeActive = false
+  }
+  if (opts.sourceUrl) watch(opts.sourceUrl, cancelHandoff, { flush: 'sync' })
+
+  const currentHandoff = (id: number) =>
+    !disposed &&
+    id === generation &&
+    handoff &&
+    handoff === resolveVideo() &&
+    backgroundMediaController.owns(playerId.value)
+
+  // Capacitor может вернуться раньше WebView. Используем общий слушатель
+  // видимости, чтобы закрытие плеера отменяло и отложенный запуск.
+  const resumeWhenVisible = () => {
+    if (!pendingResume || document.hidden || appInBackground.value) return
+    pendingResume = false
+    if (handoff && currentHandoff(generation)) {
+      const video = handoff
+      cancelHandoff()
+      video.play().catch(() => {})
+    }
+  }
 
   /**
    * Что отдать нативному плееру: blob: (свой файл до загрузки) ему не открыть,
@@ -124,6 +159,9 @@ export function useBackgroundPlayback(opts: Options) {
     const video = resolveVideo()
     const url = video ? nativeSource(video) : null
     if (!video || !url) return false
+    const id = ++generation
+    handoff = video
+    pendingResume = false
     nativeActive = true
     const payload = buildPayload()
     const tail = opts.queueTail?.() ?? []
@@ -150,31 +188,22 @@ export function useBackgroundPlayback(opts: Options) {
           }
         : {}),
     }).catch(() => {
+      if (!currentHandoff(id)) return
       nativeActive = false
+      pendingResume = true
+      resumeWhenVisible()
     })
     return true
   }
 
-  /**
-   * Страница снова видна. Capacitor сообщает о возвращении раньше, а `play()`
-   * в ещё скрытой странице Chromium тут же гасит.
-   */
-  const whenVisible = (): Promise<void> =>
-    new Promise((resolve) => {
-      if (!document.hidden) return resolve()
-      const onChange = (): void => {
-        if (document.hidden) return
-        document.removeEventListener('visibilitychange', onChange)
-        resolve()
-      }
-      document.addEventListener('visibilitychange', onChange)
-    })
-
   const endNative = async (): Promise<void> => {
     if (!nativeActive) return
+    const id = generation
     nativeActive = false
     const state = await BackgroundMedia.stopNative().catch(() => null)
+    if (!currentHandoff(id)) return
     if (state?.active && (state.index ?? 0) > 0 && opts.onNativeAdvanced) {
+      cancelHandoff()
       opts.onNativeAdvanced(state.index!, state.position ?? 0, !!state.isPlaying)
       return
     }
@@ -183,9 +212,12 @@ export function useBackgroundPlayback(opts: Options) {
     if (state.position !== undefined && Math.abs(video.currentTime - state.position) > 0.25) {
       video.currentTime = state.position
     }
-    if (!state.isPlaying) return
-    await whenVisible()
-    if (!appInBackground.value) video.play().catch(() => {})
+    if (!state.isPlaying) {
+      cancelHandoff()
+      return
+    }
+    pendingResume = true
+    resumeWhenVisible()
   }
 
   // --- session payload ---
@@ -214,6 +246,7 @@ export function useBackgroundPlayback(opts: Options) {
         .catch(() => {})
     },
     onPause: () => {
+      if (!nativeActive) cancelHandoff()
       resolveVideo()?.pause()
     },
     onSeekTo: (positionMs: number) => {
@@ -221,7 +254,7 @@ export function useBackgroundPlayback(opts: Options) {
       if (v) v.currentTime = positionMs / 1000
     },
     onStop: () => {
-      nativeActive = false
+      cancelHandoff()
       resolveVideo()?.pause()
       backgroundMediaController.release(playerId.value)
     },
@@ -257,6 +290,7 @@ export function useBackgroundPlayback(opts: Options) {
       downgradeQuality()
     } else if (!hidden) {
       restoreQuality()
+      resumeWhenVisible()
     }
   }
 
@@ -264,8 +298,10 @@ export function useBackgroundPlayback(opts: Options) {
   watchAppState()
   // Свернули — звук ролика у нативного плеера, вернулись — видео продолжает.
   watch(appInBackground, (background) => {
-    if (!background) void endNative()
-    else if (isPlaying.value && backgroundMediaController.owns(playerId.value)) startNative()
+    if (!background) {
+      void endNative()
+      resumeWhenVisible()
+    } else if (isPlaying.value && backgroundMediaController.owns(playerId.value)) startNative()
   })
 
   // --- session lifecycle driven by isPlaying ---
@@ -274,8 +310,9 @@ export function useBackgroundPlayback(opts: Options) {
     // Видео встало, потому что звук у нативного плеера, — уведомление его.
     if (nativeActive) return
     if (playing) {
+      cancelHandoff()
       await backgroundMediaController.claim(playerId.value, handle, buildPayload())
-      startPositionTicker()
+      if (!disposed && backgroundMediaController.owns(playerId.value)) startPositionTicker()
     } else if (backgroundMediaController.owns(playerId.value)) {
       backgroundMediaController.update(playerId.value, { isPlaying: false })
     }
@@ -289,10 +326,8 @@ export function useBackgroundPlayback(opts: Options) {
   }
 
   onBeforeUnmount(() => {
-    if (nativeActive) {
-      nativeActive = false
-      void BackgroundMedia.stopNative().catch(() => {})
-    }
+    disposed = true
+    cancelHandoff()
     document.removeEventListener('visibilitychange', onVisibilityChange)
     stopPositionTicker()
     if (backgroundMediaController.owns(playerId.value)) {

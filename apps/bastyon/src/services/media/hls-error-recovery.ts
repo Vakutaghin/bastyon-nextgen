@@ -5,7 +5,7 @@
  *   пришёл, не повторяем: `startLoad` его заново не запрашивает
  * - MEDIA_ERROR → recoverMediaError, со сменой аудиокодека на 2-й попытке
  *
- * Счётчики сбрасываются на каждом успешном фрагменте (FRAG_LOADED).
+ * Сеть восстанавливается при загрузке фрагмента, декодер — при движении видео.
  *
  * Сам hls.js перед фатальной ошибкой уже повторяет запрос
  * ({@link HLS_LOAD_POLICY}), поэтому своих повторов немного: раньше битый
@@ -66,15 +66,21 @@ export function attachHlsErrorRecovery(
   error: Ref<string | null>,
   isLoading: Ref<boolean>,
   onExhausted?: () => void
-): void {
+): (paused: boolean) => void {
+  let paused = false
+  let lastRecoveryTime: number | undefined
   let networkRetryCount = 0
   let mediaRecoveryCount = 0
   let stallRecoveryAt = 0
   const retries = new Set<ReturnType<typeof setTimeout>>()
-  hls.on(Hls.Events.DESTROYING, () => {
+  const suspend = (value: boolean) => {
+    paused = value
+    if (!value) return
     for (const timer of retries) clearTimeout(timer)
     retries.clear()
-  })
+    networkRetryCount = 0
+  }
+  hls.on(Hls.Events.DESTROYING, () => suspend(true))
   const MAX_NETWORK_RETRY = 1
   const MAX_MEDIA_RECOVERY = 2
 
@@ -91,10 +97,10 @@ export function attachHlsErrorRecovery(
 
   hls.on(Hls.Events.FRAG_LOADED, () => {
     networkRetryCount = 0
-    mediaRecoveryCount = 0
   })
 
   hls.on(Hls.Events.ERROR, (_event, data) => {
+    if (paused) return
     if (!data.fatal) {
       // bufferStalledError — буфер опустошён, hls.js обычно сам восстанавливается, но
       // на медленной сети может зависнуть. Форсируем startLoad не чаще раза в 5с.
@@ -125,7 +131,12 @@ export function attachHlsErrorRecovery(
         }
         giveUp('videoMsg.networkError')
         break
-      case Hls.ErrorTypes.MEDIA_ERROR:
+      case Hls.ErrorTypes.MEDIA_ERROR: {
+        const time = hls.media?.currentTime
+        if (time !== undefined && lastRecoveryTime !== undefined && time >= lastRecoveryTime + 1) {
+          mediaRecoveryCount = 0
+        }
+        lastRecoveryTime = time
         if (mediaRecoveryCount < MAX_MEDIA_RECOVERY) {
           mediaRecoveryCount += 1
           // На второй попытке меняем аудиокодек — рекомендованный hls.js паттерн
@@ -137,9 +148,11 @@ export function attachHlsErrorRecovery(
         }
         giveUp('videoMsg.playbackError')
         break
+      }
       default:
         giveUp('videoMsg.loadError')
         break
     }
   })
+  return suspend
 }

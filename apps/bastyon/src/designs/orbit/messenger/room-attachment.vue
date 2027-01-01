@@ -157,6 +157,8 @@ onScopeDispose(() => {
     <small v-if="failed" role="alert">{{ t('chat.loadFailed') }}</small>
   </template>
   <small v-if="message.status === 'sending'">{{
-    t('chat.uploading', { progress: message.info?.uploadProgress ?? 0 })
+    message.info?.uploadProgress && message.info.uploadProgress < 100
+      ? t('chat.uploading', { progress: message.info.uploadProgress })
+      : t('messenger.sending')
   }}</small>
 </template>

@@ -1,6 +1,7 @@
+import { deliveryMarker } from './delivery'
 /**
  * Отправка медиа-сообщений (аудио/изображение/видео/файл/PKOIN-донат) и
- * `uploadContent` — общая обёртка над `client.uploadContent` с прокидыванием
+ * `uploadContent` — общая обёртка над `matrixFetch` с прокидыванием
  * onProgress.
  *
  * Каждый sender вынесен в отдельную функцию, принимающую MatrixClient — это
@@ -13,7 +14,7 @@ import type { MatrixClient, MatrixEventContent, SecretsBlock } from './types'
 import { resolveMxcHttpUrl } from './mxc-resolver'
 import { matrixFetch } from '@/helpers/api/fetch-strategies'
 import { checkRoute, routeSignal } from '@/helpers/tor/route-lifetime'
-import { torRoutingMode } from '@/helpers/tor/tor-gate'
+import { clientSignal, deadline } from './lifetime'
 
 export interface UploadOpts {
   name?: string
@@ -27,38 +28,21 @@ export async function uploadContent(
   file: Blob | File,
   opts: UploadOpts = {}
 ): Promise<string> {
-  const progressCb = opts.onProgress
-    ? (info: { loaded: number; total?: number }) => {
-        try {
-          opts.onProgress?.(info.loaded, info.total)
-        } catch {
-          /* ignore */
-        }
-      }
-    : undefined
-
-  // SDK отправляет файл XMLHttpRequest'ом окна — мимо Tor, с токеном. Под
-  // Tor (и пока он подключается) — нашим fetch, который ждёт Tor или падает.
   const route = routeSignal()
-  const mode = await torRoutingMode()
-  checkRoute(route)
-  const abortController = new AbortController()
-  const cancel = () => abortController.abort()
-  route.addEventListener('abort', cancel)
+  const job = deadline(route, clientSignal(client))
   let res: unknown
   try {
-    res =
-      mode === 'direct'
-        ? await client.uploadContent(file, {
-            name: opts.name,
-            type: opts.type || (file as { type?: string })?.type,
-            progressHandler: progressCb,
-            abortController,
-          })
-        : await uploadThroughFetch(client, file, opts)
-    checkRoute(route)
+    checkRoute(job.signal)
+    try {
+      opts.onProgress?.(0, file.size)
+    } catch {
+      /* UI callbacks cannot fail the transfer */
+    }
+    checkRoute(job.signal)
+    res = await job.wait(uploadThroughFetch(client, file, opts, job))
+    checkRoute(job.signal)
   } finally {
-    route.removeEventListener('abort', cancel)
+    job.close()
   }
   // matrix-js-sdk may return a string (mxc://...) or { content_uri: 'mxc://...' }.
   const uri =
@@ -81,7 +65,8 @@ export function torUploadTimeoutMs(size: number): number {
 async function uploadThroughFetch(
   client: MatrixClient,
   file: Blob | File,
-  opts: UploadOpts
+  opts: UploadOpts,
+  job: ReturnType<typeof deadline>
 ): Promise<unknown> {
   const base = (client.getHomeserverUrl?.() ?? '').replace(/\/+$/, '')
   const token = client.getAccessToken?.()
@@ -98,12 +83,19 @@ async function uploadThroughFetch(
         'Content-Type': opts.type || file.type || 'application/octet-stream',
       },
       body: file,
+      signal: job.signal,
+      redirect: 'error',
     },
-    { timeoutMs: torUploadTimeoutMs(file.size) }
+    {
+      timeoutMs: torUploadTimeoutMs(file.size),
+      onRoute: () => job.arm(torUploadTimeoutMs(file.size)),
+    }
   )
+  checkRoute(job.signal)
   if (!res.ok) throw new Error(`Upload content failed: HTTP ${res.status}`)
   const json = (await res.json()) as unknown
-  // Через Tor файл уходит одним вызовом — прогресс только в конце.
+  checkRoute(job.signal)
+  // Fetch reports completion only. Never estimate intermediate bytes.
   try {
     opts.onProgress?.(file.size, file.size)
   } catch {
@@ -117,6 +109,7 @@ async function uploadThroughFetch(
 export interface SendAudioData {
   /** Транзакция сообщения: повтор с тем же txnId сервер не задвоит. */
   txnId?: string
+  beforeSend?: () => void
   blob?: Blob
   mxcUrl?: string
   name?: string
@@ -183,7 +176,15 @@ export async function sendAudio(
   }
   if (typeof data.block === 'number') content.block = data.block
   if (data.secrets?.v) content.version = data.secrets.v
-  return client.sendEvent(roomId, 'm.room.message', content, data.txnId)
+  const signal = clientSignal(client)
+  if (signal) checkRoute(signal)
+  data.beforeSend?.()
+  return client.sendEvent(
+    roomId,
+    'm.room.message',
+    { ...content, ...deliveryMarker(data.txnId) },
+    data.txnId
+  )
 }
 
 // ─── Image ───────────────────────────────────────────────────────────────────
@@ -191,6 +192,7 @@ export async function sendAudio(
 export interface SendImageData {
   /** Транзакция сообщения: повтор с тем же txnId сервер не задвоит. */
   txnId?: string
+  beforeSend?: () => void
   blob?: Blob
   mxcUrl?: string
   name?: string
@@ -244,7 +246,15 @@ export async function sendImage(
   }
   if (typeof data.block === 'number') content.block = data.block
   if (data.secrets?.v) content.version = data.secrets.v
-  return client.sendEvent(roomId, 'm.room.message', content, data.txnId)
+  const signal = clientSignal(client)
+  if (signal) checkRoute(signal)
+  data.beforeSend?.()
+  return client.sendEvent(
+    roomId,
+    'm.room.message',
+    { ...content, ...deliveryMarker(data.txnId) },
+    data.txnId
+  )
 }
 
 // ─── Video ───────────────────────────────────────────────────────────────────
@@ -252,6 +262,7 @@ export async function sendImage(
 export interface SendVideoData {
   /** Транзакция сообщения: повтор с тем же txnId сервер не задвоит. */
   txnId?: string
+  beforeSend?: () => void
   blob?: Blob
   mxcUrl?: string
   name?: string
@@ -323,7 +334,15 @@ export async function sendVideo(
   }
   if (typeof data.block === 'number') content.block = data.block
   if (data.secrets?.v) content.version = data.secrets.v
-  return client.sendEvent(roomId, 'm.room.message', content, data.txnId)
+  const signal = clientSignal(client)
+  if (signal) checkRoute(signal)
+  data.beforeSend?.()
+  return client.sendEvent(
+    roomId,
+    'm.room.message',
+    { ...content, ...deliveryMarker(data.txnId) },
+    data.txnId
+  )
 }
 
 // ─── File ────────────────────────────────────────────────────────────────────
@@ -331,6 +350,7 @@ export async function sendVideo(
 export interface SendFileData {
   /** Транзакция сообщения: повтор с тем же txnId сервер не задвоит. */
   txnId?: string
+  beforeSend?: () => void
   blob?: Blob
   mxcUrl?: string
   name?: string
@@ -397,5 +417,13 @@ export async function sendFile(
   }
   if (typeof data.block === 'number') content.block = data.block
   if (data.secrets?.v) content.version = data.secrets.v
-  return client.sendEvent(roomId, 'm.room.message', content, data.txnId)
+  const signal = clientSignal(client)
+  if (signal) checkRoute(signal)
+  data.beforeSend?.()
+  return client.sendEvent(
+    roomId,
+    'm.room.message',
+    { ...content, ...deliveryMarker(data.txnId) },
+    data.txnId
+  )
 }

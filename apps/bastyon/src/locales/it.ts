@@ -5203,6 +5203,8 @@ export default {
     messenger: {
       recipientNoKeys:
         'Questo utente non ha ancora pubblicato le chiavi di cifratura, quindi non è possibile cifrare il messaggio per lui. Chiedigli di aprire l’app e riprova.',
+      roomPrivacyChanged:
+        'Sono cambiati i membri o le impostazioni della chat. Verifica i destinatari e invia un nuovo messaggio.',
       recipientKeysUnavailable:
         'Impossibile ottenere le chiavi di cifratura di questo utente: il nodo non ha risposto. Controlla la connessione e riprova.',
       loginFailed: 'Impossibile accedere alla messaggistica',

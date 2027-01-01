@@ -1,3 +1,4 @@
+import type { Message } from '../../types'
 // Что известно о транзакции своего сообщения (txnId) — перед повтором.
 //
 // Повтор неотправленного должен идти с тем же txnId: сервер узнаёт транзакцию
@@ -12,6 +13,7 @@
 
 import { getRoomTimelineEvents, type RoomLike } from '../../helpers'
 import { matrixService } from '../../services/matrix-service'
+import { DELIVERY_ID, deliveryMarker } from '../../services/matrix-service/delivery'
 import { localEchoId } from './use-local-echo'
 
 export type TxnState =
@@ -31,6 +33,8 @@ export type TxnState =
 interface TxnEvent {
   status?: string | null
   getId?: () => string
+  getSender?: () => string
+  getContent?: () => Record<string, unknown>
   getUnsigned?: () => { transaction_id?: string } | undefined
 }
 
@@ -40,6 +44,7 @@ interface TxnRoom {
 }
 
 interface TxnClient {
+  getUserId?: () => string | null
   resendEvent: (event: never, room: never) => Promise<{ event_id?: string } | undefined>
   cancelPendingEvent: (event: never) => void
 }
@@ -63,6 +68,20 @@ export function txnState(chatId: string, txnId: string): TxnState {
   const room = matrixService.getRoom(chatId) as unknown as TxnRoom | null
   if (!client || !room) return { kind: 'unknown' }
 
+  const me = client.getUserId?.()
+  const arrived = getRoomTimelineEvents(room as unknown as RoomLike).find((e) => {
+    const event = e as TxnEvent
+    if (!realId(event)) return false
+    return (
+      event.getUnsigned?.()?.transaction_id === txnId ||
+      (me &&
+        event.getSender?.() === me &&
+        deliveryMarker(txnId) &&
+        event.getContent?.()?.[DELIVERY_ID] === txnId)
+    )
+  }) as TxnEvent | undefined
+  const accepted = realId(arrived)
+  if (accepted) return { kind: 'delivered', eventId: accepted }
   const echo = room.getEventForTxnId?.(txnId) ?? room.findEventById?.(localEchoId(chatId, txnId))
   if (echo) {
     if (echo.status === 'not_sent') {
@@ -78,9 +97,29 @@ export function txnState(chatId: string, txnId: string): TxnState {
     return { kind: 'pending' }
   }
 
-  const arrived = getRoomTimelineEvents(room as unknown as RoomLike).find(
-    (e) => (e as TxnEvent).getUnsigned?.()?.transaction_id === txnId
-  ) as TxnEvent | undefined
-  const id = realId(arrived)
-  return id ? { kind: 'delivered', eventId: id } : { kind: 'unknown' }
+  return { kind: 'unknown' }
+}
+
+export function dispatching(message: Message | undefined, txnId: string) {
+  if (message)
+    message.delivery = {
+      txnId,
+      device: matrixService.getClient()?.getDeviceId?.() ?? undefined,
+      uncertain: true,
+    }
+}
+
+export function noteFailure(message: Message, error: unknown) {
+  const status = (error as { httpStatus?: number } | null)?.httpStatus
+  if (message.delivery && status && status >= 400 && status < 500 && status !== 408)
+    message.delivery.uncertain = false
+}
+
+export function duplicateRisk(message: Message, viaMatrix: boolean) {
+  const attempt = message.delivery
+  if (!attempt) return true // old outbox without device context
+  if (!attempt.uncertain) return false
+  return (
+    !viaMatrix || !attempt.device || attempt.device !== matrixService.getClient()?.getDeviceId?.()
+  )
 }

@@ -28,7 +28,11 @@
         v-if="uploading"
         data-testid="image-uploading"
         role="status"
-        :aria-label="t('chat.uploading', { progress: uploadProgress ?? 0 })"
+        :aria-label="
+          uploadProgress
+            ? t('chat.uploading', { progress: uploadProgress })
+            : t('messenger.sending')
+        "
       >
         <SC_ProgressRing aria-hidden="true" />
         <span v-if="uploadProgress" aria-hidden="true">{{ uploadProgress }}%</span>

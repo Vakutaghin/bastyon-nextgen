@@ -107,3 +107,22 @@ export function resolveMediaUrl(
   const mxc = mediaUrlToMxc(mxcOrHttp)
   return mxc ? resolveMxcHttpUrl(client, mxc) || '' : ''
 }
+
+/** Synapse may hide authenticated media behind a 404 on the legacy endpoint.
+ * Build the authenticated URL from the current SDK session, never from a message's host. */
+export function authenticatedDownload(
+  client: Pick<MatrixClient, 'getHomeserverUrl' | 'getAccessToken'> | null,
+  address: string
+) {
+  const base = client?.getHomeserverUrl?.()
+  const mxc = mediaUrlToMxc(address)
+  if (!base || !mxc || !originOf(base) || originOf(address) !== originOf(base)) return null
+  const path = mxc.slice('mxc://'.length)
+  if (path.startsWith('./') || path.startsWith('../')) return null
+  const token = client?.getAccessToken?.()
+  if (!token) return null
+  return {
+    url: base.replace(/\/+$/, '') + '/_matrix/client/v1/media/download/' + path,
+    headers: { Authorization: 'Bearer ' + token },
+  }
+}

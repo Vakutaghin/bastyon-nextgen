@@ -7,7 +7,12 @@
       <SC_FileMeta>
         <span>{{ sizeLabel }}</span>
         <SC_Progress v-if="uploadProgress != null && uploadProgress < 100"
-          >· {{ t('chat.uploading', { progress: uploadProgress }) }}</SC_Progress
+          >·
+          {{
+            uploadProgress
+              ? t('chat.uploading', { progress: uploadProgress })
+              : t('messenger.sending')
+          }}</SC_Progress
         >
         <SC_ErrorText v-else-if="downloadError">· {{ t('chat.downloadError') }}</SC_ErrorText>
       </SC_FileMeta>
@@ -53,7 +58,10 @@ const props = defineProps<{
 const { t } = useI18n()
 const store = useMessengerStore()
 
-const fileName = computed<string>(() => props.message.info?.name || 'file')
+const fileName = computed(() => {
+  const name = props.message.info?.name
+  return typeof name === 'string' && name ? name : 'file'
+})
 const mimetype = computed<string>(() => props.message.info?.mimetype || 'application/octet-stream')
 const size = computed<number>(() => Number(props.message.info?.size) || 0)
 const sizeLabel = computed(() => formatFileSize(size.value))
@@ -94,7 +102,7 @@ const onDownload = async () => {
       return
     }
     if ((await downloadMedia(url, fileName.value)) === 'failed') downloadError.value = true
-  } catch (_e) {
+  } catch {
     downloadError.value = true
   } finally {
     isDownloading.value = false

@@ -1,5 +1,5 @@
-import { describe, it, expect } from 'vitest'
-import { getNetworkMaxHeight } from './network-quality'
+import { describe, it, expect, vi, afterEach } from 'vitest'
+import { getNetworkMaxHeight, applyNetworkQualityCap } from './network-quality'
 
 describe('getNetworkMaxHeight', () => {
   it('returns null when connection API is absent', () => {
@@ -26,4 +26,19 @@ describe('getNetworkMaxHeight', () => {
     expect(getNetworkMaxHeight({ effectiveType: 'whatever' })).toBeNull()
     expect(getNetworkMaxHeight({})).toBeNull()
   })
+})
+
+afterEach(() => vi.unstubAllGlobals())
+it('VP-14: в 3G разрешается 480p и для вертикального ролика', () => {
+  vi.stubGlobal('navigator', { connection: { effectiveType: '3g' } })
+  const hls = {
+    levels: [
+      { width: 144, height: 256 },
+      { width: 240, height: 426 },
+      { width: 480, height: 854 },
+    ],
+    autoLevelCapping: -1,
+  }
+  applyNetworkQualityCap(hls as never)
+  expect(hls.autoLevelCapping).toBe(2)
 })

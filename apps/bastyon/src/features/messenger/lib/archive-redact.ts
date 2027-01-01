@@ -17,7 +17,8 @@ const MAX_IDS = 100
 /** Id удалённых из события; пусто — событие не такое или битое. */
 export function archiveRedactIds(type: unknown, content: unknown): string[] {
   if (type !== ARCHIVE_REDACT_EVENT || !content || typeof content !== 'object') return []
-  const ids = (content as { redacts?: unknown }).redacts
+  const data = content as Record<string, unknown>
+  const ids = data['app.bastyon.event_ids'] ?? data.redacts
   if (!Array.isArray(ids)) return []
   return ids
     .filter((id): id is string => typeof id === 'string' && id.startsWith('$'))

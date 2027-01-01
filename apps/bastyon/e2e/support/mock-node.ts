@@ -13,6 +13,8 @@ import { HEIGHT, NOW, rpcResult } from './mock-node-rpc'
  */
 
 export interface MockProfile {
+  /** Уникальный номер профиля в ноде. Влияет на порядок участников при шифровании. */
+  id?: number
   address: string
   name: string
   /** Аватар (`i`): адрес картинки. */

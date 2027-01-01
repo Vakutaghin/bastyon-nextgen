@@ -1,3 +1,4 @@
+import { RoomPrivacyChanged } from './encryption-rule'
 // Отправка медиа-вложений (аудио/изображения/видео/файлы): оптимистичное
 // сообщение → шифрование per-message ключом → загрузка через matrixService.
 // В публичную группу и группу от 50 участников вложение уходит открыто, как
@@ -15,7 +16,15 @@ import {
   prepareChatPhoto,
   stripPhotoMetadata,
 } from '../../services/media-metadata'
-import { isTetatetchat } from '../../helpers'
+import { chatSession } from './session'
+import {
+  assertRecipientsHaveKeys,
+  RecipientKeysMissingError,
+  RecipientProfilesUnavailableError,
+} from './recipient-keys'
+import { t } from '@/i18n'
+import { appToast } from '@/services/toast/app-toast'
+import { getAddressFromMatrixId, isTetatetchat } from '../../helpers'
 import { DEFAULT_ENCRYPTION_BLOCK } from '../consts'
 import type { Message } from '../../types'
 import type { ChatContext } from './types'
@@ -31,7 +40,7 @@ import {
   revokeObjectUrlQuiet,
 } from './media-sending-helpers'
 import { createOutbox, mediaUrl, releaseMediaUrls, type MediaPayload, type Outbox } from './outbox'
-import { txnState } from './txn-state'
+import { txnState, dispatching, noteFailure } from './txn-state'
 
 // Лимиты согласованы с bastyon-chat (input/index.js:141, 163): фото — 100 МБ, файлы — 25 МБ.
 // Тот же лимит применяется к видео (которые сейчас уходят как m.file).
@@ -70,15 +79,18 @@ export function useMediaSending(
   const prepareRoom = async (
     chatId: string
   ): Promise<NonNullable<ReturnType<typeof matrixService.getRoom>>> => {
+    const session = chatSession(ctx)
     const client = matrixService.getClient()
     if (!client) throw new Error('Matrix client not initialized')
 
     ensurePcryptoInitialized()
     if (!pcryptoService.value && uiStore.isInitInProgress) await waitForPcrypto()
 
+    session.check()
     const room = matrixService.getRoom(chatId)
     if (!room) throw new Error('Room not found')
     await room.loadMembersIfNeeded?.()
+    session.check()
     if (departedDirectPeer(room, client.getUserId?.())) throw new Error('Direct recipient left')
     return room
   }
@@ -88,14 +100,27 @@ export function useMediaSending(
    * группу — файл как есть: ключи на сотни человек прежний клиент не делал, и
    * его участники открытое вложение и ждут.
    */
+  const recipients = async (ids: string[], direct: boolean) => {
+    let users = await collectPcryptoUsers(ids)
+    if (!direct) return users
+    const unresolved = (id: string) =>
+      !!ctx.profileCache?.isUnresolved?.(getAddressFromMatrixId(id) || '')
+    if (ids.some((id) => !users.some((u) => u.id === id) && unresolved(id)))
+      users = await collectPcryptoUsers(ids)
+    if (ids.length !== 2) throw new Error('Direct chat not ready')
+    assertRecipientsHaveKeys(ids, users, unresolved)
+    return users
+  }
+
   const sealForRoom = async (
     room: NonNullable<ReturnType<typeof matrixService.getRoom>>,
-    timestamp: number,
+    memberIds: string[],
+    encrypted: boolean,
+    direct: boolean,
     file: Blob
   ): Promise<SealedMedia> => {
-    const memberIds = getOrderedMemberIds(room, timestamp)
-    if (!roomEncrypts(room, memberIds)) return { blob: file, size: file.size }
-    const users = await collectPcryptoUsers(memberIds)
+    if (!encrypted) return { blob: file, size: file.size }
+    const users = await recipients(memberIds, direct)
     const block = await pickRoomBlock(room)
     const { encryptedBlob, secretStr } = await encryptBlobWithRandomKey(file)
     const secrets = await wrapKeyForRoom(pcryptoService.value!, secretStr, users, block)
@@ -112,35 +137,68 @@ export function useMediaSending(
   const deliver = async (chatId: string, id: string, payload: MediaPayload): Promise<void> => {
     // Одна транзакция на все попытки (у записей до txnId — с этой попытки):
     // сообщение, которое на деле дошло, повтор не задвоит (txn-state).
+    const session = chatSession(ctx)
     const earlier = payload.txnId
     const txnId = (payload.txnId ??= matrixService.makeTxnId())
+    const message = find(chatId, id)
+    if (message && !earlier) message.delivery = { txnId, uncertain: false }
     const state = earlier ? txnState(chatId, earlier) : null
     if (state?.kind === 'delivered') return
     if (state?.kind === 'pending') throw new Error('media message is still being sent')
-    const direct = payload.directOnly ? await prepareRoom(chatId) : null
-    if (direct && !isTetatetchat(direct)) throw new Error('Direct chat required')
+    const room = await prepareRoom(chatId)
+    session.check()
+    const direct = isTetatetchat(room)
+    const memberIds = getOrderedMemberIds(room, Date.now())
+    const encrypted = roomEncrypts(room, memberIds)
+    if ((payload.directOnly && !direct) || (payload.requireEncryption && !encrypted))
+      throw new RoomPrivacyChanged()
+    payload.requireEncryption = encrypted
+    payload.directOnly = direct
+    const audience = JSON.stringify([...memberIds].sort())
+    if (message) {
+      if (message.audience && message.audience !== audience) throw new RoomPrivacyChanged()
+      message.encrypted = encrypted
+      if (encrypted) message.audience = audience
+    }
+    const check = () => {
+      session.check()
+      if (
+        encrypted &&
+        audience !== JSON.stringify([...getOrderedMemberIds(room, Date.now())].sort())
+      )
+        throw new RoomPrivacyChanged()
+      if (
+        isTetatetchat(room) !== direct ||
+        encrypted !== roomEncrypts(room, getOrderedMemberIds(room, Date.now()))
+      )
+        throw new RoomPrivacyChanged()
+    }
+    const beforeSend = () => {
+      check()
+      dispatching(message, txnId)
+    }
     if (state?.kind === 'unsent') {
       if (
         departedDirectPeer(matrixService.getRoom(chatId), matrixService.getClient()?.getUserId?.())
       )
         throw new Error('Direct recipient left')
       // Вложение уже загружено, событие собрано: SDK повторяет его как есть.
+      beforeSend()
       await state.resend()
       return
     }
 
-    const room = direct ?? (await prepareRoom(chatId))
     const onProgress = createProgressHandler(messages, chatId, id)
     const info = find(chatId, id)?.info
-    const now = Date.now()
+
     const mimetype = payload.blob.type
     const name = payload.name || payload.kind
 
     switch (payload.kind) {
       case 'audio': {
-        const memberIds = getOrderedMemberIds(room, now)
         const audio = {
           txnId,
+          beforeSend,
           name,
           mimetype: mimetype || 'audio/webm',
           duration: payload.duration || 0,
@@ -148,7 +206,8 @@ export function useMediaSending(
         // Волна — по самой записи (плеер своего голосового её уже разобрал).
         const samples = (await decodeVoice(payload.blob))?.samples
         const wave = samples && hasWaveformShape(samples) ? samples : undefined
-        if (!roomEncrypts(room, memberIds)) {
+        if (!encrypted) {
+          check()
           await matrixService.sendAudio(
             chatId,
             {
@@ -161,7 +220,7 @@ export function useMediaSending(
           )
           return
         }
-        const users = await collectPcryptoUsers(memberIds)
+        const users = await recipients(memberIds, direct)
         const block = isTetatetchat(room)
           ? DEFAULT_ENCRYPTION_BLOCK
           : (await getCurrentBlockHeight()) || DEFAULT_ENCRYPTION_BLOCK
@@ -169,6 +228,7 @@ export function useMediaSending(
         const version = 2
         const secrets = await pcryptoService.value!.encryptKey(secretStr, users, block, version)
         const waveformEncrypted = wave ? await sealWaveform(wave, secretStr) : undefined
+        check()
         await matrixService.sendAudio(
           chatId,
           {
@@ -184,12 +244,14 @@ export function useMediaSending(
         return
       }
       case 'image': {
-        const sealed = await sealForRoom(room, now, payload.blob)
+        const sealed = await sealForRoom(room, memberIds, encrypted, direct, payload.blob)
+        check()
         await matrixService.sendImage(
           chatId,
           {
             ...sealed,
             txnId,
+            beforeSend,
             name,
             mimetype: mimetype || 'image/jpeg',
             width: info?.w,
@@ -201,20 +263,25 @@ export function useMediaSending(
       }
       case 'video': {
         const poster = payload.poster
-        const sealed = await sealForRoom(room, now, payload.blob)
+        const sealed = await sealForRoom(room, memberIds, encrypted, direct, payload.blob)
         // Never upload a clear frame of an encrypted clip, even if membership changes.
-        const thumbnail = poster ? await sealForRoom(room, now, poster).catch(() => null) : null
+        const thumbnail = poster
+          ? await sealForRoom(room, memberIds, encrypted, direct, poster).catch(() => null)
+          : null
+        check()
         const posterMxcUrl =
           thumbnail && (!sealed.secrets || thumbnail.secrets)
             ? await matrixService
                 .uploadContent(thumbnail.blob, { name: 'poster.jpg', type: thumbnail.blob.type })
                 .catch(() => null)
             : null
+        check()
         await matrixService.sendVideo(
           chatId,
           {
             ...sealed,
             txnId,
+            beforeSend,
             name,
             mimetype: mimetype || 'video/mp4',
             duration: payload.duration,
@@ -230,10 +297,11 @@ export function useMediaSending(
         return
       }
       case 'file': {
-        const sealed = await sealForRoom(room, now, payload.blob)
+        const sealed = await sealForRoom(room, memberIds, encrypted, direct, payload.blob)
+        check()
         await matrixService.sendFile(
           chatId,
-          { ...sealed, txnId, name, mimetype: mimetype || 'application/octet-stream' },
+          { ...sealed, txnId, beforeSend, name, mimetype: mimetype || 'application/octet-stream' },
           onProgress
         )
       }
@@ -246,16 +314,28 @@ export function useMediaSending(
    * «Повторить», а вложение — в outbox, в том числе на устройстве.
    */
   const run = async (chatId: string, id: string, payload: MediaPayload): Promise<void> => {
+    const session = chatSession(ctx)
     try {
       await protectOperation(deliver(chatId, id, payload))
+      if (!session.current()) return
       const sent = find(chatId, id)
       removeOptimistic(messages, chatId, id)
       if (sent) releaseMediaUrls(sent)
       void outbox.forget(id)
     } catch (e) {
+      if (!session.current()) return
+      if (e instanceof RoomPrivacyChanged)
+        appToast.error({ message: t('appMsg.messenger.roomPrivacyChanged') })
+      if (e instanceof RecipientKeysMissingError)
+        appToast.error({ message: t('appMsg.messenger.recipientNoKeys') })
+      if (e instanceof RecipientProfilesUnavailableError)
+        appToast.error({ message: t('appMsg.messenger.recipientKeysUnavailable') })
       console.error('[ChatStore] Ошибка отправки вложения:', e)
       const failed = markSendingFailed(messages, chatId, id)
-      if (failed) void outbox.keep(failed)
+      if (failed) {
+        noteFailure(failed, e)
+        void outbox.keep(failed)
+      }
     }
   }
 
@@ -330,6 +410,7 @@ export function useMediaSending(
     }
     const name = (file instanceof File ? file.name : undefined) || meta?.name || 'image'
     const id = makeTempId()
+    const session = chatSession(ctx)
     const preview = URL.createObjectURL(file)
     pushOptimistic(messages, chatId, {
       ...draft(chatId, 'image', preview, { mimetype: file.type || 'image/jpeg', size: file.size }),
@@ -351,7 +432,7 @@ export function useMediaSending(
       const message = find(chatId, id)
       revokeObjectUrlQuiet(preview)
       // Пузырь убрали, пока фото готовилось, — не отправляем.
-      if (!message) return
+      if (!message || !session.current()) return
       const payload: MediaPayload = { kind: 'image', blob: photo, name }
       message.url = mediaUrl(payload)
       message.info = {
@@ -373,7 +454,9 @@ export function useMediaSending(
   const sendVideo = async (chatId: string, file: File | Blob, meta?: { name?: string }) => {
     if (file.size > FILE_SIZE_LIMIT_BYTES) throw new Error('Video too large')
     const name = (file instanceof File ? file.name : undefined) || meta?.name || 'video'
+    const session = chatSession(ctx)
     const { duration, w, h, posterBlob } = await extractVideoMetadata(file)
+    if (!session.current()) return
     const payload: MediaPayload = { kind: 'video', blob: file, name, duration, poster: posterBlob }
     await start(
       chatId,
@@ -401,8 +484,10 @@ export function useMediaSending(
     const name = (file instanceof File ? file.name : undefined) || meta?.name || 'file'
     // Картинка файлом — оригинал без уменьшения, но тоже без места съёмки.
     // Тип пустой — файл из облака на Android: картинку узнаём по байтам.
+    const session = chatSession(ctx)
     const blob =
       !file.type || file.type.startsWith('image/') ? await stripPhotoMetadata(file) : file
+    if (!session.current()) return
     const payload: MediaPayload = { kind: 'file', blob, name, directOnly: meta?.directOnly }
     await start(
       chatId,

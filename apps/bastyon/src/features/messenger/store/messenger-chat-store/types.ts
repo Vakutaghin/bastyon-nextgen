@@ -100,6 +100,8 @@ export interface MxEvent {
  * (pcryptoService/localMessengerKeys/кэши) живёт внутри use-chat-crypto.
  */
 export interface ChatContext {
+  session?: () => number
+  outbox?: import('./outbox').Outbox
   /** Сообщения по chatId (reactive). */
   messages: Record<string, Message[]>
   /** Текущий пользователь (me). */

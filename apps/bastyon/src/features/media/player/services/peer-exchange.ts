@@ -8,9 +8,20 @@ import type { VideoTraffic } from './video-traffic'
 
 export type HashTable = Record<string, string | Record<string, string>>
 
+const mirrorFile = /^[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}(-\d+-fragmented\.mp4)$/i
+
 export function expectedHash(table: HashTable, url: string, range?: string): string | undefined {
   const file = new URL(url).pathname.split('/').pop()!
-  const entry = table[file]
+  let entry = table[file]
+  // Зеркало может поменять UUID. Допускаем лишь один вариант того же
+  // разрешения, с обязательной проверкой диапазона и SHA-256.
+  if (!Object.prototype.hasOwnProperty.call(table, file) && range) {
+    const suffix = mirrorFile.exec(file)?.[1]
+    if (!suffix) return
+    const candidates = Object.keys(table).filter((key) => mirrorFile.exec(key)?.[1] === suffix)
+    if (candidates.length !== 1) return
+    entry = table[candidates[0]!]
+  }
   const hash = typeof entry === 'string' ? (!range ? entry : undefined) : entry?.[range ?? '']
   return typeof hash === 'string' && /^[a-f\d]{64}$/i.test(hash) ? hash.toLowerCase() : undefined
 }

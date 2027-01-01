@@ -8,7 +8,7 @@ function profileJson(p: MockProfile) {
   return {
     hash: `hash-${p.address}`,
     address: p.address,
-    id: 1000 + p.name.length,
+    id: p.id ?? 1000 + p.name.length,
     name: p.name,
     i: p.avatar ?? '',
     b: JSON.stringify(p.donations ?? []),

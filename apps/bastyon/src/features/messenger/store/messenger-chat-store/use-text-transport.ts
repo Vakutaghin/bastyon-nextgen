@@ -1,3 +1,4 @@
+import { RoomPrivacyChanged } from './encryption-rule'
 import { encryptedText } from '@nextgen/messenger/direct'
 import { matrixService } from '../../services/matrix-service'
 import { groupReply } from '@nextgen/messenger/group'
@@ -9,54 +10,11 @@ import { ROOM_WAIT_TIMEOUT, SEND_ORDER_WAIT } from '../consts'
 import { groupCanBeEncrypted } from './encryption-rule'
 import type { ChatContext, MxRoom } from './types'
 import type { ChatCrypto } from './use-chat-crypto'
+import { chatSession } from './session'
+import { dispatching } from './txn-state'
 import { localEchoId } from './use-local-echo'
-/**
- * У получателя нет опубликованных ключей (`profile.k`), поэтому зашифровать для
- * него нечего. Раньше отправка «удавалась», а собеседник видел вечное
- * `*** Encrypted ***` — сообщение было зашифровано только для отправителя (S39).
- */
-export class RecipientKeysMissingError extends Error {
-  constructor(public readonly recipients: string[]) {
-    super('recipient_keys_missing')
-    this.name = 'RecipientKeysMissingError'
-  }
-}
-
-/**
- * Профиль собеседника с ключами не загрузился: нода не ответила. Опубликованы ли
- * ключи, неизвестно — повтор позже может пройти. Раньше это выдавалось за «нет
- * ключей», и человек просил собеседника зайти в приложение зря.
- */
-export class RecipientProfilesUnavailableError extends Error {
-  constructor(public readonly recipients: string[]) {
-    super('recipient_profiles_unavailable')
-    this.name = 'RecipientProfilesUnavailableError'
-  }
-}
-
-/**
- * Проверяет, что у собеседника в личном чате есть ключи для шифрования.
- * `collectPcryptoUsers` молча пропускает тех, у кого в профиле нет `k`, и
- * сообщение уходило зашифрованным только для отправителя (S39). Профиль, который
- * не загрузился, — другая ошибка: ключи могут быть, нода не ответила.
- *
- * Только для личных чатов: в группе прежний клиент шифрует для тех, у кого
- * ключи есть, и отправку не останавливает (запрет `cantchat` у него тоже
- * только для личных).
- */
-function assertRecipientsHaveKeys(
-  memberIds: string[],
-  users: { id: string }[],
-  isUnresolved: (memberId: string) => boolean
-): void {
-  const withKeys = new Set(users.map((u) => u.id))
-  const missing = memberIds.filter((id) => !withKeys.has(id))
-  if (missing.length === 0) return
-  const unresolved = missing.filter(isUnresolved)
-  if (unresolved.length > 0) throw new RecipientProfilesUnavailableError(unresolved)
-  throw new RecipientKeysMissingError(missing)
-}
-
+import { assertRecipientsHaveKeys } from './recipient-keys'
+export { RecipientKeysMissingError, RecipientProfilesUnavailableError } from './recipient-keys'
 export function useTextTransport(ctx: ChatContext, chatCrypto: ChatCrypto) {
   const { uiStore, profileCache } = ctx
   const {
@@ -114,17 +72,20 @@ export function useTextTransport(ctx: ChatContext, chatCrypto: ChatCrypto) {
     text: string,
     extraContent: Record<string, unknown> | undefined,
     txnId: string,
+    checkSession: () => void,
     checkGroup?: () => void
   ) => {
     ensurePcryptoInitialized()
     if (!pcryptoService.value && uiStore.isInitInProgress) await waitForPcrypto()
     if (!pcryptoService.value) throw new Error('PcryptoService not initialized')
 
+    checkSession()
     const client = matrixService.getClient()
     if (!client) throw new Error('Matrix client not initialized')
     const myMatrixId = client.getUserId()
     if (!myMatrixId) throw new Error('Missing my matrix id')
     const users = await collectRecipients(memberIds)
+    checkSession()
     if (!users.some((user) => user.id === myMatrixId))
       throw new Error('My pcrypto keys are not available')
     if (checkGroup) {
@@ -140,12 +101,18 @@ export function useTextTransport(ctx: ChatContext, chatCrypto: ChatCrypto) {
       myMatrixId,
       text,
       (key, content) => {
+        checkSession()
         checkGroup?.()
         return matrixService.sendStateEvent(chatId, 'm.room.encryption', content, key)
       },
       !!checkGroup
     )
+    checkSession()
     checkGroup?.()
+    dispatching(
+      ctx.messages[chatId]?.find((m) => m.id === localEchoId(chatId, txnId)),
+      txnId
+    )
     return matrixService.sendEncryptedTextMessage(chatId, payload, extraContent, txnId)
   }
 
@@ -174,8 +141,13 @@ export function useTextTransport(ctx: ChatContext, chatCrypto: ChatCrypto) {
     const users = await collectRecipients(memberIds)
     assertRecipientsHaveKeys(memberIds, users, isUnresolvedMember)
     const block = await pickRoomBlock(room)
+    checkPartner?.()
     const payload = await encryptedText(pcryptoService.value, text, users, block)
     checkPartner?.()
+    dispatching(
+      ctx.messages[chatId]?.find((m) => m.id === localEchoId(chatId, txnId)),
+      txnId
+    )
     return matrixService.sendEncryptedDirectMessage(chatId, payload, extraContent, txnId)
   }
 
@@ -207,12 +179,19 @@ export function useTextTransport(ctx: ChatContext, chatCrypto: ChatCrypto) {
    * SEND_ORDER_WAIT.
    */
   const inOrder = <T>(chatId: string, job: () => Promise<T>): Promise<T> => {
-    const prev = sendQueues.get(chatId)
-    const run = prev ? within(prev, SEND_ORDER_WAIT).then(job) : job()
+    const session = chatSession(ctx)
+    const queueId = String(ctx.session?.()) + ':' + chatId
+    const prev = sendQueues.get(queueId)
+    const run = prev
+      ? within(prev, SEND_ORDER_WAIT).then(() => {
+          session.check()
+          return job()
+        })
+      : job()
     const tail = run.catch(() => {})
-    sendQueues.set(chatId, tail)
+    sendQueues.set(queueId, tail)
     void tail.then(() => {
-      if (sendQueues.get(chatId) === tail) sendQueues.delete(chatId)
+      if (sendQueues.get(queueId) === tail) sendQueues.delete(queueId)
     })
     return run
   }
@@ -239,8 +218,10 @@ export function useTextTransport(ctx: ChatContext, chatCrypto: ChatCrypto) {
       transfer?: { fromAddress: string; toAddress: string }
     } = {}
   ) => {
+    const session = chatSession(ctx)
     const owner = ctx.authStore.address
     const checkPartner = (members?: string[]) => {
+      session.check()
       options.checkDirect?.()
       const peer = options.directPartner ?? options.meshPartner
       if (!peer) return
@@ -261,14 +242,17 @@ export function useTextTransport(ctx: ChatContext, chatCrypto: ChatCrypto) {
         throw new Error('Mesh exchange participants changed')
     }
     await roomForSend(chatId)
+    session.check()
     // Address exchange must never accept an invitation on the user's behalf.
     if (options.meshPartner) checkPartner()
     else await matrixService.joinIfInvited(chatId)
+    session.check()
     const room = matrixService.getRoom(chatId)
     // Без комнаты шифрование невозможно (нет участников/ключей). Не деградируем к
     // открытому тексту — бросаем, как это делает и медиа-путь.
     if (!room) throw new Error('Room not found')
     await room.loadMembersIfNeeded?.()
+    session.check()
     if (departedDirectPeer(room, matrixService.getClient()?.getUserId?.()))
       throw new Error('Direct recipient left')
     // До выбора транспорта эхо считается приватным, чтобы не запрашивать превью.
@@ -276,6 +260,8 @@ export function useTextTransport(ctx: ChatContext, chatCrypto: ChatCrypto) {
     const echo = ctx.messages[chatId]?.find((m) => m.id === localId)
     checkPartner()
     const direct = isTetatetchat(room)
+    if (echo?.directOnly && !direct) throw new RoomPrivacyChanged()
+    if (echo && direct) echo.directOnly = true
     const group =
       options.group ??
       groupReply(
@@ -300,20 +286,37 @@ export function useTextTransport(ctx: ChatContext, chatCrypto: ChatCrypto) {
     if (!direct) {
       memberIds = group?.ids ?? getOrderedMemberIds(room, Date.now())
       if (!groupCanBeEncrypted(room, memberIds.length)) {
-        if (options.requireEncryption)
-          throw new Error('Cannot edit encrypted text in a public room')
+        if (options.requireEncryption) throw new RoomPrivacyChanged()
         if (echo) echo.encrypted = false
+        dispatching(echo, txnId)
         return matrixService.sendMessage(chatId, text, extraContent, txnId)
       }
     }
     // Свой текст известен: копия события в ленте показывает его сразу, без
     // расшифровки. Иначе у первого сообщения группы (ключ комнаты приходит
     // синком позже отправки) вместо текста стояло «*** Encrypted Message ***».
-    if (echo) echo.encrypted = true
+    if (echo) {
+      const audience = JSON.stringify(
+        [...(direct ? getOrderedMemberIds(room, Date.now()) : memberIds)].sort()
+      )
+      if (echo.audience && echo.audience !== audience) throw new RoomPrivacyChanged()
+      echo.audience = audience
+      echo.encrypted = true
+    }
     decryptionCache.set(localId, text)
     const res = direct
       ? await sendDirectEncryptedText(chatId, room, text, extraContent, txnId, checkPartner)
-      : await sendGroupMessage(chatId, room, memberIds, text, extraContent, txnId, group?.check)
+      : await sendGroupMessage(
+          chatId,
+          room,
+          memberIds,
+          text,
+          extraContent,
+          txnId,
+          session.check,
+          group?.check
+        )
+    session.check()
     const eventId = res?.event_id
     if (typeof eventId === 'string' && !decryptionCache.has(eventId)) {
       decryptionCache.set(eventId, text)

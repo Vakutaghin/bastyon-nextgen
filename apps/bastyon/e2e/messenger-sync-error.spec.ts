@@ -61,7 +61,7 @@ async function fakeMatrix(page: Page): Promise<FakeMatrix> {
     if (path.endsWith('/sync')) {
       state.syncs++
       const auth = route.request().headers()['authorization'] ?? ''
-      if (state.revoked && auth === `Bearer ${state.revoked}`) {
+      if (state.revoked === 'all' || (state.revoked && auth === `Bearer ${state.revoked}`)) {
         return json(route, 401, { errcode: 'M_UNKNOWN_TOKEN', error: 'Unknown token' })
       }
       // Длинный опрос: следующий синк отвечаем не сразу.
@@ -232,3 +232,58 @@ test('сервер ограничил вход - безопасная диагн
   await expect(banner).toBeHidden()
   expect(matrix.logins).toBe(2)
 })
+
+for (const mode of ['timeout', 'logout', 'twice'])
+  test('Matrix startup ' + mode, async ({ page }) => {
+    await page.clock.install()
+    const matrix = await fakeMatrix(page)
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    let hits = 0
+    if (mode === 'twice') matrix.revoked = 'all'
+    else
+      await page.route('**/_matrix/client/versions*', async (route) => {
+        hits++
+        await gate
+        await route.fulfill({ json: { versions: ['v1.11'] } }).catch(() => {})
+      })
+    await signIn(page)
+    await openMessenger(page)
+    if (mode === 'twice') {
+      await expect.poll(() => matrix.syncs, { timeout: 20000 }).toBe(2)
+      await page.waitForTimeout(500)
+      matrix.revoked = null
+      await page.clock.fastForward(75000)
+      await expect.poll(() => matrix.logins).toBe(3)
+      await expect.poll(() => matrix.syncs).toBeGreaterThan(2)
+    } else {
+      await expect.poll(() => hits, { timeout: 20000 }).toBeGreaterThan(0)
+      try {
+        if (mode === 'logout') {
+          await page.evaluate(() => {
+            const app = (
+              document.querySelector('#app') as unknown as {
+                __vue_app__: {
+                  config: {
+                    globalProperties: { $pinia: { _s: Map<string, { logout: () => void }> } }
+                  }
+                }
+              }
+            ).__vue_app__
+            app.config.globalProperties.$pinia._s.get('messenger')!.logout()
+          })
+        } else {
+          await page.clock.fastForward(65000)
+          await expect.poll(() => matrix.syncs, { timeout: 10000 }).toBeGreaterThan(0)
+        }
+      } finally {
+        release()
+      }
+      if (mode === 'logout') {
+        await page.waitForTimeout(1500)
+        expect(matrix.syncs).toBe(0)
+      }
+    }
+  })

@@ -23,6 +23,7 @@ export function useLocalEcho(ctx: ChatContext, chatCrypto: ChatCrypto, mapping: 
     const newId = getEventId(event)
     if (!oldId || oldId === newId || !newId.startsWith('$')) return
 
+    void ctx.outbox?.forget(oldId)
     // Свой текст лежит в кэше расшифровок под локальным id — переносим под
     // настоящий, чтобы история показывала его без ключа комнаты.
     const text = decryptionCache.get(oldId)

@@ -48,6 +48,8 @@ interface InvitedRoom {
 const FOREGROUND_RETRY_WINDOW_MS = 10_000
 
 export interface MatrixListenerCallbacks {
+  current?: () => boolean
+  onSynced?: () => void
   checkMeshPermissions?: () => void
   waitingForMesh?: (id: string) => boolean
   replyToBinding?: (msg: import('../../types').Message) => Promise<void>
@@ -96,6 +98,7 @@ export function registerMatrixListeners(
   callbacks: MatrixListenerCallbacks
 ): void {
   const { uiStore, chatStore } = ctx
+  const current = callbacks.current ?? (() => true)
   const {
     loadDialogs,
     scheduleLoadDialogs,
@@ -144,6 +147,12 @@ export function registerMatrixListeners(
     const inviter = invite?.getSender?.() || ''
     void (async () => {
       if (inviter && (await silences?.(roomId, inviter).catch(() => false))) return
+      if (
+        !current() ||
+        matrixService.getClient()?.getUserId?.() !== myId ||
+        uiStore.isChatOnScreen(roomId)
+      )
+        return
       playSound('message')
       try {
         notifyMessage(
@@ -160,7 +169,7 @@ export function registerMatrixListeners(
     'Room.timeline',
     // eslint-disable-next-line @typescript-eslint/no-explicit-any -- событие читается и как MatrixEvent (getId), и как сырой JSON (event_id), а room передаётся в приватный MxRoom-тип chat-store; единый строгий тип неприменим
     async (event: any, room: any, toStartOfTimeline: boolean) => {
-      if (toStartOfTimeline) return
+      if (!current() || toStartOfTimeline) return
       const evType = getEventType(event)
       if (evType === 'm.reaction') {
         const roomId = getEventRoomId(event)
@@ -254,11 +263,14 @@ export function registerMatrixListeners(
           const onScreen = uiStore.isChatOnScreen(roomId)
           // «Без звука» (правило уведомлений комнаты) — ни звука, ни уведомления.
           const me = chatStore.currentUser.id
+          if (senderId === me && getEventId(event).startsWith('$'))
+            chatStore.reconcileDelivery?.(roomId)
           const muted = matrixService.isRoomMuted(roomId)
           if (senderId !== chatStore.currentUser.id && !onScreen && isRecent && !muted) {
             // Фильтр входящих может ждать профиль отправителя — лента не ждёт.
             void (async () => {
               if (await silences?.(roomId, senderId).catch(() => false)) return
+              if (!current() || chatStore.currentUser.id !== me) return
               const dialog = uiStore.dialogs.find((d) => d.id === roomId)
               if (dialog?.muted) return
               if (dialog?.mentionsOnly || hasMentionsTag(room?.tags)) {
@@ -273,6 +285,7 @@ export function registerMatrixListeners(
                   return
               }
               if (
+                !current() ||
                 chatStore.currentUser.id !== me ||
                 uiStore.isChatOnScreen(roomId) ||
                 matrixService.isRoomMuted(roomId)
@@ -295,10 +308,21 @@ export function registerMatrixListeners(
           const exchange = senderId !== me && isRecent && callbacks.waitingForMesh?.(roomId)
           const mapped = exchange ? chatStore.mapEventToMessage(event) : null
           if (mapped)
-            void mapped.then((msg) => msg && callbacks.replyToBinding?.(msg)).catch(() => {})
+            void mapped
+              .then((msg) => {
+                if (current() && chatStore.currentUser.id === me && msg)
+                  return callbacks.replyToBinding?.(msg)
+              })
+              .catch(() => {})
           if (uiStore.activeChatId === roomId) {
             const msg = await (mapped ?? chatStore.mapEventToMessage(event))
-            if (!msg) return
+            if (
+              !msg ||
+              !current() ||
+              chatStore.currentUser.id !== me ||
+              uiStore.activeChatId !== roomId
+            )
+              return
             // Пока расшифровывали, копия своего события могла дойти до сервера и
             // получить настоящий id — иначе в ленту легла бы вторая, `~`-копия.
             const currentId = getEventId(event)
@@ -318,6 +342,7 @@ export function registerMatrixListeners(
             if (onScreen) await markRoomRead(roomId)
           }
 
+          if (!current() || chatStore.currentUser.id !== me) return
           archive?.noteRoom(roomId)
           scheduleLoadDialogs()
         }
@@ -374,7 +399,9 @@ export function registerMatrixListeners(
       const roomId = room?.roomId
       if (!roomId || membership !== 'join' || prevMembership !== 'invite') return
       if (uiStore.activeChatId !== roomId) return
-      void chatStore.loadMessages(roomId).then(() => markRoomRead(roomId))
+      void chatStore.loadMessages(roomId).then(() => {
+        if (current()) return markRoomRead(roomId)
+      })
     }
   )
 
@@ -438,6 +465,7 @@ export function registerMatrixListeners(
       // Ответ синка принёс числа непрочитанных: прочитали на другом устройстве
       // или список встал из кэша — событий ленты при этом нет.
       if (state === 'SYNCING') {
+        callbacks.onSynced?.()
         if (prevState === 'PREPARED' && uiStore.dialogs.some((d) => d.invite)) scheduleLoadDialogs()
         refreshUnreadCounts?.()
         flushReadMarkers?.()
@@ -445,6 +473,7 @@ export function registerMatrixListeners(
       }
       if (state === 'PREPARED') {
         loadDialogs(true).then(() => {
+          if (!current()) return
           uiStore.dialogsLoadedOnce = true
           archive?.scheduleAll()
         })

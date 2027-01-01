@@ -154,3 +154,16 @@ describe('resolveMediaUrl', () => {
     expect(resolveMediaUrl(client, 'https://evil.example/track.png')).toBe('')
   })
 })
+
+it('authenticated downloads only use the current homeserver, without message arguments', async () => {
+  const { authenticatedDownload } = await import('./mxc-resolver')
+  const client = { getHomeserverUrl: () => 'https://chat.test', getAccessToken: () => 'fake' }
+  const path = '/_matrix/media/v3/download/srv/abc'
+  expect(authenticatedDownload(client, 'https://elsewhere.test' + path)).toBeNull()
+  expect(authenticatedDownload(client, 'http://chat.test' + path)).toBeNull()
+  expect(authenticatedDownload(client, 'https://chat.test/other')).toBeNull()
+  expect(authenticatedDownload(client, 'https://chat.test' + path + '?secret=x')).toEqual({
+    url: 'https://chat.test/_matrix/client/v1/media/download/srv/abc',
+    headers: { Authorization: 'Bearer fake' },
+  })
+})

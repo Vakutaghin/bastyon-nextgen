@@ -6,14 +6,14 @@ import { isMeshDialogId } from '@/mesh/ids'
 import type { useMeshChatStore } from '@/mesh/store/mesh-chat-store'
 import { dialogs } from '@/services/dialogs'
 import { appToast } from '@/services/toast/app-toast'
-import { txnIdOf, txnState } from '../messenger-chat-store/txn-state'
+import { txnIdOf, txnState, duplicateRisk } from '../messenger-chat-store/txn-state'
 import type { useMessengerChatStore } from '../messenger-chat-store'
 import type { useMeshRoutes } from './use-mesh-routes'
 
-function confirmDuplicate() {
+function confirmDuplicate(matrix = false) {
   return new Promise<boolean>((resolve) => {
     dialogs.confirm({
-      title: t('mesh.chat.retryOriginal'),
+      title: matrix ? t('messenger.retrySend') : t('mesh.chat.retryOriginal'),
       content: t('mesh.chat.deliveryUnknown'),
       okText: t('messenger.retrySend'),
       cancelText: t('messenger.cancel'),
@@ -114,17 +114,33 @@ export function useRoutedSending(ctx: {
         failed.status !== 'failed'
       )
         return
-      if (via.kind === 'matrix') return await chatStore.retryMessage(chatId, messageId)
-      if (failed.type !== 'text' || !failed.text || failed.replyTo) {
-        appToast.error({ message: t('mesh.route.matrixOnly') })
-        return
-      }
-      // Пока готовили радио, подтверждение могло уже прийти в SDK.
-      const txn = txnIdOf(chatId, messageId)
+      const txn = failed.delivery?.txnId ?? txnIdOf(chatId, messageId)
       const state = txn && txnState(chatId, txn)
       if (state && state.kind === 'pending') return
       if (state && state.kind === 'delivered')
         return await chatStore.retryMessage(chatId, messageId)
+      if (via.kind === 'blocked') {
+        await enqueue(via, '')
+        return
+      }
+      if (via.kind === 'mesh' && (failed.type !== 'text' || !failed.text || failed.replyTo)) {
+        appToast.error({ message: t('mesh.route.matrixOnly') })
+        return
+      }
+      if (duplicateRisk(failed, via.kind === 'matrix')) {
+        if (
+          !(await confirmDuplicate(true)) ||
+          run !== session() ||
+          failed.status !== 'failed' ||
+          !chatStore.messages[chatId]?.includes(failed)
+        )
+          return
+        const latest = txn && txnState(chatId, txn)
+        if (latest && latest.kind === 'pending') return
+        if (latest && latest.kind === 'delivered')
+          return await chatStore.retryMessage(chatId, messageId)
+      }
+      if (via.kind === 'matrix') return await chatStore.retryMessage(chatId, messageId)
       if ((await enqueue(via, failed.text)) && run === session()) {
         // Убрать и из постоянной очереди Matrix, иначе копия вернется при запуске.
         await chatStore.discardMessage(chatId, messageId)

@@ -37,3 +37,9 @@ export type GroupPlaintextReason = 'public' | 'large' | null
 export function roomEncrypts(room: MxRoom, memberIds: readonly string[]): boolean {
   return isTetatetchat(room) || groupCanBeEncrypted(room, memberIds.length)
 }
+
+export class RoomPrivacyChanged extends Error {
+  constructor() {
+    super('Room privacy changed')
+  }
+}

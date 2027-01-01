@@ -4911,6 +4911,7 @@ export default {
     },
     messenger: {
       recipientNoKeys: '该用户尚未发布加密密钥，因此无法为其加密消息。请让对方打开应用后重试。',
+      roomPrivacyChanged: '聊天成员或设置已更改。请核对收件人后重新发送消息。',
       recipientKeysUnavailable: '无法获取该用户的加密密钥：节点没有响应。请检查网络连接后重试。',
       loginFailed: '无法登录聊天',
       loginLimited: '聊天服务器暂时限制了登录。系统将自动重试。',

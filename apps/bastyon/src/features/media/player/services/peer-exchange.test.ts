@@ -97,3 +97,21 @@ describe('PeerTube peer transport', () => {
     expect(currentSource(traffic, 8000)).toBe('idle')
   })
 })
+
+it('VP-15: таблица на зеркале с другим UUID, единственный совпадающий вариант и точный диапазон', () => {
+  const hash = 'a'.repeat(64)
+  const file = '00000000-0000-4000-8000-000000000001-240-fragmented.mp4'
+  const old = '00000000-0000-4000-8000-000000000002-240-fragmented.mp4'
+  expect(
+    expectedHash({ [old]: { '100-199': hash } }, 'https://mirror.example/' + file, '100-199')
+  ).toBe(hash)
+
+  const path = 'https://mirror.example/' + file
+  const other = old.replace('2-240', '3-240')
+  const table = { [old]: { '100-199': hash } }
+  expect(expectedHash(table, path, '100-200')).toBeUndefined()
+  expect(expectedHash(table, path.replace('240', '720'), '100-199')).toBeUndefined()
+  expect(expectedHash(table, path.replace(file, 'x-240-fragmented.mp4'), '100-199')).toBeUndefined()
+  expect(expectedHash({ ...table, [other]: table[old]! }, path, '100-199')).toBeUndefined()
+  expect(expectedHash({ ...table, [file]: { '100-199': 'bad' } }, path, '100-199')).toBeUndefined()
+})

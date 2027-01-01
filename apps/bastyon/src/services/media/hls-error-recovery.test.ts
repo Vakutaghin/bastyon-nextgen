@@ -25,6 +25,7 @@ const fatal = (type: string, details: string) => ({ fatal: true, type, details }
 
 describe('attachHlsErrorRecovery', () => {
   let hls: ReturnType<typeof fakeHls>
+  let suspend: (paused: boolean) => void
   let onExhausted: ReturnType<typeof vi.fn>
 
   beforeEach(() => {
@@ -33,13 +34,39 @@ describe('attachHlsErrorRecovery', () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {})
     hls = fakeHls()
     onExhausted = vi.fn()
-    attachHlsErrorRecovery(hls as unknown as Hls, ref(null), ref(true), onExhausted)
+    suspend = attachHlsErrorRecovery(hls as unknown as Hls, ref(null), ref(true), onExhausted)
   })
   afterEach(() => {
     vi.useRealTimers()
     vi.restoreAllMocks()
   })
 
+  it('VP-05: остановка отменяет повтор, возобновление снова разрешает его', () => {
+    const failure = fatal(Hls.ErrorTypes.NETWORK_ERROR, Hls.ErrorDetails.FRAG_LOAD_ERROR)
+    hls.emit(Hls.Events.ERROR, failure)
+    suspend(true)
+    hls.emit(Hls.Events.ERROR, failure)
+    vi.advanceTimersByTime(1100)
+    expect(hls.startLoad).not.toHaveBeenCalled()
+    suspend(false)
+    hls.emit(Hls.Events.ERROR, failure)
+    vi.advanceTimersByTime(1100)
+    expect(hls.startLoad).toHaveBeenCalledOnce()
+  })
+  it('VP-06: один и тот же фрагмент без прогресса не сбрасывает лимит декодера', () => {
+    const media = { currentTime: 0 }
+    Object.assign(hls, { media })
+    for (const t of [0, 2, 2, 2]) {
+      media.currentTime = t
+      hls.emit(Hls.Events.FRAG_LOADED, { frag: { sn: 7 } })
+      hls.emit(
+        Hls.Events.ERROR,
+        fatal(Hls.ErrorTypes.MEDIA_ERROR, Hls.ErrorDetails.BUFFER_APPEND_ERROR)
+      )
+    }
+    expect(hls.recoverMediaError).toHaveBeenCalledTimes(3)
+    expect(onExhausted).toHaveBeenCalledOnce()
+  })
   it('плейлист не пришёл — сразу на mp4, повтор загрузки его не вернёт', () => {
     hls.emit(
       Hls.Events.ERROR,

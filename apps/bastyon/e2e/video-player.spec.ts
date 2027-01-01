@@ -394,9 +394,9 @@ for (const { invalidPeerData, orbit } of [
         await expect(counter(receiver, 'От пиров')).toHaveText(/^[1-9]/)
       }
       await expect(counter(receiver, 'Отдано пирам')).toHaveText(/^0/)
-      await expect(
-        receiver.getByTestId('player-settings').getByRole('menuitemcheckbox')
-      ).toHaveCount(0)
+      const choices = receiver.getByTestId('player-settings').getByRole('menuitemcheckbox')
+      await expect(choices).toHaveCount(orbit ? 1 : 0)
+      if (orbit) await expect(choices).toHaveAccessibleName('Показывать источник на видео')
       await expect.poll(async () => (await state(receiver)).paused).toBe(false)
     } finally {
       await receiver.close()

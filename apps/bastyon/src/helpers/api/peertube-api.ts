@@ -1,7 +1,7 @@
 // Сетевой слой PeerTube API: получение информации о видео с retry+timeout.
 
 import servers from '@nextgen/pocketnet/servers'
-import { appFetch } from '@/helpers/api/request'
+import { readPeerTube } from './peertube-request'
 import { orderedProxies } from './node-selector'
 import { peertubeArchiveFor } from './peertube-archive'
 import type { ServerEndpoint } from './rpc-retry'
@@ -53,7 +53,6 @@ export interface PeerTubeVideoInfo {
   aspectRatio?: number | null
 }
 
-const PEERTUBE_FETCH_TIMEOUT_MS = 10_000
 const PEERTUBE_MAX_RETRIES = 3
 const PEERTUBE_RETRY_BASE_DELAY_MS = 500
 
@@ -96,28 +95,29 @@ function classifyFetchError(err: Error, isDevBrowser: boolean): PeerTubeFetchErr
   return 'unknown'
 }
 
-/** Одна попытка fetch с таймаутом через AbortController. */
-async function fetchWithTimeout(
-  url: string,
-  init: RequestInit,
-  timeoutMs: number
-): Promise<Response> {
-  const controller = new AbortController()
-  const timeoutId = setTimeout(() => controller.abort(), timeoutMs)
-  try {
-    return await appFetch(url, { ...init, signal: controller.signal })
-  } finally {
-    clearTimeout(timeoutId)
-  }
+/** Первое пригодное описание HLS вместе с его файлами и хешами. */
+export function videoPlaylist(info: PeerTubeVideoInfo) {
+  return info.streamingPlaylists?.find((p) => {
+    if (typeof p?.playlistUrl !== 'string') return false
+    try {
+      const url = new URL(p.playlistUrl)
+      return url.protocol === 'https:' || url.protocol === 'http:'
+    } catch {
+      return false
+    }
+  })
 }
 
-/** Ответ ноды — действительно описание ролика, а не ошибка в JSON. */
 function isVideoInfo(value: unknown): value is PeerTubeVideoInfo & { from?: unknown } {
   if (!value || typeof value !== 'object') return false
   const info = value as Partial<PeerTubeVideoInfo>
   return (
     typeof info.uuid === 'string' &&
-    (Array.isArray(info.streamingPlaylists) || Array.isArray(info.files))
+    !!info.uuid.trim() &&
+    !('error' in info && info.error) &&
+    !('status' in info && Number(info.status) >= 400 && !isVideoBrief(info)) &&
+    (info.streamingPlaylists == null || Array.isArray(info.streamingPlaylists)) &&
+    (info.files == null || Array.isArray(info.files))
   )
 }
 
@@ -139,14 +139,11 @@ function isVideoBrief(value: unknown): boolean {
  */
 async function confirmBrief(info: PeerTubeVideoInfo): Promise<PeerTubeVideoInfo> {
   const playlists = info.streamingPlaylists ?? []
-  const playlist = playlists[0]?.playlistUrl
+  const playlist = videoPlaylist(info)?.playlistUrl
   if (playlist) {
-    const response = await fetchWithTimeout(
-      playlist,
-      { method: 'GET' },
-      PEERTUBE_FETCH_TIMEOUT_MS
-    ).catch(() => null)
-    const text = response?.ok ? await response.text().catch(() => '') : ''
+    const text = await readPeerTube(playlist, { method: 'GET' }, async (response) =>
+      response.ok ? response.text() : ''
+    ).catch(() => '')
     if (text.startsWith('#EXTM3U')) {
       return { ...info, files: [], streamingPlaylists: playlists.map((p) => ({ ...p, files: [] })) }
     }
@@ -156,7 +153,11 @@ async function confirmBrief(info: PeerTubeVideoInfo): Promise<PeerTubeVideoInfo>
 
 /** Есть ли что играть: у ролика в обработке ещё нет ни HLS, ни файлов. */
 function hasSources(info: PeerTubeVideoInfo): boolean {
-  return !!(info.streamingPlaylists?.length || info.files?.length)
+  return !!(
+    videoPlaylist(info) ||
+    info.files?.some((f) => f?.fileUrl) ||
+    info.streamingPlaylists?.some((p) => p?.files?.some((f) => f?.fileUrl))
+  )
 }
 
 const HOST_RE = /^[a-z0-9-]+(\.[a-z0-9-]+)+$/i
@@ -193,20 +194,21 @@ async function fetchVideoInfoFrom(host: string, videoId: string): Promise<PeerTu
   let lastError: Error | null = null
   for (let attempt = 0; attempt < PEERTUBE_MAX_RETRIES; attempt += 1) {
     try {
-      const response = await fetchWithTimeout(apiUrl, init, PEERTUBE_FETCH_TIMEOUT_MS)
-
-      if (response.status === 404) {
-        throw new PeerTubeFetchError(`Video not found: ${videoId}`, 'not-found')
-      }
-      if (!response.ok) {
-        throw new PeerTubeFetchError(
-          `Failed to fetch video info: ${response.status} ${response.statusText}`,
-          'http-error'
-        )
-      }
-      const data = await response.json()
-      if (isVideoBrief(data)) return await confirmBrief(data as PeerTubeVideoInfo)
-      return data as PeerTubeVideoInfo
+      const data: unknown = await readPeerTube(apiUrl, init, async (response) => {
+        if (response.status === 404) {
+          throw new PeerTubeFetchError(`Video not found: ${videoId}`, 'not-found')
+        }
+        if (!response.ok) {
+          throw new PeerTubeFetchError(
+            `Failed to fetch video info: ${response.status} ${response.statusText}`,
+            'http-error'
+          )
+        }
+        return response.json()
+      })
+      if (!isVideoInfo(data)) throw new PeerTubeFetchError('Invalid video metadata', 'http-error')
+      if (isVideoBrief(data)) return await confirmBrief(data)
+      return data
     } catch (error) {
       const err =
         error instanceof Error
@@ -243,15 +245,18 @@ async function fetchVideoInfoViaProxy(host: string, videoId: string): Promise<Pe
   const [proxy] = await orderedProxies(servers.servers.production.proxy as ServerEndpoint[])
   if (!proxy) throw new Error('No proxy to ask for the video')
   const link = encodeURIComponent(`peertube://${host}/${videoId}`)
-  const response = await fetchWithTimeout(
+  const body = (await readPeerTube(
     `https://${proxy.host}:${proxy.port}/peertube/video?url=${link}`,
     { method: 'GET', headers: { Accept: 'application/json' } },
-    PEERTUBE_FETCH_TIMEOUT_MS
-  )
-  if (!response.ok) throw new Error(`Proxy answered ${response.status}`)
-  const body = (await response.json()) as { data?: { data?: unknown } } | null
+    async (response) => {
+      if (!response.ok) throw new Error(`Proxy answered ${response.status}`)
+      return response.json()
+    }
+  )) as { data?: { data?: unknown } } | null
   const info = body?.data?.data
-  if (!isVideoInfo(info)) throw new Error('Proxy does not know the video')
+  if (!isVideoInfo(info) || (!info.streamingPlaylists && !info.files)) {
+    throw new Error('Proxy does not know the video')
+  }
   const { from, ...rest } = info
   const servedBy = typeof from === 'string' && HOST_RE.test(from) ? from.toLowerCase() : host
   const found = isVideoBrief(rest) ? await confirmBrief(rest) : rest
@@ -369,13 +374,11 @@ export async function getPeerTubeCaptions(
   )
   const base = peertubeBase(servedBy)
   try {
-    const response = await fetchWithTimeout(
+    const json = (await readPeerTube(
       `${base}/api/v1/videos/${encodeURIComponent(videoId)}/captions`,
       { method: 'GET', redirect: 'follow', headers: { Accept: 'application/json' } },
-      PEERTUBE_FETCH_TIMEOUT_MS
-    )
-    if (!response.ok) return []
-    const json = (await response.json()) as {
+      async (response) => (response.ok ? response.json() : null)
+    )) as {
       data?: Array<{
         language?: { id?: string; label?: string }
         captionPath?: string

@@ -391,7 +391,15 @@ describe('one dialog, several routes', () => {
   it('forgets the Matrix outbox copy only after an explicit retry is queued on mesh', async () => {
     const { store, ui } = setup()
     ui.syncState = 'ERROR'
-    h.chat.messages[ROOM] = [{ id: 'failed', type: 'text', status: 'failed', text: 'try' }]
+    h.chat.messages[ROOM] = [
+      {
+        id: 'failed',
+        type: 'text',
+        status: 'failed',
+        text: 'try',
+        delivery: { txnId: 'draft', uncertain: false },
+      },
+    ]
     h.mesh.send.mockResolvedValueOnce({ ok: false })
     await store.retryMessage(ROOM, 'failed')
     expect(h.chat.discardMessage).not.toHaveBeenCalled()

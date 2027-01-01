@@ -56,7 +56,9 @@ function sending() {
     waitForPcrypto: vi.fn(),
     pcryptoService: { value: { encryptKey } },
     getOrderedMemberIds: vi.fn(() => ['@me:host', '@peer:host']),
-    collectPcryptoUsers: vi.fn(async () => [{ id: '@me:host' }, { id: '@peer:host' }]),
+    collectPcryptoUsers: vi.fn(async () =>
+      ['@me:host', '@peer:host'].map((id) => ({ id, keys: Array(12).fill('key') }))
+    ),
     pickRoomBlock: vi.fn(async () => 10),
     decryptionCache: { get: vi.fn(), has: vi.fn(() => false), set: vi.fn(), persist: vi.fn() },
   }

@@ -19,7 +19,7 @@
  * Тогда кэш живёт только в памяти, а записанное раньше стирает сама настройка.
  */
 
-import { getActivePinia } from 'pinia'
+import { persistEnabled } from '@/stores/message-storage'
 
 import {
   loadAllDecryptedForUser,
@@ -39,20 +39,9 @@ export interface DecryptionCache {
   persist(userId: string | null | undefined, eventId: string, text: string): void
 }
 
-/**
- * Настройка «Хранить расшифрованные сообщения» (стор `appPreferences`). Читаем
- * состояние pinia, а не сам стор: сервис не тянет за собой базу настроек.
- * Стор ещё не создан — значение по умолчанию, хранить.
- */
-function persistEnabled(): boolean {
-  const state = getActivePinia()?.state.value.appPreferences as
-    | { storeDecryptedMessages?: boolean }
-    | undefined
-  return state?.storeDecryptedMessages !== false
-}
-
 export function createDecryptionCache(): DecryptionCache {
   const cache = new Map<string, string>()
+  let generation = 0
   let hydrated = false
   let hydrating: Promise<void> | null = null
 
@@ -71,23 +60,28 @@ export function createDecryptionCache(): DecryptionCache {
         hydrated = true
         return Promise.resolve()
       }
+      const run = generation
       hydrating = (async () => {
         try {
           const rows = await loadAllDecryptedForUser(userId)
+          if (run !== generation || !persistEnabled()) return
           for (const r of rows) {
             if (!cache.has(r.eventId)) cache.set(r.eventId, r.text)
           }
         } catch (e) {
           console.warn('[decryption-cache] hydrate failed', e)
         } finally {
-          hydrated = true
-          hydrating = null
+          if (run === generation) {
+            hydrated = true
+            hydrating = null
+          }
         }
       })()
       return hydrating
     },
 
     purge: async (userId) => {
+      generation++
       cache.clear()
       hydrated = false
       hydrating = null
@@ -95,6 +89,7 @@ export function createDecryptionCache(): DecryptionCache {
     },
 
     resetInMemory: () => {
+      generation++
       cache.clear()
       hydrated = false
       hydrating = null

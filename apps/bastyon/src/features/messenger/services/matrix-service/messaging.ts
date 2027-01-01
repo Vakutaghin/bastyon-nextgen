@@ -1,3 +1,4 @@
+import { deliveryMarker } from './delivery'
 import { sendDirect } from '@nextgen/messenger/direct'
 /**
  * Send-эвент билдеры Matrix: обычные и зашифрованные текстовые сообщения,
@@ -33,6 +34,7 @@ export function sendMessage(
       // extraContent — relation-метаданные (m.relates_to / m.new_content) для
       // ответа/редактирования. См. use-message-sending (reply/edit).
       ...extraContent,
+      ...deliveryMarker(txnId),
       ...(isEditContent(extraContent)
         ? { 'm.new_content': { msgtype: 'm.text', body: content }, body: '* ' + content }
         : {}),
@@ -87,6 +89,7 @@ export function sendEncryptedTextMessage(
       // extraContent — relation-метаданные (m.relates_to / m.new_content). Идут
       // первыми: свой body или msgtype в них не заменит шифротекст открытым текстом.
       ...extraContent,
+      ...deliveryMarker(txnId),
       // У Forta правка дублирует зашифрованное тело вместе с полями ключа.
       ...(isEditContent(extraContent)
         ? { 'm.new_content': { msgtype: 'm.encrypted', ...payload } }
@@ -115,7 +118,14 @@ export function sendEncryptedDirectMessage(
   extraContent?: Record<string, unknown>,
   txnId?: string
 ) {
-  return sendDirect(client, roomId, payload, txnId, extraContent, isEditContent(extraContent))
+  return sendDirect(
+    client,
+    roomId,
+    payload,
+    txnId,
+    deliveryMarker(txnId) ? { ...extraContent, ...deliveryMarker(txnId) } : extraContent,
+    isEditContent(extraContent)
+  )
 }
 
 /**

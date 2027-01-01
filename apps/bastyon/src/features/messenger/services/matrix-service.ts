@@ -1,3 +1,4 @@
+import '@nextgen/messenger/uuid'
 import { createPrivateRoom } from '@nextgen/messenger/direct'
 import * as sdk from 'matrix-js-sdk'
 import { matrixFailure, type MatrixFailure } from '@nextgen/messenger/sync-error'
@@ -15,6 +16,7 @@ import {
   startIndexedDbStore,
 } from './matrix-service/transport'
 import { runKeepAlive } from './matrix-service/keepalive'
+import { bindSession, sessionFetch } from './matrix-service/lifetime'
 import { syncJournal } from './matrix-service/sync-journal'
 import { createSyncWatchdog } from './matrix-service/sync-watchdog'
 import { isAppHidden } from '@/helpers/common/app-foreground'
@@ -75,6 +77,8 @@ export class MatrixService {
    * непрочитанные. Такой вход сверяется с номером и клиента не ставит.
    */
   private session = 0
+  private starting = new WeakSet<object>()
+  private lifetime = new AbortController()
   private loginWait = new AbortController()
   /**
    * Сообщать ли серверу, что вы в сети («Настройки» → «Чаты» → «Приватность»).
@@ -122,7 +126,8 @@ export class MatrixService {
 
     // Все запросы Matrix (в т.ч. /filter) через matrixFetch — в Tauri обход CORS.
     // Запросы синка — ещё и в журнал (sync-journal).
-    opts.fetchFn = syncJournal.wrapFetch(matrixFetch, true)
+    const lifetime = this.lifetime.signal
+    opts.fetchFn = sessionFetch(matrixFetch, lifetime, syncJournal.wrapFetch(matrixFetch, true))
 
     // IndexedDBStore: matrix-js-sdk сохраняет sync-state на диск, и при
     // последующих запусках `getRooms()` сразу возвращает все комнаты из кэша, без
@@ -130,7 +135,8 @@ export class MatrixService {
     // первого отображения списка диалогов. Поднимается после передачи клиенту.
     let store = userId ? createIndexedDbStore(userId) : null
     let client = sdk.createClient(store ? { ...opts, store } : opts)
-    if (store && !(await startIndexedDbStore(store))) {
+    if (store && !(await startIndexedDbStore(store, lifetime))) {
+      if (lifetime.aborted) return false
       store = null
       client = sdk.createClient(opts)
     }
@@ -151,6 +157,7 @@ export class MatrixService {
       return false
     }
     this.store = store
+    bindSession(client, lifetime)
     this.client = client
     this.detachCalls = attachCalls?.()
 
@@ -164,6 +171,7 @@ export class MatrixService {
     // RECONNECTING (обрыв /sync) или ERROR (обрыв push rules или фильтра до
     // первого /sync): повторяем сразу, без его паузы на проверку связи.
     client.on(sdk.ClientEvent.Sync, (state: string, prev: string | null) => {
+      if (lifetime.aborted || this.client !== client) return
       syncJournal.noteState(state, prev)
       const waiting = state === 'RECONNECTING' || state === 'ERROR'
       if (waiting && this.syncWatchdog.recovering()) client.retryImmediately()
@@ -174,10 +182,19 @@ export class MatrixService {
       // «В сети» по умолчанию не объявляем — как и прежний чат Bastyon: синк
       // идёт с set_presence=offline. Включили в настройках — синк сам держит
       // «в сети», пока приложение открыто.
-      await this.client.startClient({
-        initialSyncLimit: 1,
-        disablePresence: !this.presenceVisible,
-      })
+      this.starting.add(client)
+      try {
+        await client.startClient({
+          initialSyncLimit: 1,
+          disablePresence: !this.presenceVisible,
+        })
+      } finally {
+        this.starting.delete(client)
+        // stopClient called before the SDK creates SyncApi would leave a late
+        // SyncApi running: the second stop is a no-op when clientRunning=false.
+        if (this.client !== client || lifetime.aborted) client.stopClient()
+      }
+      if (this.client !== client || lifetime.aborted) return false
       this.startKeepAlive()
       this.syncWatchdog.start()
     }
@@ -231,7 +248,9 @@ export class MatrixService {
         if (this.client) {
           this.detachCalls?.()
           this.detachCalls = undefined
-          this.client.stopClient()
+          this.lifetime.abort()
+          this.lifetime = new AbortController()
+          if (!this.starting.has(this.client)) this.client.stopClient()
           this.client = null
         }
 
@@ -533,7 +552,7 @@ export class MatrixService {
         content: Record<string, unknown>
       ) => Promise<unknown>
     }
-    return client.sendEvent(roomId, ARCHIVE_REDACT_EVENT, { redacts: ids })
+    return client.sendEvent(roomId, ARCHIVE_REDACT_EVENT, { 'app.bastyon.event_ids': ids })
   }
 
   /**
@@ -599,7 +618,7 @@ export class MatrixService {
    * `~<roomId>:<txnId>` — зная его заранее, своё сообщение в ленте не дублируется.
    */
   public makeTxnId(): string {
-    return this.client?.makeTxnId() ?? `m${Date.now()}.${Math.random().toString(36).slice(2)}`
+    return 'bst.' + crypto.randomUUID()
   }
 
   public async uploadContent(
@@ -801,13 +820,15 @@ export class MatrixService {
   /** `revoke` — отозвать серверную сессию (в фоне) после локальной остановки. */
   public stop(opts: { revoke?: boolean } = {}) {
     this.session++
+    this.lifetime.abort()
+    this.lifetime = new AbortController()
     this.loginWait.abort()
     this.loginWait = new AbortController()
     const client = this.client
     if (client) {
       this.detachCalls?.()
       this.detachCalls = undefined
-      client.stopClient()
+      if (!this.starting.has(client)) client.stopClient()
       // Синк, который клиент ещё дочитывает, доигрывается и после остановки: его
       // события попадали бы уже в следующий аккаунт — «синк идёт», пока входа
       // нет, чужие сообщения и счётчики.

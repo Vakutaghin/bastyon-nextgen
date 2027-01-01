@@ -110,3 +110,63 @@ describe('chat image downloads', () => {
     expect(fetchMedia).toHaveBeenCalledTimes(1)
   })
 })
+
+it.each(['file', 'video', 'audio'] as const)(
+  'cancels stale %s requests on refresh and logout',
+  async (type) => {
+    const { api } = setup()
+    const message = { ...voice({}), type }
+    const signals: AbortSignal[] = []
+    fetchMedia.mockImplementation((_url, init) => {
+      signals.push(init.signal)
+      return new Promise(() => {})
+    })
+    const old = api.fetchAndDecryptMedia(message)
+    await vi.waitFor(() => expect(signals).toHaveLength(1))
+    const fresh = api.fetchAndDecryptMedia(message, undefined, true)
+    await vi.waitFor(() => expect(signals).toHaveLength(2))
+    expect(signals[0]?.aborted).toBe(true)
+    expect(signals[1]?.aborted).toBe(false)
+    api.revokeDecryptedMedia()
+    expect(signals[1]?.aborted).toBe(true)
+    expect(await Promise.all([old, fresh])).toEqual([null, null])
+  }
+)
+
+it('limits inactivity after Tor is ready and restarts the deadline on each chunk', async () => {
+  vi.useFakeTimers()
+  try {
+    const { api } = setup()
+    let start!: () => void
+    let stream!: ReadableStreamDefaultController<Uint8Array>
+    fetchMedia.mockImplementationOnce(
+      (_url, _init, opts) =>
+        new Promise((resolve) => {
+          start = () => {
+            opts.onRoute('tor')
+            resolve(
+              new Response(
+                new ReadableStream<Uint8Array>({
+                  start(c) {
+                    stream = c
+                  },
+                })
+              )
+            )
+          }
+        })
+    )
+    const job = api.fetchAndDecryptMedia(voice({}))
+    await vi.advanceTimersByTimeAsync(140000)
+    start()
+    await vi.advanceTimersByTimeAsync(80000)
+    stream.enqueue(new Uint8Array([1]))
+    await vi.advanceTimersByTimeAsync(80000)
+    expect(fetchMedia.mock.lastCall![1].signal.aborted).toBe(false)
+    await vi.advanceTimersByTimeAsync(10001)
+    expect(await job).toBeNull()
+    expect(fetchMedia.mock.lastCall![1].signal.aborted).toBe(true)
+  } finally {
+    vi.useRealTimers()
+  }
+})

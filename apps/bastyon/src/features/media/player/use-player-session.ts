@@ -125,6 +125,7 @@ export function usePlayerSession(props: Required<VideoPlayerProps>, onEnded: () 
       artworkUrl: thumbnailUrl.value || undefined,
     }),
     queueTail: queueHandoff.queueTail,
+    sourceUrl: () => props.videoUrl,
     onNativeStart: suspendLoad,
     onNativeAdvanced: queueHandoff.onNativeAdvanced,
   })

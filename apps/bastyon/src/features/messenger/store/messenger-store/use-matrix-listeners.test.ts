@@ -629,3 +629,14 @@ describe('повторная расшифровка заглушек', () => {
     expect(chatStore.retryUndecrypted).not.toHaveBeenCalled()
   })
 })
+
+it('ignores timeline work completed after the user changed', async () => {
+  const { chatStore, noteRoom, scheduleLoadDialogs } = setup(ROOM)
+  const pending = handlers['Room.timeline']!(mxEvent('m.room.message'), room, false)
+  chatStore.currentUser.id = '@other:host'
+  await pending
+  expect(chatStore.messages[ROOM]).toBeUndefined()
+  expect(markRoomRead).not.toHaveBeenCalled()
+  expect(noteRoom).not.toHaveBeenCalled()
+  expect(scheduleLoadDialogs).not.toHaveBeenCalled()
+})

@@ -31,15 +31,41 @@ export function useQueueHandoff(videoUrl: () => string) {
     )
   }
 
-  const queueTail = (): BackgroundMediaQueueItem[] =>
-    isCurrent() ? resolvedTail(queue.upcoming, QUEUE_PREFETCH) : []
+  let sent:
+    | { generation: number; position: number; tail: { id: string; url: string }[] }
+    | undefined
+  const queueTail = (): BackgroundMediaQueueItem[] => {
+    const tail = isCurrent() ? resolvedTail(queue.upcoming, QUEUE_PREFETCH) : []
+    sent = {
+      generation: queue.generation,
+      position: queue.position,
+      tail: queue.upcoming.slice(0, tail.length).map(({ id, url }) => ({ id, url })),
+    }
+    return tail
+  }
 
   const onNativeAdvanced = (advanced: number, position: number): void => {
-    queue.goTo(queue.position + advanced)
+    const snapshot = sent
+    sent = undefined
+    if (
+      !snapshot ||
+      !isCurrent() ||
+      queue.generation !== snapshot.generation ||
+      queue.position !== snapshot.position ||
+      !Number.isInteger(advanced) ||
+      advanced < 1 ||
+      advanced > snapshot.tail.length
+    )
+      return
+    const target = snapshot.tail[advanced - 1]!
+    const next = queue.upcoming[advanced - 1]
+    if (next?.id !== target.id || next.url !== target.url) return
+    queue.goTo(snapshot.position + advanced)
     const item = queue.current
+    if (item?.id !== target.id || item.url !== target.url) return
     // Новый плеер продолжит с места ExoPlayer: позиция — как у обычного «продолжить».
-    const key = item ? videoProgressKey(item.url) : null
-    if (key && position > 0) void videoProgressAPI.save(key, position, item?.duration ?? 0)
+    const key = videoProgressKey(item.url)
+    if (key && position > 0) void videoProgressAPI.save(key, position, item.duration ?? 0)
     openCurrent()
   }
 

@@ -1,6 +1,8 @@
 // Скачивание и расшифровка входящих медиа (аудио/изображения/видео/файлы):
 // разворачивает per-message ключ через pcrypto и отдаёт blob URL для рендера.
 
+import { authenticatedDownload, mediaUrlToMxc } from '../../services/matrix-service/mxc-resolver'
+import { deadline } from '../../services/matrix-service/lifetime'
 import { matrixService } from '../../services/matrix-service'
 import { decryptAudioBlob, openWaveform } from '../../services/encryption-service'
 import { decryptBytesWithSecret, sniffMimeFromBytes } from '../../services/media-decrypt'
@@ -15,6 +17,8 @@ export function useMediaTransfer(chatCrypto: ChatCrypto) {
   /** Кэш расшифрованных blob-URL по eventId — чтобы не дешифровать одно и то же повторно. */
   const decryptedMediaUrls = new Map<string, string>()
   const pending = new Map<string, Promise<string | null>>()
+  const active = new Set<AbortController>()
+  const refreshing = new Map<string, AbortController>()
   let generation = 0
   const cacheKey = (message: Message) =>
     JSON.stringify([message.chatId, message.id, message.url, message.info?.httpUrl])
@@ -28,26 +32,30 @@ export function useMediaTransfer(chatCrypto: ChatCrypto) {
   const fileSecret = (message: Message): Promise<string | null> => {
     const known = fileSecrets.get(message.id)
     if (known) return known
+    const epoch = generation
     const run = (async (): Promise<string | null> => {
       if (!pcryptoService.value || !message.info?.secrets) return null
       const room = matrixService.getRoom(message.chatId)
       if (!room) return null
       const memberIds = getOrderedMemberIds(room, message.timestamp)
       const users = await collectPcryptoUsers(memberIds)
+      if (epoch !== generation) return null
       const fakeEvent = {
         sender: message.senderId,
         content: { info: { secrets: message.info.secrets } },
       }
       const secret = await pcryptoService.value.decryptEvent(fakeEvent, users)
-      return secret ? secret.trim() : null
+      return epoch === generation && secret ? secret.trim() : null
     })()
     fileSecrets.set(message.id, run)
     // Не развернулся (ключи ещё не пришли) — в следующий раз пробуем снова.
     void run.then(
       (secret) => {
-        if (!secret) fileSecrets.delete(message.id)
+        if (!secret && fileSecrets.get(message.id) === run) fileSecrets.delete(message.id)
       },
-      () => fileSecrets.delete(message.id)
+      () => {
+        if (fileSecrets.get(message.id) === run) fileSecrets.delete(message.id)
+      }
     )
     return run
   }
@@ -80,6 +88,7 @@ export function useMediaTransfer(chatCrypto: ChatCrypto) {
     message: Message,
     fallbackMime: string
   ): Promise<Blob | null> => {
+    const epoch = generation
     if (!message.info?.secrets) {
       return new Blob([await blob.arrayBuffer()], { type: blob.type || fallbackMime })
     }
@@ -92,6 +101,7 @@ export function useMediaTransfer(chatCrypto: ChatCrypto) {
       const memberIds = getOrderedMemberIds(room, message.timestamp)
       const users = await collectPcryptoUsers(memberIds)
 
+      if (epoch !== generation) return null
       const fakeEvent = {
         sender: message.senderId,
         content: { info: { secrets: message.info.secrets } },
@@ -114,7 +124,8 @@ export function useMediaTransfer(chatCrypto: ChatCrypto) {
 
   const attachmentBlob = async (
     message: Message,
-    fallbackMime = 'application/octet-stream'
+    fallbackMime = 'application/octet-stream',
+    cancel?: AbortSignal
   ): Promise<Blob> => {
     if (!message.url) throw new Error('Missing attachment URL')
     const local = localMediaBlob(message.url)
@@ -129,13 +140,44 @@ export function useMediaTransfer(chatCrypto: ChatCrypto) {
     async function download() {
       for (let attempt = 0; ; attempt++) {
         if (run !== generation) throw new Error('Session changed')
+        if (cancel?.aborted) throw new DOMException('Cancelled', 'AbortError')
         const controller = new AbortController()
-        const timeout =
-          message.type === 'image' ? setTimeout(() => controller.abort(), 30000) : undefined
+        active.add(controller)
+        const job = deadline(controller.signal, cancel)
+        let idle = 30000
         let retryable = true
         try {
           const address = attempt && alternate ? alternate : primary
-          const response = await matrixFetch(address, { mode: 'cors', signal: controller.signal })
+          const request = (url: string, headers?: HeadersInit) =>
+            job.wait(
+              matrixFetch(
+                url,
+                {
+                  mode: 'cors',
+                  signal: job.signal,
+                  ...(headers ? { headers, redirect: 'error' as const } : {}),
+                },
+                {
+                  onRoute(route) {
+                    idle = route === 'tor' ? 90000 : 30000
+                    job.arm(idle)
+                  },
+                }
+              )
+            )
+          let response = await request(address)
+          if (
+            [401, 403, 404].includes(response.status) &&
+            run === generation &&
+            !job.signal.aborted &&
+            mediaUrlToMxc(address)
+          ) {
+            const fallback = authenticatedDownload(matrixService.getClient(), address)
+            if (fallback) {
+              void response.body?.cancel().catch(() => {})
+              response = await request(fallback.url, fallback.headers)
+            }
+          }
           if (!response.ok) {
             retryable =
               response.status >= 500 ||
@@ -143,7 +185,26 @@ export function useMediaTransfer(chatCrypto: ChatCrypto) {
               (attempt === 0 && !!alternate && response.status === 404)
             throw new Error('HTTP ' + response.status)
           }
-          const data = await response.blob()
+          job.arm(idle)
+          const reader = response.body?.getReader?.()
+          let data: Blob
+          if (reader) {
+            const chunks: BlobPart[] = []
+            try {
+              for (;;) {
+                const { value, done } = await job.wait(reader.read())
+                if (done) break
+                if (value.byteLength) {
+                  chunks.push(value as BlobPart)
+                  job.arm(idle)
+                }
+              }
+            } catch (error) {
+              void reader.cancel().catch(() => {})
+              throw error
+            }
+            data = new Blob(chunks, { type: response.headers.get('content-type') ?? '' })
+          } else data = await job.wait(response.blob())
           if (message.type === 'image' && (!data.size || data.type.startsWith('text/')))
             throw new Error('Invalid image response')
           return data
@@ -152,11 +213,14 @@ export function useMediaTransfer(chatCrypto: ChatCrypto) {
             message.type !== 'image' ||
             attempt >= 2 ||
             !retryable ||
-            (!controller.signal.aborted && (error as Error).name === 'AbortError')
+            controller.signal.aborted ||
+            cancel?.aborted ||
+            (!job.signal.aborted && (error as Error).name === 'AbortError')
           )
             throw error
         } finally {
-          clearTimeout(timeout)
+          job.close()
+          active.delete(controller)
         }
         await new Promise((resolve) => setTimeout(resolve, 400 * (attempt + 1)))
       }
@@ -167,6 +231,7 @@ export function useMediaTransfer(chatCrypto: ChatCrypto) {
       message.type === 'audio' && message.info?.secrets
         ? await decryptAudioData(raw, message)
         : await decryptMediaBlob(raw, message, message.info?.mimetype || fallbackMime)
+    if (run !== generation || cancel?.aborted) throw new Error('Session changed')
     if (!blob) throw new Error('Cannot decrypt attachment')
     return blob
   }
@@ -186,11 +251,14 @@ export function useMediaTransfer(chatCrypto: ChatCrypto) {
     const cached = decryptedMediaUrls.get(key)
     if (cached && !refresh) return cached
     const existing = pending.get(key)
-    if (existing) return existing
+    if (existing && !refresh) return existing
+    refreshing.get(key)?.abort()
+    const replacement = new AbortController()
+    refreshing.set(key, replacement)
     const run = generation
-    const task = attachmentBlob(message, fallbackMime)
+    const task = attachmentBlob(message, fallbackMime, replacement.signal)
       .then((blob) => {
-        if (run !== generation) return null
+        if (run !== generation || replacement.signal.aborted) return null
         const url = URL.createObjectURL(blob)
         if (cached) URL.revokeObjectURL(cached)
         decryptedMediaUrls.set(key, url)
@@ -201,7 +269,10 @@ export function useMediaTransfer(chatCrypto: ChatCrypto) {
     try {
       return await task
     } finally {
-      if (pending.get(key) === task) pending.delete(key)
+      if (pending.get(key) === task) {
+        pending.delete(key)
+        refreshing.delete(key)
+      }
     }
   }
 
@@ -219,6 +290,10 @@ export function useMediaTransfer(chatCrypto: ChatCrypto) {
       }
     }
     generation++
+    for (const request of active) request.abort()
+    active.clear()
+    for (const request of refreshing.values()) request.abort()
+    refreshing.clear()
     pending.clear()
     decryptedMediaUrls.clear()
     fileSecrets.clear()

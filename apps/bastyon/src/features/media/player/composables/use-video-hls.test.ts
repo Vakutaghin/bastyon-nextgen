@@ -57,7 +57,7 @@ const hlsMock = vi.hoisted(() => {
 })
 vi.mock('hls.js', () => ({ default: hlsMock.FakeHls }))
 vi.mock('@/services/media/hls-error-recovery', () => ({
-  attachHlsErrorRecovery: vi.fn(),
+  attachHlsErrorRecovery: vi.fn(() => vi.fn()),
   HLS_LOAD_POLICY: {},
 }))
 vi.mock('../services/network-quality', () => ({
@@ -75,6 +75,7 @@ import { attachHlsErrorRecovery } from '@/services/media/hls-error-recovery'
 import { VIDEO_QUALITY_KEY } from '@/blockchain/constants/storage'
 import { reloadPreferredQualityForTests, setPreferredQuality } from '@/services/media/video-quality'
 import { changeTorRoute } from '@/helpers/tor/route-lifetime'
+import { videoPlayerManager } from '@/services/media/video-player-manager'
 import { useVideoHls } from './use-video-hls'
 
 const VIDEO_URL = 'peertube://video.example.org/clip'
@@ -85,7 +86,7 @@ function deferred<T>() {
   return { promise, resolve }
 }
 
-function setup() {
+function setup(props = { videoUrl: VIDEO_URL, autoplay: false }) {
   const video = document.createElement('video')
   const play = vi.spyOn(video, 'play').mockResolvedValue()
   const load = vi.spyOn(video, 'load').mockImplementation(() => {})
@@ -94,7 +95,7 @@ function setup() {
     defineComponent({
       setup() {
         api = useVideoHls(
-          { videoUrl: VIDEO_URL, autoplay: false },
+          props,
           ref(video),
           ref(1),
           ref(1),
@@ -374,5 +375,126 @@ describe('смена источника', () => {
     video.dispatchEvent(new Event('loadedmetadata'))
     expect(video.currentTime).toBe(0)
     wrapper.unmount()
+  })
+})
+
+describe('смена активного плеера и ошибки воспроизведения', () => {
+  const manifest = {
+    hlsPlaylistUrl: 'https://video.example/master.m3u8',
+    progressiveUrl: 'https://video.example/file.mp4',
+  }
+  beforeEach(() => {
+    vi.useFakeTimers()
+    net.getVideoSourcesFromUrl.mockResolvedValue(manifest)
+    hlsMock.created.length = 0
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.clearAllMocks()
+  })
+  it('VP-07: первый ролик не перебивает новый при позднем ответе API', async () => {
+    const { api, wrapper, play } = setup()
+    const sources = deferred<VideoSources>()
+    net.getVideoSourcesFromUrl.mockReturnValueOnce(sources.promise)
+    const init = api.initPlayer(true)
+    api.suspendLoad()
+    sources.resolve(manifest)
+    await init
+    expect(hlsMock.created).toHaveLength(0)
+    wrapper.unmount()
+    expect(play).not.toHaveBeenCalled()
+  })
+  it('VP-08: MP4 не зависает навсегда после метаданных без первого кадра', async () => {
+    net.getVideoSourcesFromUrl.mockResolvedValueOnce({ ...manifest, hlsPlaylistUrl: null })
+    const { api, video, wrapper, play } = setup()
+    play.mockReturnValue(new Promise(() => {}))
+    await api.initPlayer(true)
+    Object.defineProperty(video, 'paused', { value: false, configurable: true })
+    video.dispatchEvent(new Event('loadedmetadata'))
+    video.dispatchEvent(new Event('waiting'))
+    await vi.advanceTimersByTimeAsync(VIDEO_LOAD_WATCHDOG_MS)
+    wrapper.unmount()
+    expect(api.error.value).toBeTruthy()
+  })
+  it('VP-09: при запуске другого ролика в PiP останавливается загрузка HLS', async () => {
+    const { api, video, wrapper } = setup()
+    await api.initPlayer(true)
+    const hls = hlsMock.created[0]!
+    hls.emit('manifestParsed')
+    Object.defineProperty(document, 'pictureInPictureElement', { configurable: true, value: video })
+    try {
+      wrapper.unmount()
+      videoPlayerManager.pauseAllExcept('next-video')
+      expect(hls.stopLoad).toHaveBeenCalled()
+      const calls = vi.mocked(attachHlsErrorRecovery).mock.results
+      const suspend = calls[calls.length - 1]!.value
+      expect(suspend).toHaveBeenCalledWith(true)
+      video.dispatchEvent(new Event('play'))
+      expect(suspend).toHaveBeenLastCalledWith(false)
+      expect(hls.startLoad).toHaveBeenCalledOnce()
+    } finally {
+      video.dispatchEvent(new Event('leavepictureinpicture'))
+      Reflect.deleteProperty(document, 'pictureInPictureElement')
+    }
+  })
+  it('контроль: при запуске другого URL статистика очищена', async () => {
+    const props = { videoUrl: VIDEO_URL, autoplay: false }
+    const { api, wrapper } = setup(props)
+    await api.initPlayer(true)
+    api.traffic.serverBytes = 1234
+    api.abortLoading()
+    props.videoUrl = 'peertube://video.example/next'
+    await api.initPlayer(true)
+    expect(api.traffic.serverBytes).toBe(0)
+    wrapper.unmount()
+  })
+  it('VP-10: после ручного снижения качества резервный MP4 тоже ограничен выбором', async () => {
+    setPreferredQuality(null)
+    const { api, video, wrapper } = setup()
+    const low = 'https://video.example/240.mp4'
+    const { preferredQuality } = await import('@/services/media/video-quality')
+    net.getVideoSourcesFromUrl.mockResolvedValueOnce({
+      ...manifest,
+      get progressiveUrl() {
+        return preferredQuality.value === 240 ? low : manifest.progressiveUrl
+      },
+    })
+    try {
+      await api.initPlayer(true)
+      const hls = hlsMock.created[0]!
+      hls.levels = [
+        { width: 426, height: 240 },
+        { width: 1280, height: 720 },
+      ]
+      hls.emit('manifestParsed')
+      api.setQualityLevel(0)
+      await nextTick()
+      vi.mocked(attachHlsErrorRecovery).mock.lastCall![3]!()
+      expect(video.src).toBe(low)
+    } finally {
+      wrapper.unmount()
+      setPreferredQuality(null)
+    }
+  })
+
+  it('VP-08: при движении, паузе и после закрытия таймер не выдает ошибку', async () => {
+    net.getVideoSourcesFromUrl.mockResolvedValueOnce({ ...manifest, hlsPlaylistUrl: null })
+    const { api, video, wrapper } = setup()
+    await api.initPlayer(true)
+    let paused = false
+    Object.defineProperty(video, 'paused', { get: () => paused, configurable: true })
+    video.dispatchEvent(new Event('loadedmetadata'))
+    video.currentTime = 10
+    await vi.advanceTimersByTimeAsync(VIDEO_LOAD_WATCHDOG_MS)
+    expect(api.error.value).toBeNull()
+    paused = true
+    video.dispatchEvent(new Event('pause'))
+    await vi.advanceTimersByTimeAsync(VIDEO_LOAD_WATCHDOG_MS)
+    expect(api.error.value).toBeNull()
+    paused = false
+    video.dispatchEvent(new Event('play'))
+    wrapper.unmount()
+    await vi.advanceTimersByTimeAsync(VIDEO_LOAD_WATCHDOG_MS)
+    expect(api.error.value).toBeNull()
   })
 })

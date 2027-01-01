@@ -43,7 +43,11 @@
       />
 
       <SC_ProgressBadge v-if="uploadProgress != null && uploadProgress < 100">
-        {{ uploadProgress }}%
+        {{
+          uploadProgress
+            ? t('chat.uploading', { progress: uploadProgress })
+            : t('messenger.sending')
+        }}
       </SC_ProgressBadge>
     </SC_VideoFrame>
   </SC_VideoMessage>

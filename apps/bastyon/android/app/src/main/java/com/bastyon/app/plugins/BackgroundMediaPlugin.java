@@ -1,5 +1,6 @@
 package com.bastyon.app.plugins;
 
+import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.os.Build;
@@ -92,8 +93,7 @@ public class BackgroundMediaPlugin extends Plugin {
         Intent intent = new Intent(ctx, MediaPlaybackService.class)
                 .setAction(MediaPlaybackService.ACTION_START);
         fillIntent(intent, call);
-        startForegroundService(ctx, intent);
-        call.resolve();
+        dispatchService(ctx, intent, call, true);
     }
 
     @PluginMethod
@@ -104,8 +104,7 @@ public class BackgroundMediaPlugin extends Plugin {
         fillIntent(intent, call);
         // Same call path — startService will deliver onStartCommand and the
         // service updates the notification without re-entering foreground.
-        startForegroundService(ctx, intent);
-        call.resolve();
+        dispatchService(ctx, intent, call, true);
     }
 
     @PluginMethod
@@ -113,8 +112,7 @@ public class BackgroundMediaPlugin extends Plugin {
         Context ctx = getContext();
         Intent intent = new Intent(ctx, MediaPlaybackService.class)
                 .setAction(MediaPlaybackService.ACTION_STOP);
-        ctx.startService(intent);
-        call.resolve();
+        dispatchService(ctx, intent, call, false);
     }
 
     /** Приложение свернули: звук ролика — ExoPlayer службы с его места. */
@@ -136,8 +134,7 @@ public class BackgroundMediaPlugin extends Plugin {
         if (queue != null && queue.length() > 0) {
             intent.putExtra(MediaPlaybackService.EXTRA_QUEUE, queue.toString());
         }
-        startForegroundService(ctx, intent);
-        call.resolve();
+        dispatchService(ctx, intent, call, true);
     }
 
     /** Приложение снова на экране: где ExoPlayer остановился и играл ли. */
@@ -189,11 +186,22 @@ public class BackgroundMediaPlugin extends Plugin {
                 isPlaying == null ? true : isPlaying);
     }
 
-    private void startForegroundService(Context ctx, Intent intent) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            ctx.startForegroundService(intent);
-        } else {
-            ctx.startService(intent);
+    // Android can deny a background start. Reject the bridge call so the
+    // visible WebView can take playback back instead of waiting for the service.
+    private void dispatchService(Context ctx, Intent intent, PluginCall call, boolean foreground) {
+        ComponentName service;
+        try {
+            service = foreground && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+                    ? ctx.startForegroundService(intent)
+                    : ctx.startService(intent);
+        } catch (IllegalStateException | SecurityException denied) {
+            call.reject("Media service start denied", denied);
+            return;
         }
+        if (service == null) {
+            call.reject("Media service unavailable");
+            return;
+        }
+        call.resolve();
     }
 }

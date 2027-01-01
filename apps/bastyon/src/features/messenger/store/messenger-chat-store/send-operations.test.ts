@@ -123,7 +123,9 @@ describe('личный чат без ключей собеседника', () =>
     const { api, messages, crypto, profileCache } = setup()
     crypto.collectPcryptoUsers
       .mockResolvedValueOnce([{ id: '@me:host' }])
-      .mockResolvedValueOnce([{ id: '@me:host' }, { id: '@peer:host' }])
+      .mockResolvedValueOnce(
+        ['@me:host', '@peer:host'].map((id) => ({ id, keys: Array(12).fill('key') }))
+      )
     profileCache.isUnresolved.mockReturnValue(true)
     await api.sendMessage(ROOM, 'Привет')
     expect(matrix.sendEncryptedDirectMessage).toHaveBeenCalledTimes(1)
@@ -141,6 +143,17 @@ describe('deleteMessage — у всех и с устройства', () => {
     read: true,
     status: 'sent',
     ...over,
+  })
+
+  it('оставляет возможность повтора при отказе уведомления архива', async () => {
+    const { api, messages, archive } = setup()
+    messages[ROOM] = [saved({ archived: true, localOnly: true })]
+    matrix.sendArchiveRedact.mockRejectedValueOnce(new Error('HTTP 500'))
+    await expect(api.deleteMessage(ROOM, '$old')).rejects.toThrow('HTTP 500')
+    expect(archive.remove).not.toHaveBeenCalled()
+    expect(messages[ROOM]![0]?.deleted).toBeUndefined()
+    await api.deleteMessage(ROOM, '$old')
+    expect(archive.remove).toHaveBeenCalledOnce()
   })
 
   it('удалено на сервере — отметка в ленте и стирается из копии', async () => {

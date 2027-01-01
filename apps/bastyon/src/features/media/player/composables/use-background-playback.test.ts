@@ -190,4 +190,64 @@ describe('useBackgroundPlayback: звук в фоне на Android', () => {
     expect(m.playNative).not.toHaveBeenCalled()
     wrapper.unmount()
   })
+  it('VP-11: отказ нативного плеера не оставляет веб-плеер без воспроизведения после возврата', async () => {
+    m.playNative.mockRejectedValueOnce(new Error('unavailable'))
+    const wrapper = mountPlayer()
+    isPlaying.value = true
+    await flushPromises()
+    appInBackground.value = true
+    await flushPromises()
+    expect(m.playNative).toHaveBeenCalledOnce()
+    isPlaying.value = false
+    appInBackground.value = false
+    await flushPromises()
+    wrapper.unmount()
+    expect(HTMLMediaElement.prototype.play).toHaveBeenCalled()
+  })
+  it('VP-12: возврат видимости не запускает уже закрытый плеер', async () => {
+    let resume!: () => void
+    m.stopNative.mockImplementationOnce(async () => {
+      await new Promise<void>((done) => {
+        resume = done
+      })
+      return { active: true, position: 95, isPlaying: true }
+    })
+    const wrapper = mountPlayer()
+    isPlaying.value = true
+    await flushPromises()
+    appInBackground.value = true
+    await flushPromises()
+    isPlaying.value = false
+    appInBackground.value = false
+    await flushPromises()
+    hidden = true
+    resume()
+    await flushPromises()
+    wrapper.unmount()
+    hidden = false
+    document.dispatchEvent(new Event('visibilitychange'))
+    await flushPromises()
+    expect(HTMLMediaElement.prototype.play).not.toHaveBeenCalled()
+  })
+
+  it.each(['source', 'owner', 'pause'])(
+    'VP-11: отмена отложенного запуска при смене состояния %s',
+    async (reason) => {
+      const src = ref('a')
+      const wrapper = mountPlayer({ sourceUrl: () => src.value })
+      m.playNative.mockRejectedValueOnce(new Error('unavailable'))
+      isPlaying.value = true
+      await flushPromises()
+      appInBackground.value = true
+      await flushPromises()
+      isPlaying.value = false
+      if (reason === 'source') src.value = 'b'
+      else if (reason === 'owner') m.owner = 'new-player'
+      else m.handle!.onPause!()
+      appInBackground.value = false
+      await flushPromises()
+      expect(video.play).not.toHaveBeenCalled()
+      wrapper.unmount()
+    }
+  )
 })

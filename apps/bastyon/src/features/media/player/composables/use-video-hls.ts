@@ -8,7 +8,7 @@ import { useVideoQuality } from './use-video-quality'
 import { VIDEO_LOAD_WATCHDOG_MS } from '@/services/media/video-player-consts'
 import { resolveVideoElement, resolvePlayerErrorMessage, type ElementRefValue } from './utils'
 import { applyNetworkQualityCap } from '../services/network-quality'
-import { keepPlayingInPip } from '../pip-keeper'
+import { keepPlayingInPip, isKeptInPip } from '../pip-keeper'
 import { canDecodeH264, isLinuxDesktopApp } from '../services/codec-support'
 import {
   initHlsJsVideo,
@@ -31,7 +31,7 @@ export function useVideoHls(
 ) {
   const traffic = createVideoTraffic()
   let trackedUrl: string | undefined
-  let suspendPeers: ((value: boolean) => void) | undefined
+  let suspendTransport: ((value: boolean) => void) | undefined
   const hls = shallowRef<Hls | null>(null)
   const isInitialized = ref(false)
   const isLoading = ref(false)
@@ -53,7 +53,7 @@ export function useVideoHls(
     source?.abort()
     source = undefined
     cancelResume?.()
-    suspendPeers = undefined
+    suspendTransport = undefined
     const instance = hls.value
     hls.value = null
     instance?.destroy()
@@ -85,10 +85,18 @@ export function useVideoHls(
    * ролик набирал свой буфер наперегонки с тем, который смотрят.
    */
   const suspendLoad = (): void => {
-    const instance = hls.value
+    // Приостановить еще нечего. Отменяем и поздний автозапуск, включая MP4.
+    if (isLoading.value) {
+      abortLoading()
+      return
+    }
     const video = resolveVideoElement(videoElement)
-    if (!instance || !video || cancelResume) return
-    suspendPeers?.(true)
+    if (video && hls.value) suspendInstance(video, hls.value)
+  }
+
+  function suspendInstance(video: HTMLVideoElement, instance: Hls) {
+    if (cancelResume) return
+    suspendTransport?.(true)
     instance.stopLoad()
     cancelResume = () => {
       cancelResume = undefined
@@ -97,8 +105,8 @@ export function useVideoHls(
     }
     const resume = () => {
       cancelResume?.()
-      if (hls.value === instance) {
-        suspendPeers?.(false)
+      if (hls.value === instance || isKeptInPip(video)) {
+        suspendTransport?.(false)
         instance.startLoad(-1)
       }
     }
@@ -203,9 +211,8 @@ export function useVideoHls(
       }
 
       // Для PeerTube URL берём оба источника одним запросом: HLS и прямой mp4 (fallback).
-      const { hlsPlaylistUrl, progressiveUrl, peers, local } = await getVideoSourcesFromUrl(
-        p.videoUrl
-      )
+      const sources = await getVideoSourcesFromUrl(p.videoUrl)
+      const { hlsPlaylistUrl, peers, local } = sources
 
       // Пока ходили за источниками, плеер мог переинициализироваться — тогда
       // этот проход больше никому не нужен (S26).
@@ -220,6 +227,7 @@ export function useVideoHls(
       // Деградация на прямой mp4 на той же ноде, когда HLS фатально не воспроизводится.
       // Срабатывает максимум один раз.
       fallbackToProgressive = (): boolean => {
+        const { progressiveUrl } = sources
         const v = resolveVideoElement(videoElement)
         if (hasFallenBack || !progressiveUrl || !v) return false
         hasFallenBack = true
@@ -251,6 +259,7 @@ export function useVideoHls(
         isLoading.value = false
       }
 
+      const { progressiveUrl } = sources
       // Нет HLS, но есть прямой файл — играем его сразу (старые web-видео / нода без HLS).
       if (!hlsPlaylistUrl) {
         if (progressiveUrl) {
@@ -285,7 +294,7 @@ export function useVideoHls(
             source: peers,
             traffic,
             setSuspend: (fn) => {
-              suspendPeers = fn
+              suspendTransport = fn
             },
           }
         )
@@ -344,7 +353,8 @@ export function useVideoHls(
           instance?.destroy()
           stopNative?.()
         },
-        localSource
+        localSource,
+        instance ? () => suspendInstance(video, instance) : undefined
       )
     if (kept) {
       hls.value = null

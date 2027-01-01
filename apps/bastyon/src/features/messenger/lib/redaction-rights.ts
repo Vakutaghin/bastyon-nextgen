@@ -10,7 +10,7 @@ interface PowerLevelsRoom {
     getStateEvents?: (
       type: string,
       stateKey: string
-    ) => { getContent?: () => Record<string, unknown> } | null
+    ) => { getSender?: () => string; getContent?: () => Record<string, unknown> } | null
   }
 }
 
@@ -18,6 +18,17 @@ const num = (value: unknown, fallback: number): number =>
   typeof value === 'number' && Number.isFinite(value) ? value : fallback
 
 export function canRedactOthers(room: PowerLevelsRoom | null | undefined, userId: string): boolean {
+  const create = room?.currentState?.getStateEvents?.('m.room.create', '')
+  const info = create?.getContent?.()
+  if (
+    userId &&
+    typeof info?.room_version === 'string' &&
+    /^\d+$/.test(info.room_version) &&
+    Number(info.room_version) >= 12 &&
+    (create?.getSender?.() === userId ||
+      (Array.isArray(info.additional_creators) && info.additional_creators.includes(userId)))
+  )
+    return true
   const levels = room?.currentState?.getStateEvents?.('m.room.power_levels', '')?.getContent?.()
   if (!levels || !userId) return false
   const users = (levels.users ?? {}) as Record<string, unknown>

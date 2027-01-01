@@ -30,6 +30,8 @@ import { clearVoiceCache } from '../services/voice-cache'
 import { useLocalEcho } from './messenger-chat-store/use-local-echo'
 import { useMessageEdits } from './messenger-chat-store/use-message-edits'
 import { useRedecrypt } from './messenger-chat-store/use-redecrypt'
+import { txnState, txnIdOf } from './messenger-chat-store/txn-state'
+import { releaseMediaUrls } from './messenger-chat-store/outbox'
 import { createOutbox } from './messenger-chat-store/outbox'
 
 export const useMessengerChatStore = defineStore('messenger-chat', () => {
@@ -52,7 +54,9 @@ export const useMessengerChatStore = defineStore('messenger-chat', () => {
     avatar: 'https://via.placeholder.com/150',
   })
 
+  let session = 0
   const ctx: ChatContext = {
+    session: () => session,
     messages,
     currentUser,
     authStore: useAuthStore(),
@@ -68,6 +72,7 @@ export const useMessengerChatStore = defineStore('messenger-chat', () => {
   const loading = useMessageLoading(ctx, chatCrypto, mapping)
   // Неотправленное: вложения для повтора, на устройстве — до следующего запуска.
   const outbox = createOutbox(messages)
+  ctx.outbox = outbox
   const sending = useMessageSending(ctx, chatCrypto, outbox)
   const mediaSending = useMediaSending(ctx, chatCrypto, outbox)
   const mediaTransfer = useMediaTransfer(chatCrypto)
@@ -88,8 +93,31 @@ export const useMessengerChatStore = defineStore('messenger-chat', () => {
     if (service) redecrypt.retryNow()
   })
 
+  function reconcileDelivery(chatId: string) {
+    const list = messages[chatId]
+    if (!list) return
+    for (const failed of [...list]) {
+      if (failed.status !== 'failed') continue
+      const txn =
+        failed.delivery?.txnId ?? txnIdOf(chatId, failed.id) ?? outbox.payload(failed.id)?.txnId
+      if (!txn) continue
+      const state = txnState(chatId, txn)
+      if (state.kind !== 'delivered') continue
+      void outbox.forget(failed.id)
+      if (failed.type !== 'text' || list.some((m) => m.id === state.eventId)) {
+        releaseMediaUrls(failed)
+        list.splice(list.indexOf(failed), 1)
+      } else {
+        failed.id = state.eventId
+        failed.status = 'sent'
+      }
+    }
+  }
   const loadMessages = async (chatId: string, reviewInvite = false) => {
+    const run = session
     await loading.loadMessages(chatId, reviewInvite)
+    if (run !== session) return
+    reconcileDelivery(chatId)
     redecrypt.watchChat(chatId)
   }
 
@@ -118,12 +146,14 @@ export const useMessengerChatStore = defineStore('messenger-chat', () => {
 
   /** Повтор неотправленного: вложение — тем же файлом, текст — заново (S35). */
   const retryMessage = async (chatId: string, messageId: string): Promise<void> => {
-    if (await mediaSending.retryMedia(chatId, messageId)) return
+    const run = session
+    if ((await mediaSending.retryMedia(chatId, messageId)) || run !== session) return
     await sending.retryMessage(chatId, messageId)
   }
 
   /** Полный сброс при логауте. */
   const reset = () => {
+    session++
     redecrypt.reset()
     outbox.detach()
     // Blob-URL расшифрованного медиа отзываем: после выхода ссылки на
@@ -175,6 +205,7 @@ export const useMessengerChatStore = defineStore('messenger-chat', () => {
     /** Удалить неотправленное сообщение — только с этого устройства, на сервере его нет. */
     discardMessage: sending.discardMessage,
     /** Неотправленное аккаунта — обратно в ленты (переживает перезапуск). */
+    reconcileDelivery,
     attachOutbox: outbox.attach,
     // Throwing-вариант (в отличие от sendMessage, который глотает ошибки) —
     // для вызывающих, которым нужен результат/ошибка (напр. mini-app chat action).

@@ -466,27 +466,39 @@ export const useMessengerStore = defineStore('messenger', () => {
    * заново — новый вход ключами, как при запуске. Не чаще раза в минуту: если
    * сервер отвергает и свежий токен, по кругу не ходим.
    */
-  let lastTokenRecovery = 0
+  let tokenFailures = 0
+  let rejectedClient: ReturnType<typeof matrixService.getClient> = null
+  let recoveryTimer: ReturnType<typeof setTimeout> | undefined
+  const resetRecovery = () => {
+    clearTimeout(recoveryTimer)
+    recoveryTimer = undefined
+    rejectedClient = null
+    tokenFailures = 0
+  }
   const recoverFromRejectedToken = () => {
-    if (Date.now() - lastTokenRecovery < 60_000) return
-    lastTokenRecovery = Date.now()
+    if (rejectedClient && rejectedClient === matrixService.getClient()) return
+    rejectedClient = matrixService.getClient()
+    if (++tokenFailures > 2) return
     const run = session
     const rejected = matrixService.getClient()
     // Не внутри обработчика события синка: SDK ещё заканчивает остановку.
-    setTimeout(() => {
-      if (run !== session || rejected !== matrixService.getClient()) return
-      // stop() снимает подписки — initMatrix зарегистрирует их заново.
-      matrixService.stop()
-      listenersRegistered = false
-      // Токен бывает отвергнут первым же синком, пока первый вход ещё не
-      // закончился, — тогда initMatrix вышел бы сразу («уже идёт»).
-      const relogin = () => {
-        if (run !== session || matrixService.getClient()) return
-        if (uiStore.isInitInProgress) setTimeout(relogin, 500)
-        else void initMatrix()
-      }
-      relogin()
-    }, 0)
+    recoveryTimer = setTimeout(
+      () => {
+        if (run !== session || rejected !== matrixService.getClient()) return
+        // stop() снимает подписки — initMatrix зарегистрирует их заново.
+        matrixService.stop()
+        listenersRegistered = false
+        // Токен бывает отвергнут первым же синком, пока первый вход ещё не
+        // закончился, — тогда initMatrix вышел бы сразу («уже идёт»).
+        const relogin = () => {
+          if (run !== session || matrixService.getClient()) return
+          if (uiStore.isInitInProgress) setTimeout(relogin, 500)
+          else void initMatrix()
+        }
+        relogin()
+      },
+      tokenFailures === 1 ? 0 : 60_000
+    )
   }
 
   /** «Повторить» в баннере ошибки: синк — сейчас, а не через минуту ожидания. */
@@ -494,8 +506,9 @@ export const useMessengerStore = defineStore('messenger', () => {
     const client = matrixService.getClient()
     if (!client) {
       retryLoginNow()
-    } else if (client.clientRunning === false) {
-      lastTokenRecovery = 0
+    } else if (client.clientRunning === false || rejectedClient === client) {
+      if (loginLimited.value) return
+      resetRecovery()
       recoverFromRejectedToken()
     } else {
       client.retryImmediately?.()
@@ -579,6 +592,8 @@ export const useMessengerStore = defineStore('messenger', () => {
           // копит подписки до создания клиента. Ровно один раз (S37).
           if (!listenersRegistered) {
             registerMatrixListeners(ctx, {
+              current: () => run === session,
+              onSynced: resetRecovery,
               loadDialogs,
               scheduleLoadDialogs,
               markRoomRead,
@@ -659,6 +674,7 @@ export const useMessengerStore = defineStore('messenger', () => {
             throw new Error('Matrix login failed')
           }
           cancelLoginRetry()
+          if (rejectedClient && rejectedClient === matrixService.getClient()) return
           uiStore.syncError = null
           uiStore.syncErrorDetail = null
         } catch (error) {
@@ -942,7 +958,7 @@ export const useMessengerStore = defineStore('messenger', () => {
     // auth-store к этому моменту уже обнулил address — берём id из matrix-клиента.
     const userId = matrixService.getClient()?.getUserId() || undefined
     session++
-    lastTokenRecovery = 0
+    resetRecovery()
     loginPending.value = false
     // Серверную сессию отзываем всегда (N21): следующий вход всё равно делает
     // новый login, а без отзыва на homeserver'е копятся device'ы с токенами.

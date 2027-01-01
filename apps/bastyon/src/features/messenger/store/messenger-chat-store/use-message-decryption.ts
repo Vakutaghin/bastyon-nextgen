@@ -15,6 +15,7 @@ import {
   applyBlockToContent,
   isTetatetchat,
 } from '../../helpers'
+import { chatSession } from './session'
 import { matrixService } from '../../services/matrix-service'
 import { decryptTextWithSecret } from '../../services/encryption-service'
 import {
@@ -58,15 +59,23 @@ export function useMessageDecryption(ctx: ChatContext, chatCrypto: ChatCrypto) {
       return Promise.resolve(decryptionCache.get(eventId)!)
     }
     if (!eventId) return decryptEvent(event, eventId)
-    const running = inflight.get(eventId)
+    const key = JSON.stringify([
+      ctx.session?.(),
+      ctx.authStore?.address,
+      matrixService.getClient()?.getUserId?.(),
+      eventId,
+    ])
+    const running = inflight.get(key)
     if (running) return running
-    const job = decryptEvent(event, eventId).finally(() => inflight.delete(eventId))
-    inflight.set(eventId, job)
+    const job = decryptEvent(event, eventId).finally(() => inflight.delete(key))
+    inflight.set(key, job)
     return job
   }
 
   const decryptEvent = async (event: MxEvent, eventId: string): Promise<string | null> => {
-    if (!pcryptoService.value) return null
+    const crypto = pcryptoService.value
+    if (!crypto) return null
+    const session = chatSession(ctx)
 
     const content = copyContent(getEventContent(event))
     const isEncryptedType = getEventType(event) === 'm.room.encrypted'
@@ -90,7 +99,7 @@ export function useMessageDecryption(ctx: ChatContext, chatCrypto: ChatCrypto) {
         }
 
         // Общий ключ уже расшифрован (или считается) — участники и их ключи не нужны.
-        let commonSecret = await (knownGroupCommonKey(pcryptoService.value, stateEvent) ?? null)
+        let commonSecret = await (knownGroupCommonKey(crypto, stateEvent) ?? null)
         if (!commonSecret) {
           const memberIds = getOrderedMemberIds(room, getEventTs(event))
           const users = await collectPcryptoUsers(memberIds)
@@ -105,14 +114,15 @@ export function useMessageDecryption(ctx: ChatContext, chatCrypto: ChatCrypto) {
             if (!users.find((u) => u.id === senderId)) return null
           }
 
-          commonSecret = await decryptGroupCommonKey(pcryptoService.value, stateEvent, users)
+          commonSecret = await decryptGroupCommonKey(crypto, stateEvent, users)
         }
         if (!commonSecret) return null
 
         const decrypted = await decryptTextWithSecret(content.body, commonSecret)
+        if (!session.current() || crypto !== pcryptoService.value) return null
         if (decrypted && eventId) {
           decryptionCache.set(eventId, decrypted)
-          decryptionCache.persist(matrixService.getClient()?.getUserId(), eventId, decrypted)
+          decryptionCache.persist(session.user, eventId, decrypted)
         }
         return decrypted
       } catch (e: unknown) {
@@ -206,10 +216,11 @@ export function useMessageDecryption(ctx: ChatContext, chatCrypto: ChatCrypto) {
 
       const rawEvent = event.event ? { ...event.event, content } : { ...event, content }
 
-      const decrypted = await pcryptoService.value.decryptEvent(rawEvent, users)
+      const decrypted = await crypto.decryptEvent(rawEvent, users)
+      if (!session.current() || crypto !== pcryptoService.value) return null
       if (decrypted && eventId) {
         decryptionCache.set(eventId, decrypted)
-        decryptionCache.persist(matrixService.getClient()?.getUserId(), eventId, decrypted)
+        decryptionCache.persist(session.user, eventId, decrypted)
       }
       return decrypted
     } catch (e: unknown) {

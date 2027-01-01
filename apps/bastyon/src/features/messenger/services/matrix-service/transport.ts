@@ -1,3 +1,4 @@
+import { deadline } from './lifetime'
 /**
  * Транспорт Matrix: вычисление базового URL homeserver'а и создание
  * IndexedDBStore (персистентный sync-state, "state restore"). Вынесено из
@@ -81,14 +82,26 @@ export function createIndexedDbStore(
  * закрыта, клиент нужен без него.
  */
 export async function startIndexedDbStore(
-  store: InstanceType<typeof sdk.IndexedDBStore>
+  store: InstanceType<typeof sdk.IndexedDBStore>,
+  signal?: AbortSignal
 ): Promise<boolean> {
+  const job = deadline(signal)
+  job.arm(15000)
   try {
-    await store.startup()
+    const opening = store.startup()
+    void opening.then(
+      () => {
+        if (job.signal.aborted) void store.destroy().catch(() => {})
+      },
+      () => {}
+    )
+    await job.wait(opening)
     return true
   } catch (e) {
     console.warn('[MatrixService] IndexedDBStore init failed, falling back to MemoryStore:', e)
-    await store.destroy().catch(() => {})
+    void store.destroy().catch(() => {})
     return false
+  } finally {
+    job.close()
   }
 }

@@ -3,7 +3,7 @@
 // со старыми импортами `@/helpers/api/peertube-url`.
 
 import { parsePeerTubeUrl } from './peertube-parser'
-import { getPeerTubeVideoInfo, type PeerTubeVideoInfo } from './peertube-api'
+import { getPeerTubeVideoInfo, videoPlaylist, type PeerTubeVideoInfo } from './peertube-api'
 import { offlineFileUrl, offlineSources } from '@/services/offline-video/offline-lookup'
 import { preferredQuality } from '@/services/media/video-quality'
 
@@ -28,7 +28,7 @@ export function getHlsPlaylistUrl(videoInfo: PeerTubeVideoInfo): string | null {
     Array.isArray(videoInfo.streamingPlaylists) &&
     videoInfo.streamingPlaylists.length > 0
   ) {
-    const playlist = videoInfo.streamingPlaylists[0]
+    const playlist = videoPlaylist(videoInfo)
     if (playlist?.playlistUrl) return playlist.playlistUrl
   }
 
@@ -98,7 +98,8 @@ export function getProgressiveVideoUrl(videoInfo: PeerTubeVideoInfo): string | n
   const limit = Math.min(preferredQuality.value ?? PROGRESSIVE_MAX, PROGRESSIVE_MAX)
   if (!videoInfo) return null
   const files = collectProgressiveFiles(videoInfo)
-  if (files.length === 0) return null
+  const first = files[0]
+  if (!first) return null
 
   const withinLimit = files.filter((f) => f.height > 0 && f.height <= limit)
   if (withinLimit.length > 0) {
@@ -110,7 +111,7 @@ export function getProgressiveVideoUrl(videoInfo: PeerTubeVideoInfo): string | n
     return known.reduce((min, f) => (f.height < min.height ? f : min)).url
   }
 
-  return files[0].url
+  return first.url
 }
 
 /**
@@ -192,7 +193,7 @@ export interface PeerVideoSource {
 }
 
 export function peerVideoSource(info: PeerTubeVideoInfo): PeerVideoSource | undefined {
-  const playlist = info.streamingPlaylists?.[0]
+  const playlist = videoPlaylist(info)
   // Archive placeholders can say Public even when the original record is missing.
   if (
     info.videoBrief ||
@@ -202,9 +203,24 @@ export function peerVideoSource(info: PeerTubeVideoInfo): PeerVideoSource | unde
   )
     return
   if (!Array.isArray(info.trackerUrls)) return
-  const trackers = info.trackerUrls.filter(
-    (url) => typeof url === 'string' && /^wss:\/\//i.test(url)
-  )
+  const trackers: string[] = []
+  for (const raw of info.trackerUrls) {
+    if (typeof raw !== 'string') continue
+    try {
+      const url = new URL(raw)
+      if (
+        url.protocol === 'wss:' &&
+        url.hostname &&
+        !url.username &&
+        !url.password &&
+        !url.hash &&
+        !trackers.includes(url.href)
+      )
+        trackers.push(url.href)
+    } catch {
+      /* Ignore malformed tracker entries. */
+    }
+  }
   if (!trackers.length) return
   try {
     const master = new URL(playlist.playlistUrl)
@@ -258,10 +274,13 @@ export async function getVideoSourcesFromUrl(peertubeUrl: string): Promise<Video
     }
 
   const videoInfo = await getPeerTubeVideoInfo(parsed.host, parsed.videoId)
-  const hlsPlaylistUrl = videoInfo.streamingPlaylists?.[0]?.playlistUrl ?? null
+  const hlsPlaylistUrl = videoPlaylist(videoInfo)?.playlistUrl ?? null
   return {
     hlsPlaylistUrl,
-    progressiveUrl: getProgressiveVideoUrl(videoInfo),
+    // Выбор качества мог измениться, пока играл HLS.
+    get progressiveUrl() {
+      return getProgressiveVideoUrl(videoInfo)
+    },
     peers: peerVideoSource(videoInfo),
   }
 }

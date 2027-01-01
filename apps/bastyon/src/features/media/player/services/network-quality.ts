@@ -8,6 +8,7 @@
  */
 
 import type Hls from 'hls.js'
+import { levelForQuality } from '@/services/media/video-quality'
 
 /** Минимальная форма NetworkInformation, которую читаем (всё опционально). */
 export interface NetworkInformationLike {
@@ -85,22 +86,7 @@ export function applyNetworkQualityCap(hls: Hls): void {
   const levels = hls.levels
   if (maxHeight === null || !levels || levels.length === 0) return
 
-  // Индекс наибольшего уровня с height ≤ maxHeight.
-  let capIndex = -1
-  levels.forEach((level, i) => {
-    const h = level.height || 0
-    if (h > 0 && h <= maxHeight && (capIndex === -1 || h > (levels[capIndex]?.height || 0))) {
-      capIndex = i
-    }
-  })
-
-  // Все уровни выше потолка → берём самый низкий доступный.
-  if (capIndex === -1) {
-    capIndex = levels.reduce(
-      (min, level, i) => ((level.height || 0) < (levels[min]?.height || 0) ? i : min),
-      0
-    )
-  }
-
-  hls.autoLevelCapping = capIndex
+  // Для вертикального видео, как и в меню, разрешение задает короткая сторона.
+  const capIndex = levelForQuality(levels, maxHeight)
+  if (capIndex >= 0) hls.autoLevelCapping = capIndex
 }
