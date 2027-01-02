@@ -74,6 +74,8 @@ public class MediaPlaybackService extends Service {
     public static final String EXTRA_DURATION_MS = "durationMs";
     public static final String EXTRA_POSITION_MS = "positionMs";
     public static final String EXTRA_IS_PLAYING = "isPlaying";
+    public static final String EXTRA_SLEEP_AT = "sleepAtMs";
+    public static final String EXTRA_SLEEP_POSITION = "sleepPositionMs";
     public static final String EXTRA_PLAYBACK_SPEED = "playbackSpeed";
 
     public static final String ACTION_NATIVE_PLAY = "com.bastyon.app.media.NATIVE_PLAY";
@@ -455,6 +457,29 @@ public class MediaPlaybackService extends Service {
         }
     }
 
+    // WebView может быть заморожен до включения экрана. Таймер работает у владельца звука.
+    private final android.os.Handler sleepHandler = new android.os.Handler(android.os.Looper.getMainLooper());
+    private long sleepAtMs;
+    private long sleepPositionMs;
+    private boolean slept;
+
+    private void checkSleep() {
+        sleepHandler.removeCallbacks(sleepCheck);
+        if (player == null || slept) return;
+        boolean chapter = sleepPositionMs != 0;
+        if ((sleepAtMs > 0 && System.currentTimeMillis() >= sleepAtMs)
+                || (chapter && (player.getPlaybackState() == Player.STATE_ENDED
+                || (sleepPositionMs > 0 && player.getCurrentPosition() >= sleepPositionMs)))) {
+            slept = true;
+            player.pause();
+            return;
+        }
+        if (chapter && player.getPlayWhenReady()) sleepHandler.postDelayed(sleepCheck, 200);
+        else if (sleepAtMs > 0) sleepHandler.postDelayed(sleepCheck, Math.max(1, sleepAtMs - System.currentTimeMillis()));
+    }
+
+    private final Runnable sleepCheck = this::checkSleep;
+
     @OptIn(markerClass = UnstableApi.class)
     private void startNativePlayer(Intent intent) {
         String url = intent.getStringExtra(EXTRA_URL);
@@ -479,6 +504,7 @@ public class MediaPlaybackService extends Service {
                 @Override
                 public void onEvents(Player p, Player.Events events) {
                     onNativeStateChanged();
+                    checkSleep();
                 }
 
                 @Override
@@ -511,6 +537,14 @@ public class MediaPlaybackService extends Service {
                 nativeQueue.clear();
                 items.clear();
             }
+        }
+        slept = false;
+        sleepAtMs = intent.getLongExtra(EXTRA_SLEEP_AT, 0L);
+        sleepPositionMs = intent.getLongExtra(EXTRA_SLEEP_POSITION, 0L);
+        // Не переходить к следующему файлу при таймере до конца главы.
+        if (sleepPositionMs != 0 && items.size() > 1) {
+            items.subList(1, items.size()).clear();
+            nativeQueue.subList(1, nativeQueue.size()).clear();
         }
         long startMs = intent.getLongExtra(EXTRA_POSITION_MS, 0L);
         if (items.isEmpty()) {
@@ -560,6 +594,7 @@ public class MediaPlaybackService extends Service {
     }
 
     private void releasePlayer() {
+        sleepHandler.removeCallbacks(sleepCheck);
         if (player == null) return;
         player.release();
         player = null;
@@ -577,7 +612,8 @@ public class MediaPlaybackService extends Service {
         long[] state = {
                 service.player.getCurrentPosition(),
                 service.nativePlaying() ? 1L : 0L,
-                Math.max(0, service.player.getCurrentMediaItemIndex())
+                Math.max(0, service.player.getCurrentMediaItemIndex()),
+                service.slept ? 1L : 0L
         };
         service.releasePlayer();
         return state;

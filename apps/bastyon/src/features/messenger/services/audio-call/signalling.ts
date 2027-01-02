@@ -99,7 +99,7 @@ export function pendingInvites(client: MatrixClient) {
   return { pending, keep, resume, drop, dispose }
 }
 
-export function useEndDelivery() {
+export function useEndDelivery(onFailure?: (call: MatrixCall) => void) {
   const failed = ref(false)
   const deadlines = new WeakMap<MatrixCall, number>()
   const setDeadline = (call: MatrixCall, expires: number) => deadlines.set(call, expires)
@@ -134,7 +134,10 @@ export function useEndDelivery() {
           discard(err)
         }
       }
-      if (!disposed) failed.value = true
+      if (!disposed) {
+        failed.value = true
+        onFailure?.(call)
+      }
     }
     client.onCallEndFailure = retry
     return () => {

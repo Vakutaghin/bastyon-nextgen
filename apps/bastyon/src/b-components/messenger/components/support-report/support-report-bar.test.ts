@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
   sendMessage: vi.fn(),
   partner: vi.fn(),
   collect: vi.fn(),
+  confirm: vi.fn(),
 }))
 
 vi.mock('@/features/messenger/store', () => ({
@@ -21,6 +22,7 @@ vi.mock('@/features/messenger/store', () => ({
   }),
 }))
 vi.mock('@/features/messenger/lib/support-account', () => ({
+  confirmedSupportAddress: mocks.confirm,
   supportAddress: { value: 'PSupport' },
 }))
 vi.mock('@/features/messenger/lib/support-report-data', () => ({
@@ -54,6 +56,7 @@ beforeEach(() => {
   setActivePinia(createPinia())
   vi.clearAllMocks()
   mocks.sendFile.mockResolvedValue(undefined)
+  mocks.confirm.mockResolvedValue('PSupport')
   mocks.partner.mockReturnValue('PSupport')
 })
 
@@ -67,7 +70,7 @@ describe('сведения о приложении для поддержки', (
   it('окно говорит, что уйдёт и чего не будет, и показывает сами сведения', async () => {
     mocks.collect.mockResolvedValue({ app: { version: '0.9.5' } })
     await openConsent()
-    expect(body()).toContain('Отправить сведения о приложении?')
+    expect(body()).toContain('Анонимная диагностика для поддержки')
     expect(body()).toContain('фраза восстановления')
     expect(body()).toContain('"version": "0.9.5"')
     expect(mocks.sendMessage).not.toHaveBeenCalled()
@@ -93,8 +96,8 @@ describe('сведения о приложении для поддержки', (
       expect(mocks.sendMessage).not.toHaveBeenCalled()
       const [room, file, meta] = mocks.sendFile.mock.calls[0] as [string, File, unknown]
       expect(room).toBe('!support:host')
-      expect(meta).toEqual({ directOnly: true })
-      expect(file.name).toMatch(/^bastyon-report-[0-9TZ-]+\.json$/)
+      expect(meta).toEqual({ directOnly: true, expectedRecipient: 'PSupport' })
+      expect(file.name).toBe('bastyon-report-v2.json')
       expect(file.type).toBe('application/json')
       expect(await file.text()).toBe(preview)
     }
@@ -108,6 +111,29 @@ describe('сведения о приложении для поддержки', (
     await flushPromises()
     expect(mocks.sendFile).not.toHaveBeenCalled()
     expect(mocks.sendMessage).not.toHaveBeenCalled()
+  })
+
+  it('не отправляет по устаревшему адресу из кеша', async () => {
+    mocks.confirm.mockResolvedValueOnce(null)
+    mocks.collect.mockResolvedValue({ app: {} })
+    await openConsent()
+    button('Отправить')!.click()
+    await flushPromises()
+    expect(mocks.sendFile).not.toHaveBeenCalled()
+  })
+
+  it('дополнительная проверка запускается только по кнопке и отменяется вместе с окном', async () => {
+    mocks.collect.mockResolvedValueOnce({ app: {} }).mockReturnValueOnce(new Promise(() => {}))
+    await openConsent()
+    expect(mocks.collect.mock.calls[0]![1]).toBeUndefined()
+    button('Проверить связь')!.click()
+    await flushPromises()
+    const signal = mocks.collect.mock.calls[1]![1] as AbortSignal
+    expect(signal.aborted).toBe(false)
+    expect(button('Отправить')!.disabled).toBe(true)
+    button('Отмена')!.click()
+    expect(signal.aborted).toBe(true)
+    expect(mocks.sendFile).not.toHaveBeenCalled()
   })
 
   it('«Отмена» ничего не отправляет', async () => {

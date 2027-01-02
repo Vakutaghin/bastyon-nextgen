@@ -61,7 +61,7 @@ export function useOfflineDownload() {
     }
   }
 
-  async function run(source: OfflineSource): Promise<void> {
+  async function run(source: OfflineSource, height?: number): Promise<void> {
     const owner = auth.getUserAddress
     busy.value = true
     try {
@@ -73,6 +73,10 @@ export function useOfflineDownload() {
       }
       const existing = store.itemFor(source.peertubeUrl)
       if (existing) {
+        if (height !== undefined && existing.meta.height !== height) {
+          appToast.error({ message: t('offlineVideo.unavailableNow') })
+          return
+        }
         await store.claim(existing)
         if (owner === auth.getUserAddress)
           appToast.success({ message: t('offlineVideo.started'), key: 'offline-started' })
@@ -88,6 +92,13 @@ export function useOfflineDownload() {
         appToast.error({ message: t('offlineVideo.unavailableNow') })
         return
       }
+      // Явный выбор действует только на эту загрузку, без подмены другим разрешением.
+      if (height !== undefined) {
+        const selected = result.choice.qualities.find((q) => q.height === height)
+        if (selected) await begin(result.choice, selected)
+        else appToast.error({ message: t('offlineVideo.unavailableNow') })
+        return
+      }
       const auto = store.autoQuality(result.choice)
       if (auto) await begin(result.choice, auto)
       else store.openSheet(result.choice)
@@ -99,13 +110,13 @@ export function useOfflineDownload() {
   }
 
   /** Скачать ролик поста. Без входа — сначала вход. */
-  function download(source: OfflineSource | null): void {
+  function download(source: OfflineSource | null, height?: number): void {
     if (!source || busy.value) return
     if (!auth.isUserAuthenticated) {
-      requireAuth(() => void run(source))
+      requireAuth(() => void run(source, height))
       return
     }
-    void run(source)
+    void run(source, height)
   }
 
   /** Что встало в очередь и что пропущено; `audio` — пачка из треков. */

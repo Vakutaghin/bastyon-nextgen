@@ -358,10 +358,6 @@ export const SC_MeshNetwork = styled('button', { active: Boolean })`
   transition: background-color var(--transition-fast);
 `
 
-export const SC_MeshSelect = styled.select`
-  ${nuxtField}
-`
-
 /** Короткая метка у узла или канала («нет ключа», «избранный»). */
 export const SC_MeshBadge = styled.span`
   display: inline-block;

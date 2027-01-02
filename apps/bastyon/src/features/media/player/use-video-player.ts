@@ -1,5 +1,6 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useAppPreferencesStore } from '@/stores/app-preferences-store'
 import { videoPlayerManager } from '@/services/media/video-player-manager'
 import { useVideoHotkeys } from './composables/use-video-hotkeys'
 import { CONTROL_SELECTOR, useTouchControls } from './composables/use-touch-controls'
@@ -95,6 +96,16 @@ export function useVideoPlayer(props: Required<VideoPlayerProps>, onEnded: () =>
   /** Удержание пальца: плашка «2x ▸▸». */
   const touchHolding = touch.holding
 
+  const prefs = useAppPreferencesStore()
+  const pinnedControls = computed(
+    () =>
+      prefs.alwaysShowVideoControls &&
+      !isFullscreen.value &&
+      isInitialized.value &&
+      !isLoading.value &&
+      !error.value
+  )
+
   const touchChromeVisible = computed<boolean>(
     () => touch.controlsVisible.value || isQualityMenuOpen.value
   )
@@ -115,6 +126,7 @@ export function useVideoPlayer(props: Required<VideoPlayerProps>, onEnded: () =>
   // меню или тянут громкость; спряталась, пока ролик идёт, — прячется и курсор.
   const desktopChromeVisible = computed<boolean>(
     () =>
+      pinnedControls.value ||
       showControls.value ||
       showControlsInitially.value ||
       !isPlaying.value ||
@@ -319,7 +331,7 @@ export function useVideoPlayer(props: Required<VideoPlayerProps>, onEnded: () =>
 
     loadThumbnail()
 
-    if (props.autoplay) initPlayer()
+    session.startOnOpen()
   })
 
   onBeforeUnmount(() => {
@@ -338,7 +350,7 @@ export function useVideoPlayer(props: Required<VideoPlayerProps>, onEnded: () =>
       touch.reset()
       resetSession()
       loadThumbnail()
-      if (props.autoplay) initPlayer()
+      session.startOnOpen()
     }
   )
 
@@ -387,6 +399,7 @@ export function useVideoPlayer(props: Required<VideoPlayerProps>, onEnded: () =>
     handleThumbnailLoad,
     handleThumbnailError,
 
+    sleep: session.sleep,
     handleVideoMetadata: onMetadata,
     showThumbnail,
     showSpinner,
@@ -439,6 +452,7 @@ export function useVideoPlayer(props: Required<VideoPlayerProps>, onEnded: () =>
     touchUi,
     touch,
     touchHolding,
+    pinnedControls,
     touchChromeVisible,
     desktopChromeVisible,
     handleTouchPlay,

@@ -1,4 +1,4 @@
-import { useTemplateRef, onBeforeUnmount, ref, watch } from 'vue'
+import { useTemplateRef, onBeforeUnmount, ref } from 'vue'
 import type { Editor } from '@tiptap/core'
 import { t } from '@/i18n'
 import { imageFiles } from './use-composer-files'
@@ -7,18 +7,13 @@ import { appToast } from '@/services/toast/app-toast'
 import { fileToBase64, resizeImageBase64 } from '@/helpers/common/resize-image'
 import { ImageUploadError, uploadImage } from '@/services/image-upload-service'
 
-export function useArticleImages(
-  getEditor: () => Editor | undefined,
-  onUploading: (active: boolean) => void
-) {
+export function useArticleImages(getEditor: () => Editor | undefined) {
   let closed = false
   const uploading = ref(0)
   const imageInputRef = useTemplateRef<HTMLInputElement>('imageInputRef')
-  watch(() => uploading.value > 0, onUploading)
 
   onBeforeUnmount(() => {
     closed = true
-    if (uploading.value > 0) onUploading(false)
   })
   function onImagesPicked(event: Event): void {
     const input = event.target as HTMLInputElement

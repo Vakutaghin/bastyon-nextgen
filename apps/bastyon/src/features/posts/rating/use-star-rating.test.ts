@@ -13,7 +13,7 @@ const mocks = vi.hoisted(() => ({
     isUserAuthenticated: boolean
     userProfile: { regdate?: number; reputation?: number } | null
   },
-  posts: {} as Record<string, { myVal?: number; scoreSum?: number; scoreCnt?: number }>,
+  posts: {} as Record<string, { myVal?: number | string; scoreSum?: number; scoreCnt?: number }>,
   pending: {} as Record<string, number>,
   held: {} as Record<string, number>,
   sent: {} as Record<string, number>,
@@ -113,6 +113,16 @@ describe('useStarRating', () => {
     expect(rating.displayRating.value).toBe(3)
     rating.handleStarLeave()
     expect(rating.displayRating.value).toBe(0)
+  })
+
+  it('нулевая оценка не блокирует голосование, строковое значение становится числом', () => {
+    const { rating } = setup({ userVote: 0 })
+    expect(rating.hasVoted.value).toBe(false)
+    expect(rating.displayRating.value).toBe(0)
+    mocks.posts.post1 = { myVal: '3' }
+    const confirmed = setup().rating
+    expect(confirmed.effectiveUserVote.value).toBe(3)
+    expect(confirmed.hasVoted.value).toBe(true)
   })
 
   it('оценка ждёт отправки: автор, заголовок, пересчёт среднего и числа оценивших', () => {

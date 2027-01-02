@@ -9,6 +9,8 @@ transport=${E2E_CALLS_TURN_TRANSPORT:-udp}
 case "$transport" in udp|tcp) ;; *) echo 'TURN transport must be udp or tcp' >&2; exit 2 ;; esac
 lab=$(mktemp -d)
 turn_id=''
+backup1=''
+backup2=''
 synapse_id=''
 outage_pid=''
 cleanup() {
@@ -17,7 +19,9 @@ cleanup() {
     wait "$outage_pid" 2>/dev/null || true
   fi
   if [[ -n "$synapse_id" ]]; then docker rm -f "$synapse_id" >/dev/null || true; fi
-  if [[ -n "$turn_id" ]]; then docker rm -f "$turn_id" >/dev/null || true; fi
+  for id in "$turn_id" "$backup1" "$backup2"; do
+    if [[ -n "$id" ]]; then docker rm -f "$id" >/dev/null || true; fi
+  done
   rm -rf -- "$lab"
 }
 trap cleanup EXIT
@@ -32,11 +36,23 @@ realm=call.test
 no-tls
 no-multicast-peers
 CONFIG
-turn_id=$(docker run -d --rm -p "127.0.0.1::3478/$transport" \
-  -v "$lab/turn.conf:/etc/coturn/turnserver.conf:ro" \
-  coturn/coturn@sha256:ccdbc51e6f072130b0fc9eebda21f8d026d0a25581746c52557e887818011a3f \
-  -c /etc/coturn/turnserver.conf)
+start_turn() {
+  docker run -d --rm -p "127.0.0.1::3478/$1" \
+    -v "$lab/turn.conf:/etc/coturn/turnserver.conf:ro" \
+    coturn/coturn@sha256:ccdbc51e6f072130b0fc9eebda21f8d026d0a25581746c52557e887818011a3f \
+    -c /etc/coturn/turnserver.conf
+}
+turn_id=$(start_turn "$transport")
 turn_addr=$(docker port "$turn_id" "3478/$transport")
+turn_uris="\"turn:$turn_addr?transport=$transport\""
+if [[ "${E2E_CALLS_FAILOVER:-0}" == 1 ]]; then
+  [[ "$engine" == chromium && "$transport" == udp ]] || { echo 'Failover requires Chromium and UDP' >&2; exit 2; }
+  backup1=$(start_turn tcp)
+  backup2=$(start_turn tcp)
+  for backup in "$backup1" "$backup2"; do
+    turn_uris+=",\"turn:$(docker port "$backup" 3478/tcp)?transport=tcp\""
+  done
+fi
 cat > "$lab/homeserver.yaml" <<CONFIG
 server_name: call.test
 pid_file: /data/synapse.pid
@@ -57,7 +73,7 @@ enable_registration_without_verification: true
 federation_domain_whitelist: []
 rc_registration: {per_second: 10, burst_count: 100}
 rc_message: {per_second: 50, burst_count: 100}
-turn_uris: ["turn:$turn_addr?transport=$transport"]
+turn_uris: [$turn_uris]
 turn_username: probe
 turn_password: "$password"
 turn_allow_guests: false
@@ -76,6 +92,29 @@ run_calls() {
   echo "Testing Nextgen with $1 (TURN over $transport)"
   E2E_CALLS_PEER_SDK="${2:-}" pnpm exec playwright test audio-calls.live --project="$engine" --workers=1 --reporter=line
 }
+# Only the disposable relays are disconnected. Never change host firewall rules.
+if [[ -n "$backup1" ]]; then
+  export E2E_CALLS_FAILOVER_DIR="$lab"
+  export E2E_CALLS_BACKUP1 E2E_CALLS_BACKUP2
+  E2E_CALLS_BACKUP1="$(docker port "$backup1" 3478/tcp)"
+  E2E_CALLS_BACKUP2="$(docker port "$backup2" 3478/tcp)"
+  (
+    while [[ ! -f "$lab/block-0" ]]; do sleep 0.1; done
+    docker pause "$turn_id" >/dev/null
+    touch "$lab/blocked-0"
+    while [[ ! -f "$lab/block-1" && ! -f "$lab/block-2" ]]; do sleep 0.1; done
+    if [[ -f "$lab/block-1" ]]; then
+      docker pause "$backup1" >/dev/null
+      touch "$lab/blocked-1"
+    else
+      docker pause "$backup2" >/dev/null
+      touch "$lab/blocked-2"
+    fi
+  ) &
+  outage_pid=$!
+  pnpm exec playwright test audio-calls.live -g 'TURN failover' --project=chromium --workers=1 --reporter=line
+  exit 0
+fi
 # Only this disposable relay is suspended. Leave Matrix and the host network online.
 if [[ "$engine" == chromium && "${E2E_CALLS_OUTAGE:-0}" == 1 ]]; then
   export E2E_CALLS_OUTAGE_DIR="$lab"

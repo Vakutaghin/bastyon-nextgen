@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import UiSelect from '@/ui/select'
 import { useMtDiagnostics } from '@/features/mesh/use-mt-diagnostics'
 import { SC_Tools, SC_Neighbors } from './tools.styled'
 const {
@@ -27,10 +28,10 @@ const {
       <div class="stack">
         <label v-if="peers.length"
           >{{ t('mesh.mt.nodes.title')
-          }}<select v-model.number="target">
-            <option v-for="p in peers" :key="p.num" :value="p.num">{{ p.label }}</option>
-          </select></label
-        >
+          }}<UiSelect
+            v-model:value="target"
+            :options="peers.map((p) => ({ value: p.num, label: p.label }))"
+        /></label>
         <strong>{{ t('mesh.mt.tools.telemetry') }}</strong>
         <small v-if="!metrics.length">{{ t('mesh.mt.tools.empty') }}</small>
         <template v-for="group in metrics" :key="group.num">
@@ -109,10 +110,10 @@ const {
             <div class="grid">
               <label
                 >{{ t('mesh.channels.title')
-                }}<select v-model.number="channel">
-                  <option v-for="c in channels" :key="c.id" :value="c.index">{{ c.name }}</option>
-                </select></label
-              >
+                }}<UiSelect
+                  v-model:value="channel"
+                  :options="channels.map((c) => ({ value: c.index, label: c.name }))"
+              /></label>
               <label
                 >{{ t('mesh.mt.tools.minutes')
                 }}<input v-model.number="minutes" type="number" required min="1" max="1440"

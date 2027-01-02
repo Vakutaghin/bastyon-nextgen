@@ -39,6 +39,7 @@ import com.getcapacitor.WebViewListener;
 
 public class MainActivity extends BridgeActivity {
     private FullscreenChromeClient fullscreen;
+    private LegacyLandscape landscape;
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
@@ -68,7 +69,10 @@ public class MainActivity extends BridgeActivity {
             // Скачанные ролики (/_offline_/<id>/<файл>) — свой ответ с честным
             // Range, остальное — как у Capacitor (plugins/offline/OfflineWebViewClient).
             getBridge().setWebViewClient(new OfflineWebViewClient(getBridge()));
-            fullscreen = new FullscreenChromeClient(getBridge());
+            if (LegacyLandscape.affected(Build.VERSION.SDK_INT, Build.DEVICE, Build.MODEL)) {
+                enableLegacyLandscape();
+            }
+            fullscreen = new FullscreenChromeClient(getBridge(), this::refreshLandscape);
             getBridge().getWebView().setWebChromeClient(fullscreen);
             getBridge().addWebViewListener(new WebViewListener() {
                 @Override
@@ -76,6 +80,7 @@ public class MainActivity extends BridgeActivity {
                     // После смены дизайна у документа новый корень, даже если
                     // размеры окна остались прежними.
                     ViewCompat.requestApplyInsets(getWindow().getDecorView());
+                    refreshLandscape();
                 }
 
                 @Override
@@ -181,6 +186,16 @@ public class MainActivity extends BridgeActivity {
         }
     }
 
+    void enableLegacyLandscape() {
+        if (landscape != null) return;
+        WebView view = getBridge().getWebView();
+        landscape = new LegacyLandscape(getWindow().getDecorView(), () -> reportViewSize(view));
+    }
+
+    private void refreshLandscape() {
+        if (landscape != null && fullscreen != null) landscape.schedule(fullscreen.drawingView());
+    }
+
     /** Через сколько после поворота смотреть на окно: к этому времени оно уже встало. */
     private static final long AFTER_ROTATION_MS = 400;
 
@@ -191,13 +206,11 @@ public class MainActivity extends BridgeActivity {
         if (wv == null) return;
         ViewCompat.requestApplyInsets(getWindow().getDecorView());
         if (fullscreen != null) fullscreen.refresh();
+        refreshLandscape();
         wv.postDelayed(() -> {
             if (isDestroyed() || !wv.isAttachedToWindow()) return;
             if (fullscreen != null) fullscreen.refresh();
-            // POCO F1, Android 8.1, MIUI (25.11.2026): боком страница разложена
-            // на всю ширину, а нарисована только в ширину «стоя» — справа фон
-            // окна. На эмуляторе с теми же Android, WebView и экраном не
-            // воспроизвелось; перерисовка — подстраховка для старых систем.
+            // Keep the inexpensive redraw for other old WebViews as well.
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
                 wv.requestLayout();
                 wv.invalidate();
@@ -223,11 +236,17 @@ public class MainActivity extends BridgeActivity {
             decor.getWidth(), decor.getHeight()
         );
         if (fullscreen != null) size += fullscreen.bounds();
-        wv.evaluateJavascript("if (document.documentElement) document.documentElement.dataset.nativeView='" + size + "'", null);
+        if (landscape != null) size += landscape.diagnostic();
+        wv.evaluateJavascript("if (document.documentElement) document.documentElement.dataset.nativeView='"
+            + size + ", viewport '+innerWidth+'x'+innerHeight", null);
     }
 
     @Override
     public void onDestroy() {
+        if (landscape != null) {
+            landscape.close();
+            landscape = null;
+        }
         if (fullscreen != null) fullscreen.exit();
         super.onDestroy();
     }

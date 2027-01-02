@@ -2,40 +2,58 @@ import { onScopeDispose, ref, shallowRef, watch } from 'vue'
 import { t } from '@/i18n'
 import { appToast } from '@/services/toast/app-toast'
 import { useMessengerStore } from '../store'
-import { supportAddress } from '../lib/support-account'
+import { confirmedSupportAddress, supportAddress } from '../lib/support-account'
 import { collectSupportReport, reportJson } from '../lib/support-report-data'
 
-export const CONSENT_ITEMS = ['app', 'system', 'settings', 'network', 'errors', 'sync'] as const
+export const CONSENT_ITEMS = ['app', 'network', 'errors'] as const
 
 export function useSupportReport(chatId: () => string) {
   const store = useMessengerStore()
   const open = ref(false)
   const sending = ref(false)
+  const checking = ref(false)
+  let probe: AbortController | undefined
   const report = shallowRef<{ room: string; json: string; file: File }>()
   let generation = 0
 
   function reset() {
     generation++
+    probe?.abort()
+    probe = undefined
+    checking.value = false
     open.value = false
     report.value = undefined
   }
   watch(chatId, reset, { flush: 'sync' })
   onScopeDispose(reset)
 
-  async function openConsent() {
+  function openConsent() {
     if (open.value || sending.value) return
+    open.value = true
+    void collect()
+  }
+
+  function checkNetwork() {
+    if (!open.value || !report.value || sending.value || checking.value) return
+    probe = new AbortController()
+    checking.value = true
+    void collect(probe.signal)
+  }
+
+  async function collect(signal?: AbortSignal) {
     const room = chatId()
     const current = ++generation
-    open.value = true
+    report.value = undefined
     try {
-      const now = new Date()
-      const data = await collectSupportReport(now)
+      const data = await collectSupportReport(new Date(), signal)
       if (generation !== current) return
       // Один снимок для предпросмотра и вложения. В имени нет данных аккаунта.
       const json = reportJson(data)
-      const name = `bastyon-report-${now.toISOString().slice(0, 19).replace(/:/g, '-')}Z.json`
-      const file = new File([json], name, { type: 'application/json' })
+      const name = 'bastyon-report-v2.json'
+      const file = new File([json], name, { type: 'application/json', lastModified: 0 })
       report.value = { room, json, file }
+      checking.value = false
+      probe = undefined
     } catch {
       if (generation !== current) return
       reset()
@@ -51,28 +69,31 @@ export function useSupportReport(chatId: () => string) {
     const snapshot = report.value
     if (!snapshot || sending.value || !open.value) return
     const { room, file } = snapshot
-    if (
-      room !== store.activeChatId ||
-      !supportAddress.value ||
-      store.getDirectPartnerAddress(room) !== supportAddress.value ||
-      store.activeMeshRoute?.viaMesh ||
-      store.activeMeshRoute?.blocked
-    ) {
-      reset()
-      appToast.error({ message: t('messenger.notSent') })
-      return
-    }
+    const current = generation
     sending.value = true
     try {
-      // При сетевой ошибке файл остаётся в чате с обычной кнопкой повтора.
-      await store.sendFile(room, file, { directOnly: true })
-      reset()
+      const recipient = await confirmedSupportAddress()
+      if (current !== generation) return
+      if (
+        !recipient ||
+        recipient !== supportAddress.value ||
+        room !== store.activeChatId ||
+        store.getDirectPartnerAddress(room) !== recipient ||
+        store.activeMeshRoute?.viaMesh ||
+        store.activeMeshRoute?.blocked
+      ) {
+        reset()
+        appToast.error({ message: t('messenger.notSent') })
+        return
+      }
+      await store.sendFile(room, file, { directOnly: true, expectedRecipient: recipient })
+      if (current === generation) reset()
     } catch {
-      appToast.error({ message: t('messenger.notSent') })
+      if (current === generation) appToast.error({ message: t('messenger.notSent') })
     } finally {
       sending.value = false
     }
   }
 
-  return { open, sending, report, openConsent, close, send }
+  return { open, sending, checking, report, openConsent, checkNetwork, close, send }
 }

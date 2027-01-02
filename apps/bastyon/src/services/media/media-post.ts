@@ -3,7 +3,7 @@
 
 import { audioUuid, postAudios } from '@/helpers/content/post-audios'
 import { safeDecode } from '@/helpers/content/safe-decode'
-import { extractPlainTextFromContent } from '@/helpers/content/timecode-parser'
+import { extractPlainTextFromContent, parseTimecodes } from '@/helpers/content/timecode-parser'
 import { userName } from '@/services/user-names'
 import type { AdaptedPost } from '@/types/adapted-post'
 import type { QueueItem } from '@/stores/playback-queue-store'
@@ -52,6 +52,9 @@ export function toQueueItem(post: AdaptedPost, info?: MediaInfo | null): QueueIt
   if (!type || !post.videoUrl) return null
   return {
     id: postId(post),
+    ...(type === 'audio' && !postAudios(post).length
+      ? { chapters: parseTimecodes(post.content) }
+      : {}),
     type,
     url: post.videoUrl,
     title: mediaTitle(post),

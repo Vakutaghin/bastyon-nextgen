@@ -146,5 +146,17 @@ export function useRoomScroll(props: { chatId: string; positions: Map<string, Ro
     remember()
     return true
   }
-  return { shown, hidden, loading, canLoad, older, away, latest, scroll, reveal, viewport }
+  return {
+    shown,
+    hidden,
+    hiddenBelow,
+    loading,
+    canLoad,
+    older,
+    away,
+    latest,
+    scroll,
+    reveal,
+    viewport,
+  }
 }

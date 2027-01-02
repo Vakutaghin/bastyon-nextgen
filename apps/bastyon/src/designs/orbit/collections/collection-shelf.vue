@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import UiSelect from '@/ui/select'
 import TopicLink from '../help/topic-link.vue'
 import { shallowRef } from 'vue'
 import { useViewport } from '@/composables/use-viewport'
@@ -89,16 +90,29 @@ const {
         ><template #prefix><Search :size="18" /></template
       ></OrbitField>
       <div v-if="isMobile" class="compact">
-        <select v-if="!section" v-model="kindFilter" :aria-label="t('lists.whatInside')">
-          <option v-for="option in KIND_FILTERS" :key="option" :value="option">
-            {{ t('shelf.kindFilters.' + option) }} ({{ kindTotals[option] }})
-          </option>
-        </select>
-        <select v-model="visibilityFilter" :aria-label="t('lists.whoSees')">
-          <option v-for="option in VISIBILITY_FILTERS" :key="option" :value="option">
-            {{ t('shelf.visibilityFilters.' + option) }} ({{ visibilityTotals[option] }})
-          </option>
-        </select>
+        <UiSelect
+          v-if="!section"
+          v-model:value="kindFilter"
+          :aria-label="t('lists.whatInside')"
+          :dropdown-match-select-width="false"
+          :options="
+            KIND_FILTERS.map((value) => ({
+              value,
+              label: t('shelf.kindFilters.' + value) + ' (' + kindTotals[value] + ')',
+            }))
+          "
+        />
+        <UiSelect
+          v-model:value="visibilityFilter"
+          :aria-label="t('lists.whoSees')"
+          :dropdown-match-select-width="false"
+          :options="
+            VISIBILITY_FILTERS.map((value) => ({
+              value,
+              label: t('shelf.visibilityFilters.' + value) + ' (' + visibilityTotals[value] + ')',
+            }))
+          "
+        />
       </div>
       <div v-else class="line groups">
         <div v-if="!section" class="line filters" role="group" :aria-label="t('lists.whatInside')">

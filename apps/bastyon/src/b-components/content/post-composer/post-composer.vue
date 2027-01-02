@@ -15,7 +15,7 @@
         type="button"
         :class="{ active: !articleMode }"
         :aria-pressed="!articleMode"
-        :disabled="submitting"
+        :disabled="submitting || coverBusy || composer.articleUploading.value"
         @click="articleMode = false"
       >
         {{ t('postComposer.modePost') }}
@@ -34,8 +34,7 @@
     <!-- Заголовок статьи / видео (peertube-видео требует caption; у своего
          видео — уже во время загрузки) -->
     <SC_TitleInput
-      v-if="articleMode || needsCaption"
-      :class="{ article: articleMode }"
+      v-if="!articleMode && needsCaption"
       :value="caption"
       :placeholder="titlePlaceholder"
       :aria-label="titlePlaceholder"
@@ -47,6 +46,9 @@
     <ComposerArticleEditor
       v-if="articleMode"
       :model-value="articleContent"
+      v-model:caption="caption"
+      v-model:cover="articleCover"
+      @processing="coverBusy = $event"
       :disabled="submitting"
       @update:model-value="onArticleChange"
       @uploading="setArticleUploading"
@@ -394,6 +396,8 @@ const {
   paidVisibilityAvailable,
   articleMode,
   articleContent,
+  articleCover,
+  coverBusy,
   parsedVideo,
   needsCaption,
   linkPreviewUrl,

@@ -1,3 +1,4 @@
+import { chooseOption } from './support/choose-option'
 import { readFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { test, expect } from '@playwright/test'
@@ -122,9 +123,9 @@ for (const design of ['classic', 'orbit']) {
       await share.getByLabel('Долгота').fill('-2.34567')
       const send = share.getByRole('button', { name: 'Отправить один раз' })
       await expect(send).toBeDisabled()
-      await share.getByLabel('Получатель').selectOption({ index: 1 })
+      await chooseOption(share.getByRole('combobox', { name: 'Получатель' }), { index: 1 })
       await expect(send).toBeDisabled()
-      await share.getByLabel('Точность').selectOption('2')
+      await chooseOption(share.getByRole('combobox', { name: 'Точность' }), '2')
       await expect(share.getByText('geo:1.23,-2.35')).toBeVisible()
       await page.setViewportSize({ width: 360, height: 760 })
       await expect

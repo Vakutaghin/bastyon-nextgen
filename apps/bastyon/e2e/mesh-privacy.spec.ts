@@ -1,3 +1,4 @@
+import { chooseOption } from './support/choose-option'
 import { test, expect, type Page } from '@playwright/test'
 import { signBinding, signWithdrawalAck, type MeshRevocation } from '../src/mesh/binding'
 import { deriveRnsIdentity } from '../src/mesh/reticulum/identity'
@@ -92,9 +93,9 @@ for (const design of ['classic', 'orbit']) {
       await expect(card).toContainText('Нет совпадений')
       await card.getByRole('searchbox').fill('MeshPilot')
       await expect(card).toContainText('Собеседник подтвердил')
-      await card.getByRole('combobox').selectOption('meshcore')
+      await chooseOption(card.getByRole('combobox'), 'meshcore')
       await expect(card).toContainText('Нет совпадений')
-      await card.getByRole('combobox').selectOption('lxmf')
+      await chooseOption(card.getByRole('combobox'), 'lxmf')
       await card.getByRole('checkbox').check()
       await card.getByLabel('Дата', { exact: true }).fill('2000-01-01')
       await expect(card).toContainText('Нет совпадений')

@@ -110,6 +110,31 @@ beforeEach(() => {
 })
 
 describe('download — один ролик', () => {
+  it('прямой выбор имеет приоритет над настройкой и не меняет ее', async () => {
+    const ready = choice()
+    m.store.qualityPref = 360
+    m.store.prepare.mockResolvedValue({ kind: 'ready', choice: ready })
+    setup().download(SOURCE, 720)
+    await settle()
+    expect(m.store.start).toHaveBeenCalledWith(ready, q(720))
+    expect(m.store.autoQuality).not.toHaveBeenCalled()
+    expect(m.store.openSheet).not.toHaveBeenCalled()
+    expect(m.store.qualityPref).toBe(360)
+  })
+
+  it('не подменяет разрешение, если оно исчезло или уже загружено другое', async () => {
+    m.store.prepare.mockResolvedValue({ kind: 'ready', choice: choice() })
+    const { download } = setup()
+    download(SOURCE, 1080)
+    await settle()
+    m.store.itemFor.mockReturnValue({ meta: { height: 360 } })
+    download(SOURCE, 720)
+    await settle()
+    expect(m.store.claim).not.toHaveBeenCalled()
+    expect(m.store.start).not.toHaveBeenCalled()
+    expect(m.toast.error).toHaveBeenCalledTimes(2)
+  })
+
   it('гость — сначала вход, загрузка после него', async () => {
     m.authed = false
     const { download } = setup()

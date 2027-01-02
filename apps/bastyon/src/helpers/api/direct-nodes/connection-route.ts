@@ -104,7 +104,7 @@ export async function connectionRoute(): Promise<ConnectionRoute> {
   if (mode !== 'auto') return setRoute(mode)
   if (autoRoute) return setRoute(autoRoute)
   if (!deciding) {
-    const request = decide(epoch).finally(() => {
+    const request = decide(epoch, transport === 'tor').finally(() => {
       if (deciding === request) deciding = null
     })
     deciding = request
@@ -120,21 +120,41 @@ async function nodesAnswer(): Promise<boolean> {
   )
 }
 
-async function decide(version: number): Promise<ConnectionRoute> {
+async function decide(version: number, tor: boolean): Promise<ConnectionRoute> {
   // Устройство без сети: ни прокси, ни 47 нод не пингуем и ничего не решаем —
   // решит первый запрос после возврата сети (autoRoute остаётся пустым).
   if (isOfflineNow()) return setRoute('proxy')
-  // Молчат и прокси, и ноды — сети нет: остаёмся на прокси, а когда сеть
-  // появится, сбой запроса решит заново (reportProxiesUnreachable).
-  const alive = await anyProxyAlive(PROXIES).catch(() => undefined)
-  // An interrupted probe says nothing about proxy availability.
+  // Give healthy proxies a head start, but don't serialize two timeouts.
+  // A slow proxy remains eligible until a real node answers.
+  const proxies = anyProxyAlive(PROXIES).catch(() => undefined)
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const slow = new Promise<'slow'>((resolve) => {
+    timer = setTimeout(() => resolve('slow'), tor ? 5000 : 1200)
+  })
+  const initial = await Promise.race([proxies, slow])
+  clearTimeout(timer)
   if (version !== epoch) throw new DOMException('Route changed', 'AbortError')
-  if (alive === undefined) return setRoute('proxy')
-  const direct = !alive && (await nodesAnswer())
-  if (version !== epoch) throw new DOMException('Route changed', 'AbortError')
-  // Пока проверяли, режим могли сменить.
-  if (connectionState.mode !== 'auto') return setRoute(connectionState.mode)
-  autoRoute = direct ? 'direct' : 'proxy'
+  if (initial === undefined || isOfflineNow()) return setRoute('proxy')
+  let selected: ConnectionRoute = 'proxy'
+  if (initial !== true) {
+    const nodes = nodesAnswer()
+    // Wait for the other side on failure, stop on the first success.
+    const proxyResult = proxies.then((alive) =>
+      alive === undefined ? 'cancelled' : alive ? 'proxy' : 'none'
+    )
+    const nodeResult = nodes.then((ok) => (ok ? 'direct' : 'none'))
+    const winner = await Promise.race([
+      proxyResult.then((result) => (result === 'none' ? nodeResult : result)),
+      nodeResult.then((result) => (result === 'none' ? proxyResult : result)),
+    ])
+    if (version !== epoch) throw new DOMException('Route changed', 'AbortError')
+    if (winner === 'cancelled') return setRoute('proxy')
+    if (winner === 'direct') {
+      selected = 'direct'
+      connectionState.reason = initial === 'slow' ? 'proxySlow' : 'proxyFailed'
+    } else if (winner === 'none') connectionState.reason = 'unreachable'
+  }
+  autoRoute = selected
   if (autoRoute === 'direct') startRecheck()
   return setRoute(autoRoute)
 }
@@ -161,7 +181,7 @@ function failureDoesNotCount(): boolean {
  * Запрос не прошёл ни через один прокси (сбой сети, а не ответ ноды). В
  * режиме «Авто» дальше идём напрямую, если ноды отвечают; false — нельзя.
  */
-export async function reportProxiesUnreachable(): Promise<boolean> {
+export async function reportProxiesUnreachable(slow = false): Promise<boolean> {
   const version = epoch
   if (!(await mayFallBackToDirect()) || version !== epoch) return false
   if (autoRoute === 'direct') return true
@@ -169,6 +189,7 @@ export async function reportProxiesUnreachable(): Promise<boolean> {
   // Пока спрашивали ноды, режим могли сменить, а другой запрос — уже уйти к ним.
   if (version !== epoch || connectionState.mode !== 'auto' || failureDoesNotCount()) return false
   autoRoute = 'direct'
+  connectionState.reason = slow ? 'proxySlow' : 'proxyFailed'
   setRoute('direct')
   startRecheck()
   return true
@@ -230,6 +251,7 @@ export async function recheck(): Promise<void> {
     if (!(await anyProxyAlive(PROXIES, true).catch(() => undefined)) || version !== epoch) return
     if (connectionState.mode !== 'auto' || autoRoute !== 'direct') return
     autoRoute = 'proxy'
+    connectionState.reason = 'recovered'
     stopRecheck()
     setRoute('proxy')
   } finally {
@@ -241,6 +263,7 @@ export function resetRoute() {
   epoch++
   invalidateReads()
   deciding = null
+  connectionState.reason = null
   autoRoute = null
   stopRecheck()
 }
@@ -249,6 +272,7 @@ onTorRouteChange(resetRoute)
 
 export function resetConnectionRouteForTests(): void {
   stopRecheck()
+  connectionState.reason = null
   autoRoute = null
   deciding = null
   rechecking = false

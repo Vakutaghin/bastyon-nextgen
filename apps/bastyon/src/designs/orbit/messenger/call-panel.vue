@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import UiSelect from '@/ui/select'
 import { useCallMetrics } from './use-call-metrics'
 import { useCallPanel } from '@/features/messenger/calls/use-call-panel'
 import { formatDuration } from '@/features/messenger/helpers'
@@ -21,6 +22,7 @@ const {
   output,
   outputError,
   outputs,
+  outputOptions,
   selectOutput,
   dismiss,
   directions,
@@ -169,19 +171,12 @@ watch(
       <template v-else>
         <label v-if="outputs.length">
           {{ t('messenger.calls.output') }}
-          <select
+          <UiSelect
             :value="output"
             :disabled="native.pending || native.interrupted"
-            @change="selectOutput"
-          >
-            <option v-if="!native.enabled" value="">{{ t('messenger.calls.systemOutput') }}</option>
-            <option v-else-if="!output" disabled value="">
-              {{ t('messenger.calls.unknown') }}
-            </option>
-            <option v-for="device in outputs" :key="device.id" :value="device.id">
-              {{ device.label }}
-            </option>
-          </select>
+            @change="selectOutput(String($event))"
+            :options="outputOptions"
+          />
         </label>
 
         <p v-if="outputError" role="alert">{{ t('messenger.calls.outputFailed') }}</p>

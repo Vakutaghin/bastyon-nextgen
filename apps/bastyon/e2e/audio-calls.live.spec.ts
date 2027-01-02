@@ -32,7 +32,12 @@ async function register(password = randomUUID()): Promise<TestSession> {
 
 async function start(page: Page, session: TestSession, relay: boolean, peerBundle?: string) {
   await page.route('**/call-probe.html', (route) =>
-    route.fulfill({ contentType: 'text/html', body: '<!doctype html><title>Call test</title>' })
+    // The intercepted page bypasses Vite's HTML transform. Load its defines
+    // (including __APP_VERSION__) before importing the application modules.
+    route.fulfill({
+      contentType: 'text/html',
+      body: '<!doctype html><title>Call test</title><script type="module" src="/@vite/env"></script>',
+    })
   )
   await page.goto('/call-probe.html')
   // WebKit can play the test oscillator through the host speakers. Silence
@@ -115,6 +120,14 @@ for (const mode of ['automatic', 'turn'] as const) {
         start(await contexts[0].newPage(), alice, mode === 'turn'),
         start(await contexts[1].newPage(), bob, mode === 'turn', process.env.E2E_CALLS_PEER_SDK),
       ])
+      if (mode === 'turn' && !process.env.E2E_CALLS_PEER_SDK) {
+        const transport = process.env.E2E_CALLS_TURN_TRANSPORT ?? 'udp'
+        expect(await a.evaluate((p) => p.probeRelays())).toMatchObject({
+          [transport]: { result: 'allocated' },
+          tls443: { result: 'notOffered' },
+        })
+        expect(await a.evaluate((p) => p.activeMic())).toBe(false)
+      }
       const room = await a.evaluate((p, id) => p.create(id), bob.user_id)
       if (!room) throw Error('Direct room was not created')
       await expect.poll(() => b.evaluate((p, room) => p.invited(room), room)).toBe(true)
@@ -175,7 +188,9 @@ for (const mode of ['automatic', 'turn'] as const) {
         await b.evaluate((p) => p.hangup())
         await expect.poll(() => b.evaluate((p) => p.closed())).toBe(true)
         expect(await a.evaluate((p) => p.connections())).toBe(count)
+        // Switching Tor off can return before Matrix has resumed sync.
         await a.evaluate((p) => p.tor(false))
+        await expect.poll(() => a.evaluate((p, id) => p.accessAction(id), room)).toBe('dial')
         await a.evaluate((p) => p.delayMic())
         await a.evaluate((p, room) => p.dial(room), room)
         await expect.poll(() => a.evaluate((p) => p.micTrack())).toBe('live')
@@ -184,6 +199,7 @@ for (const mode of ['automatic', 'turn'] as const) {
         await expect.poll(() => a.evaluate((p) => p.micTrack())).toBe('ended')
         expect(await a.evaluate((p) => p.connections())).toBe(count)
         await a.evaluate((p) => p.tor(false))
+        await expect.poll(() => a.evaluate((p, id) => p.accessAction(id), room)).toBe('dial')
       }
       for (const [caller, callee] of [
         [a, b],
@@ -253,33 +269,38 @@ for (const mode of ['automatic', 'turn'] as const) {
           // Exercise real renegotiation without changing the test host's network.
           for (const peer of [a, b]) await peer.evaluate((p) => p.allowDirect())
           const outage = process.env.E2E_CALLS_OUTAGE_DIR
-          if (outage) {
-            writeFileSync(join(outage, 'pause'), '', { flag: 'wx' })
-            await expect
-              .poll(() => a.evaluate((p) => p.phase()), { timeout: 20_000, intervals: [100] })
-              .toBe('recovering')
-            expect(await a.evaluate((p) => p.liveRoute())).toBeUndefined()
-            await a.evaluate((p) => p.mute())
-            expect(await a.evaluate((p) => p.muted())).toBe(true)
-          } else await a.evaluate((p) => p.restartIce())
-          for (const peer of [a, b]) {
-            await expect
-              .poll(() => peer.evaluate(async (p) => (await p.sample()).selected), {
-                timeout: 15_000,
-              })
-              .toBe('direct')
-            await expect.poll(() => peer.evaluate((p) => p.liveRoute())).toBe('direct')
-            expect(await peer.evaluate((p) => p.routeChanges())).toEqual(['turn', 'direct'])
-            const first = await peer.evaluate((p) => p.sample())
-            await expect
-              .poll(() => peer.evaluate(async (p) => (await p.sample()).received))
-              .toBeGreaterThan(first.received)
-          }
-          if (outage) {
-            expect(await a.evaluate((p) => p.muted())).toBe(true)
-            await a.evaluate((p) => p.mute())
-            writeFileSync(join(outage, 'resume'), '', { flag: 'wx' })
-            await expect.poll(() => existsSync(join(outage, 'resumed'))).toBe(true)
+          try {
+            if (outage) {
+              writeFileSync(join(outage, 'pause'), '', { flag: 'wx' })
+              await expect
+                .poll(() => a.evaluate((p) => p.phase()), { timeout: 20_000, intervals: [100] })
+                .toBe('recovering')
+              expect(await a.evaluate((p) => p.liveRoute())).toBeUndefined()
+              await a.evaluate((p) => p.mute())
+              expect(await a.evaluate((p) => p.muted())).toBe(true)
+            } else await a.evaluate((p) => p.restartIce())
+            for (const peer of [a, b]) {
+              await expect
+                .poll(() => peer.evaluate(async (p) => (await p.sample()).selected), {
+                  timeout: 15_000,
+                })
+                .toBe('direct')
+              await expect.poll(() => peer.evaluate((p) => p.liveRoute())).toBe('direct')
+              expect(await peer.evaluate((p) => p.routeChanges())).toEqual(['turn', 'direct'])
+              const first = await peer.evaluate((p) => p.sample())
+              await expect
+                .poll(() => peer.evaluate(async (p) => (await p.sample()).received))
+                .toBeGreaterThan(first.received)
+            }
+            if (outage) {
+              expect(await a.evaluate((p) => p.muted())).toBe(true)
+              await a.evaluate((p) => p.mute())
+            }
+          } finally {
+            if (outage) {
+              writeFileSync(join(outage, 'resume'), '', { flag: 'wx' })
+              await expect.poll(() => existsSync(join(outage, 'resumed'))).toBe(true)
+            }
           }
         }
         await a.evaluate((p) => p.mute())
@@ -288,18 +309,26 @@ for (const mode of ['automatic', 'turn'] as const) {
         expect(await a.evaluate((p) => p.muteLabel())).toBe(true)
         if (caller === b) await a.evaluate((p) => p.tor(true))
         else await caller.evaluate((p) => p.hangup())
-        for (const peer of [a, b])
+        for (const peer of [a, b]) {
           await expect.poll(() => peer.evaluate((p) => p.closed())).toBe(true)
+          expect(await peer.evaluate((p) => p.activeMic())).toBe(false)
+        }
         const id = await a.evaluate((p) => p.callId())
         expect(await a.evaluate((p, { room, id }) => p.historyCount(room, id!), { room, id })).toBe(
           1
         )
       }
       const total = await a.evaluate((p) => p.connections())
+      await a.evaluate((p) => p.switchOnInvite())
       const torInvite = await b.evaluate((p, room) => p.testInvite(room), room)
       await expect
-        .poll(() => a.evaluate((p, id) => p.observedInvite(id), torInvite.event_id))
+        .poll(() => a.evaluate((p, id) => p.observedInvite(id), torInvite.event_id), {
+          timeout: 15000,
+        })
         .toBe(true)
+      expect(await a.evaluate((p, room) => p.accessAction(room), room)).toBeNull()
+      expect(await a.evaluate((p) => p.connections())).toBe(total)
+      await a.evaluate((p) => p.tor(false))
       await b.evaluate((p, room) => p.revoke(room), room)
       await expect.poll(peerPermission).toBe(false)
       expect(await a.evaluate((p) => p.connections())).toBe(total)
@@ -659,6 +688,77 @@ test('Nextgen deferred, busy and simultaneous calls, lost decline and hangup', a
     expect(await b.evaluate((p) => p.activeMic())).toBe(false)
     await c.evaluate((p) => p.hangup())
     await Promise.all([a, b, c].map((peer) => peer.evaluate((p) => p.stop())))
+  } finally {
+    await Promise.all(contexts.map((ctx) => ctx.close()))
+  }
+})
+
+// E2E_CALLS_FAILOVER=1 bash scripts/test-audio-calls.sh
+// All routes are relay-only. A direct local ICE pair would mask a broken fallback.
+test('TURN failover keeps the same call through UDP loss and a second relay outage', async ({
+  browser,
+  baseURL,
+}) => {
+  const lab = process.env.E2E_CALLS_FAILOVER_DIR
+  test.skip(!lab, 'requires three disposable relays')
+  test.setTimeout(100000)
+  const backups = ['', process.env.E2E_CALLS_BACKUP1!, process.env.E2E_CALLS_BACKUP2!]
+  const options = { baseURL, permissions: ['local-network-access', 'microphone'] }
+  const contexts = await Promise.all([browser.newContext(options), browser.newContext(options)])
+  try {
+    const [alice, bob] = await Promise.all([register(), register()])
+    const [a, b] = await Promise.all([
+      start(await contexts[0].newPage(), alice, true),
+      start(await contexts[1].newPage(), bob, true),
+    ])
+    const room = await a.evaluate((p, id) => p.create(id), bob.user_id)
+    if (!room) throw Error('Direct room was not created')
+    await expect.poll(() => b.evaluate((p, id) => p.invited(id), room)).toBe(true)
+    await b.evaluate((p, id) => p.join(id), room)
+    await expect.poll(() => a.evaluate((p, id) => p.accessAction(id), room)).toBe('request')
+    await a.evaluate((p, id) => p.consent(id, 'request'), room)
+    await expect.poll(() => b.evaluate((p, id) => p.accessAction(id), room)).toBe('allow')
+    await b.evaluate((p, id) => p.consent(id, 'allow'), room)
+    await expect.poll(() => a.evaluate((p, id) => p.accessAction(id), room)).toBe('dial')
+    await a.evaluate((p, id) => p.dial(id), room)
+    await expect.poll(() => b.evaluate((p) => p.state())).toBe('ringing')
+    await b.evaluate((p) => p.answer())
+    const peers = [a, b]
+    const id = await a.evaluate((p) => p.callId())
+    expect(id).toBeTruthy()
+    const relay = (peer: typeof a) => peer.evaluate((p, urls) => p.relayIndex(urls), backups)
+    const waitFlow = async (allowed: number[]) => {
+      await Promise.all(
+        peers.map(async (peer) => {
+          await expect
+            .poll(async () => allowed.includes(await relay(peer)), { timeout: 24000 })
+            .toBe(true)
+          const first = await peer.evaluate((p) => p.sample())
+          await expect
+            .poll(() => peer.evaluate(async (p) => (await p.sample()).received), { timeout: 6000 })
+            .toBeGreaterThan(first.received)
+          expect(await peer.evaluate((p) => p.callId())).toBe(id)
+          expect(await peer.evaluate((p) => p.activeMic())).toBe(true)
+        })
+      )
+    }
+    const block = async (index: number) => {
+      writeFileSync(join(lab!, 'block-' + index), '', { flag: 'wx' })
+      await expect.poll(() => existsSync(join(lab!, 'blocked-' + index))).toBe(true)
+    }
+    await waitFlow([0])
+    await block(0)
+    await waitFlow([1, 2])
+    const used = await relay(a)
+    expect([1, 2]).toContain(used)
+    await block(used)
+    await waitFlow([used === 1 ? 2 : 1])
+    await a.evaluate((p) => p.hangup())
+    for (const peer of peers) {
+      await expect.poll(() => peer.evaluate((p) => p.closed())).toBe(true)
+      expect(await peer.evaluate((p) => p.activeMic())).toBe(false)
+      await peer.evaluate((p) => p.stop())
+    }
   } finally {
     await Promise.all(contexts.map((ctx) => ctx.close()))
   }

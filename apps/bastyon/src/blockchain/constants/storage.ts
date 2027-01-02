@@ -56,6 +56,8 @@ export const MESSENGER_SCREEN_PREFIX = 'BST_MSG_SCREEN_'
 export const MEDIA_LIBRARY_PREFIX = 'BST_MEDIA_LIBRARY_'
 /** Коллекции, отправленные и ещё не подтверждённые сетью: `BST_PENDING_COLLECTIONS_<ownAddress>`. */
 export const PENDING_COLLECTIONS_PREFIX = 'BST_PENDING_COLLECTIONS_'
+/** Личные отметки в записи, ключ включает аккаунт и идентификатор записи. */
+export const AUDIO_BOOKMARKS_PREFIX = 'BST_AUDIO_BOOKMARKS_'
 /** Где остановились в аудио (аудиокниги): `BST_AUDIO_POSITIONS_<ownAddress>`. */
 export const AUDIO_POSITIONS_PREFIX = 'BST_AUDIO_POSITIONS_'
 /** Оценки постов, ждущие отправки (несколько секунд на «передумать»): `BST_HELD_RATINGS_<ownAddress>`. */

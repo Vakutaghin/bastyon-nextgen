@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import UiSelect from '@/ui/select'
 import { computed, ref, useTemplateRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Play, Plus, Search, X } from '@lucide/vue'
@@ -130,17 +131,15 @@ const results = useTemplateRef<InstanceType<typeof MediaResults>>('results')
             >
               {{ t('profile.videos.order.' + option) }}
             </button>
-            <select
+            <UiSelect
               v-if="tagOptions.length > 2 || tag"
               :value="tag"
               :aria-label="t('profile.videos.tagLabel')"
               data-testid="profile-video-tag"
-              @change="setTag(($event.target as HTMLSelectElement).value)"
-            >
-              <option v-for="item in tagOptions" :key="item.value" :value="item.value">
-                {{ item.label }}
-              </option>
-            </select>
+              @change="setTag(String($event))"
+              :dropdown-match-select-width="false"
+              :options="tagOptions"
+            />
           </div>
         </SC_MediaTools>
       </SC_Toolbar>

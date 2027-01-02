@@ -11,9 +11,13 @@ import { useVideoChapters } from './composables/use-video-chapters'
 import { useVideoFullscreen } from './composables/use-video-fullscreen'
 import { useVideoPip } from './composables/use-video-pip'
 import { useVideoHls } from './composables/use-video-hls'
+import { useAuthStore } from '@/blockchain/store/auth-store'
+import { rememberPosition } from '@/services/media/audio-positions'
+import { useSleepTimer } from '../use-sleep-timer'
 import { useVideoResume } from './composables/use-video-resume'
 import { useVideoViews } from './composables/use-video-views'
 import { useBackgroundPlayback } from './composables/use-background-playback'
+import { useQueuedVideoStart } from '../use-queued-post'
 import { useQueueHandoff } from './composables/use-queue-handoff'
 import { useVideoNotifications } from './composables/use-video-notifications'
 import { useVideoThumbnail } from './composables/use-video-thumbnail'
@@ -37,11 +41,17 @@ export function usePlayerSession(props: Required<VideoPlayerProps>, onEnded: () 
   const isPlaying = ref(false)
   const isEnded = ref(false)
   watch(isEnded, (ended) => {
-    if (ended) onEnded()
+    if (ended && !sleep.ended()) onEnded()
   })
   const playerId = ref(`video-player-${Date.now()}-${Math.random().toString(36).substring(2, 11)}`)
 
-  const { cancelRestore } = useVideoResume({ videoElement, videoUrl: () => props.videoUrl })
+  const auth = useAuthStore()
+  const { cancelRestore } = useVideoResume({
+    videoElement,
+    videoUrl: () => props.videoUrl,
+    audioId: () => props.audioId,
+    owner: () => auth.getUserAddress || null,
+  })
   const notifications = useVideoNotifications()
   const controls = useVideoControls()
   const progressState = useVideoProgress(videoElement, isPlaying)
@@ -60,6 +70,11 @@ export function usePlayerSession(props: Required<VideoPlayerProps>, onEnded: () 
     syncTime,
     stopProgressAnimation,
   } = progressState
+  const sleep = useSleepTimer(
+    () => currentTime.value,
+    () => props.chapters,
+    () => videoElement.value?.pause()
+  )
   const fullscreen = useVideoFullscreen(videoElement, videoContainer)
   const { isFullscreen, toggleFullscreen } = fullscreen
   const pip = useVideoPip(videoElement)
@@ -119,6 +134,7 @@ export function usePlayerSession(props: Required<VideoPlayerProps>, onEnded: () 
     hls,
     isPlaying,
     isAudio: toRef(props, 'isAudio'),
+    sleep,
     getMetadata: () => ({
       title: props.title || t('videoPlayer.defaultTitle'),
       artist: props.artist || '',
@@ -127,6 +143,10 @@ export function usePlayerSession(props: Required<VideoPlayerProps>, onEnded: () 
     queueTail: queueHandoff.queueTail,
     sourceUrl: () => props.videoUrl,
     onNativeStart: suspendLoad,
+    onNativePosition: (seconds) => {
+      if (props.audioId)
+        rememberPosition(auth.getUserAddress || null, props.audioId, seconds, duration.value)
+    },
     onNativeAdvanced: queueHandoff.onNativeAdvanced,
   })
   const videoElementEvents = useVideoElementEvents({
@@ -162,6 +182,18 @@ export function usePlayerSession(props: Required<VideoPlayerProps>, onEnded: () 
   // Если плеер ещё не инициализирован — запускаем загрузку и применяем seek
   // после готовности.
   let pendingSeek: number | null = null
+  const takeVideoStart = useQueuedVideoStart()
+  function startOnOpen(): void {
+    const start = takeVideoStart(props.videoUrl)
+    if (!start) {
+      if (props.autoplay) void initPlayer()
+      return
+    }
+    // Свежая позиция ExoPlayer важнее истории, даже для коротких роликов.
+    // После паузы загрузку начнет пользователь, в том числе при автовоспроизведении ленты.
+    pendingSeek = start.position
+    if (start.play) void initPlayer(true)
+  }
   function applySeek(seconds: number): void {
     const video = getVideoElement()
     if (!video) return
@@ -198,6 +230,7 @@ export function usePlayerSession(props: Required<VideoPlayerProps>, onEnded: () 
   function onMetadata() {
     handleVideoMetadata()
     if (pendingSeek === null) return
+    cancelRestore()
     applySeek(pendingSeek)
     pendingSeek = null
   }
@@ -321,6 +354,7 @@ export function usePlayerSession(props: Required<VideoPlayerProps>, onEnded: () 
   )
 
   function resetSession() {
+    sleep.cancel()
     waitingForWindow = false
     pendingSeek = null
     torNoticeVisible.value = false
@@ -347,6 +381,7 @@ export function usePlayerSession(props: Required<VideoPlayerProps>, onEnded: () 
     progressState,
     volumeState,
     rateState,
+    sleep,
     fullscreen,
     pip,
     poster,
@@ -364,6 +399,7 @@ export function usePlayerSession(props: Required<VideoPlayerProps>, onEnded: () 
     seekBy,
     seekTo,
     onMetadata,
+    startOnOpen,
     initPlayer,
     togglePlay,
     stopVideo,

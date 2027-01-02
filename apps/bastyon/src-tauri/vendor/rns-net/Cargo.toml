@@ -54,6 +54,7 @@ log = "0.4"
 polling = "3"
 rayon = "1"
 rns-core = "=0.1.13"
+rns-stamp-core = { package = "rns-core", version = "=0.12.0" }
 rns-crypto = "=0.1.8"
 rns-hooks-crate = { version = "0.1.8", optional = true, default-features = false, package = "rns-hooks" }
 serde = { version = "1", features = ["derive"], optional = true }

@@ -59,6 +59,19 @@ fn stall_timeout(transport: &str) -> Duration {
 
 pub const DIRECT: &str = "direct";
 
+// Don't spend the entire first attempt waiting for blocked Moat infrastructure.
+// Dropping the request also stops the associated kill_on_drop meek client.
+const AUTO_ADVICE_TIMEOUT: Duration = Duration::from_secs(10);
+
+fn progress_timeout(transport: &str, pct: u8, automatic: bool) -> Duration {
+    let normal = stall_timeout(transport);
+    match (automatic, transport, pct) {
+        (true, DIRECT, 0..=10) => normal.min(Duration::from_secs(25)),
+        (true, "obfs4" | "webtunnel", 0..=5) => normal.min(Duration::from_secs(30)),
+        _ => normal,
+    }
+}
+
 /// Snowflake, который договаривается с брокером через AMP cache Google, а не
 /// через CDN77. Moat советует его для России (ответ для `ru` от 30.10.2026),
 /// но из России сам Moat недоступен: его отражатель тоже на CDN77, а CDN77 там
@@ -392,11 +405,14 @@ async fn run_auto(mgr: &TorManager, gen: u64, pt: &PtConfig) {
     let result = tokio::select! {
         biased;
         _ = route.changed() => return,
-        result = moat::settings_or_defaults(&mgr.paths, pt) => result,
+        result = tokio::time::timeout(
+            AUTO_ADVICE_TIMEOUT,
+            moat::settings_or_defaults(&mgr.paths, pt),
+        ) => result,
     };
     let settings = match result {
-        Ok(s) => Some(s),
-        Err(_) => {
+        Ok(Ok(s)) => Some(s),
+        Ok(Err(_)) | Err(_) => {
             log::warn!("[tor] moat unavailable");
             None
         }
@@ -614,7 +630,7 @@ async fn attempt(
     watch(
         mgr,
         gen,
-        stall_timeout(&candidate.transport),
+        &candidate.transport,
         move_on_stall,
     )
     .await
@@ -634,7 +650,7 @@ fn kill_child_if(mgr: &TorManager, pid: u32) {
 async fn watch(
     mgr: &TorManager,
     gen: u64,
-    stall: Duration,
+    transport: &str,
     move_on_stall: bool,
 ) -> Outcome {
     let mut last_pct = 0u8;
@@ -671,6 +687,7 @@ async fn watch(
                 set_stalled(mgr, gen, false).await;
             }
         }
+        let stall = progress_timeout(transport, last_pct, move_on_stall);
         let stuck = last_change.elapsed() >= stall || pt_failures >= PT_FAILURE_LIMIT;
         if stuck {
             if move_on_stall {
@@ -704,6 +721,19 @@ mod tests {
     const WEBTUNNEL: &str = "webtunnel [2001:db8::1]:443 DF82B4001F68C2312CB01762E8AE203EB9F1FF54 url=https://wt.example ver=0.0.5";
     const OBFS4: &str =
         "obfs4 207.136.101.198:1778 E00DE29F04E89959B9D3612AD1BF5C40E4FF1719 cert=QxPx iat-mode=0";
+
+    #[test]
+    fn only_shorten_early_automatic_stalls() {
+        for (kind, pct, limit) in [(DIRECT, 10, 25), ("obfs4", 5, 30), ("webtunnel", 5, 30)] {
+            let normal = stall_timeout(kind);
+            assert_eq!(progress_timeout(kind, pct, true), normal.min(Duration::from_secs(limit)));
+            assert_eq!(progress_timeout(kind, pct + 1, true), normal);
+            assert_eq!(progress_timeout(kind, pct, false), normal);
+        }
+        for kind in ["snowflake", "meek", "custom"] {
+            assert_eq!(progress_timeout(kind, 0, true), stall_timeout(kind));
+        }
+    }
 
     fn transports(plan: &[Candidate]) -> Vec<&str> {
         plan.iter().map(|c| c.transport.as_str()).collect()

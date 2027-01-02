@@ -19,13 +19,14 @@ export function useConnectionMode() {
       return t(torOn.value ? 'settings.network.statusTorSingle' : 'settings.network.statusSingle')
     if (torOn.value && tor.isReady && state.route === 'direct' && state.nodes)
       return t('settings.network.statusTorNodes', { n: state.nodes })
+    if (torOn.value && tor.isReady && state.route === 'proxy') return t('settings.network.torProxy')
     if (torOn.value) return t('settings.network.statusTor')
     if (state.route === null) return t('settings.network.statusChecking')
     if (state.route === 'proxy') return t('settings.network.statusProxy')
     if (state.selecting && !state.nodes) return t('settings.network.statusSearching')
     if (!state.nodes && state.selectFailed) return t('settings.network.statusNoNodes')
     if (!state.nodes) return t('settings.network.statusSearching')
-    return state.mode === 'auto'
+    return state.mode === 'auto' && !state.reason
       ? t('settings.network.statusAutoDirect', { n: state.nodes })
       : t('settings.network.statusDirect', { n: state.nodes })
   })

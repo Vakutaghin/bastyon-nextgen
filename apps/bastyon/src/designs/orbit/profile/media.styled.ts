@@ -33,14 +33,11 @@ export const SC_MediaTools = styled.div`
     gap: 6px;
   }
 
-  select {
-    max-width: 100%;
-    min-height: var(--orbit-target);
-    border: 1px solid var(--ui-border);
+  .ui-select {
+    width: auto;
+  }
+
+  .ui-select__trigger {
     border-radius: var(--ui-radius-full);
-    background: var(--ui-bg-panel);
-    color: var(--orbit-ink);
-    padding: 5px 12px;
-    cursor: pointer;
   }
 `

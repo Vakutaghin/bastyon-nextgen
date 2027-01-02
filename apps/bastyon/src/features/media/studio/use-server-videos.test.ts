@@ -5,7 +5,7 @@
 // перезагрузки.
 
 import { createPinia, setActivePinia } from 'pinia'
-import { effectScope } from 'vue'
+import { computed, effectScope } from 'vue'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
@@ -82,6 +82,26 @@ describe('useServerVideos', () => {
     mocks.postsPage.mockResolvedValue({ videos: [], next: null })
     mocks.info.mockResolvedValue(new Map())
     mocks.postedAudios.mockResolvedValue(new Map())
+  })
+
+  it('карточка в фильтре обновляет список публикаций после позднего ответа ноды', async () => {
+    const delayed = deferred<ReturnType<typeof posts>>()
+    mocks.postedAudios.mockReturnValue(delayed.promise)
+    mocks.list.mockResolvedValue({
+      total: 1,
+      data: [{ id: 1, uuid: 'c1', name: 'Глава', isAudio: true }],
+    })
+    mocks.hosts.mockResolvedValue(['a.host'])
+    mocks.posted.mockResolvedValue(new Map())
+    const api = useServerVideos()
+    const loading = api.load()
+    await vi.waitFor(() => expect(api.videos.value).toHaveLength(1))
+    const card = api.videos.value[0]!
+    const links = computed(() => (card.posted ? card.posts.map((post) => post.txid) : []))
+    expect(links.value).toEqual([])
+    delayed.resolve(posts({ 'peertube://a.host/c1/audio': ['p1', 'p2'] }))
+    await loading
+    expect(links.value).toEqual(['p2', 'p1'])
   })
 
   it('запись аудиокниги — «В посте», хотя ссылкой поста стоит первая глава', async () => {

@@ -12,6 +12,12 @@ An article is a separate kind of publication for long texts: with headings, list
 
 At the top of the new post window there is a **“Post”** / **“Article”** switch — click **“Article”**. A large **“Article title”** field and an editor appear instead of the usual text field. You can switch back as long as the article is not published. A repost and an edit of an already published post do not have this switch.
 
+## Cover and preview
+
+Click **Add cover** or paste an image into the title field. The title appears over the image. You can replace, crop or remove the cover. It is saved with your draft.
+
+Click **Preview** to check the title, cover and article body before publishing. Click **Back to editing** to keep writing.
+
 ## What the editor can do
 
 An article is made of blocks:
@@ -29,6 +35,7 @@ The editor has no frames or extra toolbars; everything appears where you need it
 - **New block.** On an empty line an **“Add block”** button with a “+” appears; typing “/” at the start of a line opens the same menu. Pick with the mouse or with the arrow keys and Enter; Escape closes the menu.
 - **Formatting.** Select some text and a toolbar appears above it: **“Bold”**, **“Italic”**, **“Link”**, **“Heading”**, **“Subheading”**, **“Quote”**, **“Inline code”**. For a link, paste the address and press Enter; an empty address removes the link.
 - **Pasting Markdown.** Paste a `.md` or `.markdown` file or copied Markdown text into the article body. The editor recognises headings, lists, links, quotes and emphasis. External images are kept as descriptions and addresses to avoid downloading them automatically.
+- **Import .md** inserts a file from your device at the cursor. If you see Markdown symbols in pasted text, select that passage and click **Format selection as Markdown** on the formatting toolbar. For example, `## Chapter one` becomes a heading. Leave a space after the hash marks.
 - **Markdown as you type.** `## ` at the start of a line makes a heading, `### ` a subheading, `- ` a list, `1. ` a numbered list, `> ` a quote, three backticks a code block, `---` a divider. Text in backticks becomes code, in double asterisks bold, in single asterisks italic.
 - **Image.** Choose **“Image”** in the block menu, paste one from the clipboard or drag it right into the text. While it uploads, “Uploading the image…” shows at the bottom and publishing waits. Under the image there is an **“Image caption”** field; the **“Remove image”** cross deletes it.
 - **Undo.** Ctrl+Z undoes, Ctrl+Shift+Z redoes (⌘ on a Mac).

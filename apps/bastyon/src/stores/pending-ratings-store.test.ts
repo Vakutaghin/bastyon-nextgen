@@ -5,6 +5,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
+  updatePost: vi.fn(),
   auth: { getUserAddress: 'PA' as string | null },
   getActiveByUser: vi.fn(async () => [
     { shareId: 'tx1', ratingValue: 5, expiresAt: Date.now() + 60_000 },
@@ -14,7 +15,10 @@ const mocks = vi.hoisted(() => ({
 }))
 vi.mock('@/stores', () => ({ useAuthStore: () => mocks.auth }))
 vi.mock('@/stores/posts-store', () => ({
-  usePostsStore: () => ({ getPostByShareId: () => null, updatePost: vi.fn() }),
+  usePostsStore: () => ({
+    getPostByShareId: () => ({ scoreCnt: 2, scoreSum: 9 }),
+    updatePost: mocks.updatePost,
+  }),
 }))
 vi.mock('@/db/apis/post-rating-pending-api', () => ({
   postRatingPendingAPI: {
@@ -42,6 +46,23 @@ describe('pending-ratings-store × смена аккаунта', () => {
   afterEach(() => {
     usePendingRatingsStore().reset()
     vi.useRealTimers()
+  })
+
+  it('пропускает пустые оценки и учитывает повторный ответ только один раз', async () => {
+    const store = usePendingRatingsStore()
+    await store.init()
+    mocks.rpc.mockResolvedValueOnce(
+      [0, '0', null, 1.5, 6, true].map((value) => ({ posttxid: 'tx1', value }))
+    )
+    await store.poll()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(store.getPendingValue('tx1')).toBe(5)
+    expect(mocks.updatePost).not.toHaveBeenCalled()
+    mocks.rpc.mockResolvedValueOnce(Array(2).fill({ posttxid: 'tx1', value: '5' }))
+    await store.poll()
+    expect(store.count).toBe(0)
+    expect(mocks.updatePost).toHaveBeenCalledTimes(1)
+    expect(mocks.updatePost).toHaveBeenCalledWith('tx1', { myVal: 5, scoreCnt: 3, scoreSum: 14 })
   })
 
   it('init поднимает оценки адреса и запускает поллинг; reset останавливает его', async () => {

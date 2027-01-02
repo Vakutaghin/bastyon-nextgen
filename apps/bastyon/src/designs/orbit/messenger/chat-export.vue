@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import UiSelect from '@/ui/select'
 import { onMounted, watch } from 'vue'
 import { useChatExport } from '@/features/messenger/room/use-chat-export'
 import OrbitDialog from '../overlays/orbit-dialog.vue'
@@ -19,13 +20,16 @@ watch(open, (v) => {
     <SC_Settings>
       <label
         >{{ t('messenger.export.kind')
-        }}<select v-model="kind" :disabled="busy">
-          <option value="all">{{ t('messenger.export.everything') }}</option>
-          <option value="text">{{ t('messenger.export.text') }}</option>
-          <option value="image">{{ t('messenger.notifyImage') }}</option>
-          <option value="audio">{{ t('messenger.notifyAudio') }}</option>
-        </select></label
-      >
+        }}<UiSelect
+          v-model:value="kind"
+          :disabled="busy"
+          :options="[
+            { value: 'all', label: t('messenger.export.everything') },
+            { value: 'text', label: t('messenger.export.text') },
+            { value: 'image', label: t('messenger.notifyImage') },
+            { value: 'audio', label: t('messenger.notifyAudio') },
+          ]"
+      /></label>
       <label
         >{{ t('messenger.export.from')
         }}<input v-model="from" type="date" :max="to || undefined" :disabled="busy"

@@ -15,12 +15,17 @@
     <SC_MeshNote>{{ t('mesh.rns.propagation.lead') }}</SC_MeshNote>
     <SC_MeshField v-if="config.propagationNode">
       {{ t('mesh.rns.propagation.schedule') }}
-      <SC_MeshSelect v-model.number="interval" :disabled="choosing">
-        <option :value="0">{{ t('mesh.rns.propagation.manual') }}</option>
-        <option v-for="n in DELIVERY_MINUTES" :key="n" :value="n">
-          {{ t('mesh.rns.propagation.every', { n }) }}
-        </option>
-      </SC_MeshSelect>
+      <UiSelect
+        v-model:value="interval"
+        :disabled="choosing"
+        :options="[
+          { value: 0, label: t('mesh.rns.propagation.manual') },
+          ...DELIVERY_MINUTES.map((n) => ({
+            value: n,
+            label: t('mesh.rns.propagation.every', { n }),
+          })),
+        ]"
+      />
     </SC_MeshField>
     <SC_MeshNote v-if="syncText" role="status">{{ syncText }}</SC_MeshNote>
 
@@ -64,11 +69,11 @@
 </template>
 
 <script setup lang="ts">
+import UiSelect from '@/ui/select'
 import Button from '@/components/button'
 import {
   SC_MeshBadge,
   SC_MeshField,
-  SC_MeshSelect,
   SC_MeshCard,
   SC_MeshCardHead,
   SC_MeshCardTitle,

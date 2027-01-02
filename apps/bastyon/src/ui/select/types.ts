@@ -8,7 +8,7 @@ export interface SelectOption {
 }
 
 export interface SelectProps {
-  options: SelectOption[]
+  options: readonly SelectOption[]
   /** В режиме multiple — список выбранных. Пусто (`undefined`, `null`) — подсказка. */
   value?: SelectValue | SelectValue[] | null
   /** multiple — выбор нескольких: список не закрывается, пункт отмечается и снимается. */

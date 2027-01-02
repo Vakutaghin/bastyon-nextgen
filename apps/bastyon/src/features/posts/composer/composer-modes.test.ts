@@ -115,6 +115,7 @@ describe('опрос', () => {
 it('статья: тело — блоки Editor.js, настройки v=a и version=2', async () => {
   const c = compose()
   c.articleMode.value = true
+  c.articleCover.value = 'data:image/jpeg;base64,AAA'
   c.onCaptionInput('Как мы съездили на море')
   c.onArticleChange({ blocks: [{ type: 'paragraph', data: { text: 'Первый день' } }] })
   c.addTag('море')
@@ -122,6 +123,32 @@ it('статья: тело — блоки Editor.js, настройки v=a и v
   const sent = mocks.sendPost.mock.calls[0]![0]
   expect(sent.caption).toBe('Как мы съездили на море')
   expect(sent.settings).toMatchObject({ f: '0', v: 'a', version: 2 })
+  expect(mocks.uploadImages).toHaveBeenCalledWith(['data:image/jpeg;base64,AAA'])
+  expect(sent.images).toEqual(['https://img/0.jpg'])
   expect(sent.articleContent.blocks).toHaveLength(1)
   expect(sent.message).toBeUndefined()
 })
+
+it.each([true, false])(
+  'при редактировании сохраняет обложку старой статьи, если ее не удалили (удаление %s)',
+  async (remove) => {
+    const url = 'https://img.example.org/book.jpg'
+    const c = compose({
+      mode: 'edit',
+      source: {
+        txid: 'old',
+        caption: 'Книга',
+        type: 'article',
+        tags: ['книга'],
+        images: [url],
+        content: JSON.stringify({ blocks: [{ type: 'paragraph', data: { text: 'Однажды' } }] }),
+      },
+    })
+    expect(c.articleCover.value).toBe(url)
+    c.onCaptionInput('Новая книга')
+    if (remove) c.articleCover.value = ''
+    else mocks.uploadImages.mockResolvedValueOnce([url])
+    await c.publish()
+    expect(mocks.sendPost.mock.calls[0]![0].images).toEqual(remove ? [] : [url])
+  }
+)

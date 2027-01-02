@@ -1,5 +1,11 @@
-include ':app'
-include ':capacitor-cordova-android-plugins'
-project(':capacitor-cordova-android-plugins').projectDir = new File('./capacitor-cordova-android-plugins/')
+// TV has its own application ID and only needs the core Capacitor bridge.
+if (providers.gradleProperty('bastyonTv').isPresent()) {
+    include ':tv', ':capacitor-android'
+    project(':capacitor-android').projectDir = file('../node_modules/@capacitor/android/capacitor')
+} else {
+    include ':app'
+    include ':capacitor-cordova-android-plugins'
+    project(':capacitor-cordova-android-plugins').projectDir = new File('./capacitor-cordova-android-plugins/')
 
-apply from: 'capacitor.settings.gradle'
+    apply from: 'capacitor.settings.gradle'
+}

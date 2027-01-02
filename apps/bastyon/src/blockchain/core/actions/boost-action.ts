@@ -84,7 +84,7 @@ export async function boostPost(
         hex: built.hex,
         messageData: { content: contentTxid },
         operationType: 'contentBoost',
-        pending: { postId: contentTxid, amount, ...(title ? { title } : {}) },
+        pending: { sender: address, postId: contentTxid, amount, ...(title ? { title } : {}) },
       })
   )
   return txid

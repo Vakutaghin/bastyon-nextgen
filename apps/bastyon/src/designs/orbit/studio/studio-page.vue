@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import UiSelect from '@/ui/select'
 import { defineAsyncComponent, shallowRef } from 'vue'
 import { LayoutGrid, List, LogIn, RefreshCw, Search, Upload, Gauge, CloudUpload } from '@lucide/vue'
 import type { DialogOptions } from '@/services/dialog-types'
@@ -109,14 +110,18 @@ const {
             :placeholder="t('mediaStudio.search')"
             ><template #prefix><Search :size="18" /></template
           ></OrbitField>
-          <select v-model="filter" :aria-label="t('mediaStudio.filterLabel')">
-            <option v-for="o in filterOptions" :key="o.value" :value="o.value">
-              {{ o.label }}
-            </option>
-          </select>
-          <select v-model="sort" :aria-label="t('mediaStudio.sortLabel')">
-            <option v-for="o in sortOptions" :key="o.value" :value="o.value">{{ o.label }}</option>
-          </select>
+          <UiSelect
+            v-model:value="filter"
+            :aria-label="t('mediaStudio.filterLabel')"
+            :dropdown-match-select-width="false"
+            :options="filterOptions"
+          />
+          <UiSelect
+            v-model:value="sort"
+            :aria-label="t('mediaStudio.sortLabel')"
+            :dropdown-match-select-width="false"
+            :options="sortOptions"
+          />
           <div role="group" :aria-label="t('mediaStudio.viewLabel')">
             <OrbitButton
               v-for="mode in ['grid', 'list'] as const"

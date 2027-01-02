@@ -94,7 +94,7 @@ export const SC_ReportCode = styled.pre`
   }
 `
 
-/** Закреплённая полоса над перепиской в чате с поддержкой. */
+/** Кнопка после последнего сообщения поддержки. */
 export const SC_SupportBar = styled.button`
   display: flex;
   align-items: center;
@@ -103,12 +103,16 @@ export const SC_SupportBar = styled.button`
   flex: 0 0 auto;
   padding: 8px 12px;
   border: 0;
-  border-bottom: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-md);
+  justify-content: center;
+  text-align: center;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  font-weight: 600;
   background: rgb(var(--ui-primary-rgb) / 8%);
   color: var(--ui-text);
   font-size: 13px;
   line-height: calc(1.3 * var(--leading-scale));
-  text-align: left;
   cursor: pointer;
   transition: background var(--transition-fast);
 
@@ -120,38 +124,6 @@ export const SC_SupportBar = styled.button`
     outline: 2px solid var(--ui-primary);
     outline-offset: -2px;
   }
-`
-
-export const SC_SupportBarText = styled.span`
-  flex: 1 1 auto;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-`
-
-export const SC_SupportBarTitle = styled.span`
-  font-weight: 600;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-`
-
-export const SC_SupportBarHint = styled.span`
-  font-size: 12px;
-  color: var(--ui-text-muted);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-`
-
-export const SC_SupportBarAction = styled.span`
-  flex: 0 0 auto;
-  padding: 4px 10px;
-  border-radius: var(--ui-radius-md);
-  background: var(--ui-primary);
-  color: var(--ui-text-inverted);
-  font-size: 12px;
-  font-weight: 500;
 `
 
 export const SC_ConsentText = styled.div`

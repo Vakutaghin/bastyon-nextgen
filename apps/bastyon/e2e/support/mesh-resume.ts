@@ -1,3 +1,4 @@
+import { chooseOption } from './choose-option'
 import { expect, type Page } from '@playwright/test'
 import type { RnsBridge } from './mock-mesh'
 
@@ -23,14 +24,14 @@ export async function checkDeliverySchedule(page: Page, rns: RnsBridge) {
     .getByRole('button', { name: 'Использовать' })
     .click()
   const interval = page.getByRole('combobox', { name: /Получение сообщений/ })
-  await expect(interval).toHaveValue('0')
-  await interval.selectOption('15')
+  await expect(interval).toHaveJSProperty('value', '0')
+  await chooseOption(interval, '15')
   await expect.poll(() => rns.syncs).toBe(1)
   const manual = page.getByRole('button', { name: 'Получить сообщения' })
   await expect(manual).toBeDisabled()
   rns.emit({ kind: 'sync', state: 'done', received: 1 })
   await expect(page.getByText('Получено 1 сообщение')).toBeVisible()
-  await interval.selectOption('0')
+  await chooseOption(interval, '0')
   await manual.click()
   await expect.poll(() => rns.syncs).toBe(2)
   rns.emit({ kind: 'sync', state: 'failed', received: 0 })

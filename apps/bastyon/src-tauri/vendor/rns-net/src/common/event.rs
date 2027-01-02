@@ -243,6 +243,11 @@ pub enum Event<W: Send> {
     },
     /// Request a path to a destination from the network.
     RequestPath { dest_hash: [u8; 16] },
+    StampedRequestPath {
+        dest_hash: [u8; 16],
+        tag: [u8; 16],
+        extension: [u8; 16],
+    },
     /// Register a proof strategy for a destination.
     RegisterProofStrategy {
         dest_hash: [u8; 16],
@@ -944,7 +949,7 @@ impl<W: Send> fmt::Debug for Event<W> {
                 .field("data_len", &data.len())
                 .field("context", context)
                 .finish(),
-            Event::RequestPath { dest_hash } => f
+            Event::RequestPath { dest_hash } | Event::StampedRequestPath { dest_hash, .. } => f
                 .debug_struct("RequestPath")
                 .field("dest_hash", dest_hash)
                 .finish(),

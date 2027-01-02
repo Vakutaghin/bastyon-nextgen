@@ -40,7 +40,7 @@ impl rns_crypto::Rng for OneLink {
 }
 
 pub(super) fn keys(
-    c: &Ctx,
+    running: &AtomicBool,
     dest: &[u8; 16],
     data: &[u8],
     deadline: Instant,
@@ -58,7 +58,7 @@ pub(super) fn keys(
     let signing = Ed25519PrivateKey::generate(&mut SystemRng);
     let material = stamp::link_request_stamp_material(dest, &signing.public_key().public_bytes());
     let (exchange, _, _) = generate_stamped_key_until(&mut SystemRng, &material, cost, &mut || {
-        !c.hub.running.load(Ordering::Relaxed) || Instant::now() >= deadline
+        !running.load(Ordering::Relaxed) || Instant::now() >= deadline
     })
     .ok_or_else(|| err("rns_timeout"))?;
     Ok(Some(Box::new(OneLink {
@@ -96,21 +96,12 @@ pub(super) fn announce(c: &Arc<Ctx>, dest: Destination, name: String, enabled: A
     let _ = thread::Builder::new()
         .name("nomad-announce".into())
         .spawn(move || {
-            use rns_stamp_crypto::Rng;
             let Some(ctx) = weak.upgrade() else { return };
             let active =
                 || enabled.load(Ordering::Acquire) && ctx.hub.running.load(Ordering::Acquire);
             let mut cache = lock(&ctx.nomad.announce_stamp);
-            let deadline = Instant::now() + Duration::from_secs(120);
-            let mut batch = [0u8; wire::STAMP_LENGTH * 256];
-            while cache.is_none() && active() && Instant::now() < deadline {
-                SystemRng.fill_bytes(&mut batch);
-                if let Some(value) = batch
-                    .chunks_exact(wire::STAMP_LENGTH)
-                    .find(|v| stamp::stamp_valid(v, wire::DESTINATION_STAMP_COST, &material))
-                {
-                    *cache = Some(value.to_vec());
-                }
+            if cache.is_none() {
+                *cache = destination_stamp(&material, active).map(|s| s.to_vec());
             }
             let Some(value) = cache.as_deref() else {
                 return;
@@ -127,4 +118,23 @@ pub(super) fn announce(c: &Arc<Ctx>, dest: Destination, name: String, enabled: A
                 }
             }
         });
+}
+
+pub(super) fn destination_stamp(
+    material: &[u8],
+    active: impl Fn() -> bool,
+) -> Option<[u8; wire::STAMP_LENGTH]> {
+    use rns_stamp_crypto::Rng;
+    let deadline = Instant::now() + Duration::from_secs(120);
+    let mut batch = [0u8; wire::STAMP_LENGTH * 256];
+    while active() && Instant::now() < deadline {
+        SystemRng.fill_bytes(&mut batch);
+        if let Some(value) = batch
+            .chunks_exact(wire::STAMP_LENGTH)
+            .find(|v| stamp::stamp_valid(v, wire::DESTINATION_STAMP_COST, material))
+        {
+            return value.try_into().ok();
+        }
+    }
+    None
 }

@@ -1,3 +1,4 @@
+import { chooseOption } from './support/choose-option'
 import { test, expect, type Page } from '@playwright/test'
 import { useMockNode, type MockNodeData } from './support/mock-node'
 import { useMockPeerTube, VIDEO_URL } from './support/mock-peertube'
@@ -80,7 +81,7 @@ test('На телефоне вкладки остаются в Orbit, управ
 
 test('Поиск у автора, фильтры, очередь и возврат на ту же вкладку по нику', async ({ page }) => {
   await open(page)
-  await page.getByTestId('profile-video-tag').selectOption('trip')
+  await chooseOption(page.getByTestId('profile-video-tag'), 'trip')
   await page.getByTestId('profile-video-order-old').click()
   await expect(cards(page).first()).toContainText('Озеро')
   const search = page.getByTestId('profile-video-search')
@@ -98,7 +99,7 @@ test('Поиск у автора, фильтры, очередь и возвра
   await expect(queue.locator('[aria-current]')).toContainText('Озеро')
   await page.getByTestId('up-next-source').click()
   await expect(page).toHaveURL(source)
-  await expect(page.getByTestId('profile-video-tag')).toHaveValue('trip')
+  await expect(page.getByTestId('profile-video-tag')).toHaveJSProperty('value', 'trip')
   await expect(page.getByTestId('profile-video-order-old')).toHaveAttribute('aria-pressed', 'true')
   await page.getByTestId('queue-return').click()
   await expect(queue).toBeVisible()

@@ -22,7 +22,9 @@ In the desktop and Android apps, **“Settings”** → **“System”** → **�
 - **“Proxy”** — only through proxies;
 - **“Direct to nodes”** — always to nodes.
 
-Under the switch you can see how requests go right now and how many nodes are connected.
+Settings shows the current route and why it changed. When proxies are slow, Auto checks nodes in parallel. You can see how many nodes replied and how long the first reply took.
+
+Select **"Check connection"** to request the latest block over the current route and measure response time. This checks blockchain access only. With Tor enabled, the button becomes available once Tor connects.
 
 Directly, the app connects to nodes on their secure ports: 38881 for requests and 8887 for live updates. The connection is encrypted: your provider sees that you connected to a node but not what you read. Every node has its own certificate. The app remembers it on first contact, and if a different certificate later shows up at the same address, it stops using that node. Feed reading can start with a single main-chain node. Settings indicates when there is no cross-check. Wallet reads through nodes require two matching replies. In case of disagreement or a single reply, the app does not use disputed coins. An earlier account balance loaded in this tab is shown with its timestamp if available.
 
@@ -37,7 +39,7 @@ Keep in mind:
 <details>
 <summary>How the app picks nodes</summary>
 
-The app ships with a list of nodes that have a secure port. It learns new nodes from the proxy while the proxy is reachable, and from the nodes themselves. The app probes several nodes at a time and continues comparing their heights and block hashes in the background. It allows a lag of two blocks and excludes ties between conflicting hashes at the same height. It checks nodes again after 10 minutes, on network changes or after losing the working nodes.
+The app ships with a list of nodes that have a secure port. It learns new nodes from the proxy while the proxy is reachable, and from the nodes themselves. The app probes several nodes at a time and continues comparing their heights and block hashes in the background. It allows a lag of two blocks and excludes ties between conflicting hashes at the same height. The app prefers nodes in different subnets and remembers working addresses separately for Tor and regular connections. It rechecks them after a restart or network change. The next request refreshes the selection after ten minutes, or after one minute if fewer than three nodes remain.
 
 Ordinary reads have a total budget of 15 seconds without Tor or 45 seconds once Tor is ready. Some methods specify their own limits. If no route works, the app can show a saved feed with its timestamp. You can retry manually.
 

@@ -147,7 +147,7 @@ export default defineConfig(({ mode }) => ({
         propsDestructure: true,
       },
     }),
-    {
+    mode !== 'tv' && {
       name: 'barteron-lazy-assets',
       apply: 'build',
       enforce: 'post',
@@ -171,7 +171,7 @@ export default defineConfig(({ mode }) => ({
     // бывал белым экраном. Там собирается самоуничтожающийся sw.js без
     // регистрации: воркер старой версии подхватит его при проверке обновления,
     // удалит себя вместе с кэшем и перезагрузит страницу уже с новым кодом.
-    ...(process.env.VITE_TAURI === 'true'
+    ...(mode === 'tv' || process.env.VITE_TAURI === 'true'
       ? []
       : [
           VitePWA({
@@ -316,15 +316,20 @@ export default defineConfig(({ mode }) => ({
     // 500 KB — порог, выше которого rollup ругается. Понижено с 1000, чтобы регрессы ловились на CI.
     // Известные чанки выше порога: pocketnet-bitcoin (~900 KB) — это вендоренный btc17.js, выше не оптимизируется.
     chunkSizeWarningLimit: 500,
+    copyPublicDir: mode !== 'tv',
     rollupOptions: {
+      ...(mode === 'tv' ? { input: 'tv.html' } : {}),
       output: {
-        manualChunks: {
-          'pocketnet-bitcoin': ['src/blockchain/lib/pocketnet/btc17.js'],
-          // Тяжёлые runtime-либы — отдельные чанки, не попадают в mainBundle.
-          'matrix-sdk': ['matrix-js-sdk'],
-          'video-hls': ['hls.js'],
-          pixi: ['pixi.js'],
-        },
+        manualChunks:
+          mode === 'tv'
+            ? undefined
+            : {
+                'pocketnet-bitcoin': ['src/blockchain/lib/pocketnet/btc17.js'],
+                // Тяжёлые runtime-либы — отдельные чанки, не попадают в mainBundle.
+                'matrix-sdk': ['matrix-js-sdk'],
+                'video-hls': ['hls.js'],
+                pixi: ['pixi.js'],
+              },
       },
     },
   },

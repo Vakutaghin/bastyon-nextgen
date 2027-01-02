@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { useTemplateRef } from 'vue'
+import ListeningTools from '@/ui/listening/listening-tools.vue'
 import { useI18n } from 'vue-i18n'
 import { useAppPreferencesStore } from '@/stores/app-preferences-store'
 import {
@@ -21,6 +23,8 @@ import PlayerTimeline from './player-timeline.vue'
 import { SC_Player } from './styled'
 import { indicators, usePlayer } from './use-player'
 
+defineOptions({ inheritAttrs: false })
+const listening = useTemplateRef<InstanceType<typeof ListeningTools>>('listening')
 const props = withDefaults(defineProps<VideoPlayerProps>(), playerDefaults)
 const emit = defineEmits<{ ended: []; play: [] }>()
 const { t } = useI18n()
@@ -42,9 +46,11 @@ defineExpose({ seekTo: p.seekTo })
     ref="videoContainer"
     data-testid="orbit-player"
     tabindex="0"
+    v-bind="$attrs"
     :class="{
       compact,
       wide: p.isFullscreen,
+      'controls-pinned': p.pinnedControls,
       portrait: p.isPortrait,
       touch: p.touchUi,
       quiet: p.shouldHideCursor,
@@ -136,10 +142,10 @@ defineExpose({ seekTo: p.seekTo })
       <span v-if="p.seekIndicator" class="skip" :class="p.seekIndicator.side">{{
         t('videoPlayer.seekSeconds', p.seekIndicator.seconds)
       }}</span>
-      <div class="panel" :class="{ visible: controls }">
+      <div class="panel" :class="{ visible: controls || p.pinnedControls }">
         <SourceBadge v-if="controls && prefs.showVideoSource" :traffic="p.traffic" @open="stats" />
         <button
-          v-if="p.touchUi"
+          v-if="p.touchUi && (!p.pinnedControls || controls)"
           type="button"
           data-player-control
           class="start"
@@ -169,7 +175,20 @@ defineExpose({ seekTo: p.seekTo })
             @input="volume"
             @keydown.stop
           />
-          <time>{{ p.formatTime(p.currentTime) }} / {{ p.formatTime(p.duration) }}</time>
+          <time>
+            <button
+              v-if="isAudio && audioId"
+              type="button"
+              class="jump-time"
+              :aria-label="t('listening.jump')"
+              @click.stop="listening?.show()"
+            >
+              {{ p.formatTime(p.currentTime) }} / {{ p.formatTime(p.duration) }}
+            </button>
+            <template v-else
+              >{{ p.formatTime(p.currentTime) }} / {{ p.formatTime(p.duration) }}</template
+            >
+          </time>
           <span class="chapter" :title="p.activeChapter?.label">{{ p.activeChapter?.label }}</span>
           <button
             type="button"
@@ -202,7 +221,7 @@ defineExpose({ seekTo: p.seekTo })
           </button>
         </div>
       </div>
-      <PlayerTimeline :player="p" :visible="controls" />
+      <PlayerTimeline :player="p" :visible="controls || p.pinnedControls" />
       <PlayerMenu :player="p" :compact="compact" @volume="volume" />
     </template>
     <div v-if="p.showHotkeysHelp" data-player-control class="message help" @click.stop>
@@ -215,4 +234,15 @@ defineExpose({ seekTo: p.seekTo })
       </div>
     </div>
   </SC_Player>
+  <ListeningTools
+    ref="listening"
+    v-if="isAudio && audioId"
+    :id="audioId"
+    :duration="p.duration"
+    :position="p.currentTime"
+    :playing="p.isPlaying"
+    :chapters="props.chapters"
+    :timer="p.sleep"
+    @seek="p.seekTo"
+  />
 </template>

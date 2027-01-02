@@ -1,3 +1,4 @@
+import { chooseOption } from './support/choose-option'
 import { test, expect } from '@playwright/test'
 import QRCode from 'qrcode'
 import { useMockNode } from './support/mock-node'
@@ -64,11 +65,11 @@ for (const design of ['classic', 'orbit']) {
     expect(a.contacts).toHaveLength(2)
     await button('Добавить').click()
     await expect.poll(() => a.contacts.length).toBe(3)
-    await expect(tools.locator('select')).toHaveValue('12'.repeat(32))
-    await tools.locator('select').selectOption(c.publicKey)
+    await expect(tools.getByRole('combobox')).toHaveJSProperty('value', '12'.repeat(32))
+    await chooseOption(tools.getByRole('combobox'), c.publicKey)
     await expect(tools.getByRole('img')).toBeVisible()
     await button('Station').click()
-    await expect(tools.locator('select')).toHaveValue(b.publicKey)
+    await expect(tools.getByRole('combobox')).toHaveJSProperty('value', b.publicKey)
     await button('Войти').click()
     await expect(tools.getByText('Гость', { exact: true })).toBeVisible()
     await expect(button('Версия репитера')).toHaveCount(0)

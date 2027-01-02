@@ -83,7 +83,12 @@ export async function payForSubscription(
         hex: built.hex,
         messageData: built.messageData,
         operationType: 'transaction',
-        pending: { kind: 'paidSubscription', address: authorAddress, amount: pkoin },
+        pending: {
+          sender: address,
+          kind: 'paidSubscription',
+          address: authorAddress,
+          amount: pkoin,
+        },
       })
   )
   return txid

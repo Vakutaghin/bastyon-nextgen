@@ -1,3 +1,4 @@
+import { chooseOption } from './support/choose-option'
 import { test, expect, type Page } from '@playwright/test'
 import { seed, row, id, input } from './support/orbit-room'
 import { win } from './support/orbit-messenger'
@@ -235,7 +236,7 @@ test('Один аудиопоток после закрытия окна, сме
   await expect(page.locator('body')).toHaveAttribute('data-plays', '1')
   await page.getByTestId('call-route').click()
   const select = page.getByTestId('call-paths').getByRole('combobox')
-  await select.selectOption('headset')
+  await chooseOption(select, 'headset')
   await expect(page.locator('body')).toHaveAttribute('data-sink', 'headset')
   await page.keyboard.press('Escape')
   await button(page, 'Полноэкранный режим').click()

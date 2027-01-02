@@ -16,6 +16,7 @@ export function usePostPayload(form: ComposerForm, source?: ComposerSource | nul
     articleMode,
     caption,
     articleContent,
+    articleCover,
     postTags,
     language,
     editId,
@@ -59,6 +60,11 @@ export function usePostPayload(form: ComposerForm, source?: ComposerSource | nul
       // клиента), заголовок — caption; settings.v='a', version=2.
       return {
         caption: caption.value.trim(),
+        // При правке не теряем дополнительные вложения нестандартной статьи.
+        images: [
+          ...(articleCover.value ? [articleCover.value] : []),
+          ...(isEdit ? (source?.images?.slice(1) ?? []) : []),
+        ],
         articleContent: encodeArticleContent(articleContent.value ?? { blocks: [] }),
         tags: postTags.value,
         language: language.value,

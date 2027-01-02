@@ -1,3 +1,4 @@
+import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { Dialog, Message } from '../../types'
@@ -21,6 +22,7 @@ function memStorage() {
 let storage: ReturnType<typeof memStorage>
 
 beforeEach(() => {
+  setActivePinia(createPinia())
   storage = memStorage()
   vi.stubGlobal('localStorage', storage)
 })
@@ -60,6 +62,17 @@ function dialog(id: string, over: Partial<Dialog> = {}): Dialog {
 }
 
 describe('dialogs-snapshot', () => {
+  it('при отключенном хранении в снимок не попадает текст последнего сообщения', () => {
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    pinia.state.value.appPreferences = { storeDecryptedMessages: false }
+    saveDialogsSnapshot('PAlice', [dialog('!room:host')])
+    const saved = storage.setItem.mock.calls[0]![1]
+    expect(saved).toContain('!room:host')
+    expect(saved).not.toContain('привет')
+    expect(loadDialogsSnapshot('PAlice')[0]?.lastMessage).toBeUndefined()
+  })
+
   it('сохраняет и поднимает список того же аккаунта', () => {
     const list = [dialog('!a:host'), dialog('!b:host', { unreadCount: 0, lastMessage: undefined })]
     saveDialogsSnapshot('PAlice', list)

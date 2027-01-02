@@ -3,6 +3,7 @@ export interface VideoPlayerProps {
   videoUrl: string
   autoplay?: boolean
   isAudio?: boolean
+  audioId?: string
   chapters?: Chapter[]
   title?: string
   artist?: string
@@ -12,6 +13,7 @@ export interface VideoPlayerProps {
 export const playerDefaults = {
   autoplay: false,
   isAudio: false,
+  audioId: '',
   chapters: () => [],
   title: '',
   artist: '',

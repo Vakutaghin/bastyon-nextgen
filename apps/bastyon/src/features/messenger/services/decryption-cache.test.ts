@@ -21,6 +21,24 @@ describe('decryption-cache: зеркало в IndexedDB', () => {
     vi.clearAllMocks()
   })
 
+  it('завершение старого чтения после сброса не подменяет кеш следующего аккаунта', async () => {
+    let finish!: (rows: { eventId: string; text: string }[]) => void
+    api.loadAllDecryptedForUser.mockReturnValueOnce(
+      new Promise((resolve) => {
+        finish = resolve
+      })
+    )
+    const cache = createDecryptionCache()
+    const first = cache.hydrate('@alice:host')
+    cache.resetInMemory()
+    finish([{ eventId: '$old', text: 'demo' }])
+    await first
+    await cache.hydrate('@bob:host')
+    expect(api.loadAllDecryptedForUser).toHaveBeenLastCalledWith('@bob:host')
+    expect(cache.has('$old')).toBe(false)
+    expect(cache.has('$1')).toBe(true)
+  })
+
   it('по умолчанию поднимает и пишет расшифровки', async () => {
     const cache = createDecryptionCache()
     await cache.hydrate('@me:host')

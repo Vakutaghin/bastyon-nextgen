@@ -1,4 +1,25 @@
 import { reserve, release } from '../wallet/inputs'
+
+/** A stale block reference can survive a reorg. Explicit confirmations take precedence. */
+export function isConfirmed(data: unknown, txid?: string): boolean {
+  if (!data || typeof data !== 'object') return false
+  const tx = data as Record<string, unknown>
+  if (txid && tx.txid !== txid) return false
+  if (tx.confirmations != null) {
+    return (
+      typeof tx.confirmations === 'number' &&
+      Number.isSafeInteger(tx.confirmations) &&
+      tx.confirmations > 0
+    )
+  }
+  // Pocketnet also returns transactions without the Bitcoin confirmations field.
+  const hash = tx.blockHash ?? tx.blockhash
+  return (
+    (typeof hash === 'string' && /[^0\s]/.test(hash)) ||
+    (typeof tx.height === 'number' && Number.isSafeInteger(tx.height) && tx.height > 0)
+  )
+}
+
 export type Stage =
   | 'preparing'
   | 'cancelled'

@@ -49,8 +49,10 @@ export interface MockPost {
   caption?: string
   settings?: Record<string, unknown>
   comments?: number
-  /** Сколько оценок (`scoreCnt`); сумма — по пять звёзд за каждую. */
+  /** Сколько оценок (`scoreCnt`). По умолчанию все поставили пять звёзд. */
   scores?: number
+  scoreSum?: number
+  myVal?: number
   /** Картинки поста (`i`). */
   images?: string[]
   /** Сколько секунд назад опубликован; по умолчанию — по порядку в списке, через 10 минут. */

@@ -1,4 +1,5 @@
-import { checkMarkdownPaste } from './support/composer-markdown'
+import { chooseOption } from './support/choose-option'
+import { checkArticleTools, checkMarkdownPaste } from './support/composer-markdown'
 import { test, expect, type Page } from '@playwright/test'
 import { useMockNode, type MockNodeData } from './support/mock-node'
 
@@ -117,12 +118,21 @@ test('категория добавляет все теги, сохраняя н
   const composer = await openComposer(page)
   await composer.getByPlaceholder('Добавьте теги…').fill('открытия')
   const picker = composer.getByRole('combobox', { name: 'Теги из категории' })
-  await picker.selectOption('c5')
+  await chooseOption(picker, 'c5')
   for (const tag of ['открытия', 'наука', 'технологии']) {
     await expect(composer.getByRole('button', { name: 'Удалить тег ' + tag })).toBeVisible()
   }
-  await expect(picker.locator('option[value="c5"]')).toBeDisabled()
-  await expect(picker).toHaveValue('')
+  await expect(picker).toHaveText('Теги из категории')
+  await picker.press('Enter')
+  await expect(page.locator('[role="option"][data-value="c5"]')).toBeDisabled()
+  await picker.press('Escape')
+  await expect(composer).toBeVisible()
+})
+
+test('Обложка, импорт Markdown и предпросмотр статьи', async ({ page }) => {
+  test.setTimeout(90_000)
+  const editor = await openComposer(page)
+  await checkArticleTools(editor)
 })
 
 test('Вставка Markdown в пост и статью', async ({ page }) => {

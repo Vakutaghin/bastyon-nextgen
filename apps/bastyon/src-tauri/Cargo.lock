@@ -156,7 +156,7 @@ checksum = "a23eb6b1614318a8071c9b2521f36b424b2c83db5eb3a0fead4a6c0809af6e61"
 
 [[package]]
 name = "app"
-version = "0.53.0"
+version = "0.54.0"
 dependencies = [
  "aes-gcm",
  "base64 0.22.1",
@@ -5061,6 +5061,7 @@ dependencies = [
  "polling",
  "rayon",
  "rns-core 0.1.13",
+ "rns-core 0.12.0",
  "rns-crypto 0.1.8",
  "socket2 0.5.10",
  "windows-sys 0.59.0",

@@ -54,22 +54,27 @@ export function sessionFetch(
     if (session.aborted) throw new DOMException('Stopped', 'AbortError')
     const job = deadline(session, init?.signal)
     const versions = path.endsWith('/_matrix/client/versions')
+    // The SDK awaits this lookup before both ringing and placing a call.
+    // Bound the full response, including a stalled body, so ICE can proceed.
+    const turn = /\/_matrix\/client\/(?:r0|v3)\/voip\/turnServer$/.test(path)
+    if (turn) job.arm(5000)
     try {
       // Keep the SDK abort signal connected throughout sync-journal's read of the body.
-      if (!versions) return await job.wait(journaled(input, { ...init, signal: job.signal }))
+      if (!versions && !turn)
+        return await job.wait(journaled(input, { ...init, signal: job.signal }))
       const res = await job.wait(
         fetcher(
           input,
           { ...init, signal: job.signal },
           {
             onRoute(route) {
-              job.arm(route === 'tor' ? 60000 : 30000)
+              if (!turn) job.arm(route === 'tor' ? 60000 : 30000)
             },
           }
         )
       )
       if (!res.body) return res
-      // The SDK catches a failed version probe and starts sync with defaults.
+      // Both probes can fall back to the SDK defaults.
       const bytes = await job.wait(res.arrayBuffer())
       return new Response(bytes, {
         status: res.status,

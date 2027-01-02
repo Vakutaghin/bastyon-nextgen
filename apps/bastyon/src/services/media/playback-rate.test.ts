@@ -22,7 +22,10 @@ describe('playback-rate', () => {
     expect(playbackRate.value).toBe(1.5)
 
     setPlaybackRate(3)
-    expect(playbackRate.value).toBe(1.5)
+    reloadPlaybackRateForTests()
+    expect(playbackRate.value).toBe(3)
+    setPlaybackRate(3.5)
+    expect(playbackRate.value).toBe(3)
     setPlaybackRate(1)
     expect(localStorage.getItem(PLAYBACK_RATE_KEY)).toBeNull()
 

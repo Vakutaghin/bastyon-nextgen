@@ -7,6 +7,7 @@ import { useCommentTarget } from '@/features/posts/comments/use-comment-target'
 import { COMMENTS_PAGE_SIZE } from '@/features/posts/comments/consts'
 import type { AdaptedPost } from '@/types/adapted-post'
 import { parsePoll } from '@/helpers/content/poll'
+import OrbitMenu from '../overlays/orbit-menu.vue'
 import OrbitSkeleton from '../loader/orbit-skeleton.vue'
 import OrbitButton from '../controls/orbit-button.vue'
 import { provideCommentActions } from './use-comment-actions'
@@ -91,16 +92,23 @@ async function refresh() {
   >
     <div class="discussion-bar">
       <h3><MessageCircle :size="19" />{{ t('comments.title', { count: totalCommentsCount }) }}</h3>
-      <select
-        v-if="!commentsCollapsed"
-        :aria-label="t('comments.sortLabel')"
-        :value="commentsSortOrder"
-        @change="changeSortOrder(($event.target as HTMLSelectElement).value)"
-      >
-        <option v-for="item in commentSortOptions" :key="item.value" :value="item.value">
-          {{ item.label }}
-        </option>
-      </select>
+      <div v-if="!commentsCollapsed" class="discussion-sort">
+        <OrbitMenu
+          :label="t('comments.sortLabel')"
+          :items="
+            commentSortOptions.map(({ value, label }) => ({
+              id: value,
+              label,
+              checked: value === commentsSortOrder,
+            }))
+          "
+          @select="changeSortOrder"
+        >
+          <span>{{
+            commentSortOptions.find((item) => item.value === commentsSortOrder)?.label
+          }}</span>
+        </OrbitMenu>
+      </div>
       <OrbitButton
         v-if="!commentsCollapsed"
         variant="ghost"

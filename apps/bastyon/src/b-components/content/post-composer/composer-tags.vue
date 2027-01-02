@@ -25,22 +25,23 @@
         @click="open = true"
         @blur="onBlur"
       />
-      <SC_CategorySelect
+      <UiSelect
         :aria-label="t('sidebar.categoryTags')"
         :disabled="disabled || full"
         @click.stop
-        @change="chooseCategory"
-      >
-        <option value="">{{ t('sidebar.categoryTags') }}</option>
-        <option
-          v-for="choice in choices"
-          :key="choice.id"
-          :value="choice.id"
-          :disabled="!choice.available"
-        >
-          {{ choice.label }} (#{{ choice.tags.join(' #') }})
-        </option>
-      </SC_CategorySelect>
+        class="category-picker"
+        size="middle"
+        :placeholder="t('sidebar.categoryTags')"
+        :dropdown-match-select-width="false"
+        @change="addCategory(String($event))"
+        :options="
+          choices.map((choice) => ({
+            value: choice.id,
+            label: choice.label + ' (#' + choice.tags.join(' #') + ')',
+            disabled: !choice.available,
+          }))
+        "
+      />
       <SC_TagCount v-if="tags.length">{{ tags.length }}/{{ max }}</SC_TagCount>
     </SC_TagsRow>
 
@@ -58,10 +59,10 @@
 </template>
 
 <script setup lang="ts">
+import UiSelect from '@/ui/select'
 import { useI18n } from 'vue-i18n'
 import { FIELD_LIST, vAnchored } from '@/components/ui-core/anchored'
 import {
-  SC_CategorySelect,
   SC_Dropdown,
   SC_Suggestion,
   SC_TagChip,
@@ -88,7 +89,7 @@ const {
   open,
   onBlur,
   choices,
-  chooseCategory,
+  addCategory,
   suggestions,
   activeIndex,
   select,

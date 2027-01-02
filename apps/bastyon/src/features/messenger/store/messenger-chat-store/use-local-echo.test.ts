@@ -55,6 +55,19 @@ describe('useLocalEcho', () => {
     expect(LOCAL).toBe('~!room:host:m1.1')
   })
 
+  it('позднее подтверждение отправки удаляет сохраненную копию из очереди', async () => {
+    const local = message(LOCAL, { status: 'failed' })
+    const outbox = { forget: vi.fn() }
+    const echo = useLocalEcho(
+      { messages: { [ROOM]: [local] }, outbox } as never,
+      { decryptionCache: { get: () => undefined } } as never,
+      {} as never
+    )
+    await echo.adoptLocalEcho(event('$real'), LOCAL)
+    expect(outbox.forget).toHaveBeenCalledWith(LOCAL)
+    expect(local.status).toBe('sent')
+  })
+
   it('эхо получает настоящий id и статус «отправлено», текст — в кэш под настоящим id', async () => {
     const { adoptLocalEcho, messages, cache, decryptionCache } = setup([message(LOCAL)])
     cache.set(LOCAL, 'Привет')

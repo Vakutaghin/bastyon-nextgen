@@ -6,6 +6,7 @@ import { i18n } from '../../src/i18n'
 import { useMessengerStore } from '../../src/features/messenger/store/messenger-store'
 import { useMessengerUiStore } from '../../src/features/messenger/store/messenger-ui-store'
 import { useMicrophoneActivityStore } from '../../src/stores/microphone-activity-store'
+import { useCallDiagnostics } from '../../src/features/messenger/services/audio-call/diagnostics'
 import { useAudioCallStore } from '../../src/features/messenger/store/audio-call-store'
 import { useUserRelationsStore } from '../../src/stores/user-relations-store'
 import { useTorStore } from '../../src/stores/tor-store'
@@ -130,8 +131,14 @@ export async function callProbe(server: string, session: TestSession, relay: boo
       { flush: 'sync' }
     )
   const observedInvites = new Set<string>()
+  let switchOnInvite = false
   client.on(ClientEvent.ReceivedVoipEvent, (e) => {
-    if (e.getType() === 'm.call.invite' && e.getId()) observedInvites.add(e.getId()!)
+    if (e.getType() !== 'm.call.invite' || !e.getId()) return
+    if (switchOnInvite) {
+      switchOnInvite = false
+      useTorStore(pinia).enabled = true
+    }
+    observedInvites.add(e.getId()!)
   })
   let releaseMic: (() => void) | undefined
   let heldMic: MediaStream | undefined
@@ -307,8 +314,16 @@ export async function callProbe(server: string, session: TestSession, relay: boo
       releaseTurn?.()
     },
     connections: () => connections,
+    // This browser has no native Tor. Resume Matrix, then switch the policy
+    // synchronously as the SDK receives the invite, before it creates a PC.
+    switchOnInvite: () => {
+      switchOnInvite = true
+      useTorStore(pinia).enabled = false
+      client.retryImmediately()
+    },
     tor: (enabled: boolean) => {
       useTorStore(pinia).enabled = enabled
+      if (!enabled) client.retryImmediately()
     },
     receivedPackets: () => controller.metrics?.receiving.packets,
     liveRoute: () => controller.routes?.sending.kind,
@@ -338,6 +353,7 @@ export async function callProbe(server: string, session: TestSession, relay: boo
       controller.history(room).filter((e) => e.id === id).length,
     callId: () => call?.callId,
     ready: () => client.isInitialSyncComplete(),
+    probeRelays: () => useCallDiagnostics(pinia).check(new AbortController().signal),
     turnReady: () =>
       client.getTurnServers().length > 0 && client.getTurnServersExpiry() > Date.now(),
     create: (peerId: string) => matrixService.createDirectRoom(peerId),
@@ -395,6 +411,18 @@ export async function callProbe(server: string, session: TestSession, relay: boo
     },
     state: () => error ?? call?.state ?? null,
     answer: () => (peerSDK ? call!.answer(true, false) : click('answer')),
+    relayIndex: async (backups: string[]) => {
+      const report = await call!.peerConn!.getStats()
+      for (const row of report.values()) {
+        if (row.type !== 'transport' || !row.selectedCandidatePairId) continue
+        const pair = report.get(row.selectedCandidatePairId)
+        const local = report.get(pair?.localCandidateId)
+        if (local?.candidateType !== 'relay') return -1
+        if (local.relayProtocol === 'udp') return 0
+        return backups.findIndex((address) => local.url === 'turn:' + address + '?transport=tcp')
+      }
+      return -1
+    },
     sample: async () => {
       const pc = call!.peerConn!
       const routes = await readAudioCallRoutes(pc)

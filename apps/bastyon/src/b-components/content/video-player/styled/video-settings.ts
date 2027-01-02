@@ -91,6 +91,14 @@ export const SC_MenuItem = styled.button`
     height: 48px;
   }
 
+  &&[role='menuitemcheckbox'] {
+    min-height: 44px;
+    height: auto;
+    padding-block: 8px;
+    justify-content: space-between;
+    white-space: normal;
+  }
+
   .settings-sheet &:hover,
   .settings-sheet &:focus-visible {
     background: var(--ui-bg-elevated);

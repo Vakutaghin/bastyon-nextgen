@@ -32,6 +32,14 @@ export const SC_Room = styled.div`
     border-block: 1px solid var(--ui-border);
   }
 
+  .support-diagnostics {
+    align-self: center;
+    flex: none;
+    margin-top: 6px;
+    white-space: normal;
+    text-align: center;
+  }
+
   .history,
   .start {
     flex: 1;

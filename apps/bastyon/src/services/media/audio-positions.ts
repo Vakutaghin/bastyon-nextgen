@@ -46,7 +46,7 @@ function write(owner: string | null, entries: Record<string, Entry>): void {
 /** Секунда, с которой продолжить; null — сначала. */
 export function savedPosition(owner: string | null, id: string): number | null {
   const p = read(owner)[id]?.p
-  return typeof p === 'number' && Number.isFinite(p) && p > START_MARGIN ? p : null
+  return typeof p === 'number' && Number.isFinite(p) && p >= START_MARGIN ? p : null
 }
 
 /** Запомнить место; дослушали — забыть. */
@@ -57,7 +57,7 @@ export function rememberPosition(
   duration: number,
   now = Date.now()
 ): void {
-  if (!(duration >= MIN_DURATION)) return
+  if (!Number.isFinite(position) || !Number.isFinite(duration) || duration < MIN_DURATION) return
   const entries = read(owner)
   if (position < START_MARGIN || position > duration - END_MARGIN) {
     if (!entries[id]) return

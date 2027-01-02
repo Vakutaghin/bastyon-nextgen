@@ -65,16 +65,24 @@ test('Постоянная ссылка, QR и новая версия толь�
     sequence: 1n,
     value: '/ipfs/' + REPORT.cid + '/' + REPORT.name,
   })
-  await expect(dialog.getByRole('combobox').locator('option')).toHaveCount(2)
-  await dialog.getByRole('combobox').selectOption(REPORT_V2.cid)
+  const versions = dialog.getByRole('combobox')
+  await versions.press('ArrowDown')
+  const choices = page.getByRole('listbox').getByRole('option')
+  await expect(choices).toHaveCount(1)
+  await expect(choices).toHaveAttribute('data-value', REPORT_V2.cid)
+  await versions.press('Enter')
   await button(dialog, 'Перевести ссылку').click()
-  await expect(dialog).toContainText(REPORT_V2.name)
+  await expect(dialog.locator('strong').first()).toContainText(REPORT_V2.name)
   await expect(dialog.getByRole('textbox')).toHaveValue(address)
-  expect(await routing.value(name)).toMatchObject({
-    sequence: 2n,
-    value: '/ipfs/' + REPORT_V2.cid + '/' + REPORT_V2.name,
-  })
+  await expect
+    .poll(() => routing.value(name))
+    .toMatchObject({
+      sequence: 2n,
+      value: '/ipfs/' + REPORT_V2.cid + '/' + REPORT_V2.name,
+    })
+  await expect(versions).toBeEnabled()
   await page.keyboard.press('Escape')
+  await expect(dialog).toBeHidden()
   await expect(page.getByRole('heading', { name: /Постоянные ссылки/ })).toBeVisible()
   await button(page, 'Обновить на новую версию').click()
   await expect(dialog).toContainText(REPORT_V2.name)
@@ -86,7 +94,10 @@ test('Поиск, приватная отправка в чат и снятие 
   await page.getByRole('searchbox', { name: 'Поиск по названию' }).fill(SECRET.name)
   await expect(row(page)).toHaveCount(0)
   const options = await menu(page, SECRET.name)
-  await expect(options.getByRole('menuitem')).toHaveCount(1)
+  await expect(options.getByRole('menuitem')).toHaveText([
+    'Проверить раздачу',
+    'Перестать раздавать',
+  ])
   await page.keyboard.press('Escape')
   await button(row(page, SECRET.name), 'Отправить в чат').click()
   await expect(page.getByRole('dialog', { name: 'Отправить в чат' })).toContainText(SECRET.name)

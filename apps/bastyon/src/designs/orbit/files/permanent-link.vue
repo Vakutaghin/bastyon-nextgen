@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import UiSelect from '@/ui/select'
 import { useI18n } from 'vue-i18n'
 import { Copy } from '@lucide/vue'
 import { usePermanentLink } from '@/features/ipfs/use-permanent-link'
@@ -35,17 +36,14 @@ const { qr, next, link, options, apply } = usePermanentLink(props, (file) => emi
       </div>
       <strong>{{ t('myFiles.permanent.update') }}</strong>
       <p>{{ t('myFiles.permanent.updateLead') }}</p>
-      <select
+      <UiSelect
         v-if="options.length"
-        v-model="next"
+        v-model:value="next"
         :disabled="busy"
         :aria-label="t('myFiles.permanent.choose')"
-      >
-        <option disabled :value="undefined">{{ t('myFiles.permanent.choose') }}</option>
-        <option v-for="item in options" :key="item.value" :value="item.value">
-          {{ item.label }}
-        </option>
-      </select>
+        :placeholder="t('myFiles.permanent.choose')"
+        :options="options"
+      />
       <p v-else>{{ t('myFiles.permanent.noOther') }}</p>
     </SC_Form>
     <template #actions>

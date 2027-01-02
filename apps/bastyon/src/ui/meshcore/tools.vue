@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import UiSelect from '@/ui/select'
 import { useMcTools } from '@/features/mesh/use-mc-tools'
 import { SC_Tools, SC_Neighbors } from '../meshtastic/tools.styled'
 const {
@@ -73,12 +74,17 @@ const {
         </div>
         <label
           >{{ t('mesh.contacts.title') }}
-          <select v-model="selected" :disabled="busy">
-            <option value="">{{ t('mesh.device.name') }} / {{ mc.self?.name }}</option>
-            <option v-for="c in mc.contacts" :key="c.publicKey" :value="c.publicKey">
-              {{ c.name }} / {{ c.publicKey.slice(0, 12) }}
-            </option>
-          </select>
+          <UiSelect
+            v-model:value="selected"
+            :disabled="busy"
+            :options="[
+              { value: '', label: t('mesh.device.name') + ' / ' + (mc.self?.name ?? '') },
+              ...mc.contacts.map((c) => ({
+                value: c.publicKey,
+                label: c.name + ' / ' + c.publicKey.slice(0, 12),
+              })),
+            ]"
+          />
         </label>
         <small v-if="card">{{ fingerprint(card.publicKey) }}</small>
         <div class="row" v-if="link">

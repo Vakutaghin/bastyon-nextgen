@@ -23,12 +23,12 @@ export interface Chapter {
 }
 
 /**
- * Регэксп тайм-кода: H:MM:SS, HH:MM:SS, M:SS, MM:SS. Перед кодом не должно быть
+ * Форматы: H:MM:SS (до четырех цифр часов для аудиокниг), M:SS, MM:SS. Перед кодом не должно быть
  * цифры или двоеточия — это проверяет `nextTimecode`: lookbehind `(?<!…)` Safari
  * понимает только с 16.4, а на macOS 10.15 последний Safari — 15.6, и такой
  * литерал ронял разбор всего бандла.
  */
-const TIMECODE_REGEX = /(?:(\d{1,2}):)?(\d{1,2}):(\d{2})(?![\d:])/g
+const TIMECODE_REGEX = /(?:(\d{1,4}):)?(\d{1,2}):(\d{2})(?![\d:])/g
 
 /**
  * Следующий тайм-код в `text`, начиная с позиции `from`: совпадение вида
@@ -168,11 +168,12 @@ export function parseTimecodes(content: string | object | null | undefined): Cha
   }
 
   if (chapters.length < MIN_CHAPTERS) return []
-  if (chapters[0].start !== 0) return []
+  if (chapters[0]?.start !== 0) return []
 
-  for (let i = 1; i < chapters.length; i++) {
-    if (chapters[i].start <= chapters[i - 1].start) return []
-    if (chapters[i].start - chapters[i - 1].start < MIN_CHAPTER_LENGTH_SEC) return []
+  let previous = -MIN_CHAPTER_LENGTH_SEC
+  for (const { start } of chapters) {
+    if (start - previous < MIN_CHAPTER_LENGTH_SEC) return []
+    previous = start
   }
 
   return chapters
@@ -185,8 +186,8 @@ export function parseTimecodes(content: string | object | null | undefined): Cha
 export function findActiveChapterIndex(chapters: Chapter[], currentTime: number): number {
   if (!chapters.length) return -1
   let idx = -1
-  for (let i = 0; i < chapters.length; i++) {
-    if (chapters[i].start <= currentTime) idx = i
+  for (const chapter of chapters) {
+    if (chapter.start <= currentTime) idx++
     else break
   }
   return idx

@@ -32,6 +32,9 @@ export interface BackgroundMediaNativeOptions extends BackgroundMediaStartOption
    * приложение следующий трек само не включит — ExoPlayer переключает их сам.
    */
   queue?: BackgroundMediaQueueItem[]
+  sleepAtMs?: number
+  /** Конец главы в мс, -1 означает конец записи. */
+  sleepPositionMs?: number
 }
 
 export interface BackgroundMediaQueueItem {
@@ -50,6 +53,7 @@ export interface BackgroundMediaNativeState {
   isPlaying?: boolean
   /** Номер трека в переданной очереди, где ExoPlayer остановился. */
   index?: number
+  slept?: boolean
 }
 
 export interface BackgroundMediaSeekEvent {

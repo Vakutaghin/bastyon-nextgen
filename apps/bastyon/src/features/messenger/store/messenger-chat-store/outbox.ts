@@ -26,6 +26,8 @@ export interface MediaPayload {
   /** Приватное вложение нельзя повторно отправлять в группу. */
   directOnly?: boolean
   requireEncryption?: boolean
+  /** Локальная проверка адресата при отправке и повторе. Не входит в файл. */
+  expectedRecipient?: string
   /** Длительность голосового или видео, с. */
   duration?: number
   /** Обложка видео. */

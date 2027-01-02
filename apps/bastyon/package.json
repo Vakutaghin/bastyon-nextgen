@@ -1,10 +1,12 @@
 {
   "name": "bst",
   "private": true,
-  "version": "0.53.0",
+  "version": "0.54.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "dev:tv": "vite --open /tv.html",
+    "build:tv": "bash scripts/build-tv.sh",
     "dev:orbit:feed": "vite --open /src/designs/orbit/feed.html",
     "dev:orbit": "vite --open /src/designs/orbit/shell.html",
     "check:orbit": "node --test scripts/design-boundaries.test.mjs && node scripts/check-orbit.mjs",

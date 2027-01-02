@@ -68,7 +68,7 @@ describe('boostPost', () => {
       messageData: { content: POST },
       operationType: 'contentBoost',
       // Буст ждёт блока в «песочных часах»: пост и сумма.
-      pending: { postId: POST, amount: 10 },
+      pending: { sender: 'PMyAddress', postId: POST, amount: 10 },
     })
   })
 

@@ -250,4 +250,43 @@ describe('useBackgroundPlayback: звук в фоне на Android', () => {
       wrapper.unmount()
     }
   )
+
+  it.each(['resume', 'unmount', 'changed'])(
+    'следующая запись ждет видимости страницы: %s',
+    async (action) => {
+      const onNativeAdvanced = vi.fn()
+      const src = ref('first')
+      const wrapper = mountPlayer({
+        onNativeAdvanced,
+        sourceUrl: () => src.value,
+        queueTail: () => [{ url: 'https://pt.example/next.m3u8', title: 'next' }],
+      })
+      isPlaying.value = true
+      await flushPromises()
+      appInBackground.value = true
+      await flushPromises()
+      isPlaying.value = false
+      hidden = true
+      m.stopNative.mockResolvedValueOnce({
+        active: true,
+        position: 3.5,
+        isPlaying: false,
+        index: 1,
+      } as never)
+      appInBackground.value = false
+      await flushPromises()
+      expect(onNativeAdvanced).not.toHaveBeenCalled()
+      if (action === 'unmount') wrapper.unmount()
+      if (action === 'changed') src.value = 'other'
+      hidden = false
+      document.dispatchEvent(new Event('visibilitychange'))
+      document.dispatchEvent(new Event('visibilitychange'))
+      await flushPromises()
+      if (action === 'resume') {
+        expect(onNativeAdvanced).toHaveBeenCalledExactlyOnceWith(1, 3.5, false)
+      } else expect(onNativeAdvanced).not.toHaveBeenCalled()
+      expect(video.play).not.toHaveBeenCalled()
+      if (action !== 'unmount') wrapper.unmount()
+    }
+  )
 })

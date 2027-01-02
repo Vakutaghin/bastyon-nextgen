@@ -8,11 +8,12 @@
     :data-multiple="multiple || undefined"
   >
     <button
-      v-bind="triggerAttrs"
+      v-bind="triggerAttrs()"
       :ref="setTrigger"
       type="button"
       class="ui-select__trigger"
       role="combobox"
+      :value="multiple || value == null ? undefined : String(value)"
       aria-haspopup="listbox"
       :aria-expanded="isOpen"
       :aria-controls="isOpen ? listId : undefined"
@@ -25,9 +26,9 @@
     >
       <span v-if="hasValue" class="ui-select__value">{{ display }}</span>
       <span v-else class="ui-select__placeholder">{{ placeholder }}</span>
-      <CaretDownOutlined class="ui-select__arrow" />
+      <ChevronDown aria-hidden="true" class="ui-select__arrow" />
     </button>
-    <UiPortal>
+    <Teleport :to="target">
       <SC_SelectPanel
         v-if="isOpen"
         :ref="setPanel"
@@ -48,6 +49,7 @@
             :key="String(option.value)"
             class="ui-select__option"
             role="option"
+            :data-value="option.value"
             :aria-selected="isSelected(option)"
             :aria-disabled="option.disabled ? 'true' : undefined"
             :data-active="index === activeIndex || undefined"
@@ -55,14 +57,19 @@
             @click="choose(index)"
           >
             <span class="ui-select__label">{{ option.label }}</span>
-            <CheckOutlined v-if="isSelected(option)" class="ui-select__check" />
+            <Check
+              :size="16"
+              aria-hidden="true"
+              v-if="isSelected(option)"
+              class="ui-select__check"
+            />
           </li>
         </ul>
         <div v-if="!options.length" class="ui-select__empty">
           {{ notFoundContent ?? t('common.noData') }}
         </div>
       </SC_SelectPanel>
-    </UiPortal>
+    </Teleport>
   </SC_Select>
 </template>
 
@@ -73,9 +80,9 @@
 // (role=listbox) > __option (aria-selected, aria-disabled, data-active) >
 // __label, __check; пустой — __empty. Атрибуты (id для <label for>,
 // aria-label, data-testid) — на поле, class — на корень.
-import { computed, useAttrs } from 'vue'
-import { CaretDownOutlined, CheckOutlined } from '@/components/icons'
-import UiPortal from '@/components/ui-core/ui-portal.vue'
+import { useAttrs } from 'vue'
+import { ChevronDown, Check } from '@lucide/vue'
+import { layerRoot } from '@/services/layers/layer-root'
 import { useElementRef } from '@/services/layers/trigger'
 import { t } from '@/i18n'
 import { useSelect } from './select'
@@ -96,12 +103,13 @@ const p = withDefaults(defineProps<SelectProps>(), {
 })
 const emit = defineEmits<SelectEmits>()
 const attrs = useAttrs()
+const target = layerRoot()
 
-const triggerAttrs = computed(() => {
+function triggerAttrs() {
   const rest: Record<string, unknown> = { ...attrs }
   delete rest.class
   return rest
-})
+}
 
 const { el: triggerEl, setRef: setTrigger } = useElementRef()
 const { el: panelEl, setRef: setPanel } = useElementRef()

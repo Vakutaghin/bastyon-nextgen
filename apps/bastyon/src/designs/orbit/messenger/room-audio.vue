@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import ListeningTools from '@/ui/listening/listening-tools.vue'
+import { MIN_DURATION } from '@/services/media/audio-positions'
 import { useI18n } from 'vue-i18n'
 import { Play, Pause, X } from '@lucide/vue'
 import { useVoicePlayer } from '@/features/messenger/room/use-voice-player'
@@ -7,6 +9,9 @@ import OrbitButton from '../controls/orbit-button.vue'
 const props = defineProps<{ message: Message }>()
 const { t } = useI18n()
 const {
+  currentTime,
+  duration,
+  seekTime,
   isPlaying,
   isLoading,
   hasError,
@@ -33,7 +38,14 @@ const {
       />
     </OrbitButton>
     <div class="wave" :ref="(el) => (container = el as HTMLElement)" @click="onSeekByClick"></div>
-    <small>{{ timeLabel }}</small>
+    <ListeningTools
+      v-if="duration >= MIN_DURATION"
+      :message-time="timeLabel"
+      :duration="duration"
+      :position="currentTime"
+      @seek="seekTime"
+    />
+    <small v-else>{{ timeLabel }}</small>
     <button
       v-if="showsPosition"
       type="button"

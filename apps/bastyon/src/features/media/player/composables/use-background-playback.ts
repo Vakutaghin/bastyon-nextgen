@@ -18,6 +18,7 @@ interface Options {
   hls: Ref<Hls | null>
   isPlaying: Ref<boolean>
   isAudio: Ref<boolean>
+  sleep?: import('../../use-sleep-timer').SleepTimer
   getMetadata: () => { title: string; artist?: string; artworkUrl?: string }
   /**
    * Ролик — из очереди (плейлист на странице поста): что играть после него.
@@ -27,6 +28,7 @@ interface Options {
   queueTail?: () => BackgroundMediaQueueItem[]
   sourceUrl?: () => string
   onNativeStart?: () => void
+  onNativePosition?: (seconds: number) => void
   /**
    * Вернулись, а ExoPlayer ушёл вперёд по очереди на `advanced` роликов:
    * открыть тот, на котором он остановился.
@@ -108,12 +110,12 @@ export function useBackgroundPlayback(opts: Options) {
   let nativeActive = false
   let disposed = false
   let handoff: HTMLVideoElement | undefined
-  let pendingResume = false
+  let pendingResume: (() => void) | undefined
   let generation = 0
 
   const cancelHandoff = () => {
     generation++
-    pendingResume = false
+    pendingResume = undefined
     handoff = undefined
     if (nativeActive && backgroundMediaController.owns(playerId.value)) {
       void BackgroundMedia.stopNative().catch(() => {})
@@ -133,12 +135,10 @@ export function useBackgroundPlayback(opts: Options) {
   // видимости, чтобы закрытие плеера отменяло и отложенный запуск.
   const resumeWhenVisible = () => {
     if (!pendingResume || document.hidden || appInBackground.value) return
-    pendingResume = false
-    if (handoff && currentHandoff(generation)) {
-      const video = handoff
-      cancelHandoff()
-      video.play().catch(() => {})
-    }
+    const resume = pendingResume
+    const current = currentHandoff(generation)
+    cancelHandoff()
+    if (current) resume()
   }
 
   /**
@@ -155,13 +155,13 @@ export function useBackgroundPlayback(opts: Options) {
 
   const startNative = (): boolean => {
     if (nativeActive) return true
-    if (!isAndroidNative || isAudio.value) return false
+    if (!isAndroidNative || (isAudio.value && !opts.sleep?.active.value)) return false
     const video = resolveVideo()
     const url = video ? nativeSource(video) : null
     if (!video || !url) return false
     const id = ++generation
     handoff = video
-    pendingResume = false
+    pendingResume = undefined
     nativeActive = true
     const payload = buildPayload()
     const tail = opts.queueTail?.() ?? []
@@ -169,6 +169,7 @@ export function useBackgroundPlayback(opts: Options) {
     opts.onNativeStart?.()
     BackgroundMedia.playNative({
       ...payload,
+      ...opts.sleep?.nativeOptions(),
       url,
       position: video.currentTime,
       isPlaying: true,
@@ -190,7 +191,7 @@ export function useBackgroundPlayback(opts: Options) {
     }).catch(() => {
       if (!currentHandoff(id)) return
       nativeActive = false
-      pendingResume = true
+      pendingResume = () => void video.play().catch(() => {})
       resumeWhenVisible()
     })
     return true
@@ -202,21 +203,30 @@ export function useBackgroundPlayback(opts: Options) {
     nativeActive = false
     const state = await BackgroundMedia.stopNative().catch(() => null)
     if (!currentHandoff(id)) return
-    if (state?.active && (state.index ?? 0) > 0 && opts.onNativeAdvanced) {
+    if (!state?.active) return
+    if (state.slept) opts.sleep?.cancel()
+    const index = state.index ?? 0
+    const position = state.position ?? 0
+    if (!Number.isInteger(index) || index < 0 || !Number.isFinite(position) || position < 0) {
       cancelHandoff()
-      opts.onNativeAdvanced(state.index!, state.position ?? 0, !!state.isPlaying)
+      return
+    }
+    if (index > 0) {
+      pendingResume = () => opts.onNativeAdvanced?.(index, position, !!state.isPlaying)
+      resumeWhenVisible()
       return
     }
     const video = resolveVideo()
-    if (!video || !state?.active) return
+    if (!video) return
     if (state.position !== undefined && Math.abs(video.currentTime - state.position) > 0.25) {
       video.currentTime = state.position
     }
+    if (state.position !== undefined) opts.onNativePosition?.(position)
     if (!state.isPlaying) {
       cancelHandoff()
       return
     }
-    pendingResume = true
+    pendingResume = () => void video.play().catch(() => {})
     resumeWhenVisible()
   }
 

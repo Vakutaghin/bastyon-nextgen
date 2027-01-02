@@ -27,13 +27,37 @@ export const SC_Rating = styled.div`
     width: 26px;
   }
 
+  .star.preview svg {
+    fill: currentColor;
+    fill-opacity: 0.3;
+  }
+
   .star:disabled {
     width: 19px;
   }
 
   .count {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
     padding: 0 7px;
     color: var(--ui-text-muted);
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .average {
+    color: var(--ui-text);
+    font-weight: 600;
+  }
+
+  @media (max-width: ${() => BREAKPOINTS.MOBILE}) {
+    .count {
+      flex-direction: column;
+      gap: 0;
+      line-height: 1.2;
+    }
   }
 
   @media (max-width: ${() => BREAKPOINTS.SMALL_MOBILE}) {
@@ -173,8 +197,7 @@ export const SC_Actions = styled.div`
 
   textarea,
   input[type='text'],
-  input[type='search'],
-  select {
+  input[type='search'] {
     border: 1px solid var(--ui-border);
     background: var(--ui-bg-control);
     font: inherit;

@@ -634,6 +634,7 @@ pub struct Driver {
     pub(crate) local_destinations: HashMap<[u8; 16], u8>,
     /// Latest explicit SINGLE announces to replay after shared-client reconnect.
     shared_announces: HashMap<[u8; 16], SharedAnnounceRecord>,
+    path_replies: std::collections::VecDeque<(InterfaceId, [u8; 16], [u8; 16], Instant)>,
     /// Shared local interfaces that went down and should replay announces on reconnect.
     shared_reconnect_pending: HashMap<InterfaceId, bool>,
     /// Hole-punch manager for direct P2P connections.
@@ -825,6 +826,7 @@ impl Driver {
             completed_proofs: HashMap::new(),
             local_destinations,
             shared_announces: HashMap::new(),
+            path_replies: Default::default(),
             shared_reconnect_pending: HashMap::new(),
             holepunch_manager: HolePunchManager::new(
                 vec![],

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import UiSelect from '@/ui/select'
 import { computed, ref, watch, nextTick, useTemplateRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { CalendarDays, ChevronUp, ChevronDown, X } from '@lucide/vue'
@@ -69,18 +70,19 @@ function pick() {
     <OrbitButton variant="ghost" :icon-label="t('messenger.listSearch.close')" @click="open = false"
       ><X :size="18"
     /></OrbitButton>
-    <select
+    <UiSelect
       v-if="group"
       class="wide"
       :aria-label="t('messenger.search.sender')"
       :value="searchSender || ''"
-      @change="roomSearch.setSender(($event.target as HTMLSelectElement).value || null)"
-    >
-      <option value="">{{ t('messenger.search.allSenders') }}</option>
-      <option v-for="m in members.filter((m) => m.membership === 'join')" :key="m.id" :value="m.id">
-        {{ m.name }}
-      </option>
-    </select>
+      @change="roomSearch.setSender(String($event) || null)"
+      :options="[
+        { value: '', label: t('messenger.search.allSenders') },
+        ...members
+          .filter((m) => m.membership === 'join')
+          .map((m) => ({ value: m.id, label: m.name })),
+      ]"
+    />
     <div v-if="searchActive" class="wide">
       <span class="grow" role="status" data-testid="chat-search-count">{{ searchCounter }}</span>
       <OrbitButton

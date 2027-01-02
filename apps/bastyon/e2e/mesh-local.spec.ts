@@ -1,3 +1,4 @@
+import { chooseOption } from './support/choose-option'
 import { test, expect } from '@playwright/test'
 import { useMockNode } from './support/mock-node'
 import { signInTestUser } from './support/designs'
@@ -19,9 +20,9 @@ for (const design of ['classic', 'orbit']) {
     await signInTestUser(page)
     await installTauriMock(page, new RnsBridge(page))
     await goTo(page, '/mesh?net=reticulum')
-    const select = page.locator('select').filter({ has: page.locator('option[value=server]') })
-    await expect(select).toHaveValue('tcp')
-    await select.selectOption('server')
+    const select = page.getByRole('combobox', { name: 'TCP', exact: true })
+    await expect(select).toHaveJSProperty('value', 'tcp')
+    await chooseOption(select, 'server')
     const enable = page.getByRole('button', { name: 'Включить сервер' })
     const ip = page.getByLabel('IPv4 этого устройства')
     await ip.fill('0.0.0.0')
@@ -30,7 +31,7 @@ for (const design of ['classic', 'orbit']) {
     await enable.click()
     const address = page.getByText('192.168.1.5:4242', { exact: true })
     await expect(address).toBeVisible()
-    await select.selectOption('modem')
+    await chooseOption(select, 'modem')
     const modem = page.getByLabel('Адрес радио')
     await expect(modem).toHaveValue('')
     await modem.fill('192.168.1.6')

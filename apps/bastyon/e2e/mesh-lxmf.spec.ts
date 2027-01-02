@@ -1,3 +1,4 @@
+import { chooseOption } from './support/choose-option'
 import { test, expect, type Page } from '@playwright/test'
 import { useMockNode } from './support/mock-node'
 import { DATA, signIn, goTo, installTauriMock, RnsBridge } from './support/mock-mesh'
@@ -389,8 +390,8 @@ for (const design of ['classic', 'orbit']) {
       }, full)
     await setFull(false)
     const format = page.getByTestId('lxmf-codec')
-    await expect(format).toHaveValue('opus')
-    await format.selectOption({ label: 'Codec2 2400' })
+    await expect(format).toHaveJSProperty('value', 'opus')
+    await chooseOption(format, { label: 'Codec2 2400' })
     const mic = page.getByRole('button', { name: 'Записать голосовое', exact: true })
     const idle = () =>
       page.evaluate(
@@ -402,7 +403,7 @@ for (const design of ['classic', 'orbit']) {
     await expect.poll(idle).toBe(0)
     expect(rns.sent).toHaveLength(0)
     await setFull(true)
-    await format.selectOption({ label: 'Codec2 2400' })
+    await chooseOption(format, { label: 'Codec2 2400' })
     await mic.click()
     await expect(page.getByText(/● 0:0[1-9] \/ 2:00/)).toBeVisible()
     await page.getByRole('button', { name: 'Отправить голосовое', exact: true }).click()

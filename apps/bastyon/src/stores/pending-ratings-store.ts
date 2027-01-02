@@ -4,7 +4,7 @@ import { useAuthStore } from '@/stores'
 import { usePostsStore } from '@/stores/posts-store'
 import { rpcEndpoints, isOfflineNow } from '@nextgen/pocketnet/network'
 import { rpcCallArrayWithAuth } from '@/helpers/api/request'
-import { calculateRatingUpdate } from '@/helpers/common/rating-calculator'
+import { calculateRatingUpdate, parsePostRating } from '@/helpers/common/rating-calculator'
 import type { GetPageScore } from '@/types/rpc-responses/get-page-scores'
 import { isMobileAppInBackground, onAppForeground } from '@/helpers/common/app-foreground'
 
@@ -185,34 +185,24 @@ export const usePendingRatingsStore = defineStore('pendingRatings', {
         })
 
         if (address !== auth.getUserAddress || this.initedForAddress !== address) return
-        arr.forEach((entry) => {
-          const postId = entry.posttxid
-          const val = Number(entry.value)
+        const requested = new Set(postIds)
+        for (const entry of arr) {
+          const postId = entry?.posttxid
+          const val = parsePostRating(entry?.value)
+          if (!postId || !val || !requested.delete(postId) || !this.items.has(postId)) continue
 
-          // Check if postId matches and val is a valid number (including 0)
-          if (postId && this.items.has(postId) && !isNaN(val)) {
-            this.markConfirmed(postId)
-
-            // Update posts store
-            // Try to find post by txid (which is what we have as postId)
-            // Use updatePost which now handles txid lookup internally via txidMap
-            const post = postsStore.getPostByShareId(postId)
-
-            if (post) {
-              const update = calculateRatingUpdate(
-                post.myVal || 0,
-                val,
-                post.scoreSum || 0,
-                post.scoreCnt || 0
-              )
-
-              // Delegate update to postsStore action (avoids direct state mutation)
-              postsStore.updatePost(postId, { ...update })
-            } else {
-              console.warn('[PendingRatings] Post not found in store for update:', postId)
-            }
-          }
-        })
+          await this.markConfirmed(postId)
+          if (address !== auth.getUserAddress || this.initedForAddress !== address) return
+          const post = postsStore.getPostByShareId(postId)
+          if (!post) continue
+          const update = calculateRatingUpdate(
+            parsePostRating(post.myVal) ?? 0,
+            val,
+            post.scoreSum || 0,
+            post.scoreCnt || 0
+          )
+          postsStore.updatePost(postId, { ...update })
+        }
 
         await postRatingPendingAPI.cleanupExpired()
         const now = Date.now()

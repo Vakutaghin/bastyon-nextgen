@@ -82,8 +82,19 @@
         </SC_RepostOriginalAuthor>
 
         <!-- На телефоне картинки и ролик — во всю ширину карточки (--post-bleed). -->
+        <ArticleHeading
+          v-if="cover && decodedTitle"
+          class="post-cover"
+          :image="cover"
+          :title="decodedTitle"
+        >
+          <h2 dir="auto">
+            <a v-if="opensArticle" :href="postHref" @click.prevent="openPost">{{ decodedTitle }}</a>
+            <template v-else>{{ decodedTitle }}</template>
+          </h2>
+        </ArticleHeading>
         <SC_PostMedia
-          v-if="hasMedia && (!audios.length || post.images?.length)"
+          v-else-if="hasMedia && (!audios.length || post.images?.length)"
           data-testid="post-media"
         >
           <PostCardImages
@@ -99,6 +110,7 @@
             :video-url="post.videoUrl"
             :autoplay="autoplayVideo || prefs.videoAutoplay"
             :is-audio="post.type === 'audio'"
+            :audio-id="post.type === 'audio' ? postId : ''"
             :chapters="chapters"
             :title="decodedTitle || post.author?.name || 'Bastyon'"
             :artist="post.author?.name || ''"
@@ -109,8 +121,16 @@
           <PostCardVideoPlaceholder v-else />
         </SC_PostMedia>
 
+        <VideoDetails
+          class="post-video-details"
+          v-if="hasVideoDetails"
+          :views="viewsLabel"
+          :compact="!showFull && !inModal && viewsCount ? formatCompact(viewsCount) : undefined"
+          :qualities="downloadQualities"
+          :post="canDownload ? post : undefined"
+        />
         <SC_PostTitle
-          v-if="decodedTitle"
+          v-if="decodedTitle && !cover"
           :class="{ 'opens-post': opensArticle }"
           @click="opensArticle && openPost()"
         >
@@ -287,7 +307,7 @@
           </SC_PostActionBtn>
 
           <SC_PostViews
-            v-if="viewsCount"
+            v-if="viewsCount && !hasVideoDetails"
             :title="viewsLabel"
             :aria-label="viewsLabel"
             data-testid="post-views"
@@ -311,7 +331,9 @@
 </template>
 
 <script setup lang="ts">
-import { nextTick, ref } from 'vue'
+import ArticleHeading from '@/ui/article/article-heading.vue'
+import VideoDetails from '@/ui/video-details/video-details.vue'
+import { computed, nextTick, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
   DeleteOutlined,
@@ -446,9 +468,11 @@ const {
   handleSeekTimecode,
   visiblePreviewItems,
   canDownload,
+  downloadQualities,
   viewsCount,
   viewsLabel,
   isRepost,
+  cover,
   hasMedia,
   repostAuthorName,
   restriction,
@@ -461,6 +485,9 @@ const {
   openPost,
   originalAuthorFormattedTime,
 } = usePostCard(props, (id) => emit('deleted', id))
+const hasVideoDetails = computed(
+  () => props.post.type === 'video' && !!props.post.videoUrl && !props.post.images?.length
+)
 function setPlayer(value: unknown) {
   videoPlayerRef.value = value as typeof videoPlayerRef.value
 }

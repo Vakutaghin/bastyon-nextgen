@@ -133,8 +133,11 @@ test('«Сведения о приложении»: окно между стро
     { dm: DM, partner: mx(SUPP), address: SUPP }
   )
 
-  await page.getByRole('button', { name: 'Отправить сведения о приложении' }).click()
-  const dialog = page.getByRole('dialog', { name: 'Отправить сведения о приложении?' })
+  await page
+    .getByTestId('message-list')
+    .getByRole('button', { name: 'Передать анонимную диагностическую информацию' })
+    .click()
+  const dialog = page.getByRole('dialog', { name: 'Анонимная диагностика для поддержки' })
   await expect(dialog.locator('pre')).toBeVisible({ timeout: 15_000 })
   await expect(dialog).toContainText(/bastyon-report-.*\.json/)
   const send = dialog.getByRole('button', { name: 'Отправить' })

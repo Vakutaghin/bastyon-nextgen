@@ -166,3 +166,24 @@ describe('audio route', () => {
     )
   })
 })
+
+it('passes only the selected relay to the session pool without putting its URL in diagnostics', async () => {
+  const [selected, local, remote] = pair('apair', 'relay', 'host')
+  const url = 'turn:relay.test:443?transport=tcp'
+  const pc = {
+    iceConnectionState: 'connected',
+    getStats: async () =>
+      report(
+        transport('a'),
+        selected!,
+        { ...local, url },
+        { ...remote, url: 'private' },
+        ...pair('other', 'relay', 'host')
+      ),
+  } as unknown as RTCPeerConnection
+  const observe = vi.fn()
+  const metrics: AudioMetrics = { sending: {}, receiving: {} }
+  const routes = await readAudioCallRoutes(pc, metrics, observe)
+  expect(observe).toHaveBeenCalledExactlyOnceWith(url)
+  expect(JSON.stringify({ routes, metrics })).not.toContain('relay.test')
+})

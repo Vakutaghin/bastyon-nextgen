@@ -35,7 +35,8 @@ export interface ActivePlayerHandle {
 }
 
 const platform = Capacitor.getPlatform()
-export const isAndroidNative = platform === 'android'
+export const isAndroidNative =
+  platform === 'android' && Capacitor.isPluginAvailable('BackgroundMedia')
 
 /**
  * Приложение свёрнуто или экран погашен (Android). Capacitor сообщает об этом

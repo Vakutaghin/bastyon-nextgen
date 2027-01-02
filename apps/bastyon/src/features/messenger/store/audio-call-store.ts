@@ -14,6 +14,9 @@ import { useMicrophoneActivityStore } from '@/stores/microphone-activity-store'
 import { TOR_ENABLED_KEY } from '@/helpers/tor/tor-gate'
 import { useCallAccess } from '../services/audio-call/use-call-access'
 import { useCallLog, outcome } from '../services/audio-call/use-call-log'
+import { useCallDiagnostics, type CallDiagnostics } from '../services/audio-call/diagnostics'
+import { createTurnPool, watchNetworkChange } from '../services/audio-call/turn-pool'
+import { watchMediaFlow, watchRecovery } from '../services/audio-call/recovery'
 import { useCallMonitor } from '../services/audio-call/use-call-monitor'
 import { chatUserName } from '../helpers'
 import { useAndroidCallOutputs, useAndroidCallService } from '../services/audio-call/android'
@@ -48,7 +51,14 @@ export const useAudioCallStore = defineStore('audioCall', () => {
   const activity = useMicrophoneActivityStore()
   const recording = computed(() => activity.recording)
   const incoming = ref(false)
-  const delivery = useEndDelivery()
+  const diagnostics = useCallDiagnostics()
+  const pool = createTurnPool()
+  let recovery: ReturnType<typeof watchRecovery> | undefined
+  const summaries = new WeakMap<MatrixCall, CallDiagnostics>()
+  const delivery = useEndDelivery((failedCall) => {
+    const data = summaries.get(failedCall)
+    if (data) data.endUndelivered = true
+  })
   const remoteStatus = ref<DeviceStatus>()
   const waitingName = ref('')
   const retryInvite = shallowRef<MatrixEvent>()
@@ -74,6 +84,8 @@ export const useAudioCallStore = defineStore('audioCall', () => {
     const current = call.value
     if (!current) return
     if (immediate) {
+      const data = summaries.get(current)
+      if (data && data.result === 'active') data.result = 'policy'
       // A policy change also invalidates any streams cached by this client.
       current.peerConn?.close()
       client.value?.getMediaHandler().stopAllStreams()
@@ -127,14 +139,46 @@ export const useAudioCallStore = defineStore('audioCall', () => {
             if (call.value === next && !started && !answering.value)
               next.hangup(CallErrorCode.InviteTimeout, false)
           }, remaining)
+    const data = diagnostics.begin()
+    summaries.set(next, data)
+    const flow = watchMediaFlow(() => {
+      if (call.value === next) recovery?.stalled()
+    })
     const monitor = stats.watchConnection(
       update,
       () => {
         mic.sync()
+        if (mic.micLost.value) data.microphoneLost = true
         if (started) elapsed.value = Math.floor((Date.now() - started) / 1000)
       },
-      () => phase.value === 'connected'
+      () => phase.value === 'connected',
+      (paths, sample) => {
+        data.metrics.sample(paths, sample)
+        flow(sample)
+      },
+      (url) => recovery?.selectedRelay(url)
     )
+    const attach = (pc: RTCPeerConnection) => {
+      if (call.value !== next || !client.value) return
+      monitor.attach(pc)
+      recovery?.stop()
+      recovery = watchRecovery(
+        pc,
+        client.value,
+        !inbound,
+        data,
+        (cause) => {
+          if (call.value !== next || next.callHasEnded()) return
+          data.result = cause
+          if (cause === 'iceTimeout') result = 'failed'
+          next.hangup(
+            cause === 'iceTimeout' ? CallErrorCode.IceFailed : CallErrorCode.UserHangup,
+            false
+          )
+        },
+        pool
+      )
+    }
     // Matrix hold disables the sender track independently of the user's microphone mute.
     let heldForPhone = false
     const syncPhoneHold = () => {
@@ -188,6 +232,10 @@ export const useAudioCallStore = defineStore('audioCall', () => {
             remoteStatus.value === 'busy' || remoteStatus.value === 'unavailable'
               ? remoteStatus.value
               : 'noAnswer'
+        if (data.result === 'active') {
+          data.result =
+            final === 'failed' || final === 'micError' ? final : started ? 'ended' : 'unanswered'
+        }
         notice.value = final
         log.add({
           room: next.roomId,
@@ -230,15 +278,17 @@ export const useAudioCallStore = defineStore('audioCall', () => {
     next.on(CallEvent.Error, failure)
     next.on(CallEvent.State, update)
     next.on(CallEvent.FeedsChanged, feeds)
-    next.on(CallEvent.PeerConnectionCreated, monitor.attach)
+    next.on(CallEvent.PeerConnectionCreated, attach)
 
     release = () => {
       stopPhoneHold()
+      recovery?.stop()
+      recovery = undefined
       monitor.stop()
       clearTimeout(expires)
       next.off(CallEvent.State, update)
       next.off(CallEvent.FeedsChanged, feeds)
-      next.off(CallEvent.PeerConnectionCreated, monitor.attach)
+      next.off(CallEvent.PeerConnectionCreated, attach)
       // An outstanding getUserMedia promise may still reject and emit 'error'.
       // Its listener must no longer touch the following call.
       next.off(CallEvent.Error, failure)
@@ -264,6 +314,11 @@ export const useAudioCallStore = defineStore('audioCall', () => {
     const invites = pendingInvites(c)
     queue = invites
     const detachDelivery = delivery.bind(c)
+    const detachDiagnostics = diagnostics.bind(c)
+    const offNetwork = watchNetworkChange(() => {
+      pool.clear()
+      recovery?.networkChanged()
+    })
     const onDevice = (event: MatrixEvent) => {
       const active = call.value
       if (!active || incoming.value || phase.value !== 'outgoing') return
@@ -377,6 +432,9 @@ export const useAudioCallStore = defineStore('audioCall', () => {
       release()
       notice.value = null
       pendingRoom.value = ''
+      offNetwork()
+      pool.clear()
+      detachDiagnostics()
       log.clear()
       client.value = null
       unbind = () => {}

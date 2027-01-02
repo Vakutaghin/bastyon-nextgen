@@ -11,6 +11,8 @@ export type ConnectionMode = 'auto' | 'proxy' | 'direct'
 /** Чем идут запросы прямо сейчас. */
 export type ConnectionRoute = 'proxy' | 'direct'
 
+export type RouteReason = 'proxySlow' | 'proxyFailed' | 'recovered' | 'unreachable'
+
 export const connectionState = reactive({
   matrixLogin: null as null | number | 'network',
   matrixMedia: null as null | number | 'network',
@@ -20,6 +22,10 @@ export const connectionState = reactive({
   route: null as ConnectionRoute | null,
   /** Ноды, готовые отвечать напрямую. */
   nodes: 0,
+  reason: null as RouteReason | null,
+  probes: 0,
+  answered: 0,
+  firstMs: null as number | null,
   /** Нода, к которой идут запросы, `IP`. */
   node: null as string | null,
   /** Идёт выбор нод. */

@@ -52,3 +52,22 @@ it('uses memory when IndexedDB hangs and closes a late open', async () => {
     vi.useRealTimers()
   }
 })
+
+it('bounds TURN lookup even if the body stalls or the transport ignores cancellation', async () => {
+  vi.useFakeTimers()
+  try {
+    for (const read of [
+      async () => new Response(new ReadableStream()),
+      () => new Promise<Response>(() => {}),
+    ]) {
+      const fetch = sessionFetch(read, new AbortController().signal)
+      const timedOut = expect(fetch('/_matrix/client/v3/voip/turnServer')).rejects.toMatchObject({
+        name: 'AbortError',
+      })
+      await vi.advanceTimersByTimeAsync(5000)
+      await timedOut
+    }
+  } finally {
+    vi.useRealTimers()
+  }
+})

@@ -1488,6 +1488,57 @@ fn build_announce_packet(identity: &Identity) -> Vec<u8> {
 }
 
 #[test]
+fn local_path_response_is_signed_scoped_and_rate_limited() {
+    let mut driver = new_test_driver();
+    let (first, sent) = MockWriter::new();
+    let (second, other) = MockWriter::new();
+    let iface = InterfaceId(1);
+    register_test_generic_interface(&mut driver, 1, "radio");
+    register_test_generic_interface(&mut driver, 2, "tcp");
+    driver.interfaces.get_mut(&iface).unwrap().writer = Box::new(first);
+    driver.interfaces.get_mut(&InterfaceId(2)).unwrap().writer = Box::new(second);
+    let identity = Identity::new(&mut OsRng);
+    let dest =
+        rns_core::destination::destination_hash("lxmf", &["delivery"], Some(identity.hash()));
+    let request = [dest, [7; 16]].concat();
+    driver
+        .local_destinations
+        .insert(dest, constants::DESTINATION_SINGLE);
+    driver
+        .engine
+        .register_destination(dest, constants::DESTINATION_SINGLE);
+    driver.answer_local_path(&request, iface); // no published announce yet
+    driver.shared_announces.insert(
+        dest,
+        SharedAnnounceRecord {
+            name_hash: rns_core::destination::name_hash("lxmf", &["delivery"]),
+            identity_prv_key: identity.get_private_key().unwrap(),
+            app_data: Some(b"lab".to_vec()),
+        },
+    );
+    driver.answer_local_path(&dest, iface); // tag missing
+    driver.answer_local_path(&[dest, [1; 16], [2; 16], [0; 16]].concat(), iface);
+    assert!(sent.lock().unwrap().is_empty());
+    driver.answer_local_path(&request, iface);
+    driver.answer_local_path(&request, iface);
+    driver.answer_local_path(&[dest, [8; 16]].concat(), iface);
+    assert!(other.lock().unwrap().is_empty());
+    driver.answer_local_path(&request, InterfaceId(2));
+    driver.answer_local_path(&request, InterfaceId(2));
+    assert_eq!(other.lock().unwrap().len(), 1);
+    let frames = sent.lock().unwrap();
+    assert_eq!(frames.len(), 1);
+    let packet = RawPacket::unpack(&frames[0]).unwrap();
+    assert_eq!(packet.context, constants::CONTEXT_PATH_RESPONSE);
+    assert_eq!(packet.destination_hash, dest);
+    let data = AnnounceData::unpack(&packet.data, false).unwrap();
+    assert_eq!(
+        data.validate(&dest).unwrap().app_data,
+        Some(b"lab".to_vec())
+    );
+}
+
+#[test]
 fn cold_start_counts_remote_announces_and_still_limits_bursts() {
     let mut driver = new_test_driver();
     register_test_generic_interface(&mut driver, 1, "relay");

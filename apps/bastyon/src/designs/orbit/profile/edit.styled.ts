@@ -55,8 +55,7 @@ export const SC_Editor = styled.div`
     font-weight: 560;
   }
 
-  textarea,
-  select {
+  textarea {
     width: 100%;
     min-width: 0;
     min-height: var(--orbit-target);
@@ -66,9 +65,6 @@ export const SC_Editor = styled.div`
     padding: 10px 14px;
     font-size: 1rem;
     font-weight: 450;
-  }
-
-  textarea {
     line-height: 1.45;
     resize: vertical;
   }

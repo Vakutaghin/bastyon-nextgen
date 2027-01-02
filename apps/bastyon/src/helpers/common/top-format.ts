@@ -28,6 +28,9 @@ export function formatTopReputation(value: unknown): string {
 export const formatTopCount = (value: number): string =>
   numberFormat({ notation: 'compact', maximumFractionDigits: 1 }).format(value)
 
+export const formatRating = (value: number): string =>
+  numberFormat({ minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(value)
+
 /** Год регистрации из `regdate` профиля (секунды); 0 — неизвестен. */
 export function registrationYear(regdate: number | undefined): number {
   return regdate && regdate > 0 ? new Date(regdate * 1000).getFullYear() : 0

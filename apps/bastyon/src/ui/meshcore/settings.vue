@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import UiSelect from '@/ui/select'
 import { useMcSettings } from '@/features/mesh/use-mc-settings'
 import { SC_Tools } from '../meshtastic/tools.styled'
 const {
@@ -29,12 +30,15 @@ const {
         <small>{{ t('mesh.mc.region') }}</small>
         <label
           >{{ t('mesh.mt.device.preset') }}
-          <select v-model="preset" @change="apply" :disabled="saving">
-            <option value="">-</option>
-            <option v-for="p in presets" :key="p[0]" :value="p[0]">
-              {{ p[0] }} / {{ p[1] }} MHz
-            </option>
-          </select>
+          <UiSelect
+            v-model:value="preset"
+            @change="apply"
+            :disabled="saving"
+            :options="[
+              { value: '', label: '-' },
+              ...presets.map(([value, freq]) => ({ value, label: value + ' / ' + freq + ' MHz' })),
+            ]"
+          />
         </label>
         <div class="grid">
           <label v-for="[k, label, min, max, step] in fields" :key="k"

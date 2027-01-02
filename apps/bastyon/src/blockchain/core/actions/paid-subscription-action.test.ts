@@ -57,7 +57,7 @@ describe('payForSubscription', () => {
       hex: 'beef',
       messageData: { m: 1 },
       operationType: 'transaction',
-      pending: { kind: 'paidSubscription', address: 'PAuthor', amount: 55 },
+      pending: { sender: 'PMyAddress', kind: 'paidSubscription', address: 'PAuthor', amount: 55 },
     })
   })
 

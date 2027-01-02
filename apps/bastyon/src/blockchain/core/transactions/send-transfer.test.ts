@@ -79,7 +79,7 @@ describe('sendTransfer', () => {
       hex: 'HEX',
       messageData: { m: 1 },
       operationType: 'transaction',
-      pending: { address: 'TO', amount: 2 },
+      pending: { sender: 'FROM', address: 'TO', amount: 2 },
     })
   })
 

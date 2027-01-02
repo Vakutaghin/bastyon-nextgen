@@ -498,6 +498,12 @@ impl Driver {
                         entry.stats.outgoing_path_request_samples(),
                     );
                 }
+                // rns-core 0.1.13 deliberately leaves local replies to the driver.
+                if packet.flags.packet_type == rns_core::constants::PACKET_TYPE_DATA
+                    && packet.flags.destination_type == rns_core::constants::DESTINATION_PLAIN
+                {
+                    self.answer_local_path(&packet.data, receiving_interface);
+                }
                 let actions =
                     self.engine
                         .handle_path_request(&packet.data, receiving_interface, now);

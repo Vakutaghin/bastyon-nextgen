@@ -147,7 +147,7 @@ describe('donateToAuthor', () => {
     expect(seen).toHaveBeenCalledWith({
       txid,
       operationType: 'transaction',
-      meta: { kind: 'donate', address: AUTHOR, amount: 0.5 },
+      meta: { sender: ME, kind: 'donate', address: AUTHOR, amount: 0.5 },
     })
   })
 

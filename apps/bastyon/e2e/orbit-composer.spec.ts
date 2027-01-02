@@ -1,4 +1,5 @@
-import { checkMarkdownPaste } from './support/composer-markdown'
+import { chooseOption } from './support/choose-option'
+import { checkArticleTools, checkMarkdownPaste } from './support/composer-markdown'
 import { skipWithoutWebKitMedia } from './support/webkit-media'
 import { test, expect, type Page, type Locator } from '@playwright/test'
 import { useMockNode } from './support/mock-node'
@@ -226,8 +227,8 @@ test('Профиль, полная страница, возврат и отло�
   await expect(page).toHaveURL(/#\/compose$/)
   await editor.locator('textarea').fill('Собираемся в поход #лес ')
   await options(editor).click()
-  await editor.getByLabel('Видимость').selectOption('1')
-  await editor.getByLabel('Язык').selectOption('en')
+  await chooseOption(editor.getByRole('combobox', { name: 'Видимость' }), '1')
+  await chooseOption(editor.getByRole('combobox', { name: 'Язык' }), 'en')
   const date = editor.locator('input[type=datetime-local]')
   await date.fill('2038-01-12T15:30')
   const time = await date.evaluate(
@@ -294,7 +295,7 @@ test('Комментарий из быстрого репоста перенос
   await expect(button(editor, 'Добавить изображения')).toBeVisible()
   await expect(button(editor, 'Загрузить видео или аудио')).toHaveCount(0)
   await options(editor).click()
-  await editor.getByLabel('Язык').selectOption('de')
+  await chooseOption(editor.getByRole('combobox', { name: 'Язык' }), 'de')
   await fits(editor)
   await button(editor, 'Репостнуть').click()
   await expect(editor).toHaveCount(0)
@@ -319,11 +320,27 @@ test('Статья, блоки и восстановление после зак
   await expect(body.locator('h2')).toHaveText('День первый')
   await page.keyboard.press('Enter')
   await page.keyboard.insertText('Поход начался')
+  const cover = editor.getByTestId('article-heading').locator('img')
+  await editor.locator('.article-title').evaluate((el) => {
+    const data = new DataTransfer()
+    const png = atob(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='
+    )
+    data.items.add(
+      new File([Uint8Array.from(png, (c) => c.charCodeAt(0))], 'cover.png', { type: 'image/png' })
+    )
+    el.dispatchEvent(
+      new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: data })
+    )
+  })
+  await expect(cover).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(editor).toHaveCount(0)
   await create(page).click()
   await expect(body.locator('h2')).toHaveText('День первый')
   await expect(body).toContainText('Поход начался')
+  await expect(cover).toBeVisible()
+  await button(editor, 'Удалить обложку').click()
   await editor.getByPlaceholder(/Добавьте теги/).fill('лес')
   await button(editor, 'Опубликовать').click()
   await expect(editor).toHaveCount(0)
@@ -452,8 +469,40 @@ test('Две аудиозаписи, переименование, порядо�
   expect(await sent(page)).toMatchObject({ url: 'peertube://video.example.org/part-2/audio' })
 })
 
+test('Обложка, импорт Markdown и предпросмотр статьи', async ({ page }) => {
+  test.setTimeout(90_000)
+  const editor = await setup(page)
+  await create(page).click()
+  await checkArticleTools(editor)
+})
+
 test('Вставка Markdown в пост и статью', async ({ page }) => {
   const editor = await setup(page)
   await create(page).click()
   await checkMarkdownPaste(editor)
+})
+
+test.describe('Списки на узком экране', () => {
+  test.use({ hasTouch: true })
+  test('выбор языка касанием и закрытие списка без выхода из редактора', async ({ page }) => {
+    const editor = await setup(page, 320, owner)
+    await create(page).tap()
+    await options(editor).tap()
+    const language = editor.getByRole('combobox', { name: 'Язык' })
+    await language.tap()
+    const list = page.getByRole('listbox', { name: 'Язык' })
+    await expect(list).toBeInViewport({ ratio: 1 })
+    await list.getByRole('option', { name: 'English', exact: true }).tap()
+    await expect(language).toHaveText('English')
+    await expect(list).toBeHidden()
+    await language.tap()
+    await expect(list.getByRole('option', { name: 'English', exact: true })).toHaveAttribute(
+      'aria-selected',
+      'true'
+    )
+    await language.press('Escape')
+    await expect(list).toBeHidden()
+    await expect(editor).toBeVisible()
+    await fits(editor)
+  })
 })

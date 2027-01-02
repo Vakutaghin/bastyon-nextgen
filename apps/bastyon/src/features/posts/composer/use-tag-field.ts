@@ -51,11 +51,6 @@ export function useTagField(props: TagFieldProps, emit: TagFieldEvents) {
       }
     })
   })
-  function chooseCategory(e: Event) {
-    const el = e.target as HTMLSelectElement
-    addCategory(el.value)
-    el.value = ''
-  }
   function addCategory(id: string) {
     const choice = choices.value.find((c) => c.id === id)
     if (!choice?.available || props.disabled) return
@@ -222,7 +217,6 @@ export function useTagField(props: TagFieldProps, emit: TagFieldEvents) {
     open,
     onBlur,
     choices,
-    chooseCategory,
     suggestions,
     activeIndex,
     select,

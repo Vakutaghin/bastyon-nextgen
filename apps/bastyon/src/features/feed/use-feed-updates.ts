@@ -3,6 +3,7 @@ import type { GetHierarchicalStripPost } from '@/types/rpc-responses/get-hierarc
 import { extractPostsFromResponse, type AdaptedPost } from '@/composables/use-feed'
 import { useAuthStore } from '@/blockchain/store/auth-store'
 import { useFiltersStore } from '@/stores/filters-store'
+import { isAppHidden, onAppForeground } from '@/helpers/common/app-foreground'
 import { wsService } from '@/blockchain/ws'
 import { collectVisible, toFeedResponse } from '@/composables/helpers/feed-pager'
 import type { createFeedPages } from './feed-pages'
@@ -40,6 +41,7 @@ export function useFeedUpdates({
   const authStore = useAuthStore()
   const filtersStore = useFiltersStore()
   let disposed = false
+  const inactive = () => disposed || !enabled || isAppHidden()
   // Счётчик новых постов сверху ленты (lentaunseen-lite): фоновая проверка головы
   // ленты vs отображаемой; пилюля «новые посты» в content-feed.
   const newPostsCount = ref<number>(0)
@@ -109,19 +111,24 @@ export function useFeedUpdates({
    * уже показанный. Высота — текущая (0): у первой страницы она прежняя, и
    * постов новее неё нода бы не отдала. Ленту не меняет.
    */
-  async function collectNewPosts(maxPages: number): Promise<NewPosts> {
+  async function collectNewPosts(maxPages: number, generation: number): Promise<NewPosts | null> {
     const known = new Set(allPosts.value.map((p) => String(p.id)))
     const result: NewPosts = { posts: [], contents: [], complete: true }
     // Без прыжка через перерыв: за ним старые посты, а не новые.
     const source = openPageSource(true)
     const keep = visibleFilter()
+    const collected = new Set<string>()
     let cursor = ''
     for (let i = 0; i < maxPages; i++) {
       // Скрытые порогом репутации — не новые; лишних страниц ради них не берём.
       const page = await collectVisible(source, cursor, keep, 1)
+      if (inactive() || generation !== feedGeneration.value) return null
       const list = extractPostsFromResponse(toFeedResponse(page))
       for (const post of list) {
-        if (known.has(String(post.id))) return result
+        const id = String(post.id)
+        if (known.has(id)) return result
+        if (collected.has(id)) continue
+        collected.add(id)
         result.posts.push(post)
       }
       result.contents.push(...page.posts)
@@ -142,17 +149,17 @@ export function useFeedUpdates({
   // пилюлю там никто не видит, а телефон тратит сеть и батарею.
   const NEW_POSTS_MIN_GAP = 60_000
   const checkForNewPosts = async (): Promise<void> => {
-    if (liveMode.value || !enabled || isLoading.value || isLoadingMore.value) return
+    if (liveMode.value || isLoading.value || isLoadingMore.value) return
     // Сохранённая лента — не голова сети: новые посчитаются после свежей загрузки.
     if (savedAt.value !== null) return
-    if (typeof document !== 'undefined' && document.hidden) return
+    if (inactive()) return
     if (Date.now() - lastNewPostsCheck < NEW_POSTS_MIN_GAP) return
     if (!allPosts.value.length || !headCheckDue()) return
     const generation = feedGeneration.value
     lastNewPostsCheck = Date.now()
     try {
-      const fresh = await collectNewPosts(1)
-      if (disposed || generation !== feedGeneration.value || liveMode.value) return
+      const fresh = await collectNewPosts(1, generation)
+      if (!fresh || inactive() || generation !== feedGeneration.value || liveMode.value) return
       newPostsCount.value = fresh.posts.length
       newPostsMore.value = !fresh.complete
     } catch {
@@ -161,16 +168,16 @@ export function useFeedUpdates({
   }
 
   const checkLive = async (): Promise<void> => {
-    if (!liveMode.value || !enabled || liveChecking || isLoading.value) return
+    if (!liveMode.value || liveChecking || isLoading.value) return
     if (savedAt.value !== null) return
-    if (typeof document !== 'undefined' && document.hidden) return
+    if (inactive()) return
     if (!allPosts.value.length || !headCheckDue()) return
     const generation = feedGeneration.value
     liveChecking = true
     lastLiveCheck = Date.now()
     try {
-      const fresh = await collectNewPosts(LIVE_MAX_PAGES)
-      if (disposed || generation !== feedGeneration.value || !liveMode.value) return
+      const fresh = await collectNewPosts(LIVE_MAX_PAGES, generation)
+      if (!fresh || inactive() || generation !== feedGeneration.value || !liveMode.value) return
       if (!fresh.complete) {
         newPostsCount.value = fresh.posts.length
         newPostsMore.value = true
@@ -178,8 +185,9 @@ export function useFeedUpdates({
       }
       if (!fresh.posts.length) return
       await fetchAndMergeRepostOriginals(fresh.posts, fresh.contents)
+      if (inactive() || generation !== feedGeneration.value || !liveMode.value) return
       await preloadLastCommentAuthors(fresh.contents)
-      if (disposed || generation !== feedGeneration.value || !liveMode.value) return
+      if (inactive() || generation !== feedGeneration.value || !liveMode.value) return
       // Пока шла догрузка, лента могла получить те же посты другим путём.
       const shown = new Set(allPosts.value.map((p) => String(p.id)))
       const added = fresh.posts.filter((p) => !shown.has(String(p.id)))
@@ -206,13 +214,14 @@ export function useFeedUpdates({
     liveMode,
     (on) => {
       stopLive()
-      if (!on || typeof window === 'undefined') return
+      if (!enabled || !on || typeof window === 'undefined') return
       resetCount()
       // Таймер — запасной путь: только если по блоку давно не спрашивали.
       liveTimer = setInterval(() => {
         if (Date.now() - lastLiveCheck >= LIVE_INTERVAL - 1_000) void checkLive()
       }, LIVE_INTERVAL)
       stopBlockWatch = wsService.on('block', () => {
+        if (inactive()) return
         if (liveBlockTimer) clearTimeout(liveBlockTimer)
         liveBlockTimer = setTimeout(() => {
           liveBlockTimer = null
@@ -226,7 +235,7 @@ export function useFeedUpdates({
 
   /** Вернулись в окно или приложение — проверить сверху. */
   const onReturn = (): void => {
-    if (typeof document !== 'undefined' && document.hidden) return
+    if (inactive()) return
     void checkForNewPosts()
     void checkLive()
   }
@@ -234,14 +243,18 @@ export function useFeedUpdates({
   // Периодическая проверка новых постов + при возврате фокуса на вкладку.
   const NEW_POSTS_INTERVAL = 90_000
   let newPostsTimer: ReturnType<typeof setInterval> | null = null
+  let stopForeground: (() => void) | undefined
   onMounted(() => {
+    if (!enabled) return
     if (typeof window !== 'undefined') {
+      stopForeground = onAppForeground(onReturn)
       newPostsTimer = setInterval(() => void checkForNewPosts(), NEW_POSTS_INTERVAL)
       window.addEventListener('focus', onReturn)
       document.addEventListener('visibilitychange', onReturn)
     }
   })
   onBeforeUnmount(() => {
+    stopForeground?.()
     if (newPostsTimer) {
       clearInterval(newPostsTimer)
       newPostsTimer = null

@@ -24,6 +24,7 @@ import static android.view.ViewGroup.LayoutParams.MATCH_PARENT;
  */
 final class FullscreenChromeClient extends BridgeWebChromeClient {
     private final Bridge host;
+    private final Runnable onDrawingViewChanged;
     private final FrameLayout decor;
     private final WindowInsetsControllerCompat bars;
     private View surface;
@@ -36,9 +37,10 @@ final class FullscreenChromeClient extends BridgeWebChromeClient {
         }
     };
 
-    FullscreenChromeClient(Bridge bridge) {
+    FullscreenChromeClient(Bridge bridge, Runnable onDrawingViewChanged) {
         super(bridge);
         host = bridge;
+        this.onDrawingViewChanged = onDrawingViewChanged;
         Window window = bridge.getActivity().getWindow();
         decor = (FrameLayout) window.getDecorView();
         bars = WindowCompat.getInsetsController(window, decor);
@@ -65,6 +67,7 @@ final class FullscreenChromeClient extends BridgeWebChromeClient {
         bars.setSystemBarsBehavior(WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
         bars.hide(status | navigation);
         view.requestFocus();
+        onDrawingViewChanged.run();
     }
 
     @Override
@@ -79,6 +82,7 @@ final class FullscreenChromeClient extends BridgeWebChromeClient {
         if (restoreBars != 0) bars.show(restoreBars);
         ViewCompat.requestApplyInsets(decor);
         host.getWebView().requestFocus();
+        onDrawingViewChanged.run();
     }
 
     void exit() {
@@ -86,6 +90,10 @@ final class FullscreenChromeClient extends BridgeWebChromeClient {
         if (result == null) return;
         onHideCustomView();
         result.onCustomViewHidden();
+    }
+
+    View drawingView() {
+        return surface != null ? surface : host.getWebView();
     }
 
     void refresh() {

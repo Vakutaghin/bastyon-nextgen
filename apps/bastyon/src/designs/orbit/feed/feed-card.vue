@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import ArticleHeading from '@/ui/article/article-heading.vue'
+import VideoDetails from '@/ui/video-details/video-details.vue'
 import { usePostStatus } from '@/features/posts/card/use-post-status'
 import { computed, ref } from 'vue'
 import { useAppPreferencesStore } from '@/stores/app-preferences-store'
@@ -11,6 +13,7 @@ import { useRouter } from 'vue-router'
 import { useAuthStore } from '@/blockchain'
 import { usePostsStore } from '@/stores/posts-store'
 import { canDownloadPost } from '@/services/offline-video/offline-source'
+import OrbitDialog from '../overlays/orbit-dialog.vue'
 import DownloadButton from '../downloads/download-button.vue'
 import PostMenu from '../actions/post-menu.vue'
 import PostRating from '../actions/post-rating.vue'
@@ -66,6 +69,7 @@ const { t } = useI18n()
 const emit = defineEmits<{ read: []; filter: []; mediaEnded: []; mediaPlay: [] }>()
 const router = useRouter()
 const auth = useAuthStore()
+const downloadLogin = ref(false)
 const sharing = ref(false)
 const id = computed(() => getPostShareId(props.post))
 const posts = usePostsStore()
@@ -131,6 +135,7 @@ const {
   fragments,
   audios,
   video,
+  downloadQualities,
   viewsCount,
   viewsLabel,
   viewsLive,
@@ -156,6 +161,12 @@ const profile = computed(() =>
     ? publicProfileUrl(props.post.author.address)
     : router.resolve({ name: 'profile', params: { userName: props.post.author.address } }).href
 )
+const cover = computed(() =>
+  props.post.type === 'article' && props.post.title && images.value.length === 1
+    ? images.value[0]
+    : undefined
+)
+const hasVideoDetails = computed(() => !!video.value && props.post.type === 'video')
 function setPlayer(value: unknown) {
   videoPlayerRef.value = value as typeof videoPlayerRef.value
 }
@@ -267,6 +278,7 @@ defineExpose({ replay: () => videoPlayerRef.value?.seekTo?.(0) })
         :ref="setPlayer"
         :video-url="video"
         :is-audio="post.type === 'audio'"
+        :audio-id="post.type === 'audio' ? id : ''"
         :autoplay="!embed && (autoplayVideo || prefs.videoAutoplay)"
         @ended="emit('mediaEnded')"
         @play="emit('mediaPlay')"
@@ -275,19 +287,40 @@ defineExpose({ replay: () => videoPlayerRef.value?.seekTo?.(0) })
         :chapters="chapters"
         :pause-offscreen="!full"
       />
+      <VideoDetails
+        v-if="hasVideoDetails"
+        :views="viewsLabel"
+        :compact="!full && !viewsLive && viewsCount ? formatCompact(viewsCount) : undefined"
+        :qualities="downloadQualities"
+        :post="published && canDownloadPost(post) ? post : undefined"
+        :request-login="() => (downloadLogin = true)"
+      />
+      <OrbitDialog v-if="downloadLogin" v-model:open="downloadLogin" :title="t('header.signIn')">
+        <a href="/">{{ t('header.signIn') }}</a>
+      </OrbitDialog>
+      <ArticleHeading v-if="cover" :image="cover" :title="post.title">
+        <h2 dir="auto">
+          <template v-if="full || local">{{ post.title }}</template>
+          <a v-else :href="href" @click="open">{{ post.title }}</a>
+        </h2>
+      </ArticleHeading>
       <PhotoGrid
-        v-if="images.length && !video"
+        v-else-if="images.length && !video"
         :images="images"
         :cover="!full && post.type === 'article'"
         @read="emit('read')"
       />
-      <div v-if="post.title || viewsCount" class="caption" :class="{ full }">
+      <div
+        v-if="!cover && (post.title || (viewsCount && !hasVideoDetails))"
+        class="caption"
+        :class="{ full }"
+      >
         <h2 v-if="post.title">
           <template v-if="page || local">{{ post.title }}</template
           ><a v-else :href="href" @click="open">{{ post.title }}</a>
         </h2>
         <span
-          v-if="viewsCount"
+          v-if="viewsCount && !hasVideoDetails"
           class="views"
           data-testid="post-views"
           role="img"
@@ -413,34 +446,36 @@ defineExpose({ replay: () => videoPlayerRef.value?.seekTo?.(0) })
         :user-vote="post.myVal"
         :disabled="!account"
       />
-      <a
-        v-if="!page && !restriction && !post.repostDeleted"
-        @click="navigate"
-        :href="href + '?discussion=1'"
-        :aria-label="
-          commentCount === null
-            ? t('explorerStats.series.comments')
-            : t('comments.expand', { count: commentCount })
-        "
-        ><MessageCircle :size="18" />{{
-          commentCount === null ? '' : formatTopCount(commentCount)
-        }}</a
-      >
-      <OrbitButton
-        variant="ghost"
-        :icon-label="t('postCard.copyLink')"
-        :title="t('postCard.copyLink')"
-        @click="copy"
-        ><Link2 :size="19"
-      /></OrbitButton>
-      <OrbitButton
-        v-if="isTxid(id)"
-        variant="ghost"
-        :icon-label="t('postCard.shareAction')"
-        :title="t('postCard.shareAction')"
-        @click="sharing = true"
-        ><Share2 :size="17"
-      /></OrbitButton>
+      <div class="post-actions">
+        <a
+          v-if="!page && !restriction && !post.repostDeleted"
+          @click="navigate"
+          :href="href + '?discussion=1'"
+          :aria-label="
+            commentCount === null
+              ? t('explorerStats.series.comments')
+              : t('comments.expand', { count: commentCount })
+          "
+          ><MessageCircle :size="18" />{{
+            commentCount === null ? '' : formatTopCount(commentCount)
+          }}</a
+        >
+        <OrbitButton
+          variant="ghost"
+          :icon-label="t('postCard.copyLink')"
+          :title="t('postCard.copyLink')"
+          @click="copy"
+          ><Link2 :size="19"
+        /></OrbitButton>
+        <OrbitButton
+          v-if="isTxid(id)"
+          variant="ghost"
+          :icon-label="t('postCard.shareAction')"
+          :title="t('postCard.shareAction')"
+          @click="sharing = true"
+          ><Share2 :size="17"
+        /></OrbitButton>
+      </div>
     </SC_Footer>
     <LastComment
       :key="(account || '') + id + post.lastComment?.id"

@@ -35,10 +35,14 @@ export function useCallPanel() {
       label: device.label || t('messenger.calls.output') + ' ' + (index + 1),
     }))
   })
-  function selectOutput(event: Event) {
-    const select = event.target as HTMLSelectElement
-    const id = select.value
-    select.value = output.value
+  const outputOptions = computed(() => {
+    const devices = outputs.value.map(({ id, label }) => ({ value: id, label }))
+    if (!native.enabled)
+      return [{ value: '', label: t('messenger.calls.systemOutput') }, ...devices]
+    if (output.value) return devices
+    return [{ value: '', label: t('messenger.calls.unknown'), disabled: true }, ...devices]
+  })
+  function selectOutput(id: string) {
     if (native.enabled) void native.select(id)
     else void player.selectOutput(id)
   }
@@ -116,6 +120,7 @@ export function useCallPanel() {
     output,
     outputError,
     outputs,
+    outputOptions,
     selectOutput,
     dismiss,
     compact,

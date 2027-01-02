@@ -50,7 +50,8 @@ export function isExternallyOpenable(url: string): boolean {
 export async function openExternal(url: string): Promise<boolean> {
   const target = normalize(url)
   if (!isExternallyOpenable(target)) {
-    log.warn('refused to open', url)
+    // Both URLs and native error messages can include private link data.
+    log.warn('refused to open')
     return false
   }
 
@@ -59,10 +60,10 @@ export async function openExternal(url: string): Promise<boolean> {
       const { openUrl } = await import('@tauri-apps/plugin-opener')
       await openUrl(target)
       return true
-    } catch (e) {
+    } catch {
       // Плагин может быть не разрешён в capabilities — тогда честно скажем «нет»,
       // а не сделаем вид, что открыли (window.open здесь всё равно no-op).
-      log.warn('opener failed', e)
+      log.warn('opener failed')
       return false
     }
   }

@@ -1,3 +1,5 @@
+import { useAuthStore } from '@/blockchain/store/auth-store'
+import { MIN_DURATION } from '@/services/media/audio-positions'
 import { computed, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { isMeshTransport, type Message } from '@/features/messenger/types'
@@ -38,6 +40,9 @@ export function useVoicePlayer(props: { message: Message }) {
 
   /** Звук на руках — волна и длительность по нему, если волны не было. */
   async function learnFromAudio(blob: Blob): Promise<number | null> {
+    // Декодирование целой аудиокниги в PCM ради формы волны может занять гигабайты.
+    if ((props.message.info?.duration ?? 0) >= MIN_DURATION * 1000 || blob.size > 8 * 1024 * 1024)
+      return null
     const decoded = await decodeVoice(blob)
     if (!decoded) return null
     if (!hasWave && hasWaveformShape(decoded.samples)) {
@@ -49,6 +54,7 @@ export function useVoicePlayer(props: { message: Message }) {
 
   // === Playback ===
   const playback = useAudioPlayback({
+    owner: useAuthStore().getUserAddress || undefined,
     message: props.message,
     onAudio: learnFromAudio,
     decryptAudioData: (blob, message) => store.decryptAudioData(blob, message),
@@ -145,6 +151,11 @@ export function useVoicePlayer(props: { message: Message }) {
       void playback.load()
   })
   return {
+    duration,
+    currentTime,
+    seekTime: (seconds: number) => {
+      if (duration.value > 0) seekAt(seconds / duration.value)
+    },
     isPlaying,
     isLoading,
     hasError,

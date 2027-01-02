@@ -113,6 +113,61 @@ describe('openIpfs', () => {
     expect(signals.every((s) => s.aborted)).toBe(true)
   })
 
+  it('повторно ищет по Wi-Fi только недостающий блок, пока IPFS молчит', async () => {
+    vi.useFakeTimers()
+    h.sessionGet = h.plainGet = silent
+    h.discover.mockResolvedValue(['peer'])
+    h.localGet.mockImplementation((cid: CID, opts: { signal: AbortSignal }) =>
+      cid.toString() === SITE_V1 || h.discover.mock.calls.length > 1
+        ? serve(cid, opts)
+        : silent(cid, opts)
+    )
+    const pending = text({ namespace: 'ipfs', root: SITE_V1, path: 'index.html' })
+    await vi.advanceTimersByTimeAsync(5900)
+    expect(h.discover).toHaveBeenCalledOnce()
+    await vi.advanceTimersByTimeAsync(200)
+    expect((await pending).text).toBe('<h1>hi</h1>\n')
+    expect(
+      h.localGet.mock.calls.map(([cid]) => String(cid)).filter((id) => id === SITE_V1)
+    ).toHaveLength(1)
+    await vi.advanceTimersByTimeAsync(61000)
+    expect(h.discover).toHaveBeenCalledTimes(2)
+  })
+
+  it('повторные объявления по Wi-Fi не продлевают минуту ожидания блока', async () => {
+    vi.useFakeTimers()
+    h.sessionGet = h.plainGet = silent
+    h.discover.mockResolvedValue(['peer'])
+    h.localGet.mockImplementation(silent)
+    const pending = text({ namespace: 'ipfs', root: SMALL_V0, path: '' })
+    const failed = expect(pending).rejects.toBeInstanceOf(TransportError)
+    await vi.advanceTimersByTimeAsync(61_000)
+    await failed
+    const attempts = h.localGet.mock.calls.length
+    expect(attempts).toBeGreaterThan(1)
+    expect(attempts).toBeLessThanOrEqual(7)
+    expect(h.localGet.mock.calls.every(([, opts]) => opts.signal.aborted)).toBe(true)
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(h.localGet).toHaveBeenCalledTimes(attempts)
+  })
+
+  it('не принимает неверный блок при повторном поиске и останавливается при смене маршрута', async () => {
+    vi.useFakeTimers()
+    h.sessionGet = h.plainGet = silent
+    h.discover.mockResolvedValue(['peer'])
+    h.localGet.mockImplementationOnce(silent).mockImplementation(async function* () {
+      yield new Uint8Array([9])
+    })
+    const pending = text({ namespace: 'ipfs', root: SMALL_V0, path: '' })
+    const stopped = expect(pending).rejects.toMatchObject({ name: 'AbortError' })
+    await vi.advanceTimersByTimeAsync(7000)
+    expect(h.discover).toHaveBeenCalledTimes(2)
+    changeTorRoute()
+    await stopped
+    await vi.advanceTimersByTimeAsync(60000)
+    expect(h.discover).toHaveBeenCalledTimes(2)
+  })
+
   it('обычная сеть не ждет обнаружения, поздний ответ не запускает загрузку', async () => {
     let finish!: (peers: string[]) => void
     h.discover.mockReturnValue(

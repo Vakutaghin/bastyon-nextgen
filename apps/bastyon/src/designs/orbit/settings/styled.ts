@@ -194,8 +194,7 @@ export const SC_Panel = styled.div`
 
   .choice,
   .handle,
-  .person,
-  select {
+  .person {
     border: 0;
     background: var(--ui-bg-control);
     min-height: var(--orbit-target);

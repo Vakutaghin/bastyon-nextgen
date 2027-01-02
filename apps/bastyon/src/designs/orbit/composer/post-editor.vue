@@ -62,6 +62,8 @@ const {
   isRepost,
   articleMode,
   articleContent,
+  articleCover,
+  coverBusy,
   articleUploading,
   caption,
   message,
@@ -148,7 +150,7 @@ function keydown(e: KeyboardEvent) {
         <OrbitButton
           :variant="!articleMode && !pollActive ? 'primary' : 'ghost'"
           :aria-pressed="!articleMode && !pollActive"
-          :disabled="busy || articleUploading"
+          :disabled="busy || articleUploading || coverBusy"
           @click="switchPost(false)"
           ><PenLine :size="17" />{{ t('postComposer.modePost') }}</OrbitButton
         >
@@ -162,7 +164,7 @@ function keydown(e: KeyboardEvent) {
         <OrbitButton
           :variant="!articleMode && pollActive ? 'primary' : 'ghost'"
           :aria-pressed="!articleMode && pollActive"
-          :disabled="busy || articleUploading"
+          :disabled="busy || articleUploading || coverBusy"
           @click="switchPost(true)"
           ><ListChecks :size="17" />{{ t('postComposer.pollToggle') }}</OrbitButton
         >
@@ -193,7 +195,7 @@ function keydown(e: KeyboardEvent) {
       </div>
       <PollFields v-if="canPoll && pollActive" :editor="editor" />
       <input
-        v-if="articleMode || needsCaption || caption"
+        v-if="!articleMode && (needsCaption || caption)"
         class="headline"
         :value="caption"
         :placeholder="headline"
@@ -204,6 +206,9 @@ function keydown(e: KeyboardEvent) {
       <ArticleEditor
         v-if="articleMode"
         :model-value="articleContent"
+        v-model:caption="caption"
+        v-model:cover="articleCover"
+        @processing="coverBusy = $event"
         :disabled="submitting"
         @escape="!busy && !page && emit('close')"
         @update:model-value="editor.onArticleChange"

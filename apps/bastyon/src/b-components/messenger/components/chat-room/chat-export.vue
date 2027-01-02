@@ -11,12 +11,16 @@
     <SC_ExportForm @submit.prevent="run">
       <label
         >{{ t('messenger.export.kind') }}
-        <select v-model="kind" :disabled="busy">
-          <option value="all">{{ t('messenger.export.everything') }}</option>
-          <option value="text">{{ t('messenger.export.text') }}</option>
-          <option value="image">{{ t('messenger.notifyImage') }}</option>
-          <option value="audio">{{ t('messenger.notifyAudio') }}</option>
-        </select>
+        <UiSelect
+          v-model:value="kind"
+          :disabled="busy"
+          :options="[
+            { value: 'all', label: t('messenger.export.everything') },
+            { value: 'text', label: t('messenger.export.text') },
+            { value: 'image', label: t('messenger.notifyImage') },
+            { value: 'audio', label: t('messenger.notifyAudio') },
+          ]"
+        />
       </label>
       <label
         >{{ t('messenger.export.from')
@@ -36,6 +40,7 @@
 </template>
 
 <script setup lang="ts">
+import UiSelect from '@/ui/select'
 import Modal from '@/components/modal'
 import { DownloadOutlined } from '@/components/icons'
 import { SC_SearchNav, SC_ExportForm } from './styled'

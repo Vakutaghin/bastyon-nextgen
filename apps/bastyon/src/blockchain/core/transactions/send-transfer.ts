@@ -162,6 +162,7 @@ export async function sendTransfer(
         messageData: built.messageData,
         operationType: 'transaction',
         pending: {
+          sender: params.fromAddress,
           ...(params.donation ? { kind: 'donate' as const } : {}),
           address: params.toAddress,
           amount: params.amount,

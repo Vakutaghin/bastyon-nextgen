@@ -35,6 +35,22 @@ describe('useMediaSending', () => {
     expect(URL.revokeObjectURL).not.toHaveBeenCalled()
   })
 
+  it('отчёт привязан к получателю, даже если при повторе чат остался личным', async () => {
+    const { api, messages, chatCrypto } = setup()
+    matrix.getClient.mockReturnValue({ getUserId: () => '@me:host' })
+    matrix.sendFile.mockRejectedValueOnce(new Error('offline'))
+    await api.sendFile('!c:host', new File(['{}'], 'report.json', { type: 'application/json' }), {
+      directOnly: true,
+      expectedRecipient: 'PSupport',
+    })
+    expect(matrix.sendFile).toHaveBeenCalledTimes(1)
+    chatCrypto.getOrderedMemberIds.mockReturnValue(['@me:host', '@someone:host'])
+    const failed = messages['!c:host']![0]!
+    await api.retryMedia('!c:host', failed.id)
+    expect(matrix.sendFile).toHaveBeenCalledTimes(1)
+    expect(failed.status).toBe('failed')
+  })
+
   it('отчёт для личного чата при повторе не уходит в группу', async () => {
     const { api, messages } = setup()
     matrix.sendFile.mockRejectedValueOnce(new Error('offline'))

@@ -45,6 +45,24 @@ describe('черновик целиком: теги, картинки, опро�
   /** Черновик прочитан, отложенная запись случилась. */
   const settle = () => vi.advanceTimersByTimeAsync(500)
 
+  it('обложка хранится отдельно от фотографий поста и сбрасывается при очистке', async () => {
+    const c = compose()
+    await settle()
+    mocks.images.value = [PNG]
+    c.articleMode.value = true
+    c.articleCover.value = 'data:image/jpeg;base64,BBB'
+    await settle()
+    const restored = compose()
+    await settle()
+    expect(restored.articleMode.value).toBe(true)
+    expect(restored.articleCover.value).toBe('data:image/jpeg;base64,BBB')
+    expect(mocks.setFromUrls).toHaveBeenCalledWith([PNG])
+    restored.reset()
+    await settle()
+    expect(restored.articleCover.value).toBe('')
+    expect(idb.store.has(IMAGES_KEY)).toBe(false)
+  })
+
   it('очистка до ответа хранилища не восстанавливает старый черновик', async () => {
     idb.store.set(FIELDS_KEY, { tags: ['старый'] })
     idb.store.set(IMAGES_KEY, [PNG])

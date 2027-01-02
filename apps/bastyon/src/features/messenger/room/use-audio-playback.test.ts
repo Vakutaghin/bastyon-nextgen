@@ -121,13 +121,14 @@ function voice(info: Message['info'] = {}): Message {
 }
 
 const mounted: VueWrapper[] = []
-function useVoice(message: Message, decoded: number | null = 5): AudioPlayback {
+function useVoice(message: Message, decoded: number | null = 5, owner?: string): AudioPlayback {
   let api: AudioPlayback | null = null
   mounted.push(
     mount(
       defineComponent({
         setup() {
           api = useAudioPlayback({
+            owner,
             message,
             onAudio: async () => decoded,
             decryptAudioData: async () => null,
@@ -360,4 +361,21 @@ describe('useAudioPlayback', () => {
     await again
     expect(api.isPlaying.value).toBe(true)
   })
+})
+
+it('длинная запись чата продолжает после выгрузки позиции из памяти только у владельца', async () => {
+  const message = voice({ duration: 108000000 })
+  const api = useVoice(message, null, 'alice')
+  const el = await ready(api, 108000)
+  api.seekAt(0.75)
+  expect(el.currentTime).toBe(81000)
+  mounted.pop()!.unmount()
+  const { rememberPosition } = await import('./audio-positions')
+  rememberPosition('alice:' + positionKey(message), 0)
+  expect(useVoice(message, null, 'bob').currentTime.value).toBe(0)
+  const resumed = useVoice(message, null, 'alice')
+  const again = await ready(resumed, 108000)
+  expect(again.currentTime).toBe(81000)
+  again.finish()
+  expect(useVoice(message, null, 'alice').currentTime.value).toBe(0)
 })

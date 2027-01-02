@@ -1,4 +1,5 @@
-import { useTemplateRef, computed, nextTick, ref, toRaw, watch } from 'vue'
+import { useTemplateRef, computed, nextTick, onBeforeUnmount, ref, toRaw, watch } from 'vue'
+import { appToast } from '@/services/toast/app-toast'
 import { useI18n } from 'vue-i18n'
 import { useEditor } from '@tiptap/vue-3'
 import StarterKit from '@tiptap/starter-kit'
@@ -12,13 +13,18 @@ import { markdownSource, readMarkdown } from './markdown-input'
 import { renderArticleMarkdown } from './article-markdown'
 import { articleToDoc, docToArticle } from '@/features/posts/composer/article-doc'
 export interface ArticleEditorProps {
+  caption: string
+  cover: string
   modelValue?: ArticleContent | null
   /** Идёт публикация поста: статья только для чтения. */
   disabled?: boolean
 }
 export interface ArticleEditorEvents {
+  (e: 'update:caption', value: string): void
+  (e: 'update:cover', value: string): void
+  (e: 'processing', active: boolean): void
   (e: 'update:modelValue', value: ArticleContent): void
-  /** В статью грузится картинка: публиковать рано. */
+  /** Загрузка картинок или импорт Markdown еще не завершились. */
   (e: 'uploading', active: boolean): void
 }
 export function useArticleEditor(
@@ -103,11 +109,36 @@ export function useArticleEditor(
     onSelectionUpdate: ({ editor: current }) => syncSlash(current),
   })
 
+  function convertSelection() {
+    const current = editor.value
+    if (!current || props.disabled) return
+    const {
+      doc,
+      selection: { from, to },
+    } = current.state
+    if (from === to) {
+      appToast.info({ message: t('articleEditor.selectMarkdown') })
+      return
+    }
+    // Нельзя заменять картинки и блоки старого клиента их текстовым представлением.
+    let hasMedia = false
+    doc.nodesBetween(from, to, (node) => {
+      if (node.isLeaf && !node.isText && node.type.name !== 'hardBreak') hasMedia = true
+    })
+    if (hasMedia) {
+      appToast.info({ message: t('articleEditor.selectMarkdown') })
+      return
+    }
+    void insertMarkdown(doc.textBetween(from, to, '\n', '\n'))
+  }
+
   async function insertMarkdown(source: File | string, at?: number) {
     const current = editor.value
-    if (!current) return
+    if (!current || props.disabled || importing.value) return
     const { doc, selection } = current.state
+    importing.value = typeof source !== 'string'
     const text = await readMarkdown(source)
+    importing.value = false
     if (!text || props.disabled || current.isDestroyed || current.state.doc !== doc) return
     const html = renderArticleMarkdown(text)
     if (html)
@@ -119,9 +150,14 @@ export function useArticleEditor(
   }
 
   const { imageInputRef, uploading, insertImages, onImagesPicked } = useArticleImages(
-    () => editor.value,
-    (active) => emit('uploading', active)
+    () => editor.value
   )
+  const importing = ref(false)
+  const busy = computed(() => uploading.value > 0 || importing.value)
+  watch(busy, (active) => emit('uploading', active), { flush: 'sync' })
+  onBeforeUnmount(() => {
+    if (busy.value) emit('uploading', false)
+  })
   // Черновик приходит уже после открытия окна, «Очистить» сбрасывает статью.
   // Своё же значение возвращается через ref окна поста прокси — сравниваем
   // исходники, иначе каждое нажатие перезаливало бы документ (и пустая строка
@@ -205,6 +241,12 @@ export function useArticleEditor(
       label: 'articleEditor.inlineCode',
       active: () => isActive('code'),
       run: () => chain().toggleCode().run(),
+    },
+    {
+      key: 'markdown',
+      label: 'articleEditor.convertMarkdown',
+      active: () => false,
+      run: convertSelection,
     },
   ]
 
@@ -358,6 +400,8 @@ export function useArticleEditor(
 
   return {
     editor,
+    insertMarkdown,
+    busy,
     linkEditing,
     inlineItems,
     linkDraft,

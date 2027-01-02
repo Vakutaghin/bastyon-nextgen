@@ -72,8 +72,7 @@ export const SC_Editor = styled.div`
 
   textarea,
   .headline,
-  input:not([hidden]),
-  select {
+  input:not([hidden]) {
     width: 100%;
     min-width: 0;
     min-height: var(--orbit-target);

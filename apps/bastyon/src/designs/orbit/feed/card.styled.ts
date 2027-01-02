@@ -259,10 +259,22 @@ export const SC_Footer = styled.footer`
   @media (max-width: ${() => BREAKPOINTS.SMALL_MOBILE}) {
     --orbit-target: 40px;
     gap: 0;
+
+    /* Let the trailing icon use the card padding without shrinking its hit area. */
+    > .post-actions {
+      margin-inline-end: -10px;
+    }
   }
   color: var(--ui-text-muted);
   font-size: var(--orbit-font-sm);
   font-weight: 600;
+
+  > .post-actions {
+    display: flex;
+    align-items: center;
+    gap: inherit;
+    margin-inline-start: auto;
+  }
 
   a {
     display: inline-flex;

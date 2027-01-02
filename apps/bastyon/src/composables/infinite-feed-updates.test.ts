@@ -1,7 +1,16 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { nextTick } from 'vue'
 import { flushPromises } from '@vue/test-utils'
-import { queryState, ws, filtersStore, mountFeed, page, deliver } from './infinite-feed.fixture'
+import { setAppActiveForTests } from '@/helpers/common/app-foreground'
+import {
+  unmountFeeds,
+  queryState,
+  ws,
+  filtersStore,
+  mountFeed,
+  page,
+  deliver,
+} from './infinite-feed.fixture'
 import type { FeedApi } from './infinite-feed.fixture'
 import { buildFeedQueryByTab } from './helpers/feed-queries'
 import { fetchDatePage, isSparseFeed } from './helpers/date-feed'
@@ -96,10 +105,77 @@ describe('useInfiniteFeed - updates', () => {
     }
 
     beforeEach(() => {
-      vi.useFakeTimers({ toFake: ['setTimeout', 'setInterval'] })
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] })
     })
     afterEach(() => {
       vi.useRealTimers()
+    })
+
+    it('skips polling while the app is backgrounded before WebView visibility changes', async () => {
+      filtersStore.liveFeed = true
+      mountFeed()
+      await deliver(page('a', 'b'))
+      const peek = vi.mocked(fetchDatePage)
+      peek.mockClear()
+      setAppActiveForTests(false)
+      try {
+        ws.newBlock()
+        await vi.advanceTimersByTimeAsync(90_000)
+        expect(peek).not.toHaveBeenCalled()
+      } finally {
+        setAppActiveForTests(true)
+      }
+      await flush()
+      expect(peek).toHaveBeenCalledTimes(1)
+    })
+
+    it('does not continue fetching after the feed closes during a slow page', async () => {
+      filtersStore.liveFeed = true
+      mountFeed()
+      await deliver(page('a', 'b'))
+      const peek = vi.mocked(buildFeedQueryByTab)
+      peek.mockClear()
+      let finish!: () => void
+      peek.mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            finish = () => resolve(page(...Array.from({ length: 20 }, (_, i) => 'n' + i)) as never)
+          })
+      )
+      window.dispatchEvent(new Event('focus'))
+      unmountFeeds()
+      finish()
+      await flush()
+      expect(peek).toHaveBeenCalledTimes(1)
+    })
+
+    it('twenty mount cycles leave no block subscriptions or polling behind', async () => {
+      filtersStore.liveFeed = true
+      for (let i = 0; i < 20; i++) {
+        mountFeed()
+        await deliver(page('a', 'b'))
+        ws.newBlock()
+        unmountFeeds()
+        expect(ws.handlers.size).toBe(0)
+      }
+      await flush()
+      const peek = vi.mocked(fetchDatePage)
+      peek.mockClear()
+      window.dispatchEvent(new Event('focus'))
+      await vi.advanceTimersByTimeAsync(180_000)
+      expect(peek).not.toHaveBeenCalled()
+    })
+
+    it('shows an overlapping post only once across two live pages', async () => {
+      filtersStore.liveFeed = true
+      const feed = mountFeed()
+      await deliver(page('a', 'b'))
+      const fresh = Array.from({ length: 20 }, (_, i) => 'n' + i)
+      vi.mocked(buildFeedQueryByTab)
+        .mockResolvedValueOnce(page(...fresh) as never)
+        .mockResolvedValueOnce(page('n19', 'a') as never)
+      window.dispatchEvent(new Event('focus'))
+      await vi.waitFor(() => expect(ids(feed)).toEqual([...fresh, 'a', 'b']))
     })
 
     it('new posts go on top all at once, the newest first', async () => {
@@ -123,7 +199,9 @@ describe('useInfiniteFeed - updates', () => {
     it('a new block: the head is asked right after it, the timer does not repeat it', async () => {
       // Опрос по таймеру сверяется с часами — их тоже ведёт тест.
       vi.useRealTimers()
-      vi.useFakeTimers({ toFake: ['setTimeout', 'setInterval', 'Date'] })
+      vi.useFakeTimers({
+        toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'],
+      })
       filtersStore.liveFeed = true
       const feed = mountFeed()
       await deliver(page('a', 'b'))

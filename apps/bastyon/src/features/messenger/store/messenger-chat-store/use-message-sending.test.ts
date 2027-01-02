@@ -1,6 +1,28 @@
 import { describe, it, expect, vi } from 'vitest'
 import { matrix, isTetatetchat, ROOM, LOCAL, setup } from './sending-fixture'
 describe('sendMessage — эхо и копия события SDK', () => {
+  it('после смены владельца поздний ответ не пишет текст в кеш нового аккаунта', async () => {
+    const { api, decryptionCache } = setup()
+    let owner = '@me:host'
+    const client = vi.spyOn(matrix, 'getClient').mockReturnValue({ getUserId: () => owner })
+    let finish!: (value: { event_id: string }) => void
+    matrix.sendEncryptedDirectMessage.mockReturnValueOnce(
+      new Promise((resolve) => {
+        finish = resolve
+      })
+    )
+    try {
+      const pending = api.sendMessage(ROOM, 'demo')
+      await vi.waitFor(() => expect(matrix.sendEncryptedDirectMessage).toHaveBeenCalled())
+      owner = '@other:host'
+      finish({ event_id: '$ack' })
+      await pending
+      expect(decryptionCache.persist).not.toHaveBeenCalledWith(owner, '$ack', 'demo')
+    } finally {
+      client.mockRestore()
+    }
+  })
+
   it('вышедшему собеседнику сообщение не помечается отправленным, текст остаётся для повтора', async () => {
     const { api, messages } = setup()
     const room = {

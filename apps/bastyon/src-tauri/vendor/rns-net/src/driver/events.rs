@@ -1003,6 +1003,15 @@ impl Driver {
                             .send_on_link(&link_id, &data, context, &mut self.rng);
                     self.dispatch_link_actions(link_actions);
                 }
+                Event::StampedRequestPath {
+                    dest_hash,
+                    tag,
+                    extension,
+                } => {
+                    if !self.is_draining() {
+                        self.emit_path_request(dest_hash, Some((tag, extension)));
+                    }
+                }
                 Event::RequestPath { dest_hash } => {
                     if self.is_draining() {
                         self.reject_new_work("request path");
@@ -1720,20 +1729,31 @@ impl Driver {
 
     /// Build and send a path request packet for a destination.
     pub(crate) fn handle_request_path(&mut self, dest_hash: [u8; 16]) {
-        // Build path request data: dest_hash(16) || [transport_id(16)] || random_tag(16)
+        self.emit_path_request(dest_hash, None);
+    }
+
+    fn emit_path_request(&mut self, dest_hash: [u8; 16], stamp: Option<([u8; 16], [u8; 16])>) {
+        // RNS 1.6 includes the transport ID even for endpoints.
         let mut data = Vec::with_capacity(48);
         data.extend_from_slice(&dest_hash);
 
-        if self.engine.transport_enabled() {
-            if let Some(id_hash) = self.engine.identity_hash() {
-                data.extend_from_slice(id_hash);
+        if let Some((tag, extension)) = stamp {
+            let Some(id) = self.engine.identity_hash() else {
+                return;
+            };
+            data.extend_from_slice(id);
+            data.extend_from_slice(&tag);
+            data.extend_from_slice(&extension);
+        } else {
+            if self.engine.transport_enabled() {
+                if let Some(id_hash) = self.engine.identity_hash() {
+                    data.extend_from_slice(id_hash);
+                }
             }
+            let mut tag = [0u8; 16];
+            self.rng.fill_bytes(&mut tag);
+            data.extend_from_slice(&tag);
         }
-
-        // Random tag (16 bytes)
-        let mut tag = [0u8; 16];
-        self.rng.fill_bytes(&mut tag);
-        data.extend_from_slice(&tag);
 
         // Build as BROADCAST DATA PLAIN packet to rnstransport.path.request
         let flags = rns_core::packet::PacketFlags {

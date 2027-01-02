@@ -26,7 +26,10 @@ export const SC_VideoContainer = styled.div`
   /* Рамка — по пропорциям ролика (--video-aspect из плеера), пока они не
      известны — 16:9. Не выше экрана под шапкой (--media-max-height): у
      телефона боком ролик во всю ширину выходил выше экрана. По центру. */
-  max-width: min(100%, calc(var(--media-max-height) * var(--video-aspect, 16 / 9)));
+  max-width: min(
+    100%,
+    calc((var(--media-max-height) - var(--controls-height, 0px)) * var(--video-aspect, 16 / 9))
+  );
   /* Под роликом чёрное, как у YouTube: полосы по краям вертикального видео. */
   background-color: var(--color-black);
   border-radius: var(--post-media-radius, var(--ui-radius-lg));
@@ -48,7 +51,13 @@ export const SC_VideoContainer = styled.div`
      шапкой и нижней панелью разделов, она не закрывает низ ролика. Выше
      правил полного экрана: там max-width: none должен перебить. */
   &.is-portrait {
-    max-width: min(100%, calc(min(var(--media-max-height), 600px) * var(--video-aspect, 16 / 9)));
+    max-width: min(
+      100%,
+      calc(
+        min(var(--media-max-height) - var(--controls-height, 0px), 600px) *
+          var(--video-aspect, 16 / 9)
+      )
+    );
   }
 
   @media (max-width: ${() => BREAKPOINTS.TABLET}) {
@@ -56,10 +65,17 @@ export const SC_VideoContainer = styled.div`
       max-width: min(
         100%,
         calc(
-          (var(--media-max-height) - var(--bottom-nav-height-total)) * var(--video-aspect, 16 / 9)
+          (var(--media-max-height) - var(--bottom-nav-height-total) - var(--controls-height, 0px)) *
+            var(--video-aspect, 16 / 9)
         )
       );
     }
+  }
+
+  &.controls-pinned {
+    --controls-height: 68px;
+    box-sizing: content-box;
+    padding-bottom: var(--controls-height);
   }
 
   &:fullscreen {
@@ -125,6 +141,11 @@ export const SC_VideoWrapper = styled.div`
   width: 100%;
   height: 100%;
   z-index: 1;
+
+  .controls-pinned & {
+    height: calc(100% - var(--controls-height));
+    overflow: hidden;
+  }
 `
 
 export const SC_VideoElement = styled.video`

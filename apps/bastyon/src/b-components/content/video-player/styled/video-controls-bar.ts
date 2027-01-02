@@ -165,6 +165,19 @@ export const SC_PlayerButton = styled.button`
 
 /** «0:05 / 3:24» — время рядом со звуком. */
 export const SC_TimeDisplay = styled.div`
+  button.jump-time {
+    width: auto;
+    height: auto;
+    display: inline;
+    padding: 0;
+    font: inherit;
+    color: inherit;
+    background: transparent;
+    border: none;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    cursor: pointer;
+  }
   display: flex;
   align-items: center;
   height: 100%;
@@ -308,6 +321,10 @@ export const SC_TouchCenterButton = styled.button`
     height: 40px;
   }
 
+  .controls-pinned & {
+    top: calc((100% - var(--controls-height)) / 2);
+  }
+
   .is-fullscreen & {
     width: 80px;
     height: 80px;
@@ -343,6 +360,10 @@ export const SC_TouchBottomBar = styled.div`
   align-items: center;
   justify-content: space-between;
   padding: 0 2px 0 12px;
+
+  .controls-pinned & {
+    bottom: 2px;
+  }
 
   .is-fullscreen & {
     bottom: 44px;

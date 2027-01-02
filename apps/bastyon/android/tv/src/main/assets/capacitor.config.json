@@ -1,0 +1,7 @@
+{
+  "appId": "com.bastyon.tv",
+  "appName": "Bastyon TV",
+  "webDir": "public",
+  "plugins": { "SystemBars": { "hidden": true } },
+  "android": { "allowMixedContent": false, "backgroundColor": "#0f172b" }
+}

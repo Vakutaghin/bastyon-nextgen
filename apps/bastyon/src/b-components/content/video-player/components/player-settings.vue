@@ -38,6 +38,19 @@
             <SC_MenuLabel>{{ t('videoTraffic.title') }}</SC_MenuLabel>
             <ChevronRightIcon />
           </SC_MenuItem>
+          <SC_MenuItem
+            type="button"
+            role="menuitemcheckbox"
+            :aria-checked="prefs.alwaysShowVideoControls"
+            @click="prefs.set('alwaysShowVideoControls', !prefs.alwaysShowVideoControls)"
+          >
+            {{ t('videoPlayer.alwaysShowControls') }}
+            <component
+              :is="prefs.alwaysShowVideoControls ? SquareCheck : Square"
+              :size="20"
+              aria-hidden="true"
+            />
+          </SC_MenuItem>
         </template>
 
         <template v-else-if="screen === 'quality'">
@@ -98,6 +111,8 @@
 </template>
 
 <script setup lang="ts">
+import { useAppPreferencesStore } from '@/stores/app-preferences-store'
+import { Square, SquareCheck } from '@lucide/vue'
 import PlayerTraffic from './player-traffic.vue'
 import type { VideoTraffic } from '@/features/media/player/services/video-traffic'
 import { useI18n } from 'vue-i18n'
@@ -116,6 +131,7 @@ import {
   SC_MenuCheck,
 } from '../styled'
 
+const prefs = useAppPreferencesStore()
 const props = defineProps<{
   traffic: VideoTraffic
   open: boolean

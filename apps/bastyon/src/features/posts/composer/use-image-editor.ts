@@ -8,6 +8,7 @@ import {
 export interface ImageEditorProps {
   open: boolean
   image: string
+  initialCrop?: boolean
 }
 export interface ImageEditorEvents {
   (e: 'apply', base64: string): void
@@ -29,8 +30,9 @@ export function useImageEditor(props: ImageEditorProps, emit: ImageEditorEvents)
       if (props.open) {
         working.value = props.image
         filterCss.value = 'none'
-        cropEnabled.value = false
+        cropEnabled.value = !!props.initialCrop
         crop.value = { x: 10, y: 10, w: 80, h: 80 }
+        if (cropEnabled.value) void nextTick(syncCropBox)
       }
     },
     { immediate: true }

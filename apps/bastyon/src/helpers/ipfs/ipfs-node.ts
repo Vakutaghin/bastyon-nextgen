@@ -289,7 +289,9 @@ class SessionBlocks implements BlockSource {
   private sessionBorn = Date.now()
   private readonly ahead = new Map<string, Promise<Uint8Array>>()
   private lastProgress = Date.now()
-  private readonly local: Promise<BlockStore[]>
+  private local: Promise<BlockStore[]>
+  private nextLanSearch = 0
+  private foundLan = false
   private readonly providers = new Set<string>()
   private nearby = lanGater() ? 0 : undefined
 
@@ -315,10 +317,16 @@ class SessionBlocks implements BlockSource {
   ) {
     this.session = helia.blockstore.createSession(root, { signal, onProgress: this.onProgress })
     // Never wait for multicast before starting the normal IPFS lookup.
-    this.local = discoverLan(signal, this.route)
+    this.local = this.findLocal()
+  }
+
+  private findLocal(): Promise<BlockStore[]> {
+    const { signal, helia, root } = this
+    return discoverLan(signal, this.route)
       .then((addresses) => {
         requireIpfsRoute(signal)
         requireIpfsRoute(this.route)
+        if (addresses.length) this.foundLan = true
         if (this.nearby !== undefined) this.nearby = addresses.length
         this.report?.({ nearby: this.nearby, providers: this.providers.size })
         return addresses.map((peer) =>
@@ -364,6 +372,16 @@ class SessionBlocks implements BlockSource {
     this.sessionBorn = Date.now()
   }
 
+  // A lost WebRTC connection can outlive the 30 s dial grant. Re-discover
+  // the exact endpoints and certificates. All pending blocks share one scan.
+  private renewLocal(): Promise<BlockStore[]> {
+    if (Date.now() >= this.nextLanSearch) {
+      this.nextLanSearch = Date.now() + RESCUE_RETRY_MS
+      this.local = this.findLocal()
+    }
+    return this.local
+  }
+
   private async fetch(cid: CID): Promise<Uint8Array> {
     if (this.signal.aborted) throw abortError(this.signal)
     requireIpfsRoute(this.route)
@@ -402,7 +420,9 @@ class SessionBlocks implements BlockSource {
     let rescueTimer: ReturnType<typeof setTimeout> | undefined
     let rootRetry: ReturnType<typeof setTimeout> | undefined
     const viaSession = attempt(this.session)
-    const viaLan = this.local.then((stores) => {
+    let lanTimer: ReturnType<typeof setTimeout> | undefined
+    const readLocal = async (search: Promise<BlockStore[]>) => {
+      const stores = await search
       if (done || !stores.length) throw notFound()
       // A bad block from a local peer must not cancel a valid network request.
       return Promise.any(
@@ -412,8 +432,17 @@ class SessionBlocks implements BlockSource {
           return bytes
         })
       )
-    })
+    }
+    const viaLan = readLocal(this.local)
     const rescue = new Promise<Uint8Array>((resolve) => {
+      // Retry only the missing block, even when the public lookup hangs.
+      // Never extend the no-progress deadline or widen local dial access.
+      const retryLan = () => {
+        if (done || !this.foundLan) return
+        readLocal(this.renewLocal()).then(resolve, () => {})
+        lanTimer = setTimeout(retryLan, RESCUE_RETRY_MS)
+      }
+      if (this.nearby !== undefined) lanTimer = setTimeout(retryLan, RESCUE_AFTER_MS)
       let started = false
       const tryAgain = (): void => {
         if (done) return
@@ -448,6 +477,7 @@ class SessionBlocks implements BlockSource {
     } finally {
       done = true
       clearTimeout(watchTimer)
+      clearTimeout(lanTimer)
       clearTimeout(rootRetry)
       clearTimeout(rescueTimer)
       this.route.removeEventListener('abort', onRouteChange)

@@ -95,7 +95,7 @@ vi.mock('@/features/posts/composer/use-composer-mentions', async () => {
 
 import LinkPreviewCard from '@/b-components/content/link-preview-card/link-preview-card.vue'
 import VoiceInputButton from '@/b-components/voice-input/voice-input-button.vue'
-import ComposerArticleEditor from './composer-article-editor.vue'
+import { SC_ArticleEditor } from './composer-article-editor.styled'
 import PostComposer from './post-composer.vue'
 import {
   type PostDraftFields,
@@ -361,7 +361,7 @@ describe('окно поста во время публикации', () => {
     await publish(w)
     expectLocked(w)
     expect(editable()).toBe('false')
-    expect(w.findComponent(ComposerArticleEditor).classes()).toContain('disabled')
+    expect(w.getComponent(SC_ArticleEditor).classes()).toContain('disabled')
 
     sending.fail(new UserError(FAILURE))
     await settle()

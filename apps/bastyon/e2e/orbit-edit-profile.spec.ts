@@ -1,3 +1,4 @@
+import { chooseOption } from './support/choose-option'
 import { test, expect, type Page } from '@playwright/test'
 import { useMockNode } from './support/mock-node'
 import { patchStore } from './support/orbit-store'
@@ -108,9 +109,9 @@ test('Описание, сайт, язык и кошелек сохраняют�
   const { bio, edit, dialog, save, about, site, language } = await setup(page, 320)
   await about.fill('Цветение яблонь')
   await site.fill('garden.example.org')
-  await language.selectOption('en')
+  await chooseOption(language, 'en')
   await dialog.locator('summary').click()
-  await dialog.getByRole('combobox', { name: 'Валюта' }).selectOption('eth')
+  await chooseOption(dialog.getByRole('combobox', { name: 'Валюта' }), 'eth')
   const wallet = dialog.getByPlaceholder('Адрес кошелька')
   await wallet.fill('abc')
   await wallet.press('Enter')
@@ -149,7 +150,7 @@ test('Описание, сайт, язык и кошелек сохраняют�
     'https://garden.example.org'
   )
   await edit.click()
-  await expect(language).toHaveValue('en')
+  await expect(language).toHaveJSProperty('value', 'en')
   await expect(save).toBeDisabled()
   await dialog.locator('summary').click()
   await dialog.getByRole('button', { name: 'Удалить адрес' }).click()
@@ -206,6 +207,7 @@ test('Отказ отправителя оставляет черновик, п�
   await expect(save).toBeDisabled()
   await page.keyboard.press('Escape')
   await expect(dialog).toBeVisible()
+  await page.waitForFunction(() => typeof Reflect.get(window, 'finishSave') === 'function')
   await page.evaluate(() => (window as unknown as { finishSave: () => void }).finishSave())
   await expect(dialog).toBeHidden()
   expect(await page.evaluate(() => sessionStorage.getItem('count'))).toBe('2')
@@ -254,6 +256,7 @@ test('Уже отправленная правка принадлежит пре
     userProfile: { address: visitor, id: 2, name: 'visitor', a: 'Другое описание' },
   })
   await expect(dialog).toBeHidden()
+  await page.waitForFunction(() => typeof Reflect.get(window, 'finishSave') === 'function')
   await page.evaluate(() => (window as unknown as { finishSave: () => void }).finishSave())
   await expect
     .poll(() => page.evaluate((key) => localStorage.getItem(key), 'BST_PENDING_PROFILE_' + me))

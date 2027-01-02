@@ -1,3 +1,4 @@
+import { chooseOption } from './support/choose-option'
 import { test, expect, type Page } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
 import { strFromU8, unzipSync } from 'fflate'
@@ -232,7 +233,7 @@ test('ZIP за один день, без соседних дат, приглаш
   await page.keyboard.press('Escape')
   await row(page).click()
   await tools(page, 'Экспорт беседы')
-  await page.getByRole('combobox').last().selectOption('text')
+  await chooseOption(page.getByRole('combobox').last(), 'text')
   const dates = page.locator('input[type=date]')
   await dates.first().fill('2026-02-04')
   await dates.last().fill('2026-02-04')

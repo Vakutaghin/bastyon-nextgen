@@ -130,6 +130,10 @@ public class BackgroundMediaPlugin extends Plugin {
         intent.putExtra(MediaPlaybackService.EXTRA_URL, url);
         Float volume = call.getFloat("volume", 1.0f);
         intent.putExtra(MediaPlaybackService.EXTRA_VOLUME, volume == null ? 1.0f : volume);
+        for (String key : new String[]{MediaPlaybackService.EXTRA_SLEEP_AT, MediaPlaybackService.EXTRA_SLEEP_POSITION}) {
+            Double value = call.getDouble(key);
+            if (value != null && Double.isFinite(value)) intent.putExtra(key, Math.round(value));
+        }
         JSArray queue = call.getArray("queue", null);
         if (queue != null && queue.length() > 0) {
             intent.putExtra(MediaPlaybackService.EXTRA_QUEUE, queue.toString());
@@ -148,6 +152,7 @@ public class BackgroundMediaPlugin extends Plugin {
                 ret.put("position", state[0] / 1000d);
                 ret.put("isPlaying", state[1] == 1L);
                 ret.put("index", state[2]);
+                ret.put("slept", state[3] == 1L);
             }
             call.resolve(ret);
         });

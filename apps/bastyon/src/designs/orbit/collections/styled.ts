@@ -154,16 +154,8 @@ export const SC_Box = styled.section`
       gap: 8px;
     }
 
-    select {
-      min-width: 0;
-      min-height: var(--orbit-target);
+    .ui-select {
       flex: 1;
-      color: var(--ui-primary);
-      background: var(--ui-bg-control);
-      border: 1px solid var(--ui-border);
-      border-radius: var(--ui-radius-md);
-      font-size: var(--orbit-font-sm);
-      padding: 6px;
     }
 
     .line .aux {

@@ -137,3 +137,32 @@ it('при отказе нативного плеера возвращает з�
   await flushPromises()
   expect(m.play).toHaveBeenCalledOnce()
 })
+
+it('передает таймер в ExoPlayer и снимает его при возврате с паузой', async () => {
+  const { useSleepTimer } = await import('@/features/media/use-sleep-timer')
+  const queue = usePlaybackQueueStore()
+  queue.play([track('book')])
+  const sleep = scope.run(() =>
+    useSleepTimer(
+      () => 12,
+      () => [{ start: 60, raw: '1:00', label: 'Part' }],
+      m.pause
+    )
+  )!
+  sleep.set('chapter')
+  scope.run(() => useNativeHandoff(queue, m.resume, sleep))
+  appInBackground.value = true
+  await flushPromises()
+  expect(m.start).toHaveBeenCalledWith(expect.objectContaining({ sleepPositionMs: 60000 }))
+  m.stop.mockResolvedValueOnce({
+    active: true,
+    position: 60,
+    index: 0,
+    isPlaying: false,
+    slept: true,
+  })
+  appInBackground.value = false
+  await flushPromises()
+  expect(sleep.active.value).toBe(false)
+  expect(m.resume).toHaveBeenCalledWith(0, 60, false)
+})

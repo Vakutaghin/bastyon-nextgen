@@ -3,17 +3,11 @@
     type="button"
     :aria-haspopup="'dialog'"
     :aria-label="t('messenger.supportReport.barLabel')"
-    :title="t('messenger.supportReport.barLabel')"
+    :title="t('messenger.supportReport.barHint')"
     @click="openConsent"
   >
     <SC_ReportIcon aria-hidden="true"><FileTextOutlined /></SC_ReportIcon>
-    <SC_SupportBarText>
-      <SC_SupportBarTitle>{{ t('messenger.supportReport.title') }}</SC_SupportBarTitle>
-      <SC_SupportBarHint>{{ t('messenger.supportReport.barHint') }}</SC_SupportBarHint>
-    </SC_SupportBarText>
-    <SC_SupportBarAction aria-hidden="true">
-      {{ t('messenger.supportReport.barAction') }}
-    </SC_SupportBarAction>
+    {{ t('messenger.supportReport.barLabel') }}
   </SC_SupportBar>
 
   <!-- Над виджетом чата (2500), как окна чаевых и жалобы. -->
@@ -35,6 +29,13 @@
           </li>
         </ul>
         <SC_ConsentNote>{{ t('messenger.supportReport.consentNever') }}</SC_ConsentNote>
+        <p>{{ t('messenger.supportReport.probeNote') }}</p>
+        <Button
+          :loading="checking"
+          :disabled="!report || sending || checking"
+          @click="checkNetwork"
+          >{{ t('messenger.supportReport.probe') }}</Button
+        >
         <SC_ConsentPreviewLabel>
           {{ t('messenger.supportReport.consentPreview') }}
           {{ report?.file.name }}
@@ -47,7 +48,12 @@
     <template #footer>
       <SC_ModalActions>
         <Button :disabled="sending" @click="close">{{ t('messenger.cancel') }}</Button>
-        <Button type="primary" :loading="sending" :disabled="!report || sending" @click="send">
+        <Button
+          type="primary"
+          :loading="sending"
+          :disabled="!report || sending || checking"
+          @click="send"
+        >
           {{ t('messenger.supportReport.send') }}
         </Button>
       </SC_ModalActions>
@@ -66,10 +72,6 @@ import SupportReportBox from './support-report-box.vue'
 import {
   SC_SupportBar,
   SC_ReportIcon,
-  SC_SupportBarText,
-  SC_SupportBarTitle,
-  SC_SupportBarHint,
-  SC_SupportBarAction,
   SC_ConsentText,
   SC_ConsentNote,
   SC_ConsentPreviewLabel,
@@ -77,5 +79,6 @@ import {
 
 const props = defineProps<{ chatId: string }>()
 const { t } = useI18n()
-const { open, sending, report, openConsent, close, send } = useSupportReport(() => props.chatId)
+const { open, sending, checking, report, openConsent, checkNetwork, close, send } =
+  useSupportReport(() => props.chatId)
 </script>

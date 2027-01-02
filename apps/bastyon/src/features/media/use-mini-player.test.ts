@@ -174,3 +174,16 @@ it('при выходе во время видео не оставляет др�
   expect(q.items).toEqual([])
   wrapper.unmount()
 })
+
+it('переход с видео на музыку в фоне сохраняет паузу и позицию', async () => {
+  const { wrapper, q } = setup()
+  q.play([{ ...chapter(1), type: 'video' }, chapter(2)])
+  await nextTick()
+  q.goTo(1, { position: 12, play: false })
+  await nextTick()
+  expect(m.load).toHaveBeenLastCalledWith(chapter(2), 12, false)
+  q.jump(1)
+  await nextTick()
+  expect(m.load).toHaveBeenLastCalledWith(chapter(2), expect.any(Number), true)
+  wrapper.unmount()
+})

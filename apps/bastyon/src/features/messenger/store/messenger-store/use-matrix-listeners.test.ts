@@ -141,6 +141,25 @@ beforeEach(() => {
 })
 
 describe('registerMatrixListeners — Room.timeline', () => {
+  it('позднее событие старой сессии не возвращает очищенную комнату и не помечает ее прочитанной', async () => {
+    const { chatStore, uiStore } = setup(ROOM)
+    let finish!: (message: { id: string; text: string }) => void
+    chatStore.mapEventToMessage.mockReturnValueOnce(
+      new Promise((resolve) => {
+        finish = resolve
+      })
+    )
+    const pending = handlers['Room.timeline']!(mxEvent('m.room.message'), room, false)
+    await vi.waitFor(() => expect(chatStore.mapEventToMessage).toHaveBeenCalled())
+    chatStore.currentUser.id = '@other:host'
+    uiStore.activeChatId = null
+    delete chatStore.messages[ROOM]
+    finish({ id: '$demo', text: 'test' })
+    await pending
+    expect(chatStore.messages[ROOM]).toBeUndefined()
+    expect(markRoomRead).not.toHaveBeenCalled()
+  })
+
   it('регистрирует оба обработчика', () => {
     setup(null)
     expect(typeof handlers['Room.timeline']).toBe('function')

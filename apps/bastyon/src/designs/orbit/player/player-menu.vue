@@ -1,8 +1,11 @@
 <script setup lang="ts">
+import { useAppPreferencesStore } from '@/stores/app-preferences-store'
 import { useI18n } from 'vue-i18n'
 import {
   Gauge,
   Check,
+  Square,
+  SquareCheck,
   ChevronLeft,
   Activity,
   SlidersHorizontal,
@@ -17,6 +20,7 @@ import { SC_Settings, SC_Shade } from './menu.styled'
 import TrafficDetails from './traffic-details.vue'
 
 const { t } = useI18n()
+const prefs = useAppPreferencesStore()
 const props = defineProps<{ player: Player; compact: boolean }>()
 defineEmits<{ volume: [event: Event] }>()
 const p = props.player
@@ -84,6 +88,19 @@ function help() {
           </button>
           <button type="button" role="menuitem" @click="p.handleMenuScreen('stats')">
             <Activity :size="18" />{{ t('videoTraffic.title') }}<ChevronRight :size="16" />
+          </button>
+          <button
+            type="button"
+            role="menuitemcheckbox"
+            :aria-checked="prefs.alwaysShowVideoControls"
+            @click="prefs.set('alwaysShowVideoControls', !prefs.alwaysShowVideoControls)"
+          >
+            {{ t('videoPlayer.alwaysShowControls') }}
+            <component
+              :is="prefs.alwaysShowVideoControls ? SquareCheck : Square"
+              :size="20"
+              aria-hidden="true"
+            />
           </button>
           <label v-if="compact && !p.touchUi" @mousedown.stop
             >{{ t('videoPlayer.volume')

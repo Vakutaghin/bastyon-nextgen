@@ -1,158 +1,185 @@
-// Что уходит в поддержку: версия, система, экран, язык, настройки, сеть и
-// последние ошибки — и ничего из аккаунта. На компьютере система берётся у
-// приложения (вебвью врёт про Windows 11 и macOS).
-
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
-  desktop: false,
   versions: vi.fn(),
-  invoke: vi.fn(),
   rpc: vi.fn(),
-}))
-
-vi.mock('@/helpers/api/request-tor', () => ({ isTauriEnv: () => mocks.desktop }))
-vi.mock('@tauri-apps/api/core', () => ({ invoke: mocks.invoke }))
-vi.mock('@/helpers/api/node-selector', () => ({
-  currentProxy: () => ({ host: '1.pocketnet.app', port: 8899 }),
+  journal: vi.fn(),
+  stalls: vi.fn(),
 }))
 vi.mock('@/helpers/api/request', () => ({ getByPRC: mocks.rpc, matrixFetch: mocks.versions }))
-vi.mock('../services/matrix-service', () => ({
-  matrixService: { getBaseUrl: () => 'https://matrix.pocketnet.app' },
+vi.mock('../services/matrix-service/sync-journal', () => ({
+  syncJournal: { report: mocks.journal },
 }))
-const journal = vi.hoisted(() => ({ report: vi.fn() }))
-vi.mock('../services/matrix-service/sync-journal', () => ({ syncJournal: journal }))
-const reach = vi.hoisted(() => ({ unreachableForS: vi.fn() }))
-vi.mock('@/helpers/api/reachability', () => reach)
-
+vi.mock('@/helpers/diagnostics/main-thread-stalls', () => ({ recentStalls: mocks.stalls }))
+vi.mock('@/helpers/api/reachability', () => ({ unreachableForS: () => 42 }))
 import { clearRecentErrors, rememberError } from '@/helpers/diagnostics/recent-errors'
 import { useTorStore } from '@/stores/tor-store'
 import { useMessengerUiStore } from '../store/messenger-ui-store'
+import { connectionState } from '@/helpers/api/direct-nodes/connection-state'
 import { collectSupportReport, reportJson } from './support-report-data'
 
-const ADDRESS = 'PXXwfNRT7hD6UYeQQMBXSoLsJH4xDdGc4D'
-
+const secret = 'private-marker'
+const ip = '192.0.2.1'
+const now = new Date('2026-01-01T12:00:00.000Z')
 beforeEach(() => {
   setActivePinia(createPinia())
-  clearRecentErrors()
+  vi.resetAllMocks()
+  mocks.stalls.mockReturnValue([])
+  mocks.journal.mockReturnValue({ state: 'PREPARED', stateForS: 75, recoveries: 0, journal: [] })
+  mocks.rpc.mockResolvedValue({
+    result: 'success',
+    node: ip,
+    data: {
+      version: secret,
+      chain: 'main',
+      lastblock: { height: 3456789, hash: secret, time: '1791288000' },
+    },
+  })
   mocks.versions.mockImplementation(
-    async () => new Response(JSON.stringify({ versions: ['v1.1'] }))
+    async () => new Response(JSON.stringify({ versions: [secret] }))
   )
-  mocks.desktop = false
-  mocks.invoke.mockReset()
-  mocks.rpc.mockReset()
-  mocks.rpc.mockRejectedValue(new Error('offline'))
-  journal.report.mockReturnValue({ state: 'PREPARED', stateForS: 75, recoveries: 0, journal: [] })
-  reach.unreachableForS.mockReset().mockReturnValue(undefined)
 })
-
-afterEach(() => clearRecentErrors())
-
-describe('collectSupportReport', () => {
-  it('прикладывает к отчету код причины сбоя входа из баннера', async () => {
-    const detail =
-      'login timeout phase=send cause=tcp_timeout os=10060 route=direct request=20001ms | Bastyon 0.50.0 windows | 2026-01-01T12:00:00.000Z'
-    useMessengerUiStore().syncErrorDetail = detail
-    const report = await collectSupportReport()
-    expect(report.network.chatSyncErrorDetail).toBe(detail)
-    expect(report.network.services).toMatchObject({ rpc: 'unavailable', matrixVersions: 'ok' })
+afterEach(() => {
+  clearRecentErrors()
+  vi.restoreAllMocks()
+  vi.useRealTimers()
+})
+describe('support report v2', () => {
+  it('keeps preview local and only reports known Matrix failure fields', async () => {
+    const chat = useMessengerUiStore()
+    chat.syncState = 'SYNCING'
+    chat.syncError = secret
+    chat.syncErrorDetail =
+      'login timeout phase=send cause=tcp_timeout os=10060 route=direct request=20001ms | ' +
+      secret +
+      ' | ' +
+      now.toISOString()
+    const data = await collectSupportReport(now)
+    expect(mocks.rpc).not.toHaveBeenCalled()
+    expect(mocks.versions).not.toHaveBeenCalled()
+    expect(data.report).toBe('bastyon-nextgen-support')
+    expect(data.app.version).toBeTruthy()
+    expect(data.network).toMatchObject({
+      unreachableForS: '<=60',
+      chatSync: 'SYNCING',
+      chatFailure: {
+        stage: 'login',
+        reason: 'timeout',
+        phase: 'send',
+        cause: 'tcp_timeout',
+        route: 'direct',
+        requestMs: '<=30000',
+      },
+    })
+    expect(mocks.journal).toHaveBeenCalledWith(now.getTime())
+    expect(reportJson(data)).not.toMatch(
+      /private-marker|10060|20001|2026-01|utcOffset|userAgent|generatedAt/
+    )
+  })
+  it('does not emit free text from logs, settings, DOM, storage, network or Tor', async () => {
+    const tor = useTorStore()
+    Object.assign(tor, {
+      available: true,
+      enabled: true,
+      status: 'failed',
+      country: secret,
+      bridgeKind: secret,
+      customBridges: ip,
+      activeTransport: secret,
+      message: secret,
+      errorCode: secret,
+    })
+    Object.assign(useMessengerUiStore(), {
+      syncState: secret,
+      syncErrorDetail: secret + ' cause=' + secret + ' route=' + secret,
+    })
+    rememberError(['[profile] TypeError ' + secret + ' ' + ip + ' words from a message'])
+    mocks.stalls.mockReturnValue([{ ms: 7209, at: secret, scripts: [secret], detail: secret }])
+    mocks.journal.mockReturnValue({
+      state: secret,
+      waiting: { kind: secret, mode: secret, forS: 37 },
+      recoveries: 2,
+      journal: [
+        { ev: 'error', kind: secret, error: secret, byWatchdog: true, at: secret },
+        { ev: 'response', kind: 'sync', status: 429, ms: 5600, kb: 899, raw: secret },
+        { ev: 'processed', ms: 3512, at: secret },
+      ],
+    })
+    const previous = connectionState.node
+    connectionState.node = ip
+    document.documentElement.dataset.nativeView = secret
+    try {
+      const data = await collectSupportReport(now, new AbortController().signal)
+      expect(data.network.tor).toMatchObject({
+        status: 'failed',
+        transport: 'unknown',
+        bridges: 'unknown',
+      })
+      expect(data.chatSync).toMatchObject({
+        rateLimited: true,
+        watchdogAborts: '<=1',
+        lastResponse: { status: 429, ms: '<=15000' },
+        lastProcessingMs: '<=5000',
+      })
+      expect(data.stalls.longestMs).toBe('<=15000')
+      expect(data.errors.entries).toBe('<=1')
+      const json = reportJson(data)
+      for (const token of [
+        ip,
+        secret,
+        'words from a message',
+        '3456789',
+        '1791288000',
+        '7209',
+        'scripts',
+        'userAgent',
+        'nativeView',
+        'utcOffset',
+        'pocketnet.app',
+      ])
+        expect(json).not.toContain(token)
+    } finally {
+      connectionState.node = previous
+      delete document.documentElement.dataset.nativeView
+    }
+  })
+  it('probes only public readiness on request and discards reply bodies', async () => {
+    const data = await collectSupportReport(now, new AbortController().signal)
+    expect(mocks.rpc.mock.calls[0]![0]).toMatchObject({
+      method: 'getnodeinfo',
+      options: { auth: false },
+    })
     expect(mocks.versions).toHaveBeenCalledWith(
       'https://matrix.pocketnet.app/_matrix/client/versions',
       expect.objectContaining({ credentials: 'omit', redirect: 'error' })
     )
+    expect(data.checks).toMatchObject({ rpc: { result: 'ok' }, matrixVersions: { result: 'ok' } })
+    expect(reportJson(data)).not.toContain(secret)
   })
-
-  it('оставляет статус Tor без URL, мостов, файлов и сырых ошибок', async () => {
-    const tor = useTorStore()
-    tor.available = tor.enabled = true
-    tor.status = 'failed'
-    tor.message = 'private-marker'
-    tor.activeTransport = 'private-marker'
-    tor.customBridges = 'obfs4 192.0.2.1:8443 private-marker'
-    rememberError([
-      '[tor] /tmp/private-marker/torrc https://service.test/private-marker?token=private-marker',
-    ])
-    rememberError([tor.customBridges])
-    const data = await collectSupportReport()
-    expect(data.settings.tor).toContain('failed')
-    expect(reportJson(data)).not.toContain('private-marker')
-  })
-
-  it('версия, платформа, сеть и ошибки — без адресов', async () => {
-    rememberError([`[profile] ${ADDRESS} not found`])
-    useMessengerUiStore().syncState = 'SYNCING'
+  it('rejects malformed replies without including raw errors', async () => {
     mocks.rpc.mockResolvedValue({
       result: 'success',
-      node: '65.21.56.203:38081',
-      // Время блока бывает строкой — так отвечают некоторые ноды.
-      data: {
-        version: '0.22.16',
-        lastblock: { height: 3_456_789, time: String(1_791_288_000 - 180) },
-      },
+      data: { chain: 'test', lastblock: { height: 123, hash: secret } },
     })
-    const report = await collectSupportReport(new Date(1_791_288_000_000))
-
-    expect(report.report).toBe('bastyon-nextgen-support')
-    expect(report.generatedAt).toBe(new Date(1_791_288_000_000).toISOString())
-    expect(report.utcOffset).toMatch(/^[+-]\d\d:\d\d$/)
-    expect(report.app.platform).toBe('web')
-    expect(report.app.version).toBeTruthy()
-    expect(report.network).toMatchObject({
-      node: '1.pocketnet.app:8899',
-      nodeServer: '65.21.56.203:38081',
-      nodeVersion: '0.22.16',
-      blockHeight: 3_456_789,
-      blockAgeMin: 3,
-      chatServer: 'matrix.pocketnet.app',
-      chatSync: 'SYNCING',
+    mocks.versions.mockRejectedValue(new Error(secret))
+    const data = await collectSupportReport(now, new AbortController().signal)
+    expect(data.checks).toMatchObject({
+      rpc: { result: 'invalid' },
+      matrixVersions: { result: 'unavailable' },
     })
-    // Связь есть — поля нет вовсе.
-    expect('unreachableForS' in report.network && report.network.unreachableForS).toBeFalsy()
-    expect(mocks.rpc.mock.calls[0]![0]).toMatchObject({ method: 'getnodeinfo' })
-    expect(report.errors.map((e) => e.message)).toEqual(['[profile] <address> not found'])
-    expect(Array.isArray(report.stalls)).toBe(true)
-    // Журнал синка — на момент сбора сведений.
-    expect(journal.report).toHaveBeenCalledWith(1_791_288_000_000)
-    expect(report.chatSync).toEqual({
-      state: 'PREPARED',
-      stateForS: 75,
-      recoveries: 0,
-      journal: [],
-    })
-    expect(reportJson(report)).not.toContain(ADDRESS)
+    expect(reportJson(data)).not.toContain(secret)
   })
-
-  it('сеть есть, а прокси молчат — сколько секунд, на момент сбора', async () => {
-    reach.unreachableForS.mockReturnValue(42)
-    const report = await collectSupportReport(new Date(1_791_288_000_000))
-    expect(reach.unreachableForS).toHaveBeenCalledWith(1_791_288_000_000)
-    expect(report.network.unreachableForS).toBe(42)
-  })
-
-  it('на компьютере система — от приложения', async () => {
-    mocks.desktop = true
-    mocks.invoke.mockResolvedValue({
-      os: 'windows',
-      name: 'Windows 11',
-      version: '10.0.22631',
-      arch: 'x86_64',
+  it('bounds optional probes even if transports ignore cancellation', async () => {
+    vi.useFakeTimers()
+    mocks.rpc.mockReturnValue(new Promise(() => {}))
+    mocks.versions.mockReturnValue(new Promise(() => {}))
+    const report = collectSupportReport(now, new AbortController().signal)
+    await vi.advanceTimersByTimeAsync(5001)
+    expect((await report).checks).toMatchObject({
+      rpc: { result: 'timeout' },
+      matrixVersions: { result: 'timeout' },
     })
-    const report = await collectSupportReport()
-    expect(mocks.invoke).toHaveBeenCalledWith('system_info')
-    expect(report.app.platform).toBe('desktop')
-    expect(report.system).toMatchObject({
-      name: 'Windows 11',
-      version: '10.0.22631',
-      arch: 'x86_64',
-    })
-  })
-
-  it('старая сборка без команды — остаётся строка браузера', async () => {
-    mocks.desktop = true
-    mocks.invoke.mockRejectedValue(new Error('command system_info not found'))
-    const report = await collectSupportReport()
-    expect(report.system.userAgent).toBe(navigator.userAgent)
-    expect(report.system.name).toBeUndefined()
+    expect(mocks.versions.mock.calls[0]![1].signal.aborted).toBe(true)
   })
 })

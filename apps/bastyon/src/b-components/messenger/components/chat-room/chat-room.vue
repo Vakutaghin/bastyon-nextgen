@@ -1,18 +1,5 @@
 <template>
   <SC_ChatRoomContainer ref="containerRef" :data-drag="composer?.isDragging">
-    <!-- Чат с поддержкой: сведения о приложении одной кнопкой (закреплена над перепиской). -->
-    <SupportReportBar
-      v-if="
-        !inviteMode &&
-        !pendingInvite &&
-        isSupportChat &&
-        activeRoomId &&
-        !meshRoute?.viaMesh &&
-        !meshRoute?.blocked
-      "
-      :chat-id="activeRoomId"
-    />
-
     <!-- Растягивается до панели ввода: поле ввода внизу окна, как в переписке. -->
     <SC_InviteBody v-if="inviteMode">
       <SC_PartnerInfoCard>
@@ -129,7 +116,12 @@
         @open-reply="jump.toReply"
         @back="jump.back"
         @returned="jump.forgetReturn"
-      />
+      >
+        <SupportReportBar
+          v-if="isSupportChat && activeRoomId && !meshRoute?.viaMesh && !meshRoute?.blocked"
+          :chat-id="activeRoomId"
+        />
+      </MessageList>
     </template>
 
     <SC_ReplyBanner v-if="replyingTo && !selection.active" data-testid="reply-banner">

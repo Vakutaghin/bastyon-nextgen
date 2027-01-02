@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import HelpLink from '../help/topic-link.vue'
 import { useConnectionModeSection } from '@/features/settings/use-connection-mode-section'
-const { t, state, torOn, status, setConnectionMode, MODES } = useConnectionModeSection()
+const { t, state, torOn, status, details, result, canCheck, check, setConnectionMode, MODES } =
+  useConnectionModeSection()
 </script>
 
 <template>
@@ -18,6 +19,13 @@ const { t, state, torOn, status, setConnectionMode, MODES } = useConnectionModeS
       <small role="status" data-testid="connection-status">
         {{ status }}
       </small>
+      <p v-if="details">{{ details }}</p>
+      <div class="options">
+        <button class="choice" type="button" :disabled="!canCheck" @click="check">
+          {{ t('settings.network.check') }}
+        </button>
+        <small role="status">{{ result }}</small>
+      </div>
     </div>
     <div class="options" role="radiogroup" :aria-label="t('settings.network.title')">
       <button

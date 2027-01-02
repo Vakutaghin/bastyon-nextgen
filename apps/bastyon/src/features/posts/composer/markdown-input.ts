@@ -15,10 +15,22 @@ export function markdownSource(data: DataTransfer | null, article = false): File
   }
   const source = data.getData?.('text/markdown')
   if (source) return source
-  // Оформленный HTML и обычный текст вставляет сам редактор.
-  if (!article || data.types?.includes('text/html')) return null
-  const text = data.getData?.('text/plain') || ''
-  const block = /^(?:#{1,6}[ \t]|[-*+>] |\d+\. |`{3}|~~~)/m
+  if (!article) return null
+  const text = (data.getData?.('text/plain') || '').replace(/^\uFEFF/, '')
+  // Браузер и редакторы кода часто копируют исходник сразу в двух форматах.
+  // Отдаем приоритет Markdown, только если маркеры видны и в HTML.
+  const heading = /^ {0,3}#{1,6}[ \t\u00a0]+(?=\S)/m
+  if (data.types?.includes('text/html')) {
+    if (!heading.test(text)) return null
+    const template = document.createElement('template')
+    template.innerHTML = data.getData('text/html')
+    for (const node of template.content.querySelectorAll(
+      'br, div, p, pre, li, h1, h2, h3, h4, h5, h6'
+    ))
+      node.before('\n')
+    if (!heading.test(template.content.textContent || '')) return null
+  }
+  const block = /^ {0,3}(?:#{1,6}[ \t\u00a0]|[-*+>] |\d+\. |`{3}|~~~)/m
   const inline = /\*\*[^*\n]+\*\*|\[[^\]\n]+\]\(https?:\/\//
   return block.test(text) || inline.test(text) ? text : null
 }
@@ -30,7 +42,10 @@ export async function readMarkdown(source: File | string, limit = ARTICLE_SIZE_L
     return
   }
   try {
-    const text = (typeof source === 'string' ? source : await source.text()).replace(/\r\n?/g, '\n')
+    const text = (typeof source === 'string' ? source : await source.text())
+      .replace(/^\uFEFF/, '')
+      .replace(/\r\n?/g, '\n')
+      .replace(/^( {0,3}#{1,6})\u00a0/gm, '$1 ')
     if (text.length > limit) {
       appToast.error({ message: t('postMsg.validation.tooLarge') })
       return

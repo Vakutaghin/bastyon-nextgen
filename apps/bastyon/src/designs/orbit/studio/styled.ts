@@ -33,17 +33,8 @@ export const SC_Tools = styled.section`
     flex: 2 1 15rem;
   }
 
-  select {
+  .ui-select {
     flex: 1 1 9rem;
-    min-width: 0;
-    max-width: 100%;
-    border: 1px solid var(--ui-border);
-    border-radius: var(--ui-radius-md);
-    padding: 0 8px;
-    color: var(--orbit-ink);
-    background: var(--ui-bg-panel);
-    min-height: var(--orbit-target);
-    font-size: var(--orbit-font-sm);
   }
 
   [role='group'] {

@@ -152,6 +152,22 @@ export function useMediaSending(
     const encrypted = roomEncrypts(room, memberIds)
     if ((payload.directOnly && !direct) || (payload.requireEncryption && !encrypted))
       throw new RoomPrivacyChanged()
+    // Check the actual encryption audience, including on restored outbox entries.
+    if (payload.expectedRecipient !== undefined) {
+      const self = session.user
+      const partner = memberIds.find((id) => id !== self)
+      if (
+        !direct ||
+        !encrypted ||
+        !self ||
+        ctx.profileCache?.changedKeyPeers[payload.expectedRecipient] ||
+        memberIds.length !== 2 ||
+        !memberIds.includes(self) ||
+        !partner ||
+        getAddressFromMatrixId(partner) !== payload.expectedRecipient
+      )
+        throw new RoomPrivacyChanged()
+    }
     payload.requireEncryption = encrypted
     payload.directOnly = direct
     const audience = JSON.stringify([...memberIds].sort())
@@ -162,6 +178,8 @@ export function useMediaSending(
     }
     const check = () => {
       session.check()
+      if (payload.expectedRecipient && ctx.profileCache?.changedKeyPeers[payload.expectedRecipient])
+        throw new RoomPrivacyChanged()
       if (
         encrypted &&
         audience !== JSON.stringify([...getOrderedMemberIds(room, Date.now())].sort())
@@ -475,7 +493,7 @@ export function useMediaSending(
   const sendFile = async (
     chatId: string,
     file: File | Blob,
-    meta?: { name?: string; directOnly?: boolean }
+    meta?: { name?: string; directOnly?: boolean; expectedRecipient?: string }
   ) => {
     if (file.size > FILE_SIZE_LIMIT_BYTES) {
       console.error('[ChatStore] File too large:', file.size, 'limit:', FILE_SIZE_LIMIT_BYTES)
@@ -488,7 +506,13 @@ export function useMediaSending(
     const blob =
       !file.type || file.type.startsWith('image/') ? await stripPhotoMetadata(file) : file
     if (!session.current()) return
-    const payload: MediaPayload = { kind: 'file', blob, name, directOnly: meta?.directOnly }
+    const payload: MediaPayload = {
+      kind: 'file',
+      blob,
+      name,
+      directOnly: meta?.directOnly,
+      expectedRecipient: meta?.expectedRecipient,
+    }
     await start(
       chatId,
       payload,

@@ -15,7 +15,7 @@ async function login(page: Page, address = reader) {
     userProfile: { name: 'Редактор', reputation: 120, regdate: 1000, comment_unspent: 3 },
   })
 }
-async function setup(page: Page, feed = false, shark = false) {
+async function setup(page: Page, feed = false, shark = false, myVal?: number, votes = 2) {
   await page.addInitScript(() => localStorage.setItem('bastyon_locale', 'ru'))
   await useMockNode(page, {
     profiles: [
@@ -29,7 +29,9 @@ async function setup(page: Page, feed = false, shark = false) {
         message: 'Тропа по лесу',
         comments: 1,
         lastComment: commentId,
-        scores: 2,
+        scores: votes,
+        scoreSum: votes * 4.5,
+        myVal,
       },
     ],
     comments: [{ address: author, id: commentId, postid: txid, message: 'Зимний маршрут' }],
@@ -48,6 +50,8 @@ async function setup(page: Page, feed = false, shark = false) {
 test('Гость читает оценки и переходит из превью прямо к комментарию', async ({ page }) => {
   const { card, actions, dialog } = await setup(page, true)
   await expect(actions).toHaveCount(0)
+  await expect(card.locator('.star svg[fill="currentColor"]')).toHaveCount(0)
+  await expect(card.locator('.count .average')).toHaveText('4,5')
   await expect(card.getByRole('button', { name: 'Поставить 5 из 5' })).toBeDisabled()
   await card.getByRole('button', { name: /Кто оценил/ }).click()
   await expect(dialog).toBeVisible()
@@ -60,18 +64,60 @@ test('Оценка с клавиатуры, изменение, отмена и 
   const { card } = await setup(page)
   await login(page)
   const star = (n: number) => card.getByRole('button', { name: 'Поставить ' + n + ' из 5' })
+  const filled = card.locator('.star svg[fill="currentColor"]')
+  await expect(filled).toHaveCount(0)
   await star(1).press('End')
   await expect(star(5)).toBeFocused()
+  await expect(filled).toHaveCount(0)
+  await expect(card.locator('.star.preview')).toHaveCount(5)
   await expect(page.getByTestId('rating-undo')).toHaveCount(0)
   await star(5).press('Enter')
   await expect(star(5)).toHaveAttribute('aria-pressed', 'true')
+  await expect(filled).toHaveCount(5)
   await star(4).click()
+  await expect(filled).toHaveCount(4)
   await expect(star(4)).toHaveAttribute('aria-pressed', 'true')
   await page.getByTestId('rating-undo').click()
   await expect(star(4)).toHaveAttribute('aria-pressed', 'false')
+  await expect(filled).toHaveCount(0)
   await login(page, author)
   await expect(star(5)).toBeDisabled()
+  await expect(filled).toHaveCount(0)
 })
+test('Звёзды показывают личную оценку, отдельно видны средний балл и число голосов', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 780 })
+  const { card } = await setup(page, true, false, 4)
+  await login(page)
+  const group = card.getByRole('group', { name: /Ваша оценка 4 из 5/ })
+  await expect(group.locator('.star svg[fill="currentColor"]')).toHaveCount(4)
+  await expect(group.locator('.star').nth(3)).toHaveAttribute('aria-pressed', 'true')
+  await expect(group.locator('.star').last()).toBeDisabled()
+  await expect(group.locator('.star').last().locator('svg')).toHaveAttribute('fill', 'none')
+  const summary = group.getByRole('button', { name: 'Кто оценил: 2 оценки' })
+  await expect(summary).toHaveAttribute('title', 'Средняя оценка 4,5 из 5')
+  await expect(summary).toContainText('4,5')
+  await expect(summary).toContainText('(2)')
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360)
+})
+test('На узком экране действия под постом остаются вместе при большом числе оценок', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 780 })
+  const { card } = await setup(page, true, false, undefined, 12340)
+  await login(page)
+  await expect(card.locator('.star').first()).toBeEnabled()
+  const footer = card.locator('footer').filter({ has: page.locator('.star') })
+  const share = footer.getByRole('button', { name: 'Поделиться', exact: true })
+  await expect(share).toBeVisible()
+  const comments = footer.getByRole('link')
+  const bounds = await share.boundingBox()
+  expect(Math.abs(bounds!.y - (await comments.boundingBox())!.y)).toBeLessThan(2)
+  expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(320)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
+})
+
 test('Личные списки, синхронная закладка, закрытие при смене пользователя', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 780 })
   const { select, dialog, card } = await setup(page)

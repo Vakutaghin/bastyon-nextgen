@@ -62,6 +62,7 @@ vi.mock('../../helpers', async (importOriginal) => ({
   // Лента комнаты — настоящая: по ней txn-state ищет дошедшее событие.
   getRoomTimelineEvents: (await importOriginal<typeof import('../../helpers')>())
     .getRoomTimelineEvents,
+  getAddressFromMatrixId: (id: string) => (id === '@peer:host' ? 'PSupport' : 'POther'),
   isTetatetchat: () => chat.direct,
 }))
 

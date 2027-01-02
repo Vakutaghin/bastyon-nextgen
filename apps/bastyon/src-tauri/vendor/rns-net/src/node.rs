@@ -582,8 +582,16 @@ impl std::fmt::Display for SendError {
 
 impl std::error::Error for SendError {}
 
+type LinkStamper = Box<
+    dyn Fn(&[u8; 16], &[u8]) -> Result<Option<Box<dyn rns_crypto::Rng + Send>>, SendError>
+        + Send
+        + Sync,
+>;
+
 /// A running RNS node.
 pub struct RnsNode {
+    path_stamper: Option<std::sync::mpsc::SyncSender<[u8; 16]>>,
+    link_stamper: Option<LinkStamper>,
     network_controls: std::collections::HashMap<String, crate::interface::ListenerControl>,
     tx: EventSender,
     driver_handle: Option<JoinHandle<()>>,
@@ -599,6 +607,57 @@ pub struct RnsNode {
 }
 
 impl RnsNode {
+    /// Opt in before sharing this node with the LXMF router. The bounded queue
+    /// keeps path stamp generation off the driver and out of the router lock.
+    pub fn enable_network_stamps(&mut self, link: LinkStamper) -> std::io::Result<()> {
+        use rns_stamp_core::{constants as wire, stamp};
+        let (tx, rx) = std::sync::mpsc::sync_channel::<[u8; 16]>(32);
+        let events = self.tx.clone();
+        let shutdown = self.verify_shutdown.clone();
+        std::thread::Builder::new()
+            .name("rns-path-stamp".into())
+            .spawn(move || {
+                while let Ok(dest_hash) = rx.recv() {
+                    let mut tag = [0; 16];
+                    OsRng.fill_bytes(&mut tag);
+                    let material = [dest_hash, tag].concat();
+                    let deadline = std::time::Instant::now()
+                        + Duration::from_secs(wire::PATH_REQUEST_STAMP_TIMEOUT);
+                    let mut batch = [0; wire::STAMP_LENGTH * 256];
+                    loop {
+                        if shutdown.load(Ordering::Relaxed) {
+                            return;
+                        }
+                        if std::time::Instant::now() >= deadline {
+                            log::warn!("RNS path request stamp timed out");
+                            break;
+                        }
+                        OsRng.fill_bytes(&mut batch);
+                        if let Some(s) = batch.chunks_exact(wire::STAMP_LENGTH).find(|v| {
+                            stamp::stamp_valid(v, wire::PATH_REQUEST_STAMP_VALUE, &material)
+                        }) {
+                            let extension =
+                                stamp::path_request_ext_payload(s, 0).try_into().unwrap();
+                            if events
+                                .send(Event::StampedRequestPath {
+                                    dest_hash,
+                                    tag,
+                                    extension,
+                                })
+                                .is_err()
+                            {
+                                return;
+                            }
+                            break;
+                        }
+                    }
+                }
+            })?;
+        self.path_stamper = Some(tx);
+        self.link_stamper = Some(link);
+        Ok(())
+    }
+
     /// Start the node from a config file path.
     /// If `config_path` is None, uses `~/.reticulum/`.
     pub fn from_config(
@@ -1738,6 +1797,8 @@ impl RnsNode {
             })?;
 
         Ok(RnsNode {
+            path_stamper: None,
+            link_stamper: None,
             network_controls,
             tx,
             driver_handle: Some(driver_handle),
@@ -1937,7 +1998,14 @@ impl RnsNode {
         dest_hash: [u8; 16],
         dest_sig_pub_bytes: [u8; 32],
     ) -> Result<[u8; 16], SendError> {
-        self.create_link_with_ephemeral(dest_hash, dest_sig_pub_bytes, None)
+        // lxmf-rs calls this from its outbound link worker, never the driver.
+        let mut keys = None;
+        if let Some(stamper) = &self.link_stamper {
+            if let Some(known) = self.recall_identity(&rns_core::types::DestHash(dest_hash))? {
+                keys = stamper(&dest_hash, known.app_data.as_deref().unwrap_or_default())?;
+            }
+        }
+        self.create_link_with_ephemeral(dest_hash, dest_sig_pub_bytes, keys)
     }
 
     /// For a link with a precomputed RNS 1.6 stamp. The generator is
@@ -2302,6 +2370,9 @@ impl RnsNode {
     /// Request a path to a destination from the network.
     pub fn request_path(&self, dest_hash: &rns_core::types::DestHash) -> Result<(), SendError> {
         self.reject_new_work_if_draining()?;
+        if let Some(queue) = &self.path_stamper {
+            return queue.try_send(dest_hash.0).map_err(|_| SendError);
+        }
         self.tx
             .send(Event::RequestPath {
                 dest_hash: dest_hash.0,
@@ -2635,6 +2706,8 @@ impl RnsNode {
         tick_interval_ms: Arc<AtomicU64>,
     ) -> Self {
         RnsNode {
+            path_stamper: None,
+            link_stamper: None,
             network_controls: Default::default(),
             tx,
             driver_handle: Some(driver_handle),
@@ -2981,6 +3054,8 @@ mod tests {
         let ratchet_store: Arc<dyn storage::RatchetStore> = store.clone();
         let (tx, _rx) = crate::event::channel();
         let node = RnsNode {
+            path_stamper: None,
+            link_stamper: None,
             network_controls: Default::default(),
             tx,
             driver_handle: None,

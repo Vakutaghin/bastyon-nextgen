@@ -12,6 +12,7 @@
 
 import { onBeforeUnmount, watch, type Ref } from 'vue'
 
+import { MIN_DURATION, rememberPosition, savedPosition } from '@/services/media/audio-positions'
 import { videoProgressAPI } from '@/db/apis/video-progress-api'
 import {
   resumePosition,
@@ -31,9 +32,11 @@ interface Options {
   videoElement: Ref<ElementRefValue>
   /** Текущая ссылка на ролик (меняется при переключении качества/поста). */
   videoUrl: () => string
+  audioId?: () => string
+  owner?: () => string | null
 }
 
-export function useVideoResume({ videoElement, videoUrl }: Options) {
+export function useVideoResume({ videoElement, videoUrl, audioId, owner }: Options) {
   let detach: (() => void) | null = null
   /** Ключ ролика, к которому относятся слушатели прямо сейчас. */
   let key: string | null = null
@@ -41,12 +44,25 @@ export function useVideoResume({ videoElement, videoUrl }: Options) {
   let generation = 0
   let restored = false
   let lastSavedAt = 0
+  let track = ''
+  let account: string | null = null
+  let played = false
+  function shared(video: HTMLVideoElement) {
+    return track && video.duration >= MIN_DURATION
+  }
 
   function save(video: HTMLVideoElement, force = false): void {
     if (!key) return
     const now = Date.now()
     if (!force && now - lastSavedAt < SAVE_INTERVAL_MS) return
     lastSavedAt = now
+    if (shared(video)) {
+      // Старая карточка, оставшаяся на паузе, не должна затереть место мини-плеера.
+      if (played && Number.isFinite(video.currentTime))
+        rememberPosition(account, track, video.currentTime, video.duration)
+      if (video.paused) played = false
+      return
+    }
     if (!shouldSavePosition(video.currentTime, video.duration)) return
     void videoProgressAPI.save(key, video.currentTime, video.duration).catch((e) => {
       log.debug('save failed', e)
@@ -56,6 +72,11 @@ export function useVideoResume({ videoElement, videoUrl }: Options) {
   async function restore(video: HTMLVideoElement): Promise<void> {
     if (!key || restored) return
     restored = true
+    if (shared(video)) {
+      const at = savedPosition(account, track)
+      if (at !== null && at < video.duration && video.currentTime <= 1) video.currentTime = at
+      return
+    }
     const request = generation
     const saved = await videoProgressAPI.get(key).catch((e) => {
       log.debug('restore failed', e)
@@ -74,11 +95,15 @@ export function useVideoResume({ videoElement, videoUrl }: Options) {
 
   function attach(video: HTMLVideoElement): void {
     const onLoadedMetadata = (): void => void restore(video)
-    const onTimeUpdate = (): void => save(video)
+    const onTimeUpdate = (): void => {
+      if (!video.paused) played = true
+      save(video)
+    }
     const onPause = (): void => save(video, true)
     // Досмотрел — продолжать нечего, иначе повтор начинался бы с конца.
     const onEnded = (): void => {
-      if (key) void videoProgressAPI.clear(key)
+      if (shared(video)) rememberPosition(account, track, 0, video.duration)
+      else if (key) void videoProgressAPI.clear(key)
     }
 
     const handlers: [string, EventListener][] = [
@@ -87,6 +112,13 @@ export function useVideoResume({ videoElement, videoUrl }: Options) {
       ['pause', onPause],
       ['ended', onEnded],
     ]
+    if (track)
+      handlers.push([
+        'play',
+        () => {
+          played = true
+        },
+      ])
     for (const [event, handler] of handlers) video.addEventListener(event, handler)
 
     detach = () => {
@@ -101,9 +133,12 @@ export function useVideoResume({ videoElement, videoUrl }: Options) {
   }
 
   watch(
-    [videoElement, () => videoUrl()],
+    [videoElement, () => videoUrl(), () => audioId?.(), () => owner?.()] as const,
     ([, url]) => {
       detach?.()
+      track = audioId?.() ?? ''
+      account = owner?.() ?? null
+      played = false
       key = videoProgressKey(url)
       restored = false
       lastSavedAt = 0

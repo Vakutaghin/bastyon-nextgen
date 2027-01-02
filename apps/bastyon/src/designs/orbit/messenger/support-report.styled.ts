@@ -4,6 +4,11 @@ export const SC_Report = styled.div`
   font-size: var(--orbit-font-sm);
   overflow-wrap: anywhere;
 
+  strong {
+    display: block;
+    margin-top: 1rem;
+  }
+
   ul {
     padding-inline-start: 1.25rem;
   }

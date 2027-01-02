@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import UiSelect from '@/ui/select'
 import { ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Camera, ChevronDown, Globe, Trash2, Wallet } from '@lucide/vue'
@@ -137,14 +138,15 @@ const {
       </OrbitField>
       <label class="field"
         >{{ t('editProfile.language') }}
-        <select v-model="language" :disabled="saving">
-          <option v-if="!LANGUAGES.some((item) => item.value === language)" :value="language">
-            {{ language }}
-          </option>
-          <option v-for="item in LANGUAGES" :key="item.value" :value="item.value">
-            {{ item.label }}
-          </option>
-        </select>
+        <UiSelect
+          v-model:value="language"
+          :disabled="saving"
+          :options="
+            LANGUAGES.some((item) => item.value === language)
+              ? LANGUAGES
+              : [{ value: language, label: language }, ...LANGUAGES]
+          "
+        />
       </label>
       <details>
         <summary>
@@ -172,11 +174,11 @@ const {
           </ul>
           <label class="field"
             >{{ t('editProfile.currency') }}
-            <select v-model="newCurrency" :disabled="saving">
-              <option v-for="item in DONATION_CURRENCIES" :key="item.value" :value="item.value">
-                {{ item.label }}
-              </option>
-            </select>
+            <UiSelect
+              v-model:value="newCurrency"
+              :disabled="saving"
+              :options="DONATION_CURRENCIES"
+            />
           </label>
           <OrbitField
             v-model="newAddress"

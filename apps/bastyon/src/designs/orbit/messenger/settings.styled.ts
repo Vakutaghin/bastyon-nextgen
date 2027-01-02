@@ -65,8 +65,7 @@ export const SC_Settings = styled.div`
     min-width: 0;
   }
 
-  input:not([type='checkbox']),
-  select {
+  input:not([type='checkbox']) {
     border: 1px solid var(--ui-border);
     border-radius: var(--ui-radius-md);
     color: inherit;

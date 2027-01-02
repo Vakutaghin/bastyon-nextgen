@@ -18,7 +18,7 @@
  * попал в блок — ролик сам становится «В посте», без перезагрузки.
  */
 
-import { computed, getCurrentScope, onScopeDispose, ref, watch } from 'vue'
+import { computed, getCurrentScope, onScopeDispose, reactive, ref, watch } from 'vue'
 
 import { useAuthStore } from '@/blockchain/store/auth-store'
 import { composePeerTubeUrl, parsePeerTubeUrl } from '@/helpers/api/peertube-parser'
@@ -171,7 +171,9 @@ export function useServerVideos() {
         const key = videoKey(video.pointer)
         const known = merged.get(key)
         if (known) addPosts(known, video.posts)
-        else merged.set(key, video)
+        // Поздний ответ ноды дополняет уже показанную карточку. Обновляем
+        // через тот же прокси Vue, который отслеживает список постов в ней.
+        else merged.set(key, reactive(video))
       }
     }
     applyPosted([...merged.values()], postedAudios)

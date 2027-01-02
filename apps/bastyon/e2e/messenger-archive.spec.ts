@@ -1,3 +1,4 @@
+import { chooseOption } from './support/choose-option'
 import { unzipSync, strFromU8 } from 'fflate'
 import { readFile } from 'node:fs/promises'
 import { test, expect, type Page } from '@playwright/test'
@@ -168,7 +169,7 @@ test('экспорт беседы сохраняет Markdown в ZIP за выб
   await page.getByTestId('chat-actions').click()
   await page.getByRole('menuitem', { name: 'Экспорт беседы', exact: true }).click()
   const modal = page.getByRole('dialog', { name: 'Экспорт беседы' })
-  await modal.getByLabel('Что сохранить').selectOption('text')
+  await chooseOption(modal.getByRole('combobox', { name: 'Что сохранить' }), 'text')
   await modal.getByLabel('С даты', { exact: true }).fill('2025-05-10')
   await modal.getByLabel('По дату включительно').fill('2025-05-10')
   const downloaded = page.waitForEvent('download')

@@ -148,7 +148,11 @@ function open(
       plugins: [i18n],
       provide: { theme: {} },
       stubs: {
-        MessageList: true,
+        MessageList: {
+          name: 'MessageList',
+          props: { messages: Array, focusId: String, highlight: Array, quoteLinks: Boolean },
+          template: '<div data-testid="message-list"><slot /></div>',
+        },
         PkoinTransferModal: true,
         VoiceInputButton: dictation ? false : DictationStub,
         MeshRouteBar: true,

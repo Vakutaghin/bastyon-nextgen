@@ -111,7 +111,12 @@ export function useSelect(
     const own = el.getAttribute('aria-label')
     if (own) return own
     const label = el.id ? document.querySelector(`label[for="${CSS.escape(el.id)}"]`) : null
-    const text = label?.textContent?.trim()
+    const text =
+      label?.textContent?.trim() ??
+      el
+        .closest('label')
+        ?.textContent?.replace(el.textContent ?? '', '')
+        .trim()
     return text || undefined
   }
 

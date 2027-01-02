@@ -12,6 +12,7 @@
 | Linux x86_64 с glibc 2.35 и новее | `Linux-Bastyon-NextGen-__VERSION__-x86_64.AppImage` |
 | Ubuntu 22.04+, Debian 12+ и совместимые, x86_64 | `Linux-Bastyon-NextGen-__VERSION__-x86_64.deb` |
 | Android 7 и новее | `Android-Bastyon-NextGen-__VERSION__.apk` |
+| Android TV, Google TV и Android-приставки | `Bastyon-TV-__VERSION__.apk` |
 
 Файлы с `_` в начале имени и оба манифеста `latest.json` и `latest-compatible.json` служебные: их скачивает само приложение (обновления, модуль mesh-сетей). Вручную их качать не нужно.
 
@@ -61,6 +62,13 @@ sudo apt install ./Linux-Bastyon-NextGen-__VERSION__-x86_64.deb
 </details>
 
 <details>
+<summary>Bastyon TV</summary>
+
+Скачайте `Bastyon-TV-__VERSION__.apk` на телевизор или перенесите файл с компьютера. Откройте APK через файловый менеджер и разрешите ему установку, если появится запрос. Управляйте стрелками, кнопками OK и "Назад". Для работы нужен актуальный Android System WebView. Обновления TV пока устанавливаются вручную. Для Samsung Tizen и LG webOS этот APK не подходит.
+
+</details>
+
+<details>
 <summary>Android</summary>
 
 Понадобится разрешить установку из этого источника. Новая версия ставится поверх старой. Исключение — если на телефоне версия 0.7.1 или более ранняя: она подписана временным ключом, и поверх неё телефон новую не поставит. Тогда проверьте, что фраза восстановления записана, удалите старую версию (ключи аккаунтов удалятся вместе с ней) и поставьте новую.
@@ -92,6 +100,7 @@ sudo apt install ./Linux-Bastyon-NextGen-__VERSION__-x86_64.deb
 | Linux x86_64 with glibc 2.35 or later | `Linux-Bastyon-NextGen-__VERSION__-x86_64.AppImage` |
 | Ubuntu 22.04+, Debian 12+ and compatible distributions, x86_64 | `Linux-Bastyon-NextGen-__VERSION__-x86_64.deb` |
 | Android 7 and newer | `Android-Bastyon-NextGen-__VERSION__.apk` |
+| Android TV, Google TV and Android TV boxes | `Bastyon-TV-__VERSION__.apk` |
 
 Files whose names start with `_`, and the manifests `latest.json` and `latest-compatible.json`, are for the app itself (updates, the mesh module). You do not need to download them.
 
@@ -137,6 +146,13 @@ sudo apt install ./Linux-Bastyon-NextGen-__VERSION__-x86_64.deb
 ```
 
 On Debian, Ubuntu and Linux Mint the .deb is better: it uses the system WebKit and codecs, and the graphics card can decode video instead of the processor.
+
+</details>
+
+<details>
+<summary>Bastyon TV</summary>
+
+Download `Bastyon-TV-__VERSION__.apk` on the TV or transfer it from a computer. Open it with a file manager and allow installation from that source if prompted. Use the arrows, OK and Back on the remote. Keep Android System WebView up to date. Install TV updates manually for now. This APK does not run on Samsung Tizen or LG webOS.
 
 </details>
 

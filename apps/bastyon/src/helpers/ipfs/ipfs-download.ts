@@ -1,6 +1,7 @@
 // Лёгкая проба типа IPFS-контента для выбора «показать или скачать». Чистая
 // логика решения — в ipfs-content.ts. Само сохранение — в Rust (ipfs_save):
 // потоком на диск, с публичного шлюза с проверкой по CID.
+import { raceWithAbort } from '@/helpers/api/request-tor'
 import { appFetch, getTauriFetch } from '@/helpers/api/fetch-strategies'
 
 export type ProbedHeaders = {
@@ -21,6 +22,7 @@ function isLoopback(url: string): boolean {
 async function ipfsFetch(url: string, init?: RequestInit): Promise<Response> {
   if (isLoopback(url)) {
     const tf = await getTauriFetch()
+    if (init?.signal?.aborted) throw new DOMException('Aborted', 'AbortError')
     return (tf ?? globalThis.fetch)(url, init)
   }
   return appFetch(url, init)
@@ -39,15 +41,20 @@ export async function probeContent(
   timeoutMs: number = PROBE_TIMEOUT_MS,
   signal?: AbortSignal
 ): Promise<ProbedHeaders | null> {
+  if (signal?.aborted) return null
   const controller = new AbortController()
-  const timer = setTimeout(() => controller.abort(), timeoutMs)
-  signal?.addEventListener('abort', () => controller.abort(), { once: true })
+  const abort = () => controller.abort()
+  const timer = setTimeout(abort, timeoutMs)
+  signal?.addEventListener('abort', abort, { once: true })
   try {
-    const res = await ipfsFetch(url, {
-      method: 'GET',
-      headers: { Range: 'bytes=0-0' },
-      signal: controller.signal,
-    })
+    const res = await raceWithAbort(
+      ipfsFetch(url, {
+        method: 'GET',
+        headers: { Range: 'bytes=0-0' },
+        signal: controller.signal,
+      }),
+      controller.signal
+    )
     // 4xx/5xx (504 шлюза, «not found» ноды) — это НЕ контент: иначе страница
     // ошибки классифицировалась бы как text/plain→render, а per-CID fallback
     // (`!probed`) не срабатывал бы на быстрый отказ.
@@ -61,6 +68,7 @@ export async function probeContent(
     return null
   } finally {
     clearTimeout(timer)
+    signal?.removeEventListener('abort', abort)
     // Заголовки уже сняты — отпускаем тело/соединение, чтобы plugin-http не
     // копил висящие response-ресурсы на каждый клик.
     controller.abort()

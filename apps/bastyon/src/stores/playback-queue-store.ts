@@ -11,6 +11,7 @@ import { computed, ref } from 'vue'
 export type QueueMediaType = 'video' | 'audio'
 
 export interface QueueItem {
+  chapters?: import('@/helpers/content/timecode-parser').Chapter[]
   /** txid поста; у записи поста с несколькими записями — `txid#uuid`. */
   id: string
   /** txid поста, если `id` — не он сам (запись из нескольких). */
@@ -37,6 +38,11 @@ export interface QueueSource {
   title: string
   /** Куда вернуться: страница плейлиста, раздел. */
   path?: string
+}
+
+export interface NativeStart {
+  position: number
+  play: boolean
 }
 
 export type RepeatMode = 'off' | 'all' | 'one'
@@ -84,7 +90,18 @@ export const usePlaybackQueueStore = defineStore('playback-queue', () => {
       .filter((x): x is QueueItem => !!x)
   )
 
-  function select(at: number): void {
+  // Состояние ExoPlayer относится только к одному выбору. В отличие от
+  // истории просмотра здесь важны и первые секунды, и пауза.
+  let nativeStart: NativeStart | null = null
+
+  function takeNativeStart(): NativeStart | null {
+    const start = nativeStart
+    nativeStart = null
+    return start
+  }
+
+  function select(at: number, start: NativeStart | null = null): void {
+    nativeStart = start
     position.value = at
     generation.value += 1
   }
@@ -104,8 +121,8 @@ export const usePlaybackQueueStore = defineStore('playback-queue', () => {
   }
 
   /** Перейти к месту в порядке проигрывания (нативный плеер ушёл вперёд). */
-  function goTo(at: number): void {
-    if (at >= 0 && at < order.value.length) select(at)
+  function goTo(at: number, start: NativeStart | null = null): void {
+    if (Number.isInteger(at) && at >= 0 && at < order.value.length) select(at, start)
   }
 
   /** Перейти к элементу списка по его номеру в `items`. */
@@ -160,6 +177,7 @@ export const usePlaybackQueueStore = defineStore('playback-queue', () => {
 
   /** Очередь закрыли: мини-плеер прячется. */
   function clear(): void {
+    nativeStart = null
     items.value = []
     order.value = []
     position.value = -1
@@ -222,6 +240,7 @@ export const usePlaybackQueueStore = defineStore('playback-queue', () => {
     upcoming,
     play,
     goTo,
+    takeNativeStart,
     jump,
     next,
     previous,

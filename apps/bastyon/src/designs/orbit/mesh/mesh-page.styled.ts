@@ -382,10 +382,6 @@ export const SC_MeshNetwork = styled('button', { active: Boolean })`
   }
 `
 
-export const SC_MeshSelect = styled.select`
-  ${() => field}
-`
-
 /** Короткая метка у узла или канала («нет ключа», «избранный»). */
 export const SC_MeshBadge = styled.span`
   display: inline-block;

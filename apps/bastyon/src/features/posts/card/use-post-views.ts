@@ -3,7 +3,8 @@
 // (кэш peertube-api), поэтому лишних запросов нет. У прямого эфира — сколько
 // смотрят сейчас. Ноль и неизвестное число не показываем.
 
-import { computed, ref, watch } from 'vue'
+import { offlineQualities, type OfflineQuality } from '@/services/offline-video/offline-job'
+import { computed, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { formatCount } from '@/features/media/studio-format'
 import type { Post } from './post-card.types'
@@ -18,11 +19,13 @@ export function usePostViews(
 ) {
   const count = ref<number | null>(null)
   const live = ref(false)
+  const downloadQualities = shallowRef<OfflineQuality[]>([])
   watch(
     [videoUrl, full],
     async ([url, opened], _, onCleanup) => {
       count.value = null
       live.value = false
+      downloadQualities.value = []
       if (!url) return
       const parsed = parsePeerTubeUrl(url)
       if (!parsed) return
@@ -40,6 +43,11 @@ export function usePostViews(
           const info = await findInfo(parsed.host, parsed.videoId)
           if (disposed) return
           live.value = info.isLive === true
+          // Качества берем из того же ответа, без дополнительных запросов в ленте.
+          if (!live.value && (!info.state || info.state.id === 1))
+            downloadQualities.value = offlineQualities(info)
+              .filter((q) => q.height > 0)
+              .reverse()
           const n = live.value ? info.viewers : info.views
           count.value = typeof n === 'number' && Number.isSafeInteger(n) && n > 0 ? n : null
         } catch {
@@ -53,7 +61,7 @@ export function usePostViews(
     },
     { immediate: true }
   )
-  return { count, live }
+  return { count, live, downloadQualities }
 }
 
 export function usePostViewCounter(
@@ -74,7 +82,7 @@ export function usePostViewCounter(
     return post.videoUrl
   }
   const { t } = useI18n()
-  const { count, live } = usePostViews(videoUrl, getPeerTubeVideoInfo, full)
+  const { count, live, downloadQualities } = usePostViews(videoUrl, getPeerTubeVideoInfo, full)
   const label = computed(() => {
     const n = count.value
     if (n === null) return ''
@@ -85,5 +93,5 @@ export function usePostViewCounter(
         : 'media.views'
     return t(key, { n: formatCount(n) }, n)
   })
-  return { viewsCount: count, viewsLabel: label, viewsLive: live }
+  return { viewsCount: count, viewsLabel: label, viewsLive: live, downloadQualities }
 }

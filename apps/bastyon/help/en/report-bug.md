@@ -14,20 +14,15 @@ If you report often, put the bug icon in the header: Settings → [“Header and
 
 The report is sent from your account, so when you are not signed in the button asks you to sign in first and opens the chat afterwards. The messenger has to be on.
 
-## App details
+## Support diagnostics
 
-In the chat with support, the **“App details”** button is pinned above the conversation. It collects what helps to find a bug:
+Select **"Send anonymous diagnostic information"** below the last message in the private support chat. You can review the full file before sending it. Support can see your profile in the chat as with any other message.
 
-- the Bastyon version and where it runs — computer, phone or browser;
-- the system and its version, phone model, screen, language and time zone;
-- theme, scale, and whether the messenger and Tor are on;
-- whether there is internet, which node and chat server the app is connected to;
-- recent app errors and long freezes: how long they lasted and which code caused them. Freezes are kept for a week and survive a restart;
-- how chat sync is going: when requests to the chat server went, how long they took, how big the answers were and how long the app spent on them. This helps find out why the chat list keeps "updating". No message content is included.
+The report includes the app version, system family, browser capabilities, interface settings, node connectivity, Tor and chat sync status. Errors and freezes are summarized using categories, counts and time ranges. The file excludes account identifiers, keys, passwords, messages, contacts, IP addresses, bridge addresses, phone model and raw logs.
 
-Before sending, a window shows everything that will go, word for word — you decide whether to send it. Keys, the recovery phrase, password, messages, contacts and browsing history are not part of it, and addresses, IDs and file paths are removed from error texts. The file is encrypted like other attachments in a private chat.
+For connection problems, optionally select **"Check connection"**. The app checks blockchain and chat service availability and updates the preview. Direct connections expose your IP address to those servers. This check does not send the report.
 
-After you confirm, the chat receives a single `bastyon-report-….json` file. You can download it and open it in a text editor.
+Review the file and select **"Send"** to share one encrypted attachment named `bastyon-report-v2.json`. Select **"Cancel"** to close the preview without sending it.
 
 ## What to write
 

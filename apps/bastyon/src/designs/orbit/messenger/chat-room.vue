@@ -36,8 +36,19 @@ const props = defineProps<{
   positions: Map<string, RoomPosition>
 }>()
 const { t } = useI18n()
-const { shown, hidden, canLoad, loading, older, away, scroll, latest, viewport, reveal } =
-  useRoomScroll(props)
+const {
+  shown,
+  hidden,
+  hiddenBelow,
+  canLoad,
+  loading,
+  older,
+  away,
+  scroll,
+  latest,
+  viewport,
+  reveal,
+} = useRoomScroll(props)
 const {
   store,
   replyId,
@@ -56,6 +67,7 @@ const {
   creating,
   reinviting,
   allowed,
+  roomAvailable,
   changed,
   acceptKeys,
   lines,
@@ -152,16 +164,6 @@ defineExpose({ toggleSearch, back })
 <template>
   <SC_Room ref="roomEl" :data-drag="isDragging" data-testid="chat-room">
     <div v-if="!detail" class="heading"><RoomHeading @search="toggleSearch" /></div>
-    <SupportReportBar
-      v-if="
-        isSupportChat &&
-        allowed &&
-        !target &&
-        !store.activeMeshRoute?.viaMesh &&
-        !store.activeMeshRoute?.blocked
-      "
-      :chat-id="chatId"
-    />
     <RoomSearch v-model:open="searchOpen" :navigation="navigation" />
     <div v-if="target" class="start">
       <div>
@@ -228,16 +230,23 @@ defineExpose({ toggleSearch, back })
               @quote="jump.toReply"
           /></template>
           <div
-            v-if="
-              archiveBoundary === ARCHIVE_TAIL &&
-              shown[shown.length - 1]?.id ===
-                store.activeMessages[store.activeMessages.length - 1]?.id
-            "
+            v-if="archiveBoundary === ARCHIVE_TAIL && !hiddenBelow"
             class="note"
             data-testid="archive-divider"
           >
             {{ t('messenger.archive.dividerAll') }}
           </div>
+          <SupportReportBar
+            class="support-diagnostics"
+            v-if="
+              isSupportChat &&
+              roomAvailable &&
+              !hiddenBelow &&
+              !store.activeMeshRoute?.viaMesh &&
+              !store.activeMeshRoute?.blocked
+            "
+            :chat-id="chatId"
+          />
         </div>
       </div>
       <OrbitButton

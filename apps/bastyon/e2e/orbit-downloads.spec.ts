@@ -68,6 +68,18 @@ async function login(page: Page) {
   })
 }
 
+test('размер в подсказке и загрузка одним нажатием под роликом', async ({ page, browserName }) => {
+  test.skip(browserName !== 'chromium', 'Временный профиль WebKit не открывает OPFS')
+  test.setTimeout(90000)
+  await open(page)
+  const direct = page.getByTestId('video-download-240')
+  await expect(direct).toHaveAttribute('title', /240p.*202/)
+  await login(page)
+  await direct.click()
+  await expect(trigger(page)).toHaveAttribute('data-status', 'done', done)
+  await expect(direct).toHaveCount(0)
+})
+
 async function start(page: Page) {
   await login(page)
   await trigger(page).click()
@@ -281,6 +293,10 @@ test.describe('Файлы на диске браузера', () => {
     await trigger(page).click()
     await expect(trigger(page)).toHaveAttribute('data-status', 'done', done)
     await page.goto(entry + '/')
+    // У поста и ленты одинаковая кнопка загрузки. Дожидаемся именно ленты до отключения сети.
+    await expect(
+      page.getByRole('main').getByRole('link', { name: 'Открыть пост', exact: true }).first()
+    ).toBeVisible()
     await expect(trigger(page)).toHaveAttribute('data-status', 'done')
     await page.context().setOffline(true)
     await page.getByTestId('offline-banner').getByRole('link').click()

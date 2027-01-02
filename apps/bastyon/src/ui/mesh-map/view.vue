@@ -81,12 +81,17 @@
         <small>{{ t('mesh.map.privacy') }}</small>
         <label
           >{{ t('mesh.map.target') }}
-          <select v-model="dest" :disabled="sending">
-            <option value="">-</option>
-            <option v-for="p in targets" :key="p.id" :value="p.id">
-              {{ label(p.network) }} / {{ p.name }} / {{ p.address.slice(0, 12) }}
-            </option>
-          </select>
+          <UiSelect
+            v-model:value="dest"
+            :disabled="sending"
+            :options="[
+              { value: '', label: '-' },
+              ...targets.map((p) => ({
+                value: p.id,
+                label: label(p.network) + ' / ' + p.name + ' / ' + p.address.slice(0, 12),
+              })),
+            ]"
+          />
         </label>
         <code v-if="recipient">{{ recipient.address }}</code>
         <div class="grid">
@@ -100,12 +105,14 @@
           /></label>
           <label
             >{{ t('mesh.map.accuracy') }}
-            <select v-model="digits" :disabled="sending">
-              <option :value="0">-</option>
-              <option v-for="d in [2, 3, 5]" :key="d" :value="d">
-                {{ (10 ** -d).toFixed(d) }}&#176;
-              </option>
-            </select>
+            <UiSelect
+              v-model:value="digits"
+              :disabled="sending"
+              :options="[
+                { value: 0, label: '-' },
+                ...[2, 3, 5].map((d) => ({ value: d, label: (10 ** -d).toFixed(d) + '°' })),
+              ]"
+            />
           </label>
         </div>
         <code v-if="preview">{{ preview }}</code>
@@ -123,6 +130,7 @@
   </SC_Map>
 </template>
 <script setup lang="ts">
+import UiSelect from '@/ui/select'
 import { SC_Map } from './view.styled'
 import { useMeshMap } from '@/features/mesh/use-mesh-map'
 const props = defineProps<{ owner: string }>()

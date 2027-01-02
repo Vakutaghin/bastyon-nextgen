@@ -23,11 +23,16 @@
 
     <SC_MeshField>
       TCP
-      <SC_MeshSelect v-model="mode" @change="host = ''">
-        <option value="tcp">{{ t('mesh.rns.ifaces.hub') }}</option>
-        <option value="modem">{{ t('mesh.rns.ifaces.modem') }}</option>
-        <option value="server">{{ t('mesh.rns.ifaces.server') }}</option>
-      </SC_MeshSelect>
+      <UiSelect
+        v-model:value="mode"
+        @change="host = ''"
+        aria-label="TCP"
+        :options="[
+          { value: 'tcp', label: t('mesh.rns.ifaces.hub') },
+          { value: 'modem', label: t('mesh.rns.ifaces.modem') },
+          { value: 'server', label: t('mesh.rns.ifaces.server') },
+        ]"
+      />
     </SC_MeshField>
     <SC_MeshNote v-if="tor">{{ t('mesh.blockedTor') }}</SC_MeshNote>
     <SC_MeshNote v-else-if="mode === 'server'">{{ t('mesh.rns.ifaces.serverHint') }}</SC_MeshNote>
@@ -53,10 +58,14 @@
     <SC_MeshForm v-if="rnodeSupported" @submit.prevent="addRnode">
       <SC_MeshField>
         {{ t('mesh.rns.ifaces.serialPort') }}
-        <SC_MeshSelect v-model="rnodePort" @focus="loadPorts">
-          <option value="" disabled>{{ t('mesh.rns.ifaces.choosePort') }}</option>
-          <option v-for="p in ports" :key="p.path" :value="p.path">{{ portTitle(p) }}</option>
-        </SC_MeshSelect>
+        <UiSelect
+          v-model:value="rnodePort"
+          @focus="loadPorts"
+          :options="[
+            { value: '', disabled: true, label: t('mesh.rns.ifaces.choosePort') },
+            ...ports.map((p) => ({ value: p.path, label: portTitle(p) })),
+          ]"
+        />
       </SC_MeshField>
       <SC_MeshFieldNarrow>
         {{ t('mesh.rns.ifaces.frequency') }}
@@ -86,6 +95,7 @@
 </template>
 
 <script setup lang="ts">
+import UiSelect from '@/ui/select'
 import Button from '../controls/orbit-button.vue'
 import {
   SC_MeshCard,
@@ -101,7 +111,6 @@ import {
   SC_MeshItemName,
   SC_MeshList,
   SC_MeshNote,
-  SC_MeshSelect,
   SC_MeshSubtitle,
 } from './mesh-page.styled'
 import { useRnsInterfaces } from '@/features/mesh/use-rns-interfaces'

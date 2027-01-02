@@ -4,7 +4,7 @@ import { TRANSITIONS, Z_INDEX } from '@/styles/design-tokens'
 export const SC_Player = styled.div`
   position: relative;
   width: 100%;
-  max-width: min(100%, calc(78vh * var(--video-aspect, 1.7778)));
+  max-width: min(100%, calc((78vh - var(--controls-height, 0px)) * var(--video-aspect, 1.7778)));
   margin: auto;
   aspect-ratio: var(--video-aspect, 1.7778);
   background: var(--orbit-video);
@@ -18,6 +18,28 @@ export const SC_Player = styled.div`
   font-size: var(--orbit-font-sm);
   -webkit-tap-highlight-color: transparent;
   -webkit-touch-callout: none;
+
+  /* Сохраняем пропорции кадра, под панель отводим отдельное место. */
+  &.controls-pinned {
+    --controls-height: 68px;
+    box-sizing: content-box;
+    padding-bottom: var(--controls-height);
+  }
+
+  &.controls-pinned video,
+  &.controls-pinned img,
+  &.controls-pinned .wave,
+  &.controls-pinned .loading {
+    height: calc(100% - var(--controls-height));
+  }
+
+  &.controls-pinned .panel {
+    background: transparent;
+  }
+
+  &.controls-pinned .panel button.start {
+    top: calc((100% - var(--controls-height)) / 2);
+  }
 
   &.wide {
     position: fixed;
@@ -221,6 +243,19 @@ export const SC_Player = styled.div`
   }
 
   time {
+    button.jump-time {
+      width: auto;
+      height: auto;
+      display: inline;
+      padding: 0;
+      font: inherit;
+      color: inherit;
+      background: transparent;
+      border: none;
+      text-decoration: underline;
+      text-underline-offset: 3px;
+      cursor: pointer;
+    }
     white-space: nowrap;
     font-size: 0.8rem;
     font-variant-numeric: tabular-nums;

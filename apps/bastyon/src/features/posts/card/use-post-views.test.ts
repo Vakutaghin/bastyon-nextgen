@@ -26,6 +26,26 @@ describe('usePostViews', () => {
     expect(live.value).toBe(false)
   })
 
+  it('показывает доступные разрешения без повторов и сбрасывает их при смене поста', async () => {
+    const url = ref(POINTER)
+    const files = [240, 0, 720, 240].map((id) => ({
+      resolution: { id, label: id + 'p' },
+      fileUrl: 'https://example.org/' + id + '.mp4',
+      size: id * 1000,
+    }))
+    const find = vi.fn(async () => info({ files }))
+    const { downloadQualities } = usePostViews(() => url.value, find)
+    await flush()
+    expect(downloadQualities.value.map((q) => [q.height, q.size])).toEqual([
+      [720, 720000],
+      [240, 240000],
+    ])
+    expect(find).toHaveBeenCalledTimes(1)
+    url.value = ''
+    await nextTick()
+    expect(downloadQualities.value).toEqual([])
+  })
+
   it('у прямого эфира — сколько смотрят сейчас', async () => {
     const find = vi.fn(async (_host: string, _id: string) =>
       info({ isLive: true, views: 900, viewers: 12 })

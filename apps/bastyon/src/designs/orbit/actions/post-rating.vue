@@ -4,7 +4,7 @@ import { useI18n } from 'vue-i18n'
 import { Star } from '@lucide/vue'
 import { useStarRating } from '@/features/posts/rating/use-star-rating'
 import type { StarRatingProps } from '@/features/posts/rating/types'
-import { formatTopCount } from '@/helpers/common/top-format'
+import { formatRating, formatTopCount } from '@/helpers/common/top-format'
 import PostScores from './post-scores.vue'
 import { SC_Rating } from './styled'
 const props = defineProps<StarRatingProps>()
@@ -18,13 +18,21 @@ const {
   hasVoted,
   heldValue,
   holdSeconds,
-  displayRating,
+  hoveredStar,
   submittedValue,
   effectiveUserVote,
   optimisticAverageRating: average,
   optimisticVotersCount: count,
 } = useStarRating(props)
 const readonly = computed(() => props.disabled || isOwnPost.value || hasVoted.value)
+const vote = computed(() =>
+  props.disabled || isOwnPost.value
+    ? 0
+    : (heldValue.value ?? submittedValue.value ?? effectiveUserVote.value ?? 0)
+)
+const mean = computed(() => formatRating(average.value))
+const meanLabel = computed(() => t('a11y.averageRating', { avg: mean.value }))
+const voteLabel = computed(() => (vote.value ? t('a11y.myRating', { n: vote.value }) : ''))
 const focus = ref(1)
 const scores = ref(false)
 function move(e: KeyboardEvent, n: number) {
@@ -44,15 +52,16 @@ function move(e: KeyboardEvent, n: number) {
 }
 </script>
 <template>
-  <SC_Rating role="group" :aria-label="t('a11y.ratingGroup', { avg: average.toFixed(1) })">
+  <SC_Rating role="group" :aria-label="[voteLabel, meanLabel].filter(Boolean).join('. ')">
     <button
       v-for="n in 5"
       :key="n"
       type="button"
       class="star"
       :aria-label="t('a11y.rateStars', { n })"
-      :aria-pressed="(heldValue ?? submittedValue ?? effectiveUserVote) === n"
-      :title="isOwnPost ? t('postCard.ratingOwnPost') : t('a11y.rateStars', { n })"
+      :aria-pressed="vote === n"
+      :title="isOwnPost ? t('postCard.ratingOwnPost') : voteLabel || t('a11y.rateStars', { n })"
+      :class="{ preview: !vote && !readonly && n <= (hoveredStar ?? 0) }"
       :tabindex="focus === n ? 0 : -1"
       :disabled="readonly"
       @keydown="move($event, n)"
@@ -62,10 +71,7 @@ function move(e: KeyboardEvent, n: number) {
       @blur="handleStarLeave"
       @click="handleStarClick(n, $event)"
     >
-      <Star
-        :size="readonly ? 16 : 20"
-        :fill="n <= (displayRating || Math.round(average)) ? 'currentColor' : 'none'"
-      />
+      <Star :size="readonly ? 16 : 20" :fill="n <= vote ? 'currentColor' : 'none'" />
     </button>
     <button
       v-if="heldValue !== null"
@@ -81,10 +87,12 @@ function move(e: KeyboardEvent, n: number) {
       v-else-if="count"
       type="button"
       class="count"
+      :title="meanLabel"
       :aria-label="t('postScores.openCount', { n: count }, count)"
       @click="scores = true"
     >
-      {{ formatTopCount(count) }}
+      <span class="average">{{ mean }}</span>
+      <span>({{ formatTopCount(count) }})</span>
     </button>
     <span v-if="heldValue !== null" role="status" class="sr-only">{{
       t('postCard.ratingHoldStatus', { n: heldValue })
@@ -92,7 +100,7 @@ function move(e: KeyboardEvent, n: number) {
     <PostScores
       v-if="scores"
       :txid="shareId"
-      :user-vote="effectiveUserVote || submittedValue || undefined"
+      :user-vote="vote || undefined"
       @close="scores = false"
     />
   </SC_Rating>

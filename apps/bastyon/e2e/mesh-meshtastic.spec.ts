@@ -1,3 +1,4 @@
+import { chooseOption } from './support/choose-option'
 import { test, expect } from '@playwright/test'
 import QRCode from 'qrcode'
 import { create, toBinary } from '@bufbuild/protobuf'
@@ -55,7 +56,10 @@ for (const design of ['classic', 'orbit']) {
     await button('Подтвердить изменения').click()
     await expect.poll(() => a.channels[2]?.settings?.name).toBe('Bravo')
     await expect(button('Подтвердить изменения')).toHaveCount(0)
-    await page.getByLabel('Набор каналов', { exact: true }).selectOption('replace')
+    await chooseOption(
+      page.getByRole('combobox', { name: 'Набор каналов', exact: true }),
+      'replace'
+    )
     await page.getByPlaceholder('https://meshtastic.org/e/#...').fill(url)
     await button('Предпросмотр').click()
     await expect(page.getByText(/#0 Alfa/)).toBeVisible()
@@ -116,6 +120,8 @@ for (const design of ['classic', 'orbit']) {
     await expect(page.getByText(/3.25 dB/)).toBeVisible()
     await expect(page.getByText(/-1 dB/)).toBeVisible()
     await page.setViewportSize({ width: 380, height: 800 })
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth))
+      .toBeLessThanOrEqual(0)
   })
 }

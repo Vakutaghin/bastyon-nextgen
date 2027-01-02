@@ -242,7 +242,6 @@ export const SC_Form = styled.div`
   }
 
   input,
-  select,
   .recent {
     width: 100%;
     min-width: 0;

@@ -80,7 +80,7 @@ def bridge(radio, tnc, ble):
                         os.write(target, packet[offset:offset + 17])
 
 
-def start_daemon(directory, kiss):
+def start_daemon(directory, kiss, ifac):
     config = Path(directory) / "config"
     text = config.read_text()
     if kiss:
@@ -97,9 +97,11 @@ def start_daemon(directory, kiss):
     speed = 115200
 """
         print('{"port":"' + os.ttyname(rs) + '"}', flush=True)
-    config.write_text(text + "    networkname = lab\n    passphrase = fixture\n")
+    if ifac:
+        text += "    networkname = lab\n    passphrase = fixture\n"
+    config.write_text(text)
     # Use rnsd's own initialisation. Replace its interactive shell with peer.py.
     with patch("code.interact"):
         rnsd.program_setup(directory, interactive=True)
-    assert any(getattr(i, "ifac_identity", None) for i in RNS.Transport.interfaces)
+    assert any(getattr(i, "ifac_identity", None) for i in RNS.Transport.interfaces) == ifac
     return RNS.Reticulum.get_instance()

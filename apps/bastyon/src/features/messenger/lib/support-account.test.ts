@@ -4,7 +4,12 @@ const mocks = vi.hoisted(() => ({ rpc: vi.fn() }))
 
 vi.mock('@/helpers/api/request', () => ({ getByPRC: mocks.rpc }))
 
-import { resetSupportAccount, resolveSupportAddress, supportAddress } from './support-account'
+import {
+  confirmedSupportAddress,
+  resetSupportAccount,
+  resolveSupportAddress,
+  supportAddress,
+} from './support-account'
 
 const reply = (address: string | null) => ({ data: address ? [{ address }] : [] })
 
@@ -36,7 +41,7 @@ describe('аккаунт поддержки', () => {
 
     resetSupportAccount()
     mocks.rpc.mockRejectedValueOnce(new Error('offline'))
-    expect(await resolveSupportAddress()).toBe('PSupport')
+    expect(await confirmedSupportAddress()).toBeNull()
     expect(supportAddress.value).toBe('PSupport')
   })
 })

@@ -50,6 +50,13 @@ export const SC_Progress = styled.div`
     bottom: -4px;
   }
 
+  .touch-ui.controls-pinned & {
+    bottom: 50px;
+    left: 12px;
+    right: 12px;
+    height: 5px;
+  }
+
   .touch-ui.is-fullscreen & {
     left: calc(24px + var(--safe-left));
     right: calc(24px + var(--safe-right));

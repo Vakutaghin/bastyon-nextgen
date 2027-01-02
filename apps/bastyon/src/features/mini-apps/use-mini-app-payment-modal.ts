@@ -182,6 +182,7 @@ export function useMiniAppPaymentModal() {
         messageData: built.messageData,
         operationType: 'transaction',
         pending: {
+          sender: mainAddr,
           kind: 'payment',
           amount: totalAmount,
           ...(appName.value ? { title: appName.value } : {}),

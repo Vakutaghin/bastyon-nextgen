@@ -431,6 +431,59 @@ impl Driver {
             .map(|packet| packet.raw)
     }
 
+    // Reply only to a published local destination on the requesting interface.
+    // Keep old tagged requests working, validate the extension on RNS 1.6 frames.
+    pub(super) fn answer_local_path(&mut self, data: &[u8], iface: InterfaceId) {
+        use rns_stamp_core::{constants as wire, stamp};
+        if self.is_draining() || !matches!(data.len(), 32 | 48 | wire::PATH_REQUEST_STAMPED_LENGTH)
+        {
+            return;
+        }
+        let dest: [u8; 16] = data[..16].try_into().unwrap();
+        if !self.shared_announces.contains_key(&dest)
+            || !self.local_destinations.contains_key(&dest)
+        {
+            return;
+        }
+        let start = if data.len() == 32 { 16 } else { 32 };
+        let tag: [u8; 16] = data[start..start + 16].try_into().unwrap();
+        if data.len() == wire::PATH_REQUEST_STAMPED_LENGTH {
+            let material = [dest, tag].concat();
+            if data[48] != wire::EXT_PAYLOAD_MARKER
+                || !stamp::stamp_valid(&data[50..], wire::PATH_REQUEST_STAMP_COST, &material)
+            {
+                return;
+            }
+        }
+        // A TCP reply cannot satisfy a simultaneous query on an isolated radio.
+        if self.path_replies.iter().any(|(id, d, t, sent)| {
+            *id == iface && *d == dest
+                && sent.elapsed() < Duration::from_secs(if *t == tag { 30 } else { 2 })
+        }) {
+            return;
+        }
+        let record = self.shared_announces[&dest].clone();
+        let Some(raw) = self.build_shared_announce_raw(&dest, &record, true) else {
+            return;
+        };
+        let Ok(packet) = rns_core::packet::RawPacket::unpack(&raw) else {
+            return;
+        };
+        let actions = self.engine.handle_outbound(
+            &packet,
+            rns_core::constants::DESTINATION_SINGLE,
+            Some(iface),
+            time::now(),
+        );
+        if !actions.is_empty() {
+            if self.path_replies.len() >= 64 {
+                self.path_replies.pop_front();
+            }
+            self.path_replies.push_back((iface, dest, tag, Instant::now()));
+            self.dispatch_all(actions);
+        }
+    }
+
     pub(crate) fn replay_shared_announces(&mut self) {
         let records: Vec<([u8; 16], SharedAnnounceRecord)> = self
             .shared_announces

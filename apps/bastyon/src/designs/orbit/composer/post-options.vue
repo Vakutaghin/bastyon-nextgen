@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import UiSelect from '@/ui/select'
+import { computed } from 'vue'
 import TopicLink from '../help/topic-link.vue'
 import { useI18n } from 'vue-i18n'
 import { CircleHelp, X } from '@lucide/vue'
@@ -30,6 +32,11 @@ const {
   setScheduledTime,
   submitting,
 } = props.editor
+const visibilityOptions = computed(() =>
+  Object.entries(VISIBILITY_LABELS)
+    .filter(([value]) => value !== '3' || paidVisibilityAvailable.value || visibility.value === '3')
+    .map(([value, key]) => ({ value, label: t(key) }))
+)
 function localDate(ms: number) {
   const date = new Date(ms)
   return new Date(ms - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16)
@@ -44,29 +51,19 @@ function setTime(event: Event) {
     <div class="prefs">
       <label
         >{{ t('postComposer.visibility') }}
-        <select
+        <UiSelect
           :value="effectiveVisibility"
           :disabled="submitting || isTrial"
-          @change="visibility = ($event.target as HTMLSelectElement).value"
-        >
-          <template v-for="(key, code) in VISIBILITY_LABELS" :key="code">
-            <option
-              v-if="code !== '3' || paidVisibilityAvailable || visibility === '3'"
-              :value="code"
-            >
-              {{ t(key) }}
-            </option>
-          </template>
-        </select></label
-      >
+          @change="visibility = String($event)"
+          :options="visibilityOptions"
+      /></label>
       <label
         >{{ t('postComposer.language')
-        }}<select v-model="language" :disabled="submitting">
-          <option v-for="code in SUPPORTED_LOCALES" :key="code" :value="code">
-            {{ LOCALE_NAMES[code] }}
-          </option>
-        </select></label
-      >
+        }}<UiSelect
+          v-model:value="language"
+          :disabled="submitting"
+          :options="SUPPORTED_LOCALES.map((value) => ({ value, label: LOCALE_NAMES[value] }))"
+      /></label>
     </div>
     <small v-if="isTrial">{{ t('postComposer.trialVisibilityHint') }}</small>
     <div class="row">

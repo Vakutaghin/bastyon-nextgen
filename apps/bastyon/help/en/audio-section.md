@@ -28,6 +28,26 @@ Tap a track — it plays in the mini player, followed by the rest of the list in
 - You can control the player from the keyboard, headphones and the lock screen.
 - Recordings longer than ten minutes — audiobooks, talks — continue where you stopped, even after a restart. The position is kept on this device.
 
+## Chapters and bookmarks
+
+Tap the book icon in the mini player or **Chapters and bookmarks** under the audio player in a post. You can also tap the playback time in a post.
+
+- Enter a time such as `17:42:30` and tap **Go to time**. Use **-15** and **+30** to skip back or forward in seconds.
+- The current chapter is highlighted. For books split into files, choose another part of the book in the mini player.
+- Tap **Add bookmark**, enter a name and save. The player marks the moment you tapped, even if playback continues. Each account has its own bookmarks and listening positions on this device.
+- Set the sleep timer for 15, 30, 45 or 60 minutes or until the end of the current chapter. For tracks without chapter markers, this stops at the end of the track. A moon icon indicates an active timer.
+- Playback speed is saved locally and also applies to videos.
+
+For a single file, list at least three chapter times in the description, one per line. Start at zero and leave at least 10 seconds between markers. Sample chapter list
+
+```
+0:00 Introduction
+1:25:00 Part one
+25:40:30 Part two
+```
+
+In NextGen chats, tap the time next to the waveform for recordings of at least 10 minutes. Enter the position and tap **Go to time**. If paused, press play. The app remembers your position after a restart.
+
 ## Audiobooks and albums in one post
 
 A post can hold several recordings — chapters of a book, songs of an album. Instead of a player it has a list: a cover with a button, and the recordings with their length under it. A long list is collapsed in the feed; **“Show all”** expands it.

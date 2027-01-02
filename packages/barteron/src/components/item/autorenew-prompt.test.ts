@@ -1,4 +1,4 @@
-import { flushPromises, mount } from '@vue/test-utils'
+import { mount } from '@vue/test-utils'
 import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -11,7 +11,7 @@ import { createAppRouter } from '../../router'
 import { createMockSdk, MOCK_ADDRESS } from '../../testing/mock'
 import { useSessionStore } from '../../stores/session'
 import { useTxStore } from '../../stores/tx'
-import { toasts } from '../../ui/toast'
+import { dismissAll, toasts } from '../../ui/toast'
 import AutorenewPrompt from './AutorenewPrompt.vue'
 
 const OTHER = 'POther'.padEnd(34, '2')
@@ -73,6 +73,7 @@ async function setup(offers: Record<string, Offer[]>) {
 }
 
 afterEach(() => {
+  dismissAll()
   document.body.innerHTML = ''
 })
 
@@ -87,12 +88,44 @@ describe('the renewal reminder', () => {
     await vi.waitFor(() => expect(dialog()?.textContent).toContain('Колонка'))
     const before = toasts.items.length
     document.querySelector<HTMLElement>('[data-testid="autorenew-confirm"]')!.click()
-    await flushPromises()
+    await vi.waitFor(() =>
+      expect(toasts.items.some((item) => item.kind === 'progress')).toBe(false)
+    )
     expect(tx.items).toHaveLength(1)
     expect(toasts.items.slice(before).map((t) => [t.kind, t.text])).toEqual([
       ['info', 'Отправили 1 продление'],
       ['error', 'Не продлено: «Колонка» — в нём не хватает данных. Откройте на редактирование.'],
     ])
+    wrapper.unmount()
+  })
+
+  it('stops a large batch on a node rate limit and reports the real cause', async () => {
+    const { wrapper, dialog, session } = await setup({
+      [MOCK_ADDRESS]: Array.from({ length: 201 }, (_, n) => due(MOCK_ADDRESS, 'Item' + n)),
+    })
+    await vi.waitFor(() => expect(dialog()?.textContent).toContain('Item0'))
+    const send = vi.spyOn(session.sdk!.barteron, 'offer').mockRejectedValue(new Error('28'))
+    document.querySelector<HTMLElement>('[data-testid="autorenew-confirm"]')!.click()
+    expect(toasts.items.some((item) => item.kind === 'progress')).toBe(true)
+    await vi.waitFor(() =>
+      expect(toasts.items.some((item) => item.kind === 'progress')).toBe(false)
+    )
+    expect(send).toHaveBeenCalledTimes(1)
+    expect(toasts.items.some((item) => item.kind === 'progress')).toBe(false)
+    expect(toasts.items.at(-1)?.text).toContain('Слишком много транзакций')
+    expect(toasts.items.at(-1)?.text).toContain('201')
+    wrapper.unmount()
+  })
+
+  it('sends each distinct offer once even if the response contains duplicates', async () => {
+    const item = due(MOCK_ADDRESS, 'Блокнот')
+    const { wrapper, dialog, tx } = await setup({ [MOCK_ADDRESS]: [item, { ...item }] })
+    await vi.waitFor(() => expect(dialog()?.textContent).toContain('Блокнот'))
+    document.querySelector<HTMLElement>('[data-testid="autorenew-confirm"]')!.click()
+    await vi.waitFor(() =>
+      expect(toasts.items.some((item) => item.kind === 'progress')).toBe(false)
+    )
+    expect(tx.items).toHaveLength(1)
     wrapper.unmount()
   })
 

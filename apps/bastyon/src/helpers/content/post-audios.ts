@@ -25,8 +25,8 @@ export interface PostAudioSetting {
 /** Сколько записей в посте. Столько же — при показе: список писал кто угодно. */
 export const MAX_POST_AUDIOS = 100
 export const MAX_AUDIO_TITLE = 120
-/** Дольше суток записей не бывает: больше — выдумка. */
-const MAX_DURATION = 24 * 60 * 60
+/** Метаданные из сети: до года на одну запись, включая книги длиннее суток. */
+const MAX_DURATION = 365 * 24 * 60 * 60
 
 /** Одна запись — один ключ, с `/audio` в указателе или без. */
 function audioKey(url: string): string | null {

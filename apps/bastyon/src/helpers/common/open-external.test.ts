@@ -51,6 +51,20 @@ describe('openExternal', () => {
 
   afterEach(() => vi.unstubAllGlobals())
 
+  it('keeps refused URLs and native error details out of diagnostics', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      await openExternal('ipfs://example.invalid/#private-test-data')
+      mocks.tauri = true
+      mocks.openUrl.mockRejectedValueOnce(new Error('Could not open private-test-data'))
+      await openExternal('https://example.invalid/?token=private-test-data')
+      expect(warn).toHaveBeenCalledTimes(2)
+      expect(warn.mock.calls.flat().map(String).join(' ')).not.toContain('private-test-data')
+    } finally {
+      warn.mockRestore()
+    }
+  })
+
   it('на компьютере — системный браузер через opener', async () => {
     mocks.tauri = true
     expect(await openExternal('https://www.youtube.com/watch?v=abc')).toBe(true)

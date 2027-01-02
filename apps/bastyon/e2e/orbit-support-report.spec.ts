@@ -21,6 +21,17 @@ test('Сведения о приложении - один файл из пред
       `,
     })
   )
+  await page.route(/\/lib\/support-account\.ts(\?.*)?$/, (route) =>
+    route.fulfill({
+      contentType: 'text/javascript',
+      body: `
+      export const supportAddress={value:'PSupportDemo'}
+      export const SUPPORT_ACCOUNT_NAME='bastyon_nextgen_supp'
+      export const resolveSupportAddress=async()=>supportAddress.value
+      export const confirmedSupportAddress=resolveSupportAddress
+    `,
+    })
+  )
   await seed(page)
   await page.evaluate(
     ({ id, address }) => {
@@ -63,8 +74,18 @@ test('Сведения о приложении - один файл из пред
   await expect(old.locator('pre')).toBeHidden()
   await old.locator('summary').click()
   await expect(old.locator('pre')).toHaveText('архивный текст')
-  await page.getByRole('button', { name: 'Отправить сведения о приложении' }).click()
-  const dialog = page.getByRole('dialog', { name: 'Отправить сведения о приложении?' })
+  const action = page
+    .getByTestId('chat-history')
+    .getByRole('button', { name: 'Передать анонимную диагностическую информацию' })
+  await expect(action).toHaveCount(1)
+  await expect(action).toBeInViewport()
+  await expect
+    .poll(async () =>
+      action.evaluate((el) => el.previousElementSibling?.getAttribute('data-event'))
+    )
+    .toBe('$55')
+  await action.click()
+  const dialog = page.getByRole('dialog', { name: 'Анонимная диагностика для поддержки' })
   await expect(dialog.locator('pre')).toBeVisible()
   const preview = await dialog.locator('pre').textContent()
   expect(preview!.length).toBeGreaterThan(80000)
@@ -74,6 +95,12 @@ test('Сведения о приложении - один файл из пред
   await expect(dialog).toHaveCount(0)
   const attachment = page.locator('[data-event="$report"]')
   await expect(attachment).toHaveCount(1)
+  await expect(action).toHaveCount(1)
+  await expect
+    .poll(async () =>
+      action.evaluate((el) => el.previousElementSibling?.getAttribute('data-event'))
+    )
+    .toBe('$report')
   await expect(attachment).toContainText(/bastyon-report-.*\.json/)
   // В headless Chromium нет системного диалога сохранения.
   await page.evaluate(() => {
@@ -84,4 +111,33 @@ test('Сведения о приложении - один файл из пред
   const download = await pending
   expect(download.suggestedFilename()).toMatch(/^bastyon-report-.*\.json$/)
   expect(await readFile(await download.path(), 'utf8')).toBe(preview)
+})
+
+test('Сведения о приложении на телефоне - локальный отчет и отмена', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('bastyon_support_address', 'PSupportDemo'))
+  await seed(page, 390)
+  await page.evaluate((roomId) => {
+    const app = document.querySelector('#app') as unknown as {
+      __vue_app__: {
+        config: { globalProperties: { $pinia: { _s: Map<string, Record<string, unknown>> } } }
+      }
+    }
+    const store = app.__vue_app__.config.globalProperties.$pinia._s.get('messenger')!
+    store.getDirectPartnerAddress = (room: string) => (room === roomId ? 'PSupportDemo' : null)
+  }, id)
+  await row(page).click()
+  const action = page
+    .getByTestId('chat-history')
+    .getByRole('button', { name: 'Передать анонимную диагностическую информацию' })
+  await expect(action).toBeInViewport({ ratio: 0.99 })
+  expect(await action.evaluate((btn) => btn.scrollWidth <= btn.clientWidth)).toBe(true)
+  await action.click()
+  const modal = page.getByRole('dialog', { name: 'Анонимная диагностика для поддержки' })
+  await expect(modal).toContainText('Поддержка увидит ваш профиль')
+  await expect(modal.locator('pre')).toContainText('"schema": 2')
+  const json = await modal.locator('pre').textContent()
+  expect(json).not.toMatch(/PSupportDemo|Пилот|private-marker|userAgent|generatedAt|"checks"/)
+  await modal.getByRole('button', { name: 'Отмена' }).click()
+  await expect(modal).toHaveCount(0)
+  await expect(action).toHaveCount(1)
 })

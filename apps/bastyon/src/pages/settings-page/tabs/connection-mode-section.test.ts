@@ -7,13 +7,18 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 
 import { i18n, setI18nLocale } from '@/i18n'
 
-const h = vi.hoisted(() => ({ setMode: vi.fn(), route: vi.fn(async () => 'proxy') }))
+const h = vi.hoisted(() => ({
+  check: vi.fn(),
+  setMode: vi.fn(),
+  route: vi.fn(async () => 'proxy'),
+}))
+vi.mock('@/helpers/api/check-blockchain', () => ({ checkBlockchain: h.check }))
 vi.mock('@/helpers/api/direct-nodes/connection-route', () => ({
   connectionRoute: h.route,
   setConnectionMode: h.setMode,
 }))
 
-import { connectionState } from '@/helpers/api/direct-nodes/connection-state'
+import { connectionState, invalidateReads } from '@/helpers/api/direct-nodes/connection-state'
 import { useTorStore } from '@/stores/tor-store'
 import ConnectionModeSection from './connection-mode-section.vue'
 
@@ -35,6 +40,10 @@ describe('ConnectionModeSection', () => {
     h.setMode.mockReset()
     Object.assign(connectionState, {
       mode: 'auto',
+      reason: null,
+      probes: 0,
+      answered: 0,
+      firstMs: null,
       route: 'proxy',
       nodes: 0,
       node: null,
@@ -84,6 +93,36 @@ describe('ConnectionModeSection', () => {
     tor.enabled = true
     await mountSection()
     expect(status()).toContain('Включён Tor')
+    const check = wrapper!.findAll('button').find((b) => b.text() === 'Проверить подключение')!
+    expect(check.attributes('disabled')).toBeDefined()
     expect(radio('Прокси').attributes('disabled')).toBeDefined()
+  })
+
+  it('explains a slow proxy and checks the blockchain only on request', async () => {
+    h.check.mockResolvedValueOnce({ height: 42 })
+    Object.assign(connectionState, {
+      route: 'direct',
+      nodes: 2,
+      probes: 8,
+      answered: 2,
+      firstMs: 453,
+      reason: 'proxySlow',
+    })
+    await mountSection()
+    expect(wrapper!.text()).toContain('Прокси отвечали медленно')
+    expect(wrapper!.text()).toContain('2 из 8')
+    expect(wrapper!.text()).toContain('453 мс')
+    expect(h.check).not.toHaveBeenCalled()
+    const button = wrapper!.findAll('button').find((b) => b.text() === 'Проверить подключение')!
+    await button.trigger('click')
+    await vi.waitFor(() => expect(wrapper!.text()).toContain('Данные блокчейна получены'))
+    invalidateReads()
+    await flushPromises()
+    expect(wrapper!.text()).not.toContain('Данные блокчейна получены')
+    h.check.mockResolvedValueOnce(null)
+    await button.trigger('click')
+    await vi.waitFor(() =>
+      expect(wrapper!.text()).toContain('Не удалось получить данные блокчейна')
+    )
   })
 })

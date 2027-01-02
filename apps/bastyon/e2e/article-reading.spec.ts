@@ -66,6 +66,31 @@ async function openFeed(page: Page): Promise<void> {
     .catch(() => {})
 }
 
+for (const [theme, url] of [
+  ['Orbit', '/src/designs/orbit/feed.html#/'],
+  ['Classic', '/'],
+] as const) {
+  test(theme + ' показывает заголовок на обложке статьи', async ({ page }) => {
+    const cover = 'https://example.org/cover.jpg'
+    await useMockNode(page, {
+      ...DATA,
+      posts: DATA.posts.map((post) => ({ ...post, images: [cover] })),
+    })
+    await page.route(cover, (route) =>
+      route.fulfill({ path: 'e2e/fixtures/test-video.jpg', contentType: 'image/jpeg' })
+    )
+    await page.goto(url)
+    const heading = page.getByTestId('article-heading').first()
+    await expect(heading).toBeVisible({ timeout: 30_000 })
+    await expect(heading.getByRole('link', { name: 'Дорога на перевал' })).toBeVisible()
+    const image = heading.locator('img')
+    await expect(image).toHaveAttribute('src', cover)
+    await expect
+      .poll(() => image.evaluate((el: HTMLImageElement) => el.naturalWidth))
+      .toBeGreaterThan(0)
+  })
+}
+
 const modal = (page: Page) => page.locator(`${UI.modal}.post-modal`)
 
 async function closeModal(page: Page): Promise<void> {

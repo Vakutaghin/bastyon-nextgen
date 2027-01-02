@@ -1,4 +1,4 @@
-import { pendingActions, settleAction } from '@nextgen/pocketnet/actions/journal'
+import { isConfirmed, pendingActions, settleAction } from '@nextgen/pocketnet/actions/journal'
 /**
  * Транзакции, которые ушли в сеть и ждут блока, — для «песочных часов» в шапке:
  * - продвижение, переводы, донаты и оплаты;
@@ -100,28 +100,7 @@ export function pendingKindOf(operationType: string, meta: PendingMeta): Pending
   }
 }
 
-/**
- * Транзакция в блоке. Нода Pocketnet отдаёт в подробном getrawtransaction
- * `blockHash` и `height`, а `confirmations` — нет; `blockhash` и
- * `confirmations` — формат Bitcoin, на случай другой ноды.
- */
-export function isConfirmed(data: unknown, txid?: string): boolean {
-  if (!data || typeof data !== 'object') return false
-  const tx = data as {
-    txid?: unknown
-    blockHash?: unknown
-    blockhash?: unknown
-    height?: unknown
-    confirmations?: unknown
-  }
-  if (txid && typeof tx.txid === 'string' && tx.txid !== txid) return false
-  const hash = tx.blockHash ?? tx.blockhash
-  return (
-    (typeof hash === 'string' && hash.length > 0) ||
-    (typeof tx.height === 'number' && tx.height > 0) ||
-    (typeof tx.confirmations === 'number' && tx.confirmations > 0)
-  )
-}
+export { isConfirmed }
 
 function readStored(address: string): PendingTransaction[] {
   try {
@@ -167,10 +146,14 @@ export const usePendingTransactionsStore = defineStore('pending-transactions', (
   }
 
   function add(tx: BroadcastedTransaction): void {
-    if (!owner.value || items.value.some((i) => i.txid === tx.txid)) return
     const { meta } = tx
-    items.value = [
-      ...items.value,
+    const sender = meta.sender ?? owner.value
+    if (!sender) return
+    // The account can change while a payment is being broadcast.
+    const previous = sender === owner.value ? items.value : readStored(sender)
+    if (previous.some((i) => i.txid === tx.txid)) return
+    const next = [
+      ...previous,
       {
         txid: tx.txid,
         kind: pendingKindOf(tx.operationType, meta),
@@ -183,7 +166,9 @@ export const usePendingTransactionsStore = defineStore('pending-transactions', (
         ...(meta.commentId && meta.score ? { commentId: meta.commentId, score: meta.score } : {}),
       },
     ]
-    persist()
+    writeStored(sender, next)
+    if (sender !== owner.value) return
+    items.value = next
     ensureTimer()
   }
 

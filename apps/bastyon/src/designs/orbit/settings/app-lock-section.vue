@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import UiSelect from '@/ui/select'
 import OrbitButton from '../controls/orbit-button.vue'
 
 import AppLockSetupModal from './app-lock-setup-modal.vue'
@@ -46,15 +47,12 @@ const {
       </p>
       <div class="options">
         {{ t('appLock.autoLockLabel') }}
-        <select
+        <UiSelect
           :value="appLock.autoLockAfter"
           :aria-label="t('appLock.autoLockLabel')"
-          @change="onAutoLock(($event.target as HTMLSelectElement).value)"
-        >
-          <option v-for="opt in autoLockOptions" :key="opt.value" :value="opt.value">
-            {{ opt.label }}
-          </option>
-        </select>
+          @change="onAutoLock"
+          :options="autoLockOptions"
+        />
         <small>{{ t('appLock.autoLockHint') }}</small>
       </div>
       <div class="options">

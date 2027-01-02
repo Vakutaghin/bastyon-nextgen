@@ -3,6 +3,13 @@
  * Extracted from pending-ratings-store to decouple business logic from stores.
  */
 
+// getpagescores returns strings as well as numbers. Zero means no vote.
+export function parsePostRating(raw: unknown): number | undefined {
+  if (typeof raw !== 'string' && typeof raw !== 'number') return undefined
+  const value = Number(raw)
+  return Number.isInteger(value) && value >= 1 && value <= 5 ? value : undefined
+}
+
 export interface RatingUpdate {
   myVal: number
   scoreSum: number

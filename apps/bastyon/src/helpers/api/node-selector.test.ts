@@ -131,3 +131,25 @@ describe('orderedProxies', () => {
     expect(appFetch).not.toHaveBeenCalled()
   })
 })
+
+it('rotates shared proxy addresses and subnets without losing alternate TLS names', async () => {
+  const list = [
+    '2.pocketnet.app',
+    '1.pocketnet.app',
+    '5.pocketnet.app',
+    '6.pocketnet.app',
+    '198.51.100.2',
+    '198.51.100.3',
+    '203.0.113.4',
+  ].map(P)
+  markProxyAlive(list[0]!)
+  expect((await orderedProxies(list)).map((p) => p.host)).toEqual([
+    '2.pocketnet.app',
+    '5.pocketnet.app',
+    '198.51.100.2',
+    '203.0.113.4',
+    '1.pocketnet.app',
+    '6.pocketnet.app',
+    '198.51.100.3',
+  ])
+})

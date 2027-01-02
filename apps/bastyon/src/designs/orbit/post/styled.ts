@@ -26,15 +26,21 @@ export const SC_Discussion = styled.section`
     letter-spacing: -0.02em;
   }
 
-  select {
-    min-height: var(--orbit-target);
-    border: 0;
-    border-radius: var(--ui-radius-md);
-    color: var(--ui-primary);
-    background: var(--ui-bg-control);
-    font: inherit;
-    padding: 6px 8px;
+  .discussion-sort {
     max-width: calc(100% - 52px);
+    min-width: 0;
+  }
+
+  .discussion-sort > button {
+    max-width: 100%;
+    background: var(--orbit-soft);
+    color: var(--ui-primary);
+  }
+
+  .discussion-sort span {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   .branch + .branch {

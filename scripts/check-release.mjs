@@ -24,6 +24,10 @@ function check(product, tag) {
   assert.equal(read(product + '/capacitor.config.ts').match(/appId: '([^']+)'/)?.[1], id)
   if (host) {
     assert.equal(android.match(/versionName "([^"]+)"/)?.[1], version)
+    const tv = read('bastyon/android/tv/build.gradle')
+    assert.match(tv, /applicationId 'com\.bastyon\.tv'/)
+    assert.equal(json('bastyon/android/tv/src/main/assets/capacitor.config.json').appId, 'com.bastyon.tv')
+    assert.match(tv, /versionName appVersion/)
     assert.deepEqual(desktop.plugins.updater.endpoints, [
       'https://github.com/Vakutaghin/bastyon-nextgen/releases/latest/download/latest.json',
     ])

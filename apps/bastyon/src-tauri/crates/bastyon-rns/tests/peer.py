@@ -50,9 +50,9 @@ with open(os.path.join(configdir, "config"), "w") as f:
 def out(obj):
     print(json.dumps(obj, ensure_ascii=False), flush=True)
 
-if "--ifac" in flags:
+if "--ifac" in flags or "--kiss" in flags:
     from interfaces import start_daemon
-    reticulum = start_daemon(configdir, "--kiss" in flags)
+    reticulum = start_daemon(configdir, "--kiss" in flags, "--ifac" in flags)
 else:
     reticulum = RNS.Reticulum(configdir=configdir)
 idpath = os.path.join(configdir, "identity")
@@ -172,7 +172,8 @@ if pn:
 if node_dest:
     ready["node"] = RNS.hexrep(node_dest.hash, delimit=False)
 out(ready)
-announce_all()
+if "--silent" not in flags:
+    announce_all()
 
 def state_name(s):
     return {LXMF.LXMessage.GENERATING: "generating", LXMF.LXMessage.OUTBOUND: "outbound",
@@ -203,6 +204,24 @@ for line in sys.stdin:
         cmd = json.loads(line)
     except Exception:
         continue
+    if cmd.get("drop_next_path"):
+        announce_delivery = dest.announce
+
+        def lose_one(*args, **kwargs):
+            if kwargs.get("path_response"):
+                dest.announce = announce_delivery
+                out({"dropped": True})
+                return
+            return announce_delivery(*args, **kwargs)
+
+        dest.announce = lose_one
+
+    if cmd.get("forget_path"):
+        # Simulate a missed announcement without changing validation or routing.
+        dest_hash = bytes.fromhex(cmd["forget_path"])
+        with RNS.Transport.path_table_lock:
+            RNS.Transport.path_table.pop(dest_hash, None)
+        out({"forgotten": not RNS.Transport.has_path(dest_hash)})
     if cmd.get("seen"):
         out({"seen": RNS.Transport.has_path(bytes.fromhex(cmd["seen"]))})
     if cmd.get("quit"):

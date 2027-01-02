@@ -303,3 +303,30 @@ test('Выделение текста от края пузыря не включ
   expect(fragment).toContain('Как')
   expect(fragment).not.toContain('идея')
 })
+
+test('Длинная запись в чате - точная перемотка до скачивания файла', async ({ page }) => {
+  await seed(page, 360)
+  await page.evaluate((room) => {
+    const node = document.querySelector('#app') as unknown as {
+      __vue_app__: {
+        config: { globalProperties: { $pinia: { _s: Map<string, Record<string, unknown>> } } }
+      }
+    }
+    const chat = node.__vue_app__.config.globalProperties.$pinia._s.get('messenger-chat')!
+    const messages = (chat.messages as Record<string, Record<string, unknown>[]>)[room]!
+    Object.assign(messages.at(-1)!, {
+      type: 'audio',
+      info: { duration: 108000000 },
+      url: 'blob:synthetic-book',
+    })
+  }, id)
+  await row(page).click()
+  const time = event(page, 55).getByTestId('audio-time')
+  await expect(time).toHaveText('30:00:00')
+  await time.click()
+  const dialog = page.getByRole('dialog', { name: 'Перейти' })
+  await dialog.getByRole('textbox').fill('17:42:30')
+  await dialog.getByRole('button', { name: 'Перейти' }).click()
+  await expect(time).toHaveText('17:42:30')
+  expect(await win(page).evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
+})

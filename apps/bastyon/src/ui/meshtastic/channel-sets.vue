@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import UiSelect from '@/ui/select'
 import { useMtSets } from '@/features/mesh/use-mt-sets'
 import { SC_Tools } from './tools.styled'
 const {
@@ -45,10 +46,15 @@ const {
           />
         </label>
         <div class="row">
-          <select v-model="mode" :disabled="busy" :aria-label="t('mesh.mt.tools.set')">
-            <option value="add">{{ t('mesh.channels.add') }}</option>
-            <option value="replace">{{ t('mesh.mt.tools.replace') }}</option>
-          </select>
+          <UiSelect
+            v-model:value="mode"
+            :disabled="busy"
+            :aria-label="t('mesh.mt.tools.set')"
+            :options="[
+              { value: 'add', label: t('mesh.channels.add') },
+              { value: 'replace', label: t('mesh.mt.tools.replace') },
+            ]"
+          />
           <button type="button" @click="scanner = !scanner" :disabled="busy">QR</button>
           <button :disabled="busy || !link.trim()" type="submit">
             {{ t('mesh.mt.tools.preview') }}

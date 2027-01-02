@@ -70,6 +70,11 @@ const APK_ASSET = {
 }
 const OTHER_ASSETS = [
   {
+    ...APK_ASSET,
+    name: 'Bastyon-TV-0.11.2.apk',
+    browser_download_url: `${DOWNLOAD}Bastyon-TV-0.11.2.apk`,
+  },
+  {
     name: 'latest.json',
     size: 2687,
     digest: 'sha256:70306ea4b667fafa190ced0df55eceac5e45e30f4bb6fd4b255e1203bec8f181',

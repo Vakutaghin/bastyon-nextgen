@@ -126,6 +126,7 @@ fn peer_event(
     heard: f64,
 ) -> Option<(RnsEvent, Option<u8>)> {
     let aspect = aspect_of(&dest, &identity)?;
+    let app_data = app_data.map(|data| nomad_stamps::split(data).0);
     let mut pn_cost = None;
     let name = match aspect {
         ASPECT_DELIVERY => app_data.and_then(announce::display_name_from_app_data),
@@ -140,7 +141,7 @@ fn peer_event(
             announce::pn_name_from_app_data(data)
         }
         _ => app_data
-            .and_then(|d| std::str::from_utf8(nomad_stamps::split(d).0).ok())
+            .and_then(|d| std::str::from_utf8(d).ok())
             .map(|s| s.to_string()),
     }
     .map(|n| n.replace('\0', "").trim().to_string())
@@ -313,6 +314,7 @@ struct Hub {
     stored: Mutex<HashSet<[u8; 32]>>,
     sink: Sink,
     running: AtomicBool,
+    interface_announcement: AtomicBool,
     book: Mutex<LinkBook>,
     cv: Condvar,
     /// Стоимость штампа узлов доставки — из их announce.
@@ -433,7 +435,7 @@ impl Hub {
 enum Ev {
     Announce(AnnouncedIdentity),
     Path(DestHash, u8),
-    Local(DestHash, Vec<u8>, PacketHash),
+    Local(Vec<u8>),
     LinkUp(LinkId, DestHash, f64, bool),
     LinkDown(LinkId, Option<TeardownReason>),
     Identified(LinkId, IdentityHash, [u8; 64]),
@@ -449,24 +451,35 @@ enum Ev {
 
 /// Поток колбэков роутера: заканчивается, когда драйвер останавливается и
 /// отпускает `Bridge` с отправителем.
-fn callbacks_loop(router: Arc<Mutex<LxmRouter>>, rx: mpsc::Receiver<Ev>) {
+fn callbacks_loop(router: Arc<Mutex<LxmRouter>>, rx: mpsc::Receiver<Ev>, node: Weak<RnsNode>) {
     let mut lx = LxmfCallbacks::new(router.clone());
-    while let Ok(ev) = rx.recv() {
+    let mut inbox = inbox::Inbox::new(node);
+    while let Some(ev) = inbox.next(&rx, &router, &mut lx) {
         match ev {
             Ev::Announce(a) => lx.on_announce(a),
             Ev::Path(d, h) => lx.on_path_updated(d, h),
-            Ev::Local(d, raw, p) => lx.on_local_delivery(d, raw, p),
+            Ev::Local(raw) => {
+                inbox.receive(&router, None, false, raw);
+            }
             Ev::LinkUp(l, d, rtt, init) => lx.on_link_established(l, d, rtt, init),
             Ev::LinkDown(l, r) => lx.on_link_closed(l, r),
             Ev::Identified(l, h, k) => lx.on_remote_identified(l, h, k),
-            Ev::Resource(l, data, meta) => lx.on_resource_received(l, data, meta),
+            Ev::Resource(l, data, meta) => {
+                if let Some(data) = inbox.receive(&router, Some(l), true, data) {
+                    lx.on_resource_received(l, data, meta);
+                }
+            }
             Ev::ResourceDone(l) => lx.on_resource_completed(l),
             Ev::ResourceFailed(l, e) => lx.on_resource_failed(l, e),
             Ev::ResourceProgress(l, r, t) => lx.on_resource_progress(l, r, t),
             Ev::ResourceAccepted(l, hash, size) => {
                 lock(&router).track_inbound_delivery_resource(l.0, hash, size)
             }
-            Ev::Data(l, c, data) => lx.on_link_data(l, c, data),
+            Ev::Data(l, c, data) => {
+                if let Some(data) = inbox.receive(&router, Some(l), false, data) {
+                    lx.on_link_data(l, c, data);
+                }
+            }
             Ev::Response(l, id, data, meta) => lx.on_response_with_metadata(l, id, data, meta),
             Ev::Proof(d, p, rtt) => lx.on_proof(d, p, rtt),
         }
@@ -499,7 +512,12 @@ impl Bridge {
 }
 
 impl Callbacks for Bridge {
-    fn on_announce(&mut self, a: AnnouncedIdentity) {
+    fn on_interface_up(&mut self, _id: rns_net::InterfaceId) {
+        // A fast reconnect or another server peer can be invisible to polling.
+        self.hub.interface_announcement.store(true, Ordering::Release);
+    }
+
+    fn on_announce(&mut self, mut a: AnnouncedIdentity) {
         if a.dest_hash.0 != self.own_delivery {
             if let Some((ev, pn_cost)) = peer_event(
                 a.dest_hash.0,
@@ -514,6 +532,11 @@ impl Callbacks for Bridge {
                 self.hub.emit(ev);
             }
         }
+        // The transport keeps the original extension for Link setup. LXMF expects
+        // just its MessagePack value, as delivered by Python Reticulum.
+        if let Some(data) = a.app_data.as_mut() {
+            data.truncate(nomad_stamps::split(data).0.len());
+        }
         self.forward(Ev::Announce(a));
     }
 
@@ -521,8 +544,10 @@ impl Callbacks for Bridge {
         self.forward(Ev::Path(dest_hash, hops));
     }
 
-    fn on_local_delivery(&mut self, dest_hash: DestHash, raw: Vec<u8>, packet_hash: PacketHash) {
-        self.forward(Ev::Local(dest_hash, raw, packet_hash));
+    fn on_local_delivery(&mut self, dest_hash: DestHash, raw: Vec<u8>, _packet_hash: PacketHash) {
+        if dest_hash.0 == self.own_delivery {
+            self.forward(Ev::Local(raw));
+        }
     }
 
     fn on_link_established(
@@ -733,6 +758,7 @@ mod site;
 mod rrc;
 
 struct Ctx {
+    delivery_announce: delivery_announce::State,
     nomad: nomad::State,
     hub: Arc<Hub>,
     router: Arc<Mutex<LxmRouter>>,
@@ -778,6 +804,8 @@ fn jobs(router: &mut LxmRouter) {
 }
 
 mod delivery;
+mod delivery_announce;
+mod inbox;
 mod relations;
 mod telemetry;
 
@@ -791,10 +819,6 @@ impl Ctx {
 
     fn router(&self) -> MutexGuard<'_, LxmRouter> {
         lock(&self.router)
-    }
-
-    fn announce(&self) {
-        self.router().announce_delivery(&self.identity);
     }
 
     /// Публичный ключ адресата: из кэша роутера или из известных узлу адресов
@@ -840,10 +864,12 @@ impl Ctx {
             .ok_or_else(|| err("rns_unknown_destination"))?;
         let mut sig_pub = [0u8; 32];
         sig_pub.copy_from_slice(&known.public_key[32..]);
-        let ephemeral = if dest == dest_hash(NOMADNET,&["node"],&known.identity_hash.0)
-            || dest == dest_hash("rrc",&["hub"],&known.identity_hash.0) {
-            nomad_stamps::keys(self, &dest, known.app_data.as_deref().unwrap_or_default(), deadline)?
-        } else { None };
+        let ephemeral = nomad_stamps::keys(
+            &self.hub.running,
+            &dest,
+            known.app_data.as_deref().unwrap_or_default(),
+            deadline,
+        )?;
         let link = self.node()?
             .create_link_with_ephemeral(dest, sig_pub, ephemeral)
             .map_err(|_| err("rns_link_failed"))?;
@@ -938,7 +964,7 @@ impl Ctx {
             let known = self.node()?.recall_identity(&DestHash(pn)).map_err(not_running)?;
             if let Some(cost) = known
                 .and_then(|k| k.app_data)
-                .and_then(|d| announce::pn_stamp_cost_from_app_data(&d))
+                .and_then(|d| announce::pn_stamp_cost_from_app_data(nomad_stamps::split(&d).0))
             {
                 lock(&self.hub.pn_costs).insert(pn, cost);
                 return Ok(cost);
@@ -1282,7 +1308,7 @@ impl Ctx {
         }
     }
 
-    fn worker_loop(&self) {
+    fn worker_loop(self: &Arc<Self>) {
         let started = Instant::now();
         let mut last_jobs = started;
         let mut last_ifaces: Option<Instant> = None;
@@ -1304,13 +1330,19 @@ impl Ctx {
             }
             if last_ifaces.is_none_or(|t| t.elapsed() >= IFACES_EVERY) {
                 if let Ok(node) = self.node() {
-                    let came_up = self.poll_interfaces(&node, &mut online);
+                    if self.poll_interfaces(&node, &mut online) {
+                        self.hub.interface_announcement.store(true, Ordering::Release);
+                    }
                     // Запрашиваем путь только после подключения. Если ответ потерялся,
                     // повторяем один раз при следующем опросе, пока выбран тот же узел.
-                    let announce = came_up
-                        && last_announce.is_none_or(|t| t.elapsed() >= MIN_REANNOUNCE);
+                    let connected = online.values().any(|up| *up);
+                    let announce = delivery_announce::take_pending(
+                        &self.hub.interface_announcement,
+                        connected,
+                        last_announce.map(|t| t.elapsed()),
+                    );
                     let retry = retry_pn.take();
-                    if (announce || retry.is_some()) && online.values().any(|up| *up) {
+                    if (announce || retry.is_some()) && connected {
                         let pn = self.router().outbound_propagation_node;
                         if let Some(hash) = pn.filter(|h| announce || Some(*h) == retry) {
                             let dest = DestHash(hash);
@@ -1323,7 +1355,10 @@ impl Ctx {
                         }
                     }
                     if announce {
-                        self.announce();
+                        if let Err(e) = self.announce() {
+                            self.hub.interface_announcement.store(true, Ordering::Release);
+                            log::warn!("rns: announce: {e}");
+                        }
                         last_announce = Some(Instant::now());
                     }
                 }
@@ -1331,7 +1366,9 @@ impl Ctx {
                 last_ifaces = Some(Instant::now());
             }
             if last_announce.is_some_and(|t| t.elapsed() >= ANNOUNCE_EVERY) {
-                self.announce();
+                if let Err(e) = self.announce() {
+                    log::warn!("rns: announce: {e}");
+                }
                 last_announce = Some(Instant::now());
             }
             thread::sleep(TICK);
@@ -1513,6 +1550,7 @@ impl Runtime {
             rooms: Mutex::default(),
             sink: Box::new(sink),
             running: AtomicBool::new(true),
+            interface_announcement: AtomicBool::new(false),
             book: Mutex::new(LinkBook::default()),
             cv: Condvar::new(),
             receipt: Mutex::new(None),
@@ -1555,17 +1593,16 @@ impl Runtime {
             delivery_limit,
             last_progress: None,
         };
-        {
-            let router = router.clone();
-            thread::Builder::new()
-                .name("rns-lxmf".into())
-                .spawn(move || callbacks_loop(router, ev_rx))
-                .map_err(|e| format!("rns_error: {e}"))?;
-        }
-        let node = Arc::new(
-            RnsNode::from_config(Some(&dir), Box::new(bridge))
-                .map_err(|e| format!("rns_error: {e}"))?,
-        );
+        let mut node = RnsNode::from_config(Some(&dir), Box::new(bridge))
+            .map_err(|e| format!("rns_error: {e}"))?;
+        let life = Arc::downgrade(&hub);
+        node.enable_network_stamps(Box::new(move |dest, data| {
+            let hub = life.upgrade().ok_or(SendError)?;
+            nomad_stamps::keys(&hub.running, dest, data, Instant::now() + LINK_TIMEOUT)
+                .map_err(|_| SendError)
+        }))
+        .map_err(|e| format!("rns_error: {e}"))?;
+        let node = Arc::new(node);
 
         {
             let mut r = lock(&router);
@@ -1583,8 +1620,17 @@ impl Runtime {
         delivery.proof_strategy = ProofStrategy::ProveAll;
         let _ = node.register_destination_with_proof(&delivery, identity.get_private_key());
 
+        {
+            let router = router.clone();
+            let weak = Arc::downgrade(&node);
+            thread::Builder::new()
+                .name("rns-lxmf".into())
+                .spawn(move || callbacks_loop(router, ev_rx, weak))
+                .map_err(|e| format!("rns_error: {e}"))?;
+        }
         let (send_tx, send_rx) = mpsc::channel();
         let ctx = Arc::new(Ctx {
+            delivery_announce: Default::default(),
             nomad: nomad::State::new(dir),
             hub,
             router,
@@ -1653,8 +1699,7 @@ impl Runtime {
     }
 
     pub fn announce(&self) -> Result<(), String> {
-        self.ctx.announce();
-        Ok(())
+        self.ctx.announce()
     }
 
     /// Запомнить публичный ключ адресата LXMF (из проверенной записи связки):

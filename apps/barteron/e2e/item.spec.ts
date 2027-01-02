@@ -375,3 +375,23 @@ test('strings from the network: long words, invisible and right-to-left characte
   await expect(page.getByText('Планшет Сверхдлинное').first()).toBeVisible()
   expect(await noSideScroll()).toBe(true)
 })
+
+test('desktop currency selector changes the equivalent and remembers the choice', async ({
+  page,
+}) => {
+  test.skip(isPhone(page), 'The buy box is in the desktop sidebar')
+  await page.goto(`/barter/${TABLET}`)
+  const box = page.locator('.buy__currency')
+  const currency = box.getByRole('combobox')
+  await expect(currency).toHaveText('RUB')
+  await currency.click()
+  await expect(box.getByRole('option', { name: 'RUB' })).toHaveAttribute('aria-selected', 'true')
+  await currency.press('Escape')
+  await expect(box.getByRole('listbox')).toBeHidden()
+  await currency.press('Enter')
+  await currency.press('Home')
+  await currency.press('Enter')
+  await expect(currency).toHaveText('USD')
+  await page.reload()
+  await expect(currency).toHaveText('USD')
+})

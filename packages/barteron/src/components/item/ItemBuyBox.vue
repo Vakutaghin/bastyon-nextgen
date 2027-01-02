@@ -7,6 +7,7 @@ import type { OfferPrice } from '../offer/types'
 import { useSessionStore } from '../../stores/session'
 import { useCurrencyStore } from '../../stores/currency'
 import UiButton from '../../ui/UiButton.vue'
+import UiSelect from '../../ui/UiSelect.vue'
 import UiIcon from '../../ui/UiIcon.vue'
 
 /**
@@ -35,23 +36,21 @@ const { t } = useI18n()
 const session = useSessionStore()
 const currency = useCurrencyStore()
 
-const currencyOptions = computed(() => CURRENCIES.map((c) => c.code))
+const currencyOptions = CURRENCIES.map(({ code }) => ({ value: code, label: code }))
 const showCurrency = computed(() => !props.price.free && !!props.price.equivalent)
 </script>
 
 <template>
   <section class="buy" :aria-label="t('item.buy.label')">
     <PriceTag :price="price" :size="28" stacked :muted="inactive">
-      <label v-if="showCurrency" class="buy__currency">
-        <span class="visually-hidden">{{ t('currency.title') }}</span>
-        <select
-          :value="currency.code"
-          @change="currency.set(($event.target as HTMLSelectElement).value)"
-        >
-          <option v-for="code in currencyOptions" :key="code" :value="code">{{ code }}</option>
-        </select>
-        <UiIcon name="chevron" :size="12" :stroke="2.2" />
-      </label>
+      <UiSelect
+        v-if="showCurrency"
+        class="buy__currency"
+        :label="t('currency.title')"
+        :options="currencyOptions"
+        :model-value="currency.code"
+        @update:model-value="currency.set"
+      />
     </PriceTag>
 
     <p v-if="!session.directChats && !preview" class="buy__note">{{ t('native.chat') }}</p>
@@ -151,36 +150,23 @@ const showCurrency = computed(() => !props.price.free && !!props.price.equivalen
   gap: 12px;
 }
 
-.buy__currency {
-  position: relative;
-  margin-left: 6px;
-  vertical-align: middle;
-  display: inline-flex;
-  align-items: center;
-  color: var(--text2);
-}
-
-.buy__currency select {
-  appearance: none;
-  height: 26px;
-  padding: 0 22px 0 8px;
+.buy__currency :deep(.ui-select__trigger) {
+  height: 32px;
+  gap: 4px;
+  padding: 0 8px;
   border: 0;
   border-radius: var(--radius-s);
   background: var(--muted);
   color: var(--text2);
-  font: 600 12px / 26px var(--font-sans);
+  font: 600 13px / 20px var(--font-sans);
   cursor: pointer;
 }
 
-.buy__currency select:focus-visible {
-  outline: none;
-  box-shadow: 0 0 0 3px var(--ring);
-}
-
-.buy__currency .ui-icon {
-  position: absolute;
-  right: 7px;
-  pointer-events: none;
+.buy__currency :deep(.ui-select__list) {
+  left: auto;
+  min-width: 110px;
+  max-height: min(320px, 40vh);
+  overscroll-behavior: contain;
 }
 
 .buy__actions {

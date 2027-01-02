@@ -42,6 +42,19 @@
       </SC_Info>
 
       <SC_Controls>
+        <ListeningTools
+          v-if="!state.torBlocked"
+          mini
+          :id="current.id"
+          :duration="duration"
+          :position="state.position"
+          :playing="state.playing"
+          :chapters="current.chapters"
+          :timer="sleep"
+          :parts="parts"
+          @part="jump"
+          @seek="seekTime"
+        />
         <SC_Control type="button" class="prev" :aria-label="t('media.previous')" @click="back">
           <SkipBackIcon />
         </SC_Control>
@@ -147,6 +160,7 @@
 </template>
 
 <script setup lang="ts">
+import ListeningTools from '@/ui/listening/listening-tools.vue'
 // Мини-плеер: трек из очереди играет, пока человек ходит по приложению.
 // Логика — в use-mini-player, звук — в services/media/audio-engine.
 
@@ -195,6 +209,9 @@ import {
 const { t } = useI18n()
 const {
   queue,
+  sleep,
+  parts,
+  seekTime,
   current,
   visible,
   state,

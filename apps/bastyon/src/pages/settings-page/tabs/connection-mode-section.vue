@@ -21,6 +21,13 @@
       <SC_ConnectionStatus role="status" data-testid="connection-status">
         {{ status }}
       </SC_ConnectionStatus>
+      <SC_SystemHint v-if="details">{{ details }}</SC_SystemHint>
+      <SC_ConnectionHead>
+        <SC_ScaleButton type="button" :active="false" :disabled="!canCheck" @click="check">{{
+          t('settings.network.check')
+        }}</SC_ScaleButton>
+        <SC_ConnectionStatus role="status">{{ result }}</SC_ConnectionStatus>
+      </SC_ConnectionHead>
     </SC_SystemLabel>
     <SC_ScaleRow role="radiogroup" :aria-label="t('settings.network.title')">
       <SC_ScaleButton
@@ -57,5 +64,6 @@ import {
 } from './connection-mode-section.styled'
 import HelpLink from '@/b-components/help/help-link.vue'
 import { useConnectionModeSection } from '@/features/settings/use-connection-mode-section'
-const { t, state, torOn, status, setConnectionMode, MODES } = useConnectionModeSection()
+const { t, state, torOn, status, details, result, canCheck, check, setConnectionMode, MODES } =
+  useConnectionModeSection()
 </script>

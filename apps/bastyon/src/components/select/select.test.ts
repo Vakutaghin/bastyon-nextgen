@@ -19,8 +19,7 @@ vi.mock('@floating-ui/dom', () => ({
   size: () => ({}),
 }))
 
-import Select from './select.vue'
-import type { SelectOption } from './types'
+import Select, { type SelectOption } from './index'
 
 const OPTIONS: SelectOption[] = [
   { value: 'ru', label: 'Русский' },
@@ -115,6 +114,29 @@ describe('Select', () => {
     expect(onChange.mock.calls[0]?.slice(0, 1)).toEqual(['de'])
     expect(document.querySelector('[role="listbox"]')).toBeNull()
     expect(openLayers()).toHaveLength(0)
+  })
+
+  it('после загрузки вариантов пропускает отключенную подсказку и сохраняет число', async () => {
+    const { trigger, w } = mountSelect({
+      value: 0,
+      options: [{ value: 0, label: 'Выберите регион', disabled: true }],
+    })
+    key(trigger, 'ArrowDown')
+    await nextTick()
+    expect(trigger.hasAttribute('aria-activedescendant')).toBe(false)
+    await w.setProps({
+      options: [
+        { value: 0, label: 'Выберите регион', disabled: true },
+        { value: 4, label: 'Регион 4' },
+      ],
+    })
+    expect(activeText(trigger)).toBe('Регион 4')
+    key(trigger, 'Enter')
+    expect(w.emitted('update:value')).toEqual([[4]])
+    // До ответа устройства оставляем подтвержденное значение.
+    expect(trigger.textContent?.trim()).toBe('Выберите регион')
+    await w.setProps({ value: 4 })
+    expect(trigger.textContent?.trim()).toBe('Регион 4')
   })
 
   it('тот же пункт и недоступный — без событий', async () => {

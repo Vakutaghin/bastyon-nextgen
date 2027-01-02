@@ -2,6 +2,7 @@
 // выбрали трек — он загружается и играет с места, где остановились; доиграл —
 // следующий; кнопки системного плеера листают очередь.
 
+import { useSleepTimer } from './use-sleep-timer'
 import { computed, shallowRef, watch, ref, onScopeDispose } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
@@ -43,14 +44,50 @@ export function useMiniPlayer() {
   const current = computed(() => queue.current)
   const visible = computed(() => current.value?.type === 'audio')
 
+  const parts = computed(() => {
+    const postId = current.value?.postId
+    if (!postId) return []
+    return queue.items.flatMap((item, index) =>
+      item.postId === postId
+        ? [{ index, id: item.id, title: item.title, duration: item.duration }]
+        : []
+    )
+  })
+  const sleep = useSleepTimer(
+    () => state.position,
+    () => current.value?.chapters ?? [],
+    () => engine.pause()
+  )
+  function seekTime(seconds: number) {
+    engine.seek(seconds)
+    lastPosition = null
+    savePosition()
+    void engine.play()
+  }
   let listener = new AbortController()
-  function savePosition() {
-    if (state.itemId) rememberPosition(owner(), state.itemId, state.position, state.duration)
+  // Остановленный мини-плеер не должен затирать более свежую позицию из ленты.
+  let lastPosition: number | null = null
+  function savePosition(account = owner()) {
+    if (!state.itemId || lastPosition === state.position) return
+    rememberPosition(account, state.itemId, state.position, state.duration)
+    lastPosition = state.position
+  }
+  watch(
+    () => state.playing,
+    (playing) => {
+      if (playing) lastPosition = null
+      else savePosition()
+    },
+    { flush: 'post' }
+  )
+  function saveOnHide() {
+    savePosition()
   }
   engine.setAudioHooks({
     onStop: close,
     onEnded: () => {
       const item = queue.current
+      if (sleep.ended()) return
       if (next(true)) return
       // Последняя глава: в следующий раз книга начнётся сначала.
       if (item?.postId) rememberPart(owner(), item.postId, null)
@@ -68,9 +105,6 @@ export function useMiniPlayer() {
     videoElement: element,
     videoUrl: () => (current.value?.type === 'audio' ? current.value.url : ''),
   })
-
-  /** Следующая загрузка — с этого места и с этим «играть» (вернулись из нативного плеера). */
-  let resume: { position: number; play: boolean } | null = null
 
   /** Название очереди ведёт на сам плейлист (коллекцию, список, раздел). */
   function openSource(): void {
@@ -114,18 +148,20 @@ export function useMiniPlayer() {
     () => {
       listener.abort()
       listener = new AbortController()
-      if (!resume) savePosition()
       const item = queue.current
+      const resume = item?.type === 'audio' ? queue.takeNativeStart() : null
+      if (!resume) savePosition()
+      if (sleep.boundary.value !== null && !resume) sleep.cancel()
       if (!item || item.type !== 'audio') {
-        resume = null
+        sleep.cancel()
         listOpen.value = false
         if (state.itemId) engine.stop()
         return
       }
       const returned = resume !== null
       const start = resume ?? { position: savedPosition(owner(), item.id) ?? 0, play: true }
-      resume = null
       const waitForScreen = start.play && document.hidden && returned
+      lastPosition = returned ? null : start.position
       void engine.load(item, start.position, start.play && !waitForScreen)
       if (waitForScreen) playWhenVisible()
       if (returned) savePosition()
@@ -156,21 +192,24 @@ export function useMiniPlayer() {
   }
 
   // Android: свернули — очередь играет ExoPlayer, вернулись — продолжаем здесь.
-  useNativeHandoff(queue, (advanced, position, playing) => {
-    if (advanced > 0) {
-      // Возвращаемся уже на другой главе. Старую не возобновляем с места сворачивания.
-      const finished = [queue.current, ...queue.upcoming.slice(0, advanced - 1)]
-      for (const item of finished) {
-        if (item) rememberPosition(owner(), item.id, 0, item.duration ?? 0)
+  useNativeHandoff(
+    queue,
+    (advanced, position, playing) => {
+      if (advanced > 0) {
+        // Возвращаемся уже на другой главе. Старую не возобновляем с места сворачивания.
+        const finished = [queue.current, ...queue.upcoming.slice(0, advanced - 1)]
+        for (const item of finished) {
+          if (item) rememberPosition(owner(), item.id, 0, item.duration ?? 0)
+        }
+        queue.goTo(queue.position + advanced, { position, play: playing })
+        return
       }
-      resume = { position, play: playing }
-      queue.goTo(queue.position + advanced)
-      return
-    }
-    engine.seek(position)
-    savePosition()
-    if (playing) playWhenVisible()
-  })
+      engine.seek(position)
+      savePosition()
+      if (playing) playWhenVisible()
+    },
+    sleep
+  )
 
   function back(): void {
     if (engine.audioState.position > RESTART_AFTER || !previous()) engine.seek(0)
@@ -191,7 +230,7 @@ export function useMiniPlayer() {
     (_now, before) => {
       if (!before) return
       if (state.itemId) {
-        rememberPosition(before, state.itemId, state.position, state.duration)
+        savePosition(before)
         engine.stop()
       }
       // У активного видеопоста нет audioState.itemId, но очередь тоже принадлежит аккаунту.
@@ -199,9 +238,9 @@ export function useMiniPlayer() {
     },
     { flush: 'sync' }
   )
-  window.addEventListener('pagehide', savePosition)
+  window.addEventListener('pagehide', saveOnHide)
   onScopeDispose(() => {
-    window.removeEventListener('pagehide', savePosition)
+    window.removeEventListener('pagehide', saveOnHide)
     listener.abort()
     savePosition()
     engine.disposeAudioEngine()
@@ -213,6 +252,9 @@ export function useMiniPlayer() {
     current,
     visible,
     state,
+    sleep,
+    seekTime,
+    parts,
     toggle: engine.toggle,
     next: () => void next(),
     back,

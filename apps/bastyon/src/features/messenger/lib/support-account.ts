@@ -1,6 +1,6 @@
 /**
  * Аккаунт поддержки в сети Bastyon: на него уходят баг-репорты из шапки, и
- * только в чате с ним есть кнопка «Сведения о приложении».
+ * только в чате с ним есть кнопка диагностики.
  *
  * Храним имя, а не адрес: имя резолвится в адрес через getuseraddress (как на
  * странице профиля) — никаких посредников, всё через ноду. Адрес запоминается
@@ -73,6 +73,12 @@ export function resolveSupportAddress(): Promise<string | null> {
     })
 
   return pending
+}
+
+/** Кеш годится для показа кнопки. Для отправки нужен ответ ноды в этой сессии. */
+export async function confirmedSupportAddress(): Promise<string | null> {
+  const resolved = await resolveSupportAddress()
+  return confirmed && resolved === address.value ? resolved : null
 }
 
 /** Для тестов. */

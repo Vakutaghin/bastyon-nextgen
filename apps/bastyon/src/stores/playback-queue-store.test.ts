@@ -112,4 +112,18 @@ describe('playback-queue-store', () => {
     expect(queuePostId(item('tx1'))).toBe('tx1')
     expect(queuePostId({ ...item('tx1#u2'), postId: 'tx1' })).toBe('tx1')
   })
+
+  it.each(['jump', 'clear', 'replace'])(
+    'возврат из фона не переносится на выбор пользователя: %s',
+    (action) => {
+      const queue = usePlaybackQueueStore()
+      const items = [item('one', 'video'), item('two', 'video')]
+      queue.play(items)
+      queue.goTo(1, { position: 8, play: false })
+      if (action === 'jump') queue.jump(1)
+      if (action === 'clear') queue.clear()
+      if (action === 'replace') queue.play(items, 1)
+      expect(queue.takeNativeStart()).toBeNull()
+    }
+  )
 })

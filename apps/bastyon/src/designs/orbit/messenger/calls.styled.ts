@@ -93,17 +93,6 @@ export const SC_Paths = styled.div`
     display: block;
     color: var(--ui-text-muted);
   }
-
-  select {
-    display: block;
-    width: 100%;
-    color: inherit;
-    background: var(--ui-bg-panel);
-    border: 1px solid var(--ui-border);
-    min-height: var(--orbit-target);
-    border-radius: var(--ui-radius-md);
-    padding: 8px;
-  }
 `
 
 export const SC_CallLog = styled.ul`

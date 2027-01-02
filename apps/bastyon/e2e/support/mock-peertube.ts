@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { readFileSync } from 'node:fs'
+import { readFileSync, statSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import type { Page, Route } from '@playwright/test'
 
@@ -118,6 +118,7 @@ export async function useMockPeerTube(
             playlistUrl: `${hlsBase}/master.m3u8`,
             files: [
               {
+                size: statSync(fixture(HLS_FILE)).size,
                 fileUrl: `${hlsBase}/${HLS_FILE}`,
                 resolution: options.audioOnly
                   ? { id: 0, label: 'Audio' }

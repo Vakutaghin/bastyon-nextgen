@@ -1,3 +1,4 @@
+import { chooseOption } from './support/choose-option'
 import { expect, test, type Page, type Locator } from '@playwright/test'
 import { useMockNode } from './support/mock-node'
 import { ALICE, useChapters } from './support/mock-album'
@@ -54,9 +55,9 @@ test('Поиск, фильтры, список, создание поста из
   await expect(button(page, 'Списком')).toHaveAttribute('aria-pressed', 'true')
   await page.getByRole('searchbox').fill('пирса')
   await expect(page.getByRole('main').getByRole('listitem')).toHaveCount(1)
-  await page.getByLabel('Какие ролики показать').selectOption('posted')
+  await chooseOption(page.getByRole('combobox', { name: 'Какие ролики показать' }), 'posted')
   await button(page, 'Сбросить поиск и фильтр').click()
-  await page.getByLabel('Порядок', { exact: true }).selectOption('views')
+  await chooseOption(page.getByRole('combobox', { name: 'Порядок', exact: true }), 'views')
   await expect(page.getByRole('main').getByRole('listitem').first()).toContainText('Закат на море')
   await button(row(page), 'Создать пост').click()
   await expect(page.getByTestId('orbit-composer').locator('input').first()).toHaveValue(
@@ -158,7 +159,7 @@ test('Очередь переживает переход, настройки п�
   await expect(button(form, 'Опубликовать')).toBeDisabled()
   await form.getByRole('textbox', { name: 'Описание' }).fill('Текст #волна')
   await form.locator('.options').click()
-  await form.locator('select').last().selectOption('en')
+  await chooseOption(form.getByRole('combobox').last(), 'en')
   await button(form, 'Свернуть').click()
   await expect(queue).toContainText('Бегущая волна')
   await page.evaluate(() => {
@@ -230,7 +231,7 @@ test('После отказа сервера можно скрыть очере�
 
 test('Несколько публикаций одного видео остаются доступны из одной карточки', async ({ page }) => {
   await open(page, true)
-  await page.getByLabel('Какие ролики показать').selectOption('posted')
+  await chooseOption(page.getByRole('combobox', { name: 'Какие ролики показать' }), 'posted')
   await expect(page.getByRole('main').getByRole('listitem')).toHaveCount(1)
   await button(row(page), 'Посты: 2').click()
   await page.getByRole('menuitem', { name: /Первый пост/ }).click()

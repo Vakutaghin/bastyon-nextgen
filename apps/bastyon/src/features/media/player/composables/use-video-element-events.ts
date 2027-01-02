@@ -133,7 +133,7 @@ export function useVideoElementEvents(opts: VideoElementEventsOptions) {
       [
         'timeupdate',
         () => {
-          if (video.paused) syncTime?.()
+          if (video.paused || document.hidden) syncTime?.()
         },
       ],
     ]

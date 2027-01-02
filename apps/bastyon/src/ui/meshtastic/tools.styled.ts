@@ -67,7 +67,6 @@ export const SC_Tools = styled.div`
   }
 
   input:not([type='checkbox']),
-  select,
   button {
     font: inherit;
     min-width: 0;

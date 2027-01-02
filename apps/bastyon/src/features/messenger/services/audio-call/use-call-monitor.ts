@@ -6,7 +6,13 @@ export function useCallMonitor(elapsed: Ref<number>) {
   const metrics = shallowRef<AudioMetrics | null>(null)
   const transitions = shallowRef<{ time: number; sending: string; receiving: string }[]>([])
 
-  function watchConnection(update: () => void, tick: () => void, connected: () => boolean) {
+  function watchConnection(
+    update: () => void,
+    tick: () => void,
+    connected: () => boolean,
+    onSample: (routes: AudioCallRoutes, metrics: AudioMetrics) => void,
+    onSelectedRelay: (url?: string) => void
+  ) {
     let active = true
     let pc: RTCPeerConnection | undefined
     let sampling = false
@@ -39,13 +45,17 @@ export function useCallMonitor(elapsed: Ref<number>) {
           /* The polling path still works. */
         }
         const sampleMetrics: AudioMetrics = { sending: {}, receiving: {} }
-        const paths = await readAudioCallRoutes(pc, sampleMetrics)
+        const paths = await readAudioCallRoutes(pc, sampleMetrics, (url) => {
+          if (active && seq === generation) onSelectedRelay(url)
+        })
         if (!active || !connected() || seq !== generation) return
         routes.value = paths
         const display: AudioMetrics = { sending: {}, receiving: {} }
         for (const dir of ['sending', 'receiving'] as const) {
           const m = sampleMetrics[dir]
           display[dir] = {
+            requestsSent: m.requestsSent,
+            responsesReceived: m.responsesReceived,
             rttMs: m.rttMs,
             jitterMs: m.jitterMs,
             localProtocol: m.localProtocol,
@@ -57,6 +67,7 @@ export function useCallMonitor(elapsed: Ref<number>) {
         }
         previous = sampleMetrics
         metrics.value = display
+        onSample(paths, display)
         // The history lists routes, not individual ICE candidate types.
         const last = transitions.value[transitions.value.length - 1]
         if (

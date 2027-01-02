@@ -1,18 +1,15 @@
 import styled from 'vue3-styled-components'
 import { BREAKPOINTS } from '@/styles/design-tokens'
 
-// Поле выбора как было у antd в нашей теме (USelect Nuxt, вариант outline):
-// высота 36 (large) или 32 (middle), поля 11px, текст 14/22, рамка
-// border-accented, радиус 6, фон страницы, шеврон 20px dimmed в 11px от
-// правого края. Наведение рамку не меняет, в фокусе — акцентная рамка и ореол
-// 3px, как у полей ввода (components/input).
-//
+// В Orbit поле и пункты списка используют стандартную высоту кнопок темы.
+// В Classic сохраняем размеры полей формы и компактный вариант для строк.
 // Части для styled родителя: .ui-select, __trigger, __value, __placeholder,
 // __arrow; список — отдельно (SC_SelectPanel), он рисуется в слое.
 export const SC_Select = styled.div`
   position: relative;
   width: 100%;
   min-width: 0;
+  max-width: 100%;
 
   .ui-select__trigger {
     position: relative;
@@ -20,7 +17,7 @@ export const SC_Select = styled.div`
     align-items: center;
     box-sizing: border-box;
     width: 100%;
-    height: 36px;
+    min-height: var(--orbit-target, 36px);
     margin: 0;
     padding: 0 11px;
     font: inherit;
@@ -28,7 +25,7 @@ export const SC_Select = styled.div`
     line-height: 22px;
     color: var(--ui-text);
     text-align: start;
-    background: var(--ui-bg);
+    background: var(--ui-bg-control, var(--ui-bg));
     border: 1px solid var(--ui-border-accented);
     border-radius: var(--ui-radius-md);
     outline: 0;
@@ -40,13 +37,13 @@ export const SC_Select = styled.div`
   }
 
   &[data-size='middle'] .ui-select__trigger {
-    height: 32px;
+    min-height: 32px;
   }
 
   .ui-select__trigger:focus,
   &[data-state='open'] .ui-select__trigger {
     border-color: var(--ui-primary);
-    box-shadow: 0 0 0 3px rgb(var(--ui-primary-rgb) / 25%);
+    box-shadow: 0 0 0 3px var(--orbit-ring, rgb(var(--ui-primary-rgb) / 25%));
   }
 
   /* Значение и подсказка — одной строкой с многоточием; справа место под шеврон. */
@@ -74,6 +71,10 @@ export const SC_Select = styled.div`
     font-size: 20px;
     color: var(--ui-text-dimmed);
     pointer-events: none;
+  }
+
+  &[data-state='open'] .ui-select__arrow {
+    transform: rotate(180deg);
   }
 
   &[data-disabled] .ui-select__trigger {
@@ -105,7 +106,7 @@ export const SC_SelectPanel = styled.div`
   color: var(--ui-text);
   /* Список рисуется в корне слоя (окна), где может быть text-align: center. */
   text-align: start;
-  background: var(--ui-bg);
+  background: var(--ui-bg-panel, var(--ui-bg));
   border-radius: var(--ui-radius-md);
   box-shadow:
     0 0 0 1px var(--ui-border),
@@ -125,7 +126,7 @@ export const SC_SelectPanel = styled.div`
     align-items: center;
     gap: 8px;
     box-sizing: border-box;
-    min-height: 32px;
+    min-height: var(--orbit-target, 32px);
     margin: 0;
     padding: 5px 8px;
     border-radius: var(--ui-radius-md);
@@ -136,14 +137,12 @@ export const SC_SelectPanel = styled.div`
   .ui-select__label {
     flex: 1 1 auto;
     min-width: 0;
-    overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
+    overflow-wrap: anywhere;
   }
 
   .ui-select__option[data-active] {
     color: var(--ui-text-highlighted);
-    background: rgb(var(--ui-bg-elevated-rgb) / 50%);
+    background: var(--orbit-soft, rgb(var(--ui-bg-elevated-rgb) / 50%));
   }
 
   .ui-select__option[aria-selected='true'] {

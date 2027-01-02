@@ -57,10 +57,8 @@ export function useRoom(props: { chatId: string; target: string | null }, latest
       return !store.activeMessages.length
     },
   })
-  const allowed = computed(
+  const roomAvailable = computed(
     () =>
-      !creating.value &&
-      !replying.value &&
       !store.activeMeshRoute?.blockedByKey &&
       !store.activeDialog?.peerLeft &&
       (target
@@ -70,6 +68,7 @@ export function useRoom(props: { chatId: string; target: string | null }, latest
           !store.activeHistory?.invitedBy &&
           store.activeHistory?.error !== 'room_not_found')
   )
+  const allowed = computed(() => roomAvailable.value && !creating.value && !replying.value)
   function resize() {
     const el = input.value
     if (!el) return
@@ -176,6 +175,7 @@ export function useRoom(props: { chatId: string; target: string | null }, latest
     creating,
     reinviting,
     allowed,
+    roomAvailable,
     changed,
     acceptKeys,
     lines,

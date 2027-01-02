@@ -5,7 +5,9 @@
   <SC_VideoContainer
     ref="videoContainer"
     tabindex="0"
+    v-bind="$attrs"
     :class="{
+      'controls-pinned': player.pinnedControls.value,
       'hide-cursor': shouldHideCursor,
       'is-fullscreen': isFullscreen,
       'pointer-mode': pointerMode,
@@ -122,7 +124,12 @@
     </SC_BigPlayButton>
 
     <template v-if="isInitialized && !isLoading && !error">
-      <PlayerControls :player="player" :is-audio="isAudio" />
+      <PlayerControls
+        :player="player"
+        :is-audio="isAudio"
+        :can-jump="!!audioId"
+        @jump="listening?.show()"
+      />
     </template>
 
     <!-- Справка по горячим клавишам -->
@@ -151,9 +158,22 @@
       </SC_HotkeysHelpContent>
     </SC_HotkeysHelpOverlay>
   </SC_VideoContainer>
+  <ListeningTools
+    ref="listening"
+    v-if="isAudio && audioId"
+    :id="audioId"
+    :duration="player.duration.value"
+    :position="player.currentTime.value"
+    :playing="player.isPlaying.value"
+    :chapters="props.chapters"
+    :timer="player.sleep"
+    @seek="player.seekTo"
+  />
 </template>
 
 <script setup lang="ts">
+import { useTemplateRef } from 'vue'
+import ListeningTools from '@/ui/listening/listening-tools.vue'
 import { useCssVars } from 'vue'
 import { useVideoPlayer } from '@/features/media/player/use-video-player'
 import { playerDefaults, type VideoPlayerProps } from '@/features/media/player/player-props'
@@ -187,6 +207,8 @@ import {
   SC_HotkeysCloseButton,
 } from './styled'
 
+defineOptions({ inheritAttrs: false })
+const listening = useTemplateRef<InstanceType<typeof ListeningTools>>('listening')
 const props = withDefaults(defineProps<VideoPlayerProps>(), playerDefaults)
 const emit = defineEmits<{ ended: [] }>()
 const { t } = useI18n()

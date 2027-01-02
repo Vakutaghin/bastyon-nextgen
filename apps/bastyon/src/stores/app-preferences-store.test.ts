@@ -35,6 +35,7 @@ describe('app-preferences-store', () => {
     expect(prefs.animations).toBe(true)
     expect(prefs.videoAutoplay).toBe(false)
     expect(prefs.showVideoSource).toBe(false)
+    expect(prefs.alwaysShowVideoControls).toBe(false)
     expect(prefs.commentsOrder).toBe('newest')
     expect(prefs.uiScale).toBe(100)
   })
@@ -43,12 +44,14 @@ describe('app-preferences-store', () => {
     const prefs = useAppPreferencesStore()
     await prefs.load()
     await prefs.set('animations', false)
+    await prefs.set('alwaysShowVideoControls', true)
     expect(store.get(APP_PREFERENCES_KEY)).toMatchObject({ animations: false })
 
     setActivePinia(createPinia())
     const again = useAppPreferencesStore()
     await again.load()
     expect(again.animations).toBe(false)
+    expect(again.alwaysShowVideoControls).toBe(true)
   })
 
   it('выключенный прежде «Мессенджер» прячет только круглую кнопку чата', async () => {
@@ -70,6 +73,7 @@ describe('app-preferences-store', () => {
     store.set(APP_PREFERENCES_KEY, {
       animations: 'да',
       showVideoSource: 'false',
+      alwaysShowVideoControls: 'true',
       commentsOrder: 'самые лучшие',
       uiScale: 4242,
       embeddedVideo: false,
@@ -78,6 +82,7 @@ describe('app-preferences-store', () => {
     await prefs.load()
     expect(prefs.animations).toBe(DEFAULT_APP_PREFERENCES.animations)
     expect(prefs.showVideoSource).toBe(false)
+    expect(prefs.alwaysShowVideoControls).toBe(false)
     expect(prefs.commentsOrder).toBe(DEFAULT_APP_PREFERENCES.commentsOrder)
     expect(prefs.uiScale).toBe(DEFAULT_APP_PREFERENCES.uiScale)
     // Валидное значение рядом с мусором сохраняется.

@@ -20,6 +20,7 @@ import {
 import {
   appActions,
   checkJournal,
+  isConfirmed,
   exportAction,
   makeId,
   pending,
@@ -45,20 +46,12 @@ export interface PublishPort {
   announce?(record: AppActionRecord): void
 }
 
-function confirmed(tx: Record<string, unknown>) {
-  const hash = tx.blockHash ?? tx.blockhash
-  return (
-    (typeof hash === 'string' && hash.length > 0) ||
-    (typeof tx.height === 'number' && tx.height > 0) ||
-    (typeof tx.confirmations === 'number' && tx.confirmations > 0)
-  )
-}
 export async function reconcile(r: AppActionRecord, inspect: PublishPort['inspect']) {
   if (!pending(r) || !r.transaction) return r
   try {
     const tx = (await inspect(r.transaction)) as Record<string, unknown> | null
     if (tx?.txid !== r.transaction) return r
-    const completed = confirmed(tx)
+    const completed = isConfirmed(tx, r.transaction)
     return saveAction({
       ...r,
       completed,

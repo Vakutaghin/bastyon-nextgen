@@ -1,373 +1,222 @@
-/**
- * Что уходит в поддержку по кнопке «Сведения о приложении» в чате с ней.
- *
- * Только то, что помогает понять ошибку: версия и платформа, система, экран,
- * язык, настройки, от которых зависит работа, к чему подключено приложение и
- * последние ошибки (с вырезанными адресами, см. recent-errors) и долгие
- * блокировки (main-thread-stalls), журнал синка чатов (sync-journal). Ни ключей,
- * ни фразы восстановления, ни адреса и имени (поддержка и так видит, кто
- * пишет), ни переписки, контактов, страниц, где человек был.
- */
-
+/** Support report v2. Only fixed labels, booleans and coarse ranges cross this boundary. */
 import { Capacitor } from '@capacitor/core'
-
 import { CURRENT_APP_VERSION } from '@/helpers/changelog/changelog-loader'
-import { currentProxy } from '@/helpers/api/node-selector'
 import { unreachableForS } from '@/helpers/api/reachability'
 import { connectionState } from '@/helpers/api/direct-nodes/connection-state'
-import { getProductionMatrixBaseUrl } from '../services/matrix-service/matrix-base-url'
-import { getByPRC, matrixFetch } from '@/helpers/api/request'
-import { rpcEndpoints } from '@nextgen/pocketnet/network'
 import { isTauriEnv } from '@/helpers/api/request-tor'
-import { recentErrors, scrubForReport, type RecentError } from '@/helpers/diagnostics/recent-errors'
-import { recentStalls, type MainThreadStall } from '@/helpers/diagnostics/main-thread-stalls'
-import { i18n } from '@/i18n'
+import { recentErrors } from '@/helpers/diagnostics/recent-errors'
+import { recentStalls } from '@/helpers/diagnostics/main-thread-stalls'
 import { useTheme } from '@/composables/use-theme'
 import { useAppPreferencesStore } from '@/stores/app-preferences-store'
 import { useTorStore } from '@/stores/tor-store'
-import type { GetNodeInfoResponse } from '@/types/rpc-responses/get-node-info'
-import { matrixService } from '../services/matrix-service'
-import { syncJournal, type SyncJournalReport } from '../services/matrix-service/sync-journal'
+import { TOR_BRIDGE_KINDS } from '@/helpers/tor/tor-types'
+import { syncJournal } from '../services/matrix-service/sync-journal'
 import { useMessengerUiStore } from '../store/messenger-ui-store'
+import {
+  allowed,
+  bucket,
+  count,
+  errorSummary,
+  failureSummary,
+  latency,
+  seconds,
+  stallSummary,
+  status,
+  syncState,
+  syncSummary,
+} from './support-report-summary'
+import { useCallDiagnostics } from '../services/audio-call/diagnostics'
+import { checkServices } from './support-report-probes'
 
 export const SUPPORT_REPORT_KIND = 'bastyon-nextgen-support'
 
-export interface SupportReportData {
-  report: typeof SUPPORT_REPORT_KIND
-  generatedAt: string
-  /** Сдвиг часов человека от UTC — чтобы сопоставить «сломалось в 14:00». */
-  utcOffset: string
-  app: {
-    version: string
-    /** Сборка: production, development. */
-    build: string
-    platform: 'desktop' | 'android' | 'ios' | 'web'
-    /** Сайт установлен как приложение (PWA). */
-    installed?: boolean
-    /** Сколько минут открыто приложение. */
-    uptimeMin: number
-  }
-  system: {
-    name?: string
-    version?: string
-    arch?: string
-    /** Модель телефона (Android). */
-    model?: string
-    userAgent: string
-  }
-  screen: {
-    size: string
-    window: string
-    /** Android: размеры WebView, видимой его части и окна на самом деле. */
-    nativeView?: string
-    pixelRatio: number
-    touch: boolean
-    cores?: number
-    memoryGb?: number
-  }
-  language: { app: string; system: string[] }
-  settings: {
-    theme: string
-    uiScale: number
-    animations: boolean
-    chatButton: boolean
-    tor: string
-  }
-  network: {
-    online: boolean
-    services?: {
-      rpc: string
-      route: string
-      nodes: number
-      wss: string
-      matrixVersions: string
-      matrixLogin: string | number | null
-      matrixMedia: string | number | null
-    }
-    connection?: string
-    /** Сеть есть, а прокси не отвечают и на пинг — столько секунд. */
-    unreachableForS?: number
-    /** Прокси-нода, через которую идут запросы. */
-    node?: string
-    /** Нода за прокси, её версия и последний блок: отстала ли от сети. */
-    nodeServer?: string
-    nodeVersion?: string
-    blockHeight?: number
-    blockAgeMin?: number
-    chatServer?: string
-    chatSync: string
-    chatSyncError?: string
-    chatSyncErrorDetail?: string
-  }
-  storage?: { usedMb: number; quotaMb: number; persisted?: boolean }
-  errors: RecentError[]
-  /** Долгие блокировки за неделю: «листается, но не нажимается». */
-  stalls: MainThreadStall[]
-  /** Путь синка чатов: запросы, ответы, разбор, состояния — «Обновляю…» минутами. */
-  chatSync: SyncJournalReport
-}
-
-interface TauriSystemInfo {
-  os: string
-  name: string
-  version: string
-  arch: string
-}
-
-interface UaDataValues {
-  platform?: string
-  platformVersion?: string
-  architecture?: string
-  bitness?: string
-  model?: string
-}
-
-interface UaData {
-  getHighEntropyValues?: (hints: string[]) => Promise<UaDataValues>
-}
-
-function safe<T>(read: () => T, fallback: T): T {
-  try {
-    return read()
-  } catch {
-    return fallback
-  }
-}
-
-async function safeAsync<T>(read: () => Promise<T>, fallback: T): Promise<T> {
-  try {
-    return await read()
-  } catch {
-    return fallback
-  }
-}
-
-function utcOffset(date: Date): string {
-  const minutes = -date.getTimezoneOffset()
-  const sign = minutes >= 0 ? '+' : '-'
-  const abs = Math.abs(minutes)
-  return `${sign}${String(Math.floor(abs / 60)).padStart(2, '0')}:${String(abs % 60).padStart(2, '0')}`
-}
-
-function platform(): SupportReportData['app']['platform'] {
+function platform() {
   if (isTauriEnv()) return 'desktop'
-  const native = safe(() => Capacitor.getPlatform(), 'web')
+  const native = Capacitor.getPlatform()
   return native === 'android' || native === 'ios' ? native : 'web'
 }
 
-async function systemInfo(isDesktop: boolean): Promise<SupportReportData['system']> {
-  const userAgent = safe(() => navigator.userAgent, '')
-  if (isDesktop) {
-    const info = await safeAsync(async () => {
-      const { invoke } = await import('@tauri-apps/api/core')
-      return invoke<TauriSystemInfo>('system_info')
-    }, null)
-    if (info) return { name: info.name, version: info.version, arch: info.arch, userAgent }
-  }
-  // Chromium (Android, WebView2, Chrome) отдаёт настоящую версию системы и
-  // модель только так: в строке агента они давно заморожены.
-  const uaData = safe(
-    () => (navigator as Navigator & { userAgentData?: UaData }).userAgentData,
-    undefined
-  )
-  const values = await safeAsync(
-    async () =>
-      (await uaData?.getHighEntropyValues?.([
-        'platformVersion',
-        'architecture',
-        'bitness',
-        'model',
-      ])) ?? null,
-    null
-  )
-  if (!values) return { userAgent }
-  const arch = [values.architecture, values.bitness].filter(Boolean).join('-')
+function environment() {
+  // No high-entropy client hints, full UA, manufacturer, screen dimensions or locale.
+  const ua = navigator.userAgent
+  const os = /Android/.test(ua)
+    ? 'Android'
+    : /iPhone|iPad|iPod/.test(ua)
+      ? 'iOS'
+      : /Windows/.test(ua)
+        ? 'Windows'
+        : /Macintosh/.test(ua)
+          ? 'macOS'
+          : /Linux/.test(ua)
+            ? 'Linux'
+            : 'unknown'
+  const engine = /Firefox\//.test(ua)
+    ? 'Gecko'
+    : /Chrom(e|ium)\//.test(ua)
+      ? 'Chromium'
+      : /AppleWebKit/.test(ua)
+        ? 'WebKit'
+        : 'unknown'
+  const android = /Android (\d+)/.exec(ua)
+  const chromium = /Chrom(?:e|ium)\/(\d+)/.exec(ua)
   return {
-    name: values.platform || undefined,
-    version: values.platformVersion || undefined,
-    arch: arch || undefined,
-    model: values.model || undefined,
-    userAgent,
+    os,
+    engine,
+    androidMajor: android ? bucket(Number(android[1]), [9, 12, 15]) : undefined,
+    chromiumMajor: chromium ? bucket(Number(chromium[1]), [90, 110, 125, 140]) : undefined,
+    layout: bucket(window.innerWidth, [360, 480, 768, 1024]),
+    orientation: window.innerWidth > window.innerHeight ? 'landscape' : 'portrait',
+    touch: navigator.maxTouchPoints > 0,
+    standalone: window.matchMedia?.('(display-mode: standalone)').matches === true,
+    secureContext: window.isSecureContext === true,
   }
 }
 
-/** `bootstrapping (auto, webtunnel)`: статус, режим мостов и чем идёт подключение. */
-function torSummary(tor: ReturnType<typeof useTorStore>): string {
-  const known = [
-    'direct',
-    'obfs4',
-    'webtunnel',
-    'snowflake',
-    'meek',
-    'meek_lite',
-    'custom',
-    'vanilla',
-  ]
-  const via =
-    tor.activeTransport && known.includes(tor.activeTransport) ? `, ${tor.activeTransport}` : ''
-  return `${tor.status} (${tor.bridgeKind}${via})`
+function capabilities() {
+  return {
+    indexedDb: typeof indexedDB !== 'undefined',
+    crypto: !!globalThis.crypto?.subtle,
+    webSocket: typeof WebSocket !== 'undefined',
+    rtc: typeof RTCPeerConnection !== 'undefined',
+    mediaDevices: !!navigator.mediaDevices?.getUserMedia,
+    mediaRecorder: typeof MediaRecorder !== 'undefined',
+    mediaSource: typeof MediaSource !== 'undefined',
+    webAudio: typeof AudioContext !== 'undefined',
+    serviceWorker: 'serviceWorker' in navigator,
+    push: 'PushManager' in window,
+    notifications: typeof Notification !== 'undefined',
+    webShare: typeof navigator.share === 'function',
+    visualViewport: !!window.visualViewport,
+    resizeObserver: typeof ResizeObserver !== 'undefined',
+    filePicker: 'showOpenFilePicker' in window,
+  }
 }
 
-async function storage(): Promise<SupportReportData['storage']> {
-  const est = await safeAsync(() => navigator.storage.estimate(), null)
-  if (!est?.quota) return undefined
-  const persisted = await safeAsync(() => navigator.storage.persisted(), undefined)
-  const mb = (n: number | undefined) => Math.round((n ?? 0) / 1024 / 1024)
-  return { usedMb: mb(est.usage), quotaMb: mb(est.quota), persisted }
-}
-
-const NODE_INFO_TIMEOUT_MS = 5_000
-
-/** Состояние ноды; не ответила за 5 секунд — без него, сведения важнее. */
-// Public readiness check only when collecting a report. It cannot gate login.
-async function matrixVersions(): Promise<string> {
-  const controller = new AbortController()
-  const timer = setTimeout(() => controller.abort(), NODE_INFO_TIMEOUT_MS)
+async function storage() {
   try {
-    const response = await matrixFetch(getProductionMatrixBaseUrl() + '/_matrix/client/versions', {
-      method: 'GET',
-      credentials: 'omit',
-      redirect: 'error',
-      signal: controller.signal,
-    })
-    if (!response.ok) return 'http-' + response.status
-    const versions = (await response.json())?.versions
-    return Array.isArray(versions) && versions.some((v) => typeof v === 'string' && v.length)
-      ? 'ok'
-      : 'invalid'
+    const { usage, quota } = await navigator.storage.estimate()
+    const persisted = await navigator.storage.persisted?.().catch(() => undefined)
+    return {
+      usedPercent:
+        usage !== undefined && quota
+          ? bucket((100 * usage) / quota, [25, 75, 90, 95, 100])
+          : 'unknown',
+      persisted: typeof persisted === 'boolean' ? persisted : undefined,
+    }
   } catch {
-    return controller.signal.aborted ? 'timeout' : 'unavailable'
-  } finally {
-    clearTimeout(timer)
+    return undefined
   }
 }
 
-async function nodeState(now: Date): Promise<Partial<SupportReportData['network']>> {
-  const controller = new AbortController()
-  const request = getByPRC(
-    {
-      method: rpcEndpoints.getNodeInfo,
-      parameters: [],
-      options: { auth: false },
-    },
-    { signal: controller.signal }
-  ) as Promise<GetNodeInfoResponse>
-  let timer: ReturnType<typeof setTimeout> | undefined
-  const timeout = new Promise<null>((resolve) => {
-    timer = setTimeout(() => resolve(null), NODE_INFO_TIMEOUT_MS)
-  })
-  const response = await Promise.race([request.catch(() => null), timeout])
-  clearTimeout(timer)
-  controller.abort()
-  if (!response || response.result !== 'success') return {}
-  const block = response.data?.lastblock
-  // Время блока одни ноды отдают числом, другие — строкой.
-  const blockTime = Number(block?.time)
-  return {
-    nodeServer: response.node,
-    nodeVersion: response.data?.version,
-    blockHeight: block?.height,
-    blockAgeMin:
-      blockTime > 0 ? Math.max(0, Math.round((now.getTime() / 1000 - blockTime) / 60)) : undefined,
-  }
-}
-
-function proxyHost(): string | undefined {
-  const node = currentProxy()
-  return node ? `${node.host}:${node.port}` : undefined
-}
-
-function chatServer(): string | undefined {
-  return safe(() => new URL(matrixService.getBaseUrl(), window.location.href).host, undefined)
-}
-
-export async function collectSupportReport(now: Date = new Date()): Promise<SupportReportData> {
-  const appPlatform = platform()
-  const prefs = useAppPreferencesStore()
+function torState() {
   const tor = useTorStore()
-  const chat = useMessengerUiStore()
-  const connection = safe(
-    () => (navigator as Navigator & { connection?: { effectiveType?: string } }).connection,
-    undefined
-  )
-  const memory = safe(
-    () => (navigator as Navigator & { deviceMemory?: number }).deviceMemory,
-    undefined
-  )
-  const [system, nodeFacts, storageUse, versions] = await Promise.all([
-    systemInfo(appPlatform === 'desktop'),
-    nodeState(now),
-    storage(),
-    matrixVersions(),
-  ])
-
+  if (!tor.available) return { status: 'unavailable' }
+  if (!tor.enabled && !tor.routePending) return { status: 'off' }
   return {
+    status: allowed(tor.status, [
+      'off',
+      'installing',
+      'starting',
+      'bootstrapping',
+      'ready',
+      'failed',
+    ]),
+    pending: tor.routePending === true,
+    ready: tor.isReady === true,
+    problem: allowed(tor.routeProblem, ['storage', 'window', 'module']),
+    progressPct: bucket(tor.bootstrapPct, [10, 25, 50, 75, 95, 99, 100]),
+    bridges: allowed(tor.bridgeKind, TOR_BRIDGE_KINDS),
+    transport: allowed(tor.activeTransport, [
+      'direct',
+      'obfs4',
+      'webtunnel',
+      'snowflake',
+      'meek',
+      'meek_lite',
+      'custom',
+      'vanilla',
+    ]),
+    attempts: count(tor.attempt),
+    stalled: tor.stalled === true,
+    findingBridges: tor.fetchingBridges === true || tor.requestingBridges === true,
+    failure: allowed(tor.errorCode, [
+      'all_methods_failed',
+      'no_valid_bridges',
+      'process_exited',
+      'local_transport',
+    ]),
+  }
+}
+
+export async function collectSupportReport(now = new Date(), probeSignal?: AbortSignal) {
+  const prefs = useAppPreferencesStore()
+  const chat = useMessengerUiStore()
+  const net = (
+    navigator as Navigator & { connection?: { effectiveType?: string; saveData?: boolean } }
+  ).connection
+  // Snapshot the problem before any optional checks can change the selected route.
+  const snapshot = {
     report: SUPPORT_REPORT_KIND,
-    generatedAt: now.toISOString(),
-    utcOffset: utcOffset(now),
+    schema: 2,
     app: {
       version: CURRENT_APP_VERSION,
-      build: import.meta.env.MODE,
-      platform: appPlatform,
-      installed:
-        appPlatform === 'web'
-          ? safe(() => window.matchMedia('(display-mode: standalone)').matches, false)
-          : undefined,
-      uptimeMin: Math.round(safe(() => performance.now(), 0) / 60_000),
+      build: import.meta.env.PROD ? 'production' : 'development',
+      platform: platform(),
+      uptimeS: seconds(performance.now() / 1000),
     },
-    system,
-    screen: {
-      size: safe(() => `${screen.width}x${screen.height}`, ''),
-      window: safe(() => `${window.innerWidth}x${window.innerHeight}`, ''),
-      // Android: размеры WebView и окна на самом деле (MainActivity).
-      nativeView: safe(() => document.documentElement.dataset.nativeView, undefined),
-      pixelRatio: safe(() => window.devicePixelRatio, 1),
-      touch: safe(() => navigator.maxTouchPoints > 0, false),
-      cores: safe(() => navigator.hardwareConcurrency, undefined) || undefined,
-      memoryGb: memory,
-    },
-    language: {
-      app: String(i18n.global.locale.value),
-      system: safe(() => [...navigator.languages], []),
-    },
+    system: environment(),
+    capabilities: capabilities(),
     settings: {
-      theme: useTheme().mode.value,
-      uiScale: prefs.uiScale,
-      animations: prefs.animations,
-      chatButton: prefs.chatButton,
-      tor: tor.available ? (tor.enabled ? torSummary(tor) : 'off') : 'unavailable',
+      theme: allowed(useTheme().mode.value, ['light', 'dark', 'auto', 'system']),
+      scalePct: bucket(prefs.uiScale, [90, 100, 125, 150]),
+      animations: prefs.animations === true,
+      chatButton: prefs.chatButton === true,
     },
     network: {
-      online: safe(() => navigator.onLine, true),
-      connection: connection?.effectiveType,
-      unreachableForS: unreachableForS(now.getTime()),
-      // После запроса к ноде: если прокси ещё не была выбрана, её выбрал он.
-      node: connectionState.route === 'direct' ? undefined : proxyHost(),
-      services: {
-        rpc: nodeFacts.blockHeight != null ? 'ok' : 'unavailable',
-        route: connectionState.route === 'direct' ? 'nodes' : (connectionState.route ?? 'unknown'),
-        nodes: connectionState.nodes,
-        wss: connectionState.wss,
-        matrixVersions: versions,
-        matrixLogin: connectionState.matrixLogin,
-        matrixMedia: connectionState.matrixMedia,
-      },
-      ...nodeFacts,
-      chatServer: chatServer(),
-      chatSync: chat.syncState,
-      chatSyncErrorDetail: chat.syncErrorDetail
-        ? scrubForReport(chat.syncErrorDetail).slice(0, 200)
-        : undefined,
-      chatSyncError: chat.syncError ? scrubForReport(chat.syncError).slice(0, 200) : undefined,
+      online: navigator.onLine === true,
+      connection: allowed(net?.effectiveType, ['slow-2g', '2g', '3g', '4g']),
+      saveData: net?.saveData === true,
+      unreachableForS: seconds(unreachableForS(now.getTime())),
+      mode: allowed(connectionState.mode, ['auto', 'direct', 'proxy']),
+      route: allowed(connectionState.route, ['direct', 'proxy']),
+      reason: allowed(connectionState.reason, [
+        'proxySlow',
+        'proxyFailed',
+        'recovered',
+        'unreachable',
+      ]),
+      probes: count(connectionState.probes),
+      answered: count(connectionState.answered),
+      firstMs: latency(connectionState.firstMs ?? undefined),
+      nodes: count(connectionState.nodes),
+      selecting: connectionState.selecting === true,
+      selectFailed: connectionState.selectFailed === true,
+      wss: allowed(connectionState.wss, [
+        'closed',
+        'connecting',
+        'open',
+        'subscribing',
+        'registered',
+      ]),
+      matrixLogin: status(connectionState.matrixLogin),
+      matrixMedia: status(connectionState.matrixMedia),
+      chatSync: syncState(chat.syncState),
+      chatFailure: failureSummary(chat.syncErrorDetail),
+      tor: torState(),
     },
-    storage: storageUse,
-    errors: recentErrors(),
-    stalls: recentStalls(now.getTime()),
-    chatSync: syncJournal.report(now.getTime()),
+    audioCall: useCallDiagnostics().report(),
+    errors: errorSummary(recentErrors()),
+    stalls: stallSummary(recentStalls(now.getTime())),
+    chatSync: syncSummary(syncJournal.report(now.getTime())),
   }
+  const [storageInfo, checks] = await Promise.all([
+    storage(),
+    probeSignal ? checkServices(probeSignal) : undefined,
+  ])
+  return { ...snapshot, storage: storageInfo, checks }
 }
 
-/** Один и тот же читаемый JSON для предпросмотра и файла. */
+export type SupportReportData = Awaited<ReturnType<typeof collectSupportReport>>
 export function reportJson(data: SupportReportData): string {
   return JSON.stringify(data, null, 2)
 }

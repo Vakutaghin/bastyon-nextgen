@@ -12,12 +12,16 @@ export const SC_TagsRow = styled.div`
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: ${SPACING.XS};
-  padding: ${SPACING.XS} ${SPACING.SM};
+  gap: ${() => SPACING.XS};
+  padding: ${() => SPACING.XS} ${() => SPACING.SM};
   border: 1px solid transparent;
   border-radius: var(--ui-radius-lg);
   background: var(--ui-bg-muted);
   transition: border-color var(--transition-fast);
+
+  .category-picker {
+    width: 13em;
+  }
 
   &:focus-within {
     border-color: var(--ui-border);
@@ -33,9 +37,9 @@ export const SC_TagsRow = styled.div`
 export const SC_TagChip = styled.span`
   display: inline-flex;
   align-items: center;
-  gap: ${SPACING.XS};
-  padding: 2px ${SPACING.SM};
-  font-size: ${FONT_SIZE.SM};
+  gap: ${() => SPACING.XS};
+  padding: 2px ${() => SPACING.SM};
+  font-size: ${() => FONT_SIZE.SM};
   color: var(--color-primary);
   background: var(--color-primary-light);
   border-radius: var(--ui-radius-sm);
@@ -50,7 +54,7 @@ export const SC_TagRemove = styled.button`
   background: none;
   color: var(--color-primary);
   cursor: pointer;
-  font-size: ${FONT_SIZE.MD};
+  font-size: ${() => FONT_SIZE.MD};
   line-height: 1;
   transition: color var(--transition-quick);
 
@@ -66,12 +70,12 @@ export const SC_TagRemove = styled.button`
 export const SC_TagInput = styled.input`
   flex: 1;
   min-width: 80px;
-  padding: ${SPACING.XS} 0;
+  padding: ${() => SPACING.XS} 0;
   border: none;
   outline: none;
   background: none;
   color: var(--color-text-primary);
-  font-size: ${FONT_SIZE.MD};
+  font-size: ${() => FONT_SIZE.MD};
 
   &::placeholder {
     color: var(--color-text-muted);
@@ -86,9 +90,9 @@ export const SC_TagInput = styled.input`
 export const SC_Dropdown = styled.ul`
   position: absolute;
   box-sizing: border-box;
-  z-index: ${Z_INDEX.LOCAL_DROPDOWN_HIGH};
+  z-index: ${() => String(Z_INDEX.LOCAL_DROPDOWN_HIGH)};
   margin: 0;
-  padding: ${SPACING.XS};
+  padding: ${() => SPACING.XS};
   list-style: none;
   background: var(--color-bg-primary);
   border: 1px solid var(--color-border);
@@ -104,8 +108,8 @@ export const SC_Dropdown = styled.ul`
 const itemProps = { active: Boolean }
 
 export const SC_Suggestion = styled('li', itemProps)`
-  padding: ${SPACING.XS} ${SPACING.SM};
-  font-size: ${FONT_SIZE.MD};
+  padding: ${() => SPACING.XS} ${() => SPACING.SM};
+  font-size: ${() => FONT_SIZE.MD};
   color: var(--color-text-primary);
   border-radius: var(--ui-radius-sm);
   cursor: pointer;
@@ -119,23 +123,7 @@ export const SC_Suggestion = styled('li', itemProps)`
 /** Сколько тегов из скольких — справа в строке, когда теги уже есть. */
 export const SC_TagCount = styled.span`
   margin-left: auto;
-  font-size: ${FONT_SIZE.SM};
+  font-size: ${() => FONT_SIZE.SM};
   color: var(--ui-text-muted);
   white-space: nowrap;
-`
-
-export const SC_CategorySelect = styled.select`
-  border: 0;
-  background: var(--ui-bg-muted);
-  color: var(--ui-text-muted);
-  font-size: ${() => FONT_SIZE.SM};
-  cursor: pointer;
-  width: 10.5em;
-  max-width: 100%;
-  min-height: 30px;
-  text-overflow: ellipsis;
-
-  &:disabled {
-    opacity: 0.5;
-  }
 `

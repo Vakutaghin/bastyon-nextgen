@@ -75,11 +75,13 @@
             :placeholder="label('localName')"
             maxlength="80"
           />
-          <select class="control" v-model="prefs.trust">
-            <option v-for="v in ['normal', 'trusted', 'ignored']" :key="v" :value="v">
-              {{ label(v) }}
-            </option>
-          </select>
+          <UiSelect
+            v-model:value="prefs.trust"
+            :aria-label="label('settings')"
+            :options="
+              ['normal', 'trusted', 'ignored'].map((value) => ({ value, label: label(value) }))
+            "
+          />
         </div>
         <label
           ><input
@@ -192,6 +194,7 @@
 </template>
 
 <script setup lang="ts">
+import UiSelect from '@/ui/select'
 import { ref, watch } from 'vue'
 import MicronPage from './micron-page.vue'
 import NomadRooms from './nomad-rooms.vue'

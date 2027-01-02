@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import UiSelect from '@/ui/select'
 import { formatDuration } from '@/features/messenger/helpers'
 import { SC_CallActions, SC_CallPanel } from './styled'
 import { useCallPanel } from '@/features/messenger/calls/use-call-panel'
@@ -11,6 +12,7 @@ const {
   output,
   outputError,
   outputs,
+  outputOptions,
   selectOutput,
   dismiss,
   compact,
@@ -73,17 +75,12 @@ const {
     </details>
     <label v-if="!compact && outputs.length && calls.phase === 'connected'">
       {{ t('messenger.calls.output') }}
-      <select
+      <UiSelect
         :value="output"
         :disabled="native.pending || native.interrupted"
-        @change="selectOutput"
-      >
-        <option v-if="!native.enabled" value="">{{ t('messenger.calls.systemOutput') }}</option>
-        <option v-else-if="!output" disabled value="">{{ t('messenger.calls.unknown') }}</option>
-        <option v-for="device in outputs" :key="device.id" :value="device.id">
-          {{ device.label }}
-        </option>
-      </select>
+        @change="selectOutput(String($event))"
+        :options="outputOptions"
+      />
     </label>
     <p v-if="calls.backgroundUnavailable" role="status">{{ t('messenger.calls.keepOpen') }}</p>
     <p v-if="outputError" role="status">{{ t('messenger.calls.outputFailed') }}</p>

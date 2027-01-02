@@ -85,7 +85,9 @@ export function useComposerForm(options: UsePostComposerOptions) {
   /** Оригинал для превью в режиме репоста. */
   const repostSource = isRepost ? (options.source ?? null) : null
 
-  // Картинки префилим только для обычного поста (у статьи картинки внутри блоков).
+  // Прежний клиент хранит обложку в images[0], картинки текста в блоках.
+  const articleCover = ref(editingArticle ? (prefill?.images[0] ?? '') : '')
+  const coverBusy = ref(false)
   if (prefill && !editingArticle && prefill.images.length) setFromUrls(prefill.images)
   if (prefillShare?.images.length) setFromUrls(prefillShare.images)
 
@@ -159,6 +161,8 @@ export function useComposerForm(options: UsePostComposerOptions) {
     message,
     articleMode,
     articleContent,
+    articleCover,
+    coverBusy,
     articleUploading,
     setArticleUploading,
     visibility,

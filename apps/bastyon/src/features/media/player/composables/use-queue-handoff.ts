@@ -44,7 +44,7 @@ export function useQueueHandoff(videoUrl: () => string) {
     return tail
   }
 
-  const onNativeAdvanced = (advanced: number, position: number): void => {
+  const onNativeAdvanced = (advanced: number, position: number, playing: boolean): void => {
     const snapshot = sent
     sent = undefined
     if (
@@ -52,6 +52,8 @@ export function useQueueHandoff(videoUrl: () => string) {
       !isCurrent() ||
       queue.generation !== snapshot.generation ||
       queue.position !== snapshot.position ||
+      !Number.isFinite(position) ||
+      position < 0 ||
       !Number.isInteger(advanced) ||
       advanced < 1 ||
       advanced > snapshot.tail.length
@@ -60,10 +62,10 @@ export function useQueueHandoff(videoUrl: () => string) {
     const target = snapshot.tail[advanced - 1]!
     const next = queue.upcoming[advanced - 1]
     if (next?.id !== target.id || next.url !== target.url) return
-    queue.goTo(snapshot.position + advanced)
+    queue.goTo(snapshot.position + advanced, { position, play: playing })
     const item = queue.current
-    if (item?.id !== target.id || item.url !== target.url) return
-    // Новый плеер продолжит с места ExoPlayer: позиция — как у обычного «продолжить».
+    if (item?.id !== target.id || item.url !== target.url || item.type !== 'video') return
+    // История остается для повторного открытия. Текущий переход не ждет записи в БД.
     const key = videoProgressKey(item.url)
     if (key && position > 0) void videoProgressAPI.save(key, position, item.duration ?? 0)
     openCurrent()

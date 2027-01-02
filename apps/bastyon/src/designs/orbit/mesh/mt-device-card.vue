@@ -49,16 +49,22 @@
     <SC_MeshForm @submit.prevent="applyRadio">
       <SC_MeshField>
         {{ t('mesh.mt.device.region') }}
-        <SC_MeshSelect v-model.number="region">
-          <option v-if="regionUnset" :value="0" disabled>{{ t('mesh.mt.region.choose') }}</option>
-          <option v-for="r in regions" :key="r.code" :value="r.code">{{ r.label }}</option>
-        </SC_MeshSelect>
+        <UiSelect
+          v-model:value="region"
+          :options="[
+            ...(regionUnset
+              ? [{ value: 0, label: t('mesh.mt.region.choose'), disabled: true }]
+              : []),
+            ...regions.map((r) => ({ value: r.code, label: r.label })),
+          ]"
+        />
       </SC_MeshField>
       <SC_MeshField>
         {{ t('mesh.mt.device.preset') }}
-        <SC_MeshSelect v-model.number="preset">
-          <option v-for="p in MODEM_PRESETS" :key="p.code" :value="p.code">{{ p.name }}</option>
-        </SC_MeshSelect>
+        <UiSelect
+          v-model:value="preset"
+          :options="MODEM_PRESETS.map((p) => ({ value: p.code, label: p.name }))"
+        />
       </SC_MeshField>
       <Button variant="primary" type="submit" :disabled="!radioChanged" :busy="applying">
         {{ t('mesh.mt.device.apply') }}
@@ -93,6 +99,7 @@
 </template>
 
 <script setup lang="ts">
+import UiSelect from '@/ui/select'
 import MtSettings from '@/ui/meshtastic/settings.vue'
 import Button from '../controls/orbit-button.vue'
 import {
@@ -108,7 +115,6 @@ import {
   SC_MeshNote,
   SC_MeshProps,
   SC_MeshRow,
-  SC_MeshSelect,
   SC_MeshSubtitle,
   SC_MeshWarn,
 } from './mesh-page.styled'

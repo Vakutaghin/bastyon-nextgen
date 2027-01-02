@@ -74,7 +74,7 @@ export function useFeedCard(source: () => AdaptedPost, full: () => boolean) {
   })
   const audios = computed(() => (playable.value ? postAudios(source()) : []))
   const video = computed(() => (audios.value.length ? undefined : playable.value))
-  const { viewsCount, viewsLabel, viewsLive } = usePostViewCounter(
+  const { downloadQualities, viewsCount, viewsLabel, viewsLive } = usePostViewCounter(
     source,
     () => !!restriction.value || mediaBlocked.value,
     full
@@ -106,6 +106,7 @@ export function useFeedCard(source: () => AdaptedPost, full: () => boolean) {
     fragments,
     audios,
     video,
+    downloadQualities,
     viewsCount,
     viewsLabel,
     viewsLive,

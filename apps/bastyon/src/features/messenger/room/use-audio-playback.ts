@@ -22,6 +22,11 @@
  * Скорость — общая для всех голосовых (`voice-rate`): сменили во время
  * прослушивания — меняется сразу, и у этого голосового, и у следующих.
  */
+import {
+  rememberPosition as persist,
+  savedPosition,
+  MIN_DURATION,
+} from '@/services/media/audio-positions'
 import { userErrorText } from '@/helpers/common/user-error'
 import { computed, onBeforeUnmount, ref, watch, type ComputedRef, type Ref } from 'vue'
 import { matrixFetch } from '@/helpers/api/request'
@@ -67,6 +72,7 @@ export interface AudioPlayback {
 }
 
 export interface AudioPlaybackOptions {
+  owner?: string
   message: Message
   /**
    * Звук получен (скачан или уже на устройстве). Вернуть длительность, если
@@ -91,7 +97,17 @@ function isAbort(e: unknown): boolean {
 
 export function useAudioPlayback(opts: AudioPlaybackOptions): AudioPlayback {
   const { message, decryptAudioData } = opts
-  const key = positionKey(message)
+  const key = opts.owner ? opts.owner + ':' + positionKey(message) : positionKey(message)
+  const scope = opts.owner ? 'chat:' + opts.owner : null
+  const track = positionKey(message)
+  let lastWrite = 0
+  function save(seconds: number) {
+    rememberPosition(key, seconds)
+    if (scope && duration.value >= MIN_DURATION) {
+      lastWrite = Date.now()
+      persist(scope, track, seconds, duration.value)
+    }
+  }
   const token = Symbol(message.id)
 
   const audioEl = ref<HTMLAudioElement | null>(null)
@@ -99,7 +115,9 @@ export function useAudioPlayback(opts: AudioPlaybackOptions): AudioPlayback {
   const lastBlob = ref<Blob | null>(null)
   const isPlaying = ref(false)
   const duration = ref(infoDuration(message) || learnedDuration(message.id) || 0)
-  const currentTime = ref(rememberedPosition(key))
+  const currentTime = ref(
+    rememberedPosition(key) || (scope ? savedPosition(scope, track) : null) || 0
+  )
   const isLoading = ref(false)
   const hasError = ref<string | null>(null)
   const isReady = ref(false)
@@ -146,6 +164,7 @@ export function useAudioPlayback(opts: AudioPlaybackOptions): AudioPlayback {
       setDuration(el.duration)
       isReady.value = true
       // Остановились раньше (или перемотали до загрузки) — продолжаем оттуда.
+      if (duration.value > 0 && currentTime.value >= duration.value) currentTime.value = 0
       if (currentTime.value > 0) el.currentTime = currentTime.value
     })
 
@@ -153,13 +172,17 @@ export function useAudioPlayback(opts: AudioPlaybackOptions): AudioPlayback {
 
     el.addEventListener('timeupdate', () => {
       // До метаданных позиция элемента — ноль загрузки, а не место остановки.
-      if (hasMetadata(el)) currentTime.value = el.currentTime || 0
+      if (hasMetadata(el)) {
+        currentTime.value = el.currentTime || 0
+        if (scope && duration.value >= MIN_DURATION && !el.paused && Date.now() - lastWrite >= 5000)
+          save(currentTime.value)
+      }
     })
 
     el.addEventListener('ended', () => {
       isPlaying.value = false
       currentTime.value = 0
-      rememberPosition(key, 0)
+      save(0)
     })
 
     el.addEventListener('error', () => {
@@ -194,7 +217,7 @@ export function useAudioPlayback(opts: AudioPlaybackOptions): AudioPlayback {
       // остановки остаётся за сообщением. Конец записи — тоже pause, но
       // за ним ended: там позиция сбрасывается.
       isPlaying.value = false
-      if (!el.ended && hasMetadata(el)) rememberPosition(key, el.currentTime)
+      if (!el.ended && hasMetadata(el)) save(el.currentTime)
       releaseChat(el)
     })
 
@@ -332,7 +355,7 @@ export function useAudioPlayback(opts: AudioPlaybackOptions): AudioPlayback {
     const el = audioEl.value
     // Звука ещё нет — позицию применит loadedmetadata.
     if (el && hasMetadata(el)) el.currentTime = t
-    if (!isPlaying.value) rememberPosition(key, t)
+    save(t)
   }
 
   watch(voiceRate, (rate) => {
@@ -347,7 +370,7 @@ export function useAudioPlayback(opts: AudioPlaybackOptions): AudioPlayback {
     }
     const el = audioEl.value
     if (el) {
-      if (!el.ended && hasMetadata(el)) rememberPosition(key, el.currentTime)
+      if (!el.ended && hasMetadata(el)) save(el.currentTime)
       try {
         el.pause()
       } catch {

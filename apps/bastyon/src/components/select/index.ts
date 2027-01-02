@@ -1,2 +1,2 @@
-export { default } from './select.vue'
-export type { SelectEmits, SelectOption, SelectProps, SelectValue } from './types'
+export { default } from '@/ui/select'
+export type { SelectEmits, SelectOption, SelectProps, SelectValue } from '@/ui/select'

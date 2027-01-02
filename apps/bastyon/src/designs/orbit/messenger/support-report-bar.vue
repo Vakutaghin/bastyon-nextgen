@@ -9,7 +9,8 @@ import { SC_Report } from './support-report.styled'
 
 const props = defineProps<{ chatId: string }>()
 const { t } = useI18n()
-const { open, sending, report, openConsent, close, send } = useSupportReport(() => props.chatId)
+const { open, sending, checking, report, openConsent, checkNetwork, close, send } =
+  useSupportReport(() => props.chatId)
 </script>
 <template>
   <OrbitButton
@@ -20,7 +21,7 @@ const { open, sending, report, openConsent, close, send } = useSupportReport(() 
     @click="openConsent"
   >
     <FileText :size="17" />
-    {{ t('messenger.supportReport.title') }}
+    {{ t('messenger.supportReport.barLabel') }}
   </OrbitButton>
   <OrbitDialog
     placement="form"
@@ -37,6 +38,14 @@ const { open, sending, report, openConsent, close, send } = useSupportReport(() 
         </li>
       </ul>
       <p>{{ t('messenger.supportReport.consentNever') }}</p>
+      <p>{{ t('messenger.supportReport.probeNote') }}</p>
+      <OrbitButton
+        variant="soft"
+        :busy="checking"
+        :disabled="!report || sending || checking"
+        @click="checkNetwork"
+        >{{ t('messenger.supportReport.probe') }}</OrbitButton
+      >
       <template v-if="report">
         <strong>{{ t('messenger.supportReport.consentPreview') }} {{ report.file.name }}</strong>
         <pre tabindex="0" :aria-label="t('messenger.supportReport.title')">{{ report.json }}</pre>
@@ -50,7 +59,7 @@ const { open, sending, report, openConsent, close, send } = useSupportReport(() 
       <OrbitButton variant="ghost" :disabled="sending" @click="close">{{
         t('messenger.cancel')
       }}</OrbitButton>
-      <OrbitButton :busy="sending" :disabled="!report" @click="send">{{
+      <OrbitButton :busy="sending" :disabled="!report || checking" @click="send">{{
         t('messenger.supportReport.send')
       }}</OrbitButton>
     </template>

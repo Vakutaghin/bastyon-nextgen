@@ -3,11 +3,11 @@
 # Триггер:
 #   - автоматически на push тега вида `v*` (например, v0.1.0)
 #   - вручную через Actions → Release → Run workflow с указанием существующего тега;
-#     с android_only пересобирается только APK, десктопные файлы релиза остаются
+#     с android_only пересобираются оба APK, десктопные файлы релиза остаются
 #
 # Платформы:
 #   - desktop (Tauri): macOS arm64, macOS x64, Linux (Ubuntu 22.04), Windows
-#   - mobile (Capacitor): Android APK, подписанный постоянным ключом из секретов
+#   - Android (Capacitor) и Bastyon TV подписываются постоянным ключом из секретов
 #
 # Имена файлов задаются здесь, а не tauri-action: у неё они вида
 # `Bastyon.NextGen_0.3.0_aarch64.dmg` — по такому имени человек не понимает, что
@@ -637,6 +637,9 @@ jobs:
           pnpm install --frozen-lockfile
           pnpm build
 
+      - name: Build the separate Bastyon TV web bundle
+        run: pnpm --filter bst build:tv --web-only
+
       - name: Sync Capacitor Android project
         run: pnpm cap:sync android
 
@@ -694,6 +697,7 @@ jobs:
           cd apps/bastyon/android
           chmod +x gradlew
           ./gradlew assembleRelease
+          ./gradlew -PbastyonTv :tv:assembleRelease
           BUILD_TOOLS="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)"
           CERTS="$("$BUILD_TOOLS/apksigner" verify --print-certs app/build/outputs/apk/release/app-release.apk)"
           echo "$CERTS"
@@ -706,6 +710,16 @@ jobs:
             echo "::error::APK подписан не тем ключом: SHA-256 ${CERT:-не найден}, а в apps/bastyon/android/app/release-cert.sha256 записан $EXPECTED"
             exit 1
           fi
+          TV=tv/build/outputs/apk/release/tv-release.apk
+          TV_CERTS="$("$BUILD_TOOLS/apksigner" verify --print-certs "$TV")"
+          TV_CERT="$(sed -n -E 's/^.*certificate SHA-256 digest: ([0-9a-f]{64})$/\1/p' <<<"$TV_CERTS" | sort -u)"
+          [[ "$TV_CERT" == "$EXPECTED" ]] || { echo "::error::Unexpected Bastyon TV certificate"; exit 1; }
+          BADGING="$("$BUILD_TOOLS/aapt" dump badging "$TV")"
+          grep -Fq "package: name='com.bastyon.tv' " <<<"$BADGING"
+          grep -Fq "versionName='${TAG#v}'" <<<"$BADGING"
+          grep -q '^leanback-launchable-activity:' <<<"$BADGING"
+          if grep -q '^application-debuggable' <<<"$BADGING"; then exit 1; fi
+          unzip -p "$TV" assets/public/index.html | grep '/assets/tv-' >/dev/null
           # Проверяем отдельно результат упаковки Gradle.
           LIBS="$(unzip -Z1 app/build/outputs/apk/release/app-release.apk 'lib/*')"
           python3 -I ../scripts/check-rns-apk.py app/build/outputs/apk/release/app-release.apk
@@ -728,7 +742,9 @@ jobs:
           VERSION="${TAG#v}"
           OUT="Android-Bastyon-NextGen-${VERSION}.apk"
           mv apps/bastyon/android/app/build/outputs/apk/release/app-release.apk "$OUT"
-          gh release upload "$TAG" "$OUT" --clobber
+          TV_OUT="Bastyon-TV-${VERSION}.apk"
+          mv apps/bastyon/android/tv/build/outputs/apk/release/tv-release.apk "$TV_OUT"
+          gh release upload "$TAG" "$OUT" "$TV_OUT" --clobber
 
   # Зеркало tor-expert-bundle в релизе `tor-<версия>` этого репозитория:
   # torproject.org в РФ заблокирован, и приложение сначала качает Tor отсюда

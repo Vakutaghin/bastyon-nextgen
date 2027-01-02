@@ -73,6 +73,7 @@
     >
       <span>{{ t('messenger.archive.dividerAll') }}</span>
     </SC_ArchiveDivider>
+    <slot v-if="!hiddenBelow" />
     <!-- Перешли по цитате — стрелка ведёт обратно к ответу, как в Telegram.
          Ленту открыли на найденном выше конца — к последним: ниже не нарисовано. -->
     <SC_ToLatest

@@ -73,7 +73,6 @@ export const SC_Tools = styled.div`
   }
 
   input,
-  select,
   textarea {
     font: inherit;
     font-size: 1rem;

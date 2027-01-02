@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import UiSelect from '@/ui/select'
 import TopicLink from '../help/topic-link.vue'
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -101,16 +102,13 @@ async function save() {
           :maxlength="COLLECTION_CAPTION_MAX"
           :disabled="sending"
         />
-        <select
+        <UiSelect
           v-if="kinds.length > 1"
-          v-model="kind"
+          v-model:value="kind"
           :aria-label="t('collections.addToEllipsis')"
           :disabled="sending"
-        >
-          <option v-for="item in kinds" :key="item" :value="item">
-            {{ t('collections.kinds.' + item) }}
-          </option>
-        </select>
+          :options="kinds.map((value) => ({ value, label: t('collections.kinds.' + value) }))"
+        />
         <label
           ><input type="checkbox" v-model="shared" :disabled="sending" />{{
             t('lists.visibility.public')

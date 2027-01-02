@@ -70,6 +70,7 @@ export interface PostDraftFields {
 
 export interface StoredPostDraft {
   fields: PostDraftFields | null
+  cover?: string
   images: string[]
 }
 
@@ -132,7 +133,14 @@ export async function readStoredDraft(
     adoptLegacySettingsKey(settingsAPI, POST_DRAFT_FIELDS_KEY, address),
     adoptLegacySettingsKey(settingsAPI, POST_DRAFT_IMAGES_KEY, address),
   ])
-  return { fields: parseDraftFields(fields), images: parseDraftImages(images) }
+  // Старые черновики хранили только массив картинок обычного поста.
+  const data = images as { cover?: unknown; photos?: unknown } | null
+  const cover = parseDraftImages([data?.cover])[0]
+  return {
+    fields: parseDraftFields(fields),
+    images: parseDraftImages(data?.photos ?? images),
+    cover,
+  }
 }
 
 /** `null` — полей нет (всё по умолчанию): запись удаляется. */
@@ -148,9 +156,11 @@ export async function writeDraftFields(
 
 export async function writeDraftImages(
   address: string | null | undefined,
-  images: readonly string[]
+  images: readonly string[],
+  cover = ''
 ): Promise<void> {
   const key = accountScopedKey(POST_DRAFT_IMAGES_KEY, address)
-  if (images.length) await settingsAPI.set(key, [...images], 'required')
+  if (cover) await settingsAPI.set(key, { photos: [...images], cover }, 'required')
+  else if (images.length) await settingsAPI.set(key, [...images], 'required')
   else await settingsAPI.remove(key, 'required')
 }

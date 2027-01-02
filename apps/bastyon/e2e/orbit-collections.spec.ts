@@ -1,3 +1,4 @@
+import { chooseOption } from './support/choose-option'
 import { test, expect, type Page } from '@playwright/test'
 import { patchStore } from './support/orbit-store'
 import { useMockNode, type MockNodeData } from './support/mock-node'
@@ -99,7 +100,7 @@ test('Личный список на телефоне, перестановка,
   await expect(row(page, 'Звуки природы')).toBeVisible()
   await fits(page)
   const filter = page.getByRole('combobox', { name: 'Что внутри' })
-  await filter.selectOption('audio')
+  await chooseOption(filter, 'audio')
   await expect(page.getByTestId('shelf-row')).toHaveCount(1)
   await page.getByTestId('shelf-create').click()
   await expect(page.getByTestId('list-kind-audio')).toHaveAttribute('aria-checked', 'true')

@@ -80,6 +80,13 @@ test('Лента, окно чтения, отдельная страница и 
   const modal = page.getByRole('dialog')
   await expect(modal.getByText('Первая запись')).toBeVisible()
   await expect(modal.getByText('Ответ в ветке')).toHaveCount(0)
+  const sort = modal.getByRole('button', { name: 'Сортировка:' })
+  await sort.click()
+  const selected = page.getByRole('menuitemradio', { checked: true })
+  await expect(selected).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(sort).toBeFocused()
+  await expect(modal).toBeVisible()
   await modal.getByRole('link', { name: 'Открыть отдельной страницей' }).click()
   await expect(page).toHaveURL(new RegExp('#' + post + '$'))
   await expect(modal).toHaveCount(0)
@@ -98,7 +105,9 @@ for (const width of [320, 1440]) {
     await expect(page.getByText(/Тестовое голосование/)).toHaveCount(0)
     await page.getByRole('button', { name: 'Показать всё равно' }).click()
     await expect(page.getByText('Текст под скрытием')).toBeVisible()
-    await page.getByRole('combobox').selectOption('newest')
+    await page.getByRole('button', { name: 'Сортировка:' }).click()
+    await page.getByRole('menuitemradio', { name: 'Сначала новые' }).click()
+    await expect(page.getByRole('button', { name: 'Сортировка:' })).toContainText('Сначала новые')
     await expect(page.locator('[data-comment-id]').first()).toHaveAttribute(
       'data-comment-id',
       'hidden'

@@ -42,8 +42,21 @@
           <SettingsIcon />
         </SC_TouchButton>
       </SC_TouchTopBar>
+    </SC_TouchLayer>
+    <SC_TouchLayer :class="{ visible: pinnedControls || touchChromeVisible }">
       <SC_TouchBottomBar>
-        <SC_TimeDisplay>{{ formatTime(currentTime) }} / {{ formatTime(duration) }}</SC_TimeDisplay>
+        <SC_TimeDisplay>
+          <button
+            v-if="canJump"
+            type="button"
+            class="jump-time"
+            :aria-label="t('listening.jump')"
+            @click.stop="emit('jump')"
+          >
+            {{ formatTime(currentTime) }} / {{ formatTime(duration) }}
+          </button>
+          <template v-else>{{ formatTime(currentTime) }} / {{ formatTime(duration) }}</template>
+        </SC_TimeDisplay>
         <SC_TouchButton
           v-if="!isAudio"
           type="button"
@@ -60,7 +73,7 @@
 
   <!-- Компьютер: затемнение снизу и ряд кнопок. -->
   <template v-else>
-    <SC_GradientBottom :class="{ visible: desktopChromeVisible }" />
+    <SC_GradientBottom v-if="!pinnedControls" :class="{ visible: desktopChromeVisible }" />
     <SC_ControlsRow :class="{ visible: desktopChromeVisible }" data-player-control @click.stop>
       <SC_ControlsGroup>
         <SC_PlayerButton
@@ -105,7 +118,18 @@
           </SC_VolumePanel>
         </SC_VolumeArea>
 
-        <SC_TimeDisplay>{{ formatTime(currentTime) }} / {{ formatTime(duration) }}</SC_TimeDisplay>
+        <SC_TimeDisplay>
+          <button
+            v-if="canJump"
+            type="button"
+            class="jump-time"
+            :aria-label="t('listening.jump')"
+            @click.stop="emit('jump')"
+          >
+            {{ formatTime(currentTime) }} / {{ formatTime(duration) }}
+          </button>
+          <template v-else>{{ formatTime(currentTime) }} / {{ formatTime(duration) }}</template>
+        </SC_TimeDisplay>
 
         <SC_ChapterTitle v-if="activeChapter" :title="activeChapter.label">
           <span>{{ activeChapter.label }}</span>
@@ -154,8 +178,8 @@
   </template>
 
   <PlayerProgress
-    :visible="touchUi ? touchChromeVisible : desktopChromeVisible"
-    :mini="touchUi && !touchChromeVisible && !isFullscreen"
+    :visible="pinnedControls || (touchUi ? touchChromeVisible : desktopChromeVisible)"
+    :mini="touchUi && !pinnedControls && !touchChromeVisible && !isFullscreen"
     :touch="touchUi"
     :progress="progress"
     :buffered="bufferedWidth"
@@ -238,7 +262,8 @@ const BEZEL_ICONS: Record<BezelIcon, Component> = {
   volumeOff: VolumeOffIcon,
 }
 
-const props = defineProps<{ player: VideoPlayer; isAudio: boolean }>()
+const props = defineProps<{ player: VideoPlayer; isAudio: boolean; canJump?: boolean }>()
+const emit = defineEmits<{ jump: [] }>()
 const { t } = useI18n()
 const {
   containerElement,
@@ -279,6 +304,7 @@ const {
   toggleMute,
   touchUi,
   touchHolding,
+  pinnedControls,
   touchChromeVisible,
   desktopChromeVisible,
   handleTouchPlay,

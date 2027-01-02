@@ -1,3 +1,4 @@
+import { chooseOption } from './support/choose-option'
 import { checkRadioAutostart } from './support/mesh-resume'
 import { checkRadioKeyChange } from './support/mesh-trust'
 import { test, expect } from '@playwright/test'
@@ -276,7 +277,7 @@ test('meshtastic: set up a new radio, chat with a node, get a reply and a reacti
   // Регион не выбран: предупреждение, выбор региона, перезагрузка и снова на связи.
   await expect(page.getByRole('heading', { name: 'Alice' })).toBeVisible()
   await expect(page.getByText('Регион не выбран — радио ничего не передаёт')).toBeVisible()
-  await page.getByLabel('Регион').selectOption({ label: 'Россия (868 МГц)' })
+  await chooseOption(page.getByRole('combobox', { name: 'Регион' }), { label: 'Россия (868 МГц)' })
   await page.getByRole('button', { name: 'Применить' }).click()
   await expect(page.getByText('Регион не выбран — радио ничего не передаёт')).toBeHidden({
     timeout: 20_000,

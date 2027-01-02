@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import UiSelect from '@/ui/select'
 import { useMeshPrivacy } from '@/features/mesh/use-mesh-privacy'
 import Button from '../controls/orbit-button.vue'
 import {
@@ -9,7 +10,6 @@ import {
   SC_MeshForm,
   SC_MeshField,
   SC_MeshInput,
-  SC_MeshSelect,
   SC_MeshItemMain,
   SC_MeshList,
   SC_MeshItem,
@@ -46,11 +46,13 @@ const {
           /></SC_MeshField>
           <SC_MeshField
             >{{ t('mesh.networks.label')
-            }}<SC_MeshSelect v-model="net">
-              <option value="">{{ t('mesh.route.allNets') }}</option>
-              <option v-for="n in nets" :key="n" :value="n">{{ t('mesh.networks.' + n) }}</option>
-            </SC_MeshSelect></SC_MeshField
-          >
+            }}<UiSelect
+              v-model:value="net"
+              :options="[
+                { value: '', label: t('mesh.route.allNets') },
+                ...nets.map((value) => ({ value, label: t('mesh.networks.' + value) })),
+              ]"
+          /></SC_MeshField>
           <SC_MeshField
             >{{ t('mesh.route.date') }}<SC_MeshInput v-model="day" type="date"
           /></SC_MeshField>

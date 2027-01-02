@@ -1,16 +1,24 @@
 <script setup lang="ts">
+import UiSelect from '@/ui/select'
 import { useMtSettings } from '@/features/mesh/use-mt-settings'
 import { SC_Tools } from './tools.styled'
 const { mt, t, modern, fields, section, roles, busy, channel, form, save } = useMtSettings()
+const precisionOptions = [0, ...Array.from({ length: 23 }, (_, i) => i + 10)].map((value) => ({
+  value,
+  label: String(value),
+}))
 </script>
 <template>
   <SC_Tools v-if="fields.length">
     <details>
       <summary>{{ t('mesh.mt.tools.settings') }}</summary>
       <form autocomplete="off" @submit.prevent="save">
-        <select v-model="section" :aria-label="t('mesh.mt.tools.settings')" :disabled="busy">
-          <option v-for="k in fields" :key="k" :value="k">{{ t('mesh.mt.tools.' + k) }}</option>
-        </select>
+        <UiSelect
+          v-model:value="section"
+          :aria-label="t('mesh.mt.tools.settings')"
+          :disabled="busy"
+          :options="fields.map((value) => ({ value, label: t('mesh.mt.tools.' + value) }))"
+        />
         <label v-if="section === 'hops'"
           >{{ t('mesh.mt.tools.hops') }} (1-7)<input
             required
@@ -21,10 +29,10 @@ const { mt, t, modern, fields, section, roles, busy, channel, form, save } = use
         /></label>
         <label v-if="section === 'role'"
           >{{ t('mesh.mt.tools.role')
-          }}<select v-model.number="form.role">
-            <option v-for="(r, i) in roles" :key="i" :value="i">{{ r }}</option>
-          </select></label
-        >
+          }}<UiSelect
+            v-model:value="form.role"
+            :options="roles.map((label, value) => ({ value, label }))"
+        /></label>
         <label class="row" v-if="section === 'saving'"
           ><input v-model="form.saving" type="checkbox" />{{ t('mesh.mt.tools.saving') }}</label
         >
@@ -56,17 +64,14 @@ const { mt, t, modern, fields, section, roles, busy, channel, form, save } = use
         <template v-if="section === 'precision'">
           <label
             >{{ t('mesh.channels.title')
-            }}<select v-model.number="channel">
-              <option v-for="c in mt.channels" :key="c.id" :value="c.index">{{ c.name }}</option>
-            </select></label
-          >
+            }}<UiSelect
+              v-model:value="channel"
+              :options="mt.channels.map((c) => ({ value: c.index, label: c.name }))"
+          /></label>
           <label
             >{{ t('mesh.mt.tools.precision')
-            }}<select v-model.number="form.precision">
-              <option :value="0">0</option>
-              <option v-for="n in 23" :key="n" :value="n + 9">{{ n + 9 }}</option>
-            </select></label
-          >
+            }}<UiSelect v-model:value="form.precision" :options="precisionOptions"
+          /></label>
           <small class="warn">{{ t('mesh.mt.tools.location') }}</small>
         </template>
         <div v-if="section === 'telemetry'" class="grid">

@@ -37,7 +37,14 @@
         </SC_SpinnerRow>
       </SC_WaveSpinnerOverlay>
     </SC_WaveContainer>
-    <SC_TimeLabel data-testid="audio-time">{{ timeLabel }}</SC_TimeLabel>
+    <ListeningTools
+      v-if="duration >= MIN_DURATION"
+      :message-time="timeLabel"
+      :duration="duration"
+      :position="currentTime"
+      @seek="seekTime"
+    />
+    <SC_TimeLabel v-else data-testid="audio-time">{{ timeLabel }}</SC_TimeLabel>
     <!-- Скорость — с первого «Слушать», как в Telegram: 1× → 1,25× → … → 2× → 1×.
          Общая для всех голосовых. -->
     <SC_RateButton
@@ -55,6 +62,8 @@
 </template>
 
 <script setup lang="ts">
+import ListeningTools from '@/ui/listening/listening-tools.vue'
+import { MIN_DURATION } from '@/services/media/audio-positions'
 import { useI18n } from 'vue-i18n'
 import type { Message } from '@/features/messenger/types'
 import { useVoicePlayer } from '@/features/messenger/room/use-voice-player'
@@ -82,6 +91,9 @@ const props = withDefaults(
 
 const { t } = useI18n()
 const {
+  currentTime,
+  duration,
+  seekTime,
   isPlaying,
   isLoading,
   hasError,

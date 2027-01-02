@@ -105,3 +105,34 @@ describe('useVideoResume', () => {
     }
   )
 })
+
+it('длинное аудио использует место мини-плеера и не затирает новую остановку при закрытии карточки', async () => {
+  const { rememberPosition, savedPosition } = await import('@/services/media/audio-positions')
+  const video = videoOfDuration(180000)
+  const owner = 'listener'
+  const id = 'chapter'
+  rememberPosition(owner, id, 95000, video.duration)
+  const wrapper = mount(
+    defineComponent({
+      setup() {
+        useVideoResume({
+          videoElement: ref(video),
+          videoUrl: () => VIDEO_URL,
+          owner: () => owner,
+          audioId: () => id,
+        })
+        return () => h('div')
+      },
+    })
+  )
+  video.dispatchEvent(new Event('loadedmetadata'))
+  expect(video.currentTime).toBe(95000)
+  video.dispatchEvent(new Event('play'))
+  video.currentTime = 97000
+  video.dispatchEvent(new Event('pause'))
+  expect(savedPosition(owner, id)).toBe(97000)
+  rememberPosition(owner, id, 98000, video.duration)
+  wrapper.unmount()
+  expect(savedPosition(owner, id)).toBe(98000)
+  localStorage.clear()
+})

@@ -618,6 +618,8 @@ const en: Messages = {
       back: 'Back to editing',
     },
     autorenew: {
+      progress: 'Renewing {n} of {total}',
+      failed: 'Renewals not sent: {n}. Last error: {reason}',
       title: 'Renew {n} offer? | Renew {n} offers?',
       text: 'The publication year of these offers is running out. Renewing writes a new version to the network, and the offer stays in search for another year.',
       till: 'Active until {date}',

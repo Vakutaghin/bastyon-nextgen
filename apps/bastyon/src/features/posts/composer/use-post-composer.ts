@@ -59,7 +59,7 @@ export function usePostComposer(options: UsePostComposerOptions = {}) {
     waitingForVideo.value = false
   }
   const preparingImages = computed(
-    () => articleUploading.value || (!articleMode.value && imagesBusy.value)
+    () => articleUploading.value || (articleMode.value ? form.coverBusy.value : imagesBusy.value)
   )
   const canPublish = computed(
     () =>

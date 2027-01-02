@@ -88,7 +88,8 @@ export interface HandoffQueue {
  */
 export function useNativeHandoff(
   queue: HandoffQueue,
-  onReturn: (advanced: number, position: number, playing: boolean) => void
+  onReturn: (advanced: number, position: number, playing: boolean) => void,
+  sleep?: import('@/features/media/use-sleep-timer').SleepTimer
 ): void {
   if (!isAndroidNative) return
   watchAppState()
@@ -159,6 +160,7 @@ export function useNativeHandoff(
     engine.pause()
     try {
       await BackgroundMedia.playNative({
+        ...sleep?.nativeOptions(),
         url: currentUrl,
         title: current.title,
         artist: current.artist,
@@ -195,6 +197,7 @@ export function useNativeHandoff(
     if (!state?.active || !matches()) return
     const index = state.index ?? 0
     if (!Number.isInteger(index) || index < 0 || index >= count) return
+    if (state.slept) sleep?.cancel()
     onReturn(index, state.position ?? 0, !!state.isPlaying)
   }
 

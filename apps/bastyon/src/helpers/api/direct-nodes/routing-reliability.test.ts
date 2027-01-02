@@ -1,3 +1,4 @@
+import servers from '@nextgen/pocketnet/servers'
 import { resetConnectionRouteForTests, resetRoute, recheck } from './connection-route'
 import { connectionState } from './connection-state'
 import { resetDirectNodesForTests } from './node-pool'
@@ -6,7 +7,12 @@ import { forgetProbes } from '../reachability'
 
 import { afterEach, beforeEach, it, vi, expect } from 'vitest'
 import { getByPRC } from '../request'
-import { directNodes, learnNodes } from '../direct-nodes/node-pool'
+import {
+  directNodes,
+  learnNodes,
+  refreshDirectNodes,
+  markNodeDead,
+} from '../direct-nodes/node-pool'
 import { queryClient } from '@/query-client'
 
 const h = vi.hoisted(() => ({ http: vi.fn(), node: vi.fn(), route: vi.fn() }))
@@ -203,4 +209,106 @@ it('discards a late probe after the network changes', async () => {
   await vi.advanceTimersByTimeAsync(5)
   expect(connectionState.route).toBeNull()
   expect(h.node).not.toHaveBeenCalled()
+})
+
+it('finds the last seed behind silent proxies, stale hints and silent peers', async () => {
+  const seeds = servers.servers.production.nodes.seeds
+  const random = vi.spyOn(Math, 'random').mockReturnValue(0.999999)
+  const good = Array.from({ length: 5 }, (_, i) => '198.51.' + i + '.1')
+  localStorage.setItem('bastyon_direct_nodes', JSON.stringify({ good, goodAt: Date.now() }))
+  learnNodes(
+    Array.from({ length: 300 }, (_, i) => '203.0.' + Math.floor(i / 250) + '.' + ((i % 250) + 1)),
+    'proxy'
+  )
+  h.http.mockImplementation((_url, opts) => silent(opts.signal))
+  h.node.mockImplementation((req) =>
+    req.host === seeds[seeds.length - 1] ? goodNode(req) : silent(req.signal)
+  )
+  try {
+    const response = read()
+    await vi.advanceTimersByTimeAsync(1199)
+    expect(h.node).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(7200)
+    expect(connectionState.answered).toBe(1)
+    expect(connectionState.reason).toBe('proxySlow')
+    expect(connectionState.firstMs).toBeLessThanOrEqual(7000)
+    expect(h.node.mock.calls.slice(0, seeds.length + good.length).map(([req]) => req.host)).toEqual(
+      [...good, ...seeds]
+    )
+    await expect(response).resolves.toMatchObject({ data: info })
+  } finally {
+    random.mockRestore()
+  }
+})
+
+it('revalidates independent Tor and direct preferences and expires stale hints', async () => {
+  const direct = '203.0.113.41'
+  const tor = '203.0.114.42'
+  const key = 'bastyon_direct_nodes'
+  localStorage.setItem(
+    key,
+    JSON.stringify({ good: [direct], goodAt: Date.now(), torGood: [tor], torGoodAt: Date.now() })
+  )
+  for (const [mode, host] of [
+    ['tor', tor],
+    ['direct', direct],
+  ]) {
+    refreshDirectNodes()
+    h.route.mockResolvedValue(mode)
+    h.node.mockClear()
+    await directNodes()
+    expect(h.node.mock.calls[0]?.[0]).toMatchObject({ host, requireTor: mode === 'tor' })
+    expect(h.node.mock.calls.some(([req]) => req.host === (mode === 'tor' ? direct : tor))).toBe(
+      false
+    )
+  }
+  expect(JSON.parse(localStorage.getItem(key)!).torGood).toContain(tor)
+  markNodeDead(direct)
+  expect(JSON.parse(localStorage.getItem(key)!).good).not.toContain(direct)
+  refreshDirectNodes()
+  h.route.mockResolvedValue('tor')
+  h.node.mockClear()
+  vi.setSystemTime(Date.now() + 86400001)
+  await directNodes()
+  expect(h.node.mock.calls.some(([req]) => req.host === tor)).toBe(false)
+})
+
+it('keeps the Tor probe limit and reaches the ninth candidate over Tor only', async () => {
+  h.route.mockResolvedValue('tor')
+  h.http.mockImplementation((_url, opts) => silent(opts.signal))
+  let active = 0
+  let maximum = 0
+  const hosts = new Set<string>()
+  h.node.mockImplementation(async (req) => {
+    hosts.add(req.host)
+    if (hosts.size === 9) return goodNode(req)
+    maximum = Math.max(maximum, ++active)
+    try {
+      return await silent(req.signal)
+    } finally {
+      active--
+    }
+  })
+  const pending = read()
+  await vi.advanceTimersByTimeAsync(4999)
+  expect(h.node).not.toHaveBeenCalled()
+  await vi.advanceTimersByTimeAsync(12500)
+  expect(hosts.size).toBe(9)
+  expect(connectionState.probes).toBe(9)
+  expect(maximum).toBe(3)
+  expect(h.node.mock.calls.every(([req]) => req.requireTor)).toBe(true)
+  await expect(pending).resolves.toMatchObject({ data: info })
+})
+
+it('keeps a delayed proxy if it answers before the reserve', async () => {
+  h.http.mockImplementation(async (url) =>
+    url.endsWith('/ping') ? new Promise((resolve) => setTimeout(() => resolve(ok()), 1600)) : ok()
+  )
+  h.node.mockImplementation((req) => silent(req.signal))
+  const pending = read()
+  await vi.advanceTimersByTimeAsync(1601)
+  expect(h.node).toHaveBeenCalled()
+  await expect(pending).resolves.toMatchObject({ data: info })
+  expect(connectionState.route).toBe('proxy')
+  expect(connectionState.reason).toBeNull()
 })

@@ -5,6 +5,7 @@ import { useRouter } from 'vue-router'
 import { useModalStore } from '@/stores/modal-store'
 import { usePostsStore } from '@/stores/posts-store'
 import { useAppPreferencesStore } from '@/stores/app-preferences-store'
+import { safeHttpImageUrl } from '@/helpers/common/safe-image-url'
 import { useTorMedia } from '@/composables/use-tor-media'
 import { usePostViewCounter } from '@/features/posts/card/use-post-views'
 import { useCardRestriction } from '@/features/posts/use-post-restriction'
@@ -22,7 +23,12 @@ export function usePostCard(
   const modalStore = useModalStore()
   const router = useRouter()
   const postsStore = usePostsStore()
-  const { mediaBlocked } = useTorMedia()
+  const { mediaBlocked, imageBlocked } = useTorMedia()
+  const cover = computed(() =>
+    props.post.type === 'article' && props.post.images?.length === 1 && !imageBlocked.value
+      ? safeHttpImageUrl(props.post.images[0])
+      : null
+  )
   // Настройки содержимого: встроенные плееры и автоплей — выбор пользователя.
   const prefs = useAppPreferencesStore()
 
@@ -64,7 +70,7 @@ export function usePostCard(
   )
 
   const restricted = useCardRestriction(() => props.post)
-  const { viewsCount, viewsLabel } = usePostViewCounter(
+  const { downloadQualities, viewsCount, viewsLabel } = usePostViewCounter(
     () => props.post,
     () => !!restricted.value || mediaBlocked.value,
     () => props.showFull || props.inModal
@@ -113,9 +119,11 @@ export function usePostCard(
     handleSeekTimecode,
     visiblePreviewItems,
     canDownload,
+    downloadQualities,
     viewsCount,
     viewsLabel,
     isRepost,
+    cover,
     hasMedia,
     repostAuthorName,
     restriction,

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ListeningTools from '@/ui/listening/listening-tools.vue'
 import { useI18n } from 'vue-i18n'
 import {
   Ellipsis,
@@ -69,6 +70,19 @@ const { p, setRef, more, select, choose } = usePanel()
           ></span
         >
       </button>
+      <ListeningTools
+        v-if="!p.state.torBlocked"
+        mini
+        :id="p.current.id"
+        :duration="p.duration"
+        :position="p.state.position"
+        :playing="p.state.playing"
+        :chapters="p.current.chapters"
+        :timer="p.sleep"
+        :parts="p.parts"
+        @part="p.jump"
+        @seek="p.seekTime"
+      />
       <OrbitButton variant="ghost" :icon-label="t('media.previous')" @click="p.back"
         ><SkipBack :size="19"
       /></OrbitButton>

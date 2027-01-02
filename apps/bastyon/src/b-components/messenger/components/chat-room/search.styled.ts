@@ -73,7 +73,6 @@ export const SC_ExportForm = styled.form`
   }
 
   input,
-  select,
   button {
     padding: 8px;
     color: var(--ui-text);

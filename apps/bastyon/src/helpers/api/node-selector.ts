@@ -18,6 +18,7 @@
  * Выбор кэшируется в localStorage, чтобы переживать перезагрузку страницы.
  */
 
+import { spreadByNetwork, proxyGroup } from './network-diversity'
 import { appFetch } from './fetch-strategies'
 import { checkRoute, routeSignal, onTorRouteChange } from '@/helpers/tor/route-lifetime'
 import { torRoute, isTorNotReadyError } from '@/helpers/tor/tor-gate'
@@ -208,7 +209,13 @@ async function probeAll(proxies: ServerEndpoint[]): Promise<ServerEndpoint[]> {
   if (epoch !== generation) throw new DOMException('Network changed', 'AbortError')
   if (live[0]) setCurrent(live[0])
 
-  return live.length ? [...live, ...pending, ...dead] : proxies
+  return live.length
+    ? [
+        ...spreadByNetwork(live, proxyGroup),
+        ...spreadByNetwork(pending, proxyGroup),
+        ...spreadByNetwork(dead, proxyGroup),
+      ]
+    : spreadByNetwork(proxies, proxyGroup)
 }
 
 /**
@@ -227,7 +234,7 @@ export async function orderedProxies(proxies: ServerEndpoint[]): Promise<ServerE
     const rest = proxies.filter((p) => !sameServer(p, cur))
     // Текущую ноду берём из списка (на случай если её уже нет в конфиге — тогда перевыбор).
     const stillInList = proxies.find((p) => sameServer(p, cur))
-    if (stillInList) return [stillInList, ...rest]
+    if (stillInList) return spreadByNetwork([stillInList, ...rest], proxyGroup)
   }
 
   // Без сети пинговать некого: порядок как есть, выбор — когда сеть вернётся.

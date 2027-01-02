@@ -44,6 +44,8 @@ interface StatsEntry {
   remoteCandidateId?: string
   candidateType?: string
   currentRoundTripTime?: number
+  requestsSent?: number
+  responsesReceived?: number
   protocol?: string
   relayProtocol?: string
   packetsSent?: number
@@ -62,6 +64,8 @@ export interface PathMetrics {
   packets?: number
   lost?: number
   source?: string
+  requestsSent?: number
+  responsesReceived?: number
 }
 
 export type AudioMetrics = Record<Direction, PathMetrics>
@@ -107,6 +111,8 @@ function transportRoute(
   const local = entries.get(pair.localCandidateId ?? '')
   const remote = entries.get(pair.remoteCandidateId ?? '')
   if (metrics) {
+    metrics.requestsSent = pair.requestsSent
+    metrics.responsesReceived = pair.responsesReceived
     metrics.rttMs = milliseconds(pair.currentRoundTripTime)
     metrics.localProtocol = protocol(local?.protocol)
     metrics.remoteProtocol = protocol(remote?.protocol)
@@ -201,7 +207,8 @@ function iceRoute(pc: RTCPeerConnection, direction: Direction): AudioRoute {
 /** One sample for an audio call. Stats may disappear during an ICE restart. */
 export async function readAudioCallRoutes(
   pc: RTCPeerConnection,
-  metrics?: AudioMetrics
+  metrics?: AudioMetrics,
+  onSelectedRelay?: (url?: string) => void
 ): Promise<AudioCallRoutes> {
   const connected = () =>
     pc.iceConnectionState === 'connected' || pc.iceConnectionState === 'completed'
@@ -219,6 +226,16 @@ export async function readAudioCallRoutes(
       }),
     ])
     routes = audioRoutesFromStats(stats, metrics)
+    // Pass only to the private session pool, never put a URL in diagnostics.
+    if (onSelectedRelay && connected()) {
+      for (const entry of stats.values()) {
+        if (entry.type !== 'transport' || !entry.selectedCandidatePairId) continue
+        const pair = stats.get(entry.selectedCandidatePairId)
+        const local = stats.get(pair?.localCandidateId)
+        if (local) onSelectedRelay(local.candidateType === 'relay' ? local.url : undefined)
+        break
+      }
+    }
   } catch {
     // Some WebViews expose only the selected pair on the ICE transport.
   } finally {

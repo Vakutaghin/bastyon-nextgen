@@ -5,6 +5,7 @@
 
 import { rpcEndpoints } from '@nextgen/pocketnet/network'
 import { getByPRCWithAuth } from '@/helpers/api/request'
+import { parsePostRating } from '@/helpers/common/rating-calculator'
 import { preloadUserNames } from '@/services/user-names'
 import { mergeRepostContent, type AdaptedPost } from '../use-feed'
 import type { GetPageScore } from '@/types/rpc-responses/get-page-scores'
@@ -115,9 +116,10 @@ export function enrichWithUserScores(
 
       if (!Array.isArray(scores)) return
       scores.forEach((score) => {
-        if (!score.posttxid || !score.value) return
+        const value = parsePostRating(score.value)
+        if (!score.posttxid || !value) return
         const post = targetPool.find((p) => p.txid === score.posttxid || p.hash === score.posttxid)
-        if (post) post.myVal = score.value as number
+        if (post) post.myVal = value
       })
     })
     .catch((err) => {

@@ -10,7 +10,8 @@ import { offerLifecycle, toOfferPayload, withPublication, type Offer } from '../
 import { useAutorenewStore } from '../../stores/autorenew'
 import { useSessionStore } from '../../stores/session'
 import { useTxStore } from '../../stores/tx'
-import { showToast } from '../../ui/toast'
+import { txErrorKey, txErrorText } from '../../lib/tx-errors'
+import { dismiss, showToast, updateToast } from '../../ui/toast'
 import UiButton from '../../ui/UiButton.vue'
 import UiDialog from '../../ui/UiDialog.vue'
 
@@ -33,8 +34,14 @@ const shownFor = ref<string | null>(null)
 /** Not those already on their way, and only leaves: the old app refused to renew into a parent category. */
 const due = computed(() => {
   const tree = categories.tree.value
+  const seen = new Set<string>()
   return autorenew
     .due(mine.data.value ?? [])
+    .filter((o) => {
+      if (!o.hash || seen.has(o.hash) || o.address !== session.address) return false
+      seen.add(o.hash)
+      return true
+    })
     .filter((o) => !tx.latestFor(o.hash, ['offer', 'offerRemove']))
     .filter((o) => !tree || (o.tag !== null && tree.isLeaf(o.tag)))
 })
@@ -59,8 +66,11 @@ function when(o: Offer) {
 }
 
 let generation = 0
+let progress: number | undefined
 function cancelBatch() {
   generation++
+  if (progress !== undefined) dismiss(progress)
+  progress = undefined
 }
 watch(() => session.address, cancelBatch, { flush: 'sync' })
 onBeforeUnmount(cancelBatch)
@@ -75,32 +85,69 @@ async function renewAll() {
   open.value = false
   let sent = 0
   let uncertain = false
+  let failed = 0
+  let reason = ''
   const skipped: string[] = []
-  for (const o of offers) {
+  const total = offers.length
+  const progressText = (n: number) => t('item.autorenew.progress', { n, total })
+  progress = showToast(progressText(0), { kind: 'progress' })
+  for (const [index, o] of offers.entries()) {
     if (batch !== generation) return
+    updateToast(progress, progressText(index + 1))
+    // A manual edit or removal can start while the previous offer is being sent.
+    if (tx.latestFor(o.hash, ['offer', 'offerRemove'])) continue
+    let payload
     try {
-      const result = await tx.send(
-        'offer',
-        toOfferPayload(
-          withPublication(o, 'published'),
-          tree ? { isLeafCategory: (id) => tree.isLeaf(id) } : {}
-        )
+      payload = toOfferPayload(
+        withPublication(o, 'published'),
+        tree ? { isLeafCategory: (id) => tree.isLeaf(id) } : {}
       )
-      if (result.status === 'failed') skipped.push('«' + o.caption + '»')
-      else if (result.uncertain) uncertain = true
-      else sent++
     } catch {
       skipped.push('«' + o.caption + '»')
+      continue
     }
+    const result = await tx.send('offer', payload)
+    if (batch !== generation) return
+    if (result.status === 'failed') {
+      failed++
+      reason = txErrorText(result.error, t)
+      // A batch-wide limit will reject every following transaction as well.
+      const code = txErrorKey(result.error)
+      if (
+        code &&
+        [
+          'tooMany',
+          'limit',
+          'rateLimit',
+          'noCoins',
+          'coinsWait',
+          'signIn',
+          'permission',
+          'banned',
+          'cancelled',
+          'noHost',
+          'journal',
+          'registering',
+        ].includes(code)
+      ) {
+        failed += total - index - 1
+        break
+      }
+    } else if (result.uncertain) uncertain = true
+    else sent++
   }
-  if (batch !== generation) return
+  dismiss(progress)
+  progress = undefined
   if (uncertain) showToast(t('txError.checking'), { kind: 'info' })
   if (sent) showToast(t('item.autorenew.sent', { n: sent }, sent), { kind: 'info' })
+  const errors: string[] = []
   if (skipped.length) {
-    showToast(t('item.autorenew.skipped', { names: skipped.join(', ') }, skipped.length), {
-      kind: 'error',
-    })
+    const names =
+      skipped.slice(0, 3).join(', ') + (skipped.length > 3 ? ' +' + (skipped.length - 3) : '')
+    errors.push(t('item.autorenew.skipped', { names }, skipped.length))
   }
+  if (failed) errors.push(t('item.autorenew.failed', { n: failed, reason }))
+  if (errors.length) showToast(errors.join(' '), { kind: 'error' })
 }
 
 function later() {

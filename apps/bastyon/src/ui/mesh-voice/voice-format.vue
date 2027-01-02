@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import UiSelect from '@/ui/select'
 import { computed, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useReticulumStore } from '@/mesh/store/reticulum-store'
@@ -22,17 +23,20 @@ watch(
 </script>
 <template>
   <SC_Format v-if="supported">
-    <select
-      v-model="format"
+    <UiSelect
+      v-model:value="format"
       data-testid="lxmf-codec"
       :aria-label="t('mesh.chat.voiceFormat')"
       :title="t('mesh.chat.voiceFormat')"
       :disabled="disabled"
-    >
-      <option value="opus">Opus</option>
-      <option v-for="rate in rates" :key="rate" :value="rate">
-        Codec2 {{ rate === 700 ? '700C' : rate }}
-      </option>
-    </select>
+      :dropdown-match-select-width="false"
+      :options="[
+        { value: 'opus', label: 'Opus' },
+        ...rates.map((rate) => ({
+          value: rate,
+          label: 'Codec2 ' + (rate === 700 ? '700C' : rate),
+        })),
+      ]"
+    />
   </SC_Format>
 </template>

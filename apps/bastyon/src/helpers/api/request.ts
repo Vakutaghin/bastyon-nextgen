@@ -27,6 +27,7 @@ import { torRoute, isTorNotReadyError } from '@/helpers/tor/tor-gate'
 import { checkRoute, routeSignal, withRoute } from '@/helpers/tor/route-lifetime'
 import { appFetch } from './fetch-strategies'
 import { noProxyAnswered, retryWithBackoff, type ServerEndpoint } from './rpc-retry'
+import { connectionState } from './direct-nodes/connection-state'
 import { anyProxyAlive, markProxyDead, orderedProxies } from './node-selector'
 import { noteReachable, noteUnreachable, proxiesReachable, UnreachableError } from './reachability'
 import {
@@ -362,13 +363,15 @@ async function requestOnRoute(
   try {
     const response =
       fallback && !reverse
-        ? await bounded(signal, tor ? 14000 : 4000, tryProxies, async () => {
+        ? await bounded(signal, tor ? 7500 : 2200, tryProxies, async () => {
             if (!(await mayFallBackToDirect())) return false
             checkRoute(signal)
             return (await directNodes(true)).length > 0
           })
         : await tryProxies(signal)
     checkRoute(signal)
+    if (!reverse && connectionState.reason === 'unreachable' && connectionState.route === 'proxy')
+      connectionState.reason = 'recovered'
     if (reverse) {
       // A successful application read may come from a different chain.
       // Only a valid main-chain probe can change the shared route.
@@ -378,7 +381,7 @@ async function requestOnRoute(
   } catch (error) {
     checkRoute(signal)
     if (!reverse && fallback && (error instanceof ReadDeadlineError || proxiesUnreachable(error))) {
-      if (await reportProxiesUnreachable()) {
+      if (await reportProxiesUnreachable(error instanceof ReadDeadlineError)) {
         checkRoute(signal)
         noteReachable()
         return directRpc(params, signal)

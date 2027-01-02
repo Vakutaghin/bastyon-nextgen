@@ -30,6 +30,7 @@ export function useComposerDraft(form: ComposerForm) {
     scheduledTime,
     articleMode,
     articleContent,
+    articleCover,
     uploadedVideoUrl,
     audios,
     dismissedLinkUrl,
@@ -81,13 +82,25 @@ export function useComposerDraft(form: ComposerForm) {
 
   /** В черновике что-то есть — есть что очищать. */
   const hasDraft = computed(
-    () => !!message.value.trim() || images.value.length > 0 || !isEmptyFields(draftFields.value)
+    () =>
+      !!message.value.trim() ||
+      !!articleCover.value ||
+      images.value.length > 0 ||
+      !isEmptyFields(draftFields.value)
   )
-  const canReset = computed(() => mode === 'create' && hasDraft.value && !submitting.value)
+  const canReset = computed(
+    () =>
+      mode === 'create' &&
+      hasDraft.value &&
+      !submitting.value &&
+      !form.coverBusy.value &&
+      !form.articleUploading.value
+  )
 
   // Что лежит в IndexedDB сейчас: пишем только разницу.
   let storedFieldsJson = 'null'
   let storedImages: string[] = []
+  let storedCover = ''
   // Пока черновик читается, пустая форма не должна затереть сохранённое.
   let restoring = keepsDraft
   let fieldsTimer: ReturnType<typeof setTimeout> | null = null
@@ -97,6 +110,7 @@ export function useComposerDraft(form: ComposerForm) {
   // даже при удалении последней буквы, картинки или тега.
   const initialFields = keepsDraft ? '' : JSON.stringify(draftFields.value)
   const initialText = message.value
+  const initialCover = articleCover.value
   const initialImages = [...base64List.value]
   const currentFields = () => (isEmptyFields(draftFields.value) ? null : draftFields.value)
   const failed = new Set<'fields' | 'images'>()
@@ -113,6 +127,7 @@ export function useComposerDraft(form: ComposerForm) {
     if (
       submitting.value ||
       imagesBusy.value ||
+      form.coverBusy.value ||
       form.articleUploading.value ||
       form.mediaBusy.value ||
       audios.failed.value ||
@@ -124,6 +139,7 @@ export function useComposerDraft(form: ComposerForm) {
         (mode === 'create' && hasDraft.value) ||
         message.value !== initialText ||
         JSON.stringify(draftFields.value) !== initialFields ||
+        articleCover.value !== initialCover ||
         !sameList(base64List.value, initialImages)
       )
     }
@@ -132,6 +148,7 @@ export function useComposerDraft(form: ComposerForm) {
       failed.size > 0 ||
       readDraft(draftAddress) !== message.value ||
       JSON.stringify(currentFields()) !== storedFieldsJson ||
+      articleCover.value !== storedCover ||
       !sameList(base64List.value, storedImages)
     )
   })
@@ -149,9 +166,10 @@ export function useComposerDraft(form: ComposerForm) {
     imagesTimer = null
     if (restoring) return
     const list = [...base64List.value]
-    if (sameList(list, storedImages)) return
+    if (articleCover.value === storedCover && sameList(list, storedImages)) return
+    storedCover = articleCover.value
     storedImages = list
-    persist('images', writeDraftImages(draftAddress, list))
+    persist('images', writeDraftImages(draftAddress, list, storedCover))
   }
 
   const applyDraftFields = (f: PostDraftFields): void => {
@@ -185,7 +203,7 @@ export function useComposerDraft(form: ComposerForm) {
       },
       { deep: true }
     )
-    watch(base64List, () => {
+    watch([base64List, articleCover], () => {
       if (imagesTimer) clearTimeout(imagesTimer)
       imagesTimer = setTimeout(saveImages, DRAFT_SAVE_DELAY_MS)
     })
@@ -199,12 +217,16 @@ export function useComposerDraft(form: ComposerForm) {
       })
     }
     readStoredDraft(draftAddress)
-      .then(({ fields, images: savedImages }) => {
+      .then(({ fields, images: savedImages, cover }) => {
         if (!restoring) return
         // Пока черновик читался, человек мог уже что-то поменять — его правки важнее.
         if (fields) {
           storedFieldsJson = JSON.stringify(fields)
           if (isEmptyFields(draftFields.value)) applyDraftFields(fields)
+        }
+        if (cover) {
+          storedCover = cover
+          if (!articleCover.value && !form.coverBusy.value) articleCover.value = cover
         }
         if (savedImages.length) {
           storedImages = savedImages
@@ -227,6 +249,7 @@ export function useComposerDraft(form: ComposerForm) {
     imagesTimer = null
     storedFieldsJson = 'null'
     storedImages = []
+    storedCover = ''
     persist('fields', writeDraftFields(draftAddress, null))
     persist('images', writeDraftImages(draftAddress, []))
   }
@@ -239,6 +262,7 @@ export function useComposerDraft(form: ComposerForm) {
     language.value = locale.value
     articleMode.value = false
     articleContent.value = null
+    articleCover.value = ''
     resetPoll()
     scheduledTime.value = 0
     uploadedVideoUrl.value = ''

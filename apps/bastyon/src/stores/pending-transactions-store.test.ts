@@ -72,6 +72,17 @@ describe('pendingKindOf', () => {
 })
 
 describe('pending-transactions-store', () => {
+  it('поздний ответ о переводе остается у отправителя после смены аккаунта', () => {
+    const store = usePendingTransactionsStore()
+    store.init('B')
+    const tx = { txid: TX(7), operationType: 'transaction', meta: { sender: 'A', amount: 2 } }
+    notifyTransactionBroadcast(tx)
+    notifyTransactionBroadcast(tx)
+    expect(store.listed).toHaveLength(0)
+    store.init('A')
+    expect(store.listed).toMatchObject([{ txid: TX(7), amount: 2 }])
+  })
+
   it('отправленное продвижение видно сразу и переживает перезапуск у своего аккаунта', () => {
     const store = usePendingTransactionsStore()
     store.init('PAlice')
@@ -326,5 +337,9 @@ describe('isConfirmed', () => {
     expect(isConfirmed({ txid: 'a', height: 0, blockHash: '' })).toBe(false)
     expect(isConfirmed({ txid: 'b', height: 5, blockHash: 'h' }, 'a')).toBe(false)
     expect(isConfirmed(null)).toBe(false)
+    expect(isConfirmed({ blockhash: '0'.repeat(64) })).toBe(false)
+    expect(isConfirmed({ height: 2, blockhash: 'old', confirmations: 0 })).toBe(false)
+    expect(isConfirmed({ height: 2, confirmations: -1 })).toBe(false)
+    expect(isConfirmed({ height: 2 }, 'a')).toBe(false)
   })
 })

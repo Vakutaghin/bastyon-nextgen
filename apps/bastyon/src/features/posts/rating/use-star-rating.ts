@@ -7,6 +7,7 @@ import { appToast } from '@/services/toast/app-toast'
 import { usePendingRatingsStore } from '@/stores/pending-ratings-store'
 import { useHeldRatingsStore } from '@/stores/held-ratings-store'
 import { useEffectsStore } from '@/stores/effects-store'
+import { parsePostRating } from '@/helpers/common/rating-calculator'
 import { resolvePostTitleFromPost } from '@/helpers/common/post-title-resolver'
 import type { StarRatingProps, StarRatingEmits } from './types'
 import {
@@ -43,7 +44,9 @@ export function useStarRating(props: StarRatingProps, emit?: StarRatingEmits) {
   const confirmedPost = computed(() => postsStore.getPostByShareId(props.shareId))
 
   // ── Effective values (store-first, fall back to props) ───────────────
-  const effectiveUserVote = computed(() => confirmedPost.value?.myVal ?? props.userVote)
+  const effectiveUserVote = computed(() =>
+    parsePostRating(confirmedPost.value?.myVal ?? props.userVote)
+  )
   const effectiveScoreSum = computed(() => confirmedPost.value?.scoreSum ?? props.scoreSum)
   const effectiveVotersCount = computed(() => confirmedPost.value?.scoreCnt ?? props.votersCount)
 
@@ -63,10 +66,9 @@ export function useStarRating(props: StarRatingProps, emit?: StarRatingEmits) {
   const submittedValue = computed(
     () => pendingStore.getPendingValue(props.shareId) ?? heldStore.sentValue(props.shareId)
   )
-  const hasVoted = computed(() => {
-    if (submittedValue.value !== null) return true
-    return effectiveUserVote.value !== undefined && effectiveUserVote.value !== null
-  })
+  const hasVoted = computed(
+    () => submittedValue.value !== null || effectiveUserVote.value !== undefined
+  )
 
   // ── Optimistic UI calculations ───────────────────────────────────────
   const activeOptimisticRating = computed(() => heldValue.value ?? submittedValue.value)
